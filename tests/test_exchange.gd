@@ -60,6 +60,46 @@ func run() -> void:
 	check(int(huge["order"]["remaining"]) > 0, "simulated order leaves a remainder")
 	check(String(huge["order"]["reason"]) == "insufficientLiquidity", "remainder reason recorded")
 
+	describe("exchange-rejected-fill-preserves-depth")
+	var underfunded := SmaExchange.new("liquidity-rejection-test", 100000.0)
+	var waiting := underfunded.submit_order({"ticker": "APLA", "side": "buy", "type": "limit",
+		"limitPrice": 100.0, "qty": 10})
+	underfunded.apply_cash_adjustment(-99900.0, "Regression fixture")
+	var underfunded_book: SmaOrderBook = underfunded.state["companies"]["APLA"]["book"]
+	underfunded_book.set_market_maker(89.0, 90.0, 20.0, 1)
+	underfunded._resting_dirty["APLA"] = true
+	underfunded._execute_resting()
+	eq(waiting["order"]["reason"], "insufficientMargin", "underfunded resting order is rejected")
+	eq(waiting["order"]["filledQty"], 0, "rejected resting order records no fill")
+	eq(underfunded_book.mm_asks[0]["size"], 20, "rejected fill does not consume the maker's ask")
+	eq(underfunded_book.resting.size(), 0, "underfunded order is removed from the book")
+	eq(underfunded.state["account"]["trades"].size(), 0, "rejected settlement does not reach the ledger")
+
+	describe("exchange-rejected-counterparty")
+	var passive := SmaExchange.new("passive-liquidity", 100000.0)
+	var passive_buy := passive.submit_order({"ticker": "APLA", "side": "buy", "type": "limit",
+		"limitPrice": 100.0, "qty": 10})
+	passive.apply_cash_adjustment(-99900.0, "Regression fixture")
+	var passive_book: SmaOrderBook = passive.state["companies"]["APLA"]["book"]
+	passive_book.set_market_maker(95.0, 120.0, 20.0, 1)
+	var active_sell := passive.submit_order({"ticker": "APLA", "side": "sell", "type": "market",
+		"qty": 10, "owner": "sim:test"})
+	eq(passive_buy["order"]["reason"], "insufficientMargin", "passive buy is revalidated at execution")
+	eq(passive_buy["order"]["filledQty"], 0, "underfunded counterparty gets no fill")
+	approx(active_sell["order"]["avgPrice"], 95.0, 0.001, "sell continues at the valid maker bid")
+	eq(passive_book.mm_bids[0]["size"], 10, "only the valid quote is consumed")
+	eq(passive.state["account"]["trades"].size(), 0, "passive rejection has no player ledger entry")
+
+	describe("exchange-partial-rejection-preserves-second-level")
+	var partial := SmaExchange.new("partial-liquidity", 100.0)
+	var partial_book: SmaOrderBook = partial.state["companies"]["APLA"]["book"]
+	partial_book.mm_asks = [{"price": 90.0, "size": 1}, {"price": 150.0, "size": 5}]
+	var partial_buy := partial.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 2})
+	eq(partial_buy["order"]["filledQty"], 1, "the affordable first level settles")
+	eq(partial_buy["order"]["reason"], "insufficientMargin", "the more expensive level is rejected")
+	eq(partial_book.mm_asks[0]["size"], 0, "the first ask is depleted by its actual fill")
+	eq(partial_book.mm_asks[1]["size"], 5, "the rejected ask remains available")
+
 	describe("exchange-fill-events")
 	var event_exchange := SmaExchange.new("fill-events", 100000.0)
 	event_exchange.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 10})

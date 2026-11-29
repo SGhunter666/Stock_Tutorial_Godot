@@ -5,6 +5,7 @@ class_name SmaOrderBook
 extends RefCounted
 
 const DEFAULT_LEVELS := 6
+enum FillDecision { EXECUTE, SKIP, STOP }
 
 var ticker: String
 var levels: int
@@ -157,7 +158,7 @@ func buy_quantity_for_budget(budget: float, fee_bps: float, exclude_owner: Strin
 
 ## Matches an order against the book. Returns real fills plus the unfilled
 ## remainder; the caller decides whether the remainder rests.
-func match_order(order: Dictionary) -> Dictionary:
+func match_order(order: Dictionary, execute_fill: Callable = Callable()) -> Dictionary:
 	var buys := String(order.get("side", "")) == "buy"
 	var exclude_owner := "player" if order.get("owner") == "player" else String(order.get("excludeOwner", ""))
 	var liquidity: Array
@@ -173,6 +174,7 @@ func match_order(order: Dictionary) -> Dictionary:
 	var available := int(order.get("remaining", order.get("qty", 0)))
 	var remaining := maxi(0, available)
 	var fills: Array = []
+	var stopped := false
 	for level in liquidity:
 		if remaining <= 0:
 			break
@@ -181,30 +183,38 @@ func match_order(order: Dictionary) -> Dictionary:
 			break
 		if not buys and price < limit - 1e-9:
 			break
-		var qty := mini(remaining, int(level["size"]))
+		var counterpart: Dictionary = level.get("order", {})
+		var qty := mini(remaining, int(level["size"] if counterpart.is_empty() else counterpart["remaining"]))
 		if qty <= 0:
 			continue
-		fills.append({
+		var fill := {
 			"price": price,
 			"qty": qty,
 			"counterparty": level["type"],
-			"orderId": String(level["order"]["id"]) if level["type"] == "order" else "",
-		})
+			"orderId": String(counterpart.get("id", "")),
+		}
+		if execute_fill.is_valid():
+			var decision: int = execute_fill.call(fill)
+			if decision == FillDecision.STOP:
+				stopped = true
+				break
+			if decision == FillDecision.SKIP:
+				continue
+		fills.append(fill)
 		remaining -= qty
 		if level["type"] == "mm":
 			var book_level: Dictionary = mm_asks[level["index"]] if buys else mm_bids[level["index"]]
 			book_level["size"] = int(book_level["size"]) - qty
 		else:
-			var counterpart: Dictionary = level["order"]
 			counterpart["remaining"] = int(counterpart["remaining"]) - qty
 			if int(counterpart["remaining"]) <= 0:
 				remove_order(String(counterpart["id"]))
-	return {"fills": fills, "remaining": remaining}
+	return {"fills": fills, "remaining": remaining, "stopped": stopped}
 
 
 ## Re-matches live limit orders after the ladder changes. Settle each order
 ## before advancing so a fill or cancellation can change the remaining queue.
-func match_resting(settle: Callable = Callable()) -> Array:
+func match_resting(execute_fill: Callable = Callable(), finish: Callable = Callable()) -> Array:
 	var results: Array = []
 	for order in resting.duplicate():
 		if int(order.get("remaining", 0)) <= 0:
@@ -212,17 +222,18 @@ func match_resting(settle: Callable = Callable()) -> Array:
 		var incoming: Dictionary = order.duplicate()
 		incoming["type"] = "limit"
 		incoming["limitPrice"] = incoming["price"]
-		var result := match_order(incoming)
-		if result["fills"].is_empty():
+		var order_id := String(order["id"])
+		var fill_handler := execute_fill.bind(order_id) if execute_fill.is_valid() else Callable()
+		var result := match_order(incoming, fill_handler)
+		if result["fills"].is_empty() and not result["stopped"]:
 			continue
-		var outcome := {"order": incoming}
-		outcome.merge(result, true)
-		results.append(outcome)
+		if not result["fills"].is_empty():
+			results.append({"order": incoming, "fills": result["fills"], "remaining": result["remaining"]})
 		order["remaining"] = int(result["remaining"])
 		if int(order["remaining"]) <= 0:
-			remove_order(String(order["id"]))
-		if settle.is_valid():
-			settle.call(String(order["id"]), result["fills"])
+			remove_order(order_id)
+		if finish.is_valid():
+			finish.call(order_id)
 	return results
 
 

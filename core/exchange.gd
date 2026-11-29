@@ -601,10 +601,7 @@ func submit_order(params: Dictionary) -> Dictionary:
 	}
 	if bool(params.get("excludeSelf", false)):
 		match_input["excludeOwner"] = order_owner
-	var result: Dictionary = cs["book"].match_order(match_input)
-	_apply_fills(order, result["fills"], true, false)
-	if order["type"] == "market" and int(order["remaining"]) > 0 and String(order["reason"]).is_empty():
-		order["reason"] = "insufficientLiquidity"
+	_match_exchange_order(order, match_input, true)
 	return {"ok": true, "order": order}
 
 
@@ -695,41 +692,68 @@ func submit_oco(params: Dictionary) -> Dictionary:
 # Matching and ledger
 # ---------------------------------------------------------------------------
 
-func _apply_fills(order: Dictionary, fills: Array, rest: bool = false,
-		keep_resting: bool = false) -> void:
+func _fill_rejection(order: Dictionary, qty: int, price: float) -> String:
+	if order.get("owner") != "player":
+		return ""
 	var action := action_for_order(order)
-	for fill in fills:
-		var qty := int(fill["qty"])
-		var price := float(fill["price"])
-		if String(order.get("owner", "")) == "player":
+	var ticker := String(order["ticker"])
+	if not _has_valid_position_for_order(ticker, action):
+		return "order.invalidPosition"
+	match action:
+		"openLong", "openShort":
 			var fee := SmaFormat.round_to(qty * price * fee_bps / 10000.0, 2)
-			if action == "openLong" or action == "openShort":
-				if not SmaMargin.can_open_position(state, action, qty * price, fee,
-						String(order.get("id", ""))):
-					order["reason"] = "insufficientMargin"
-					break
-			elif action == "closeLong":
-				if qty > int(state["account"]["positions"].get(order["ticker"], {}).get("qty", 0)):
-					order["reason"] = "insufficientShares"
-					break
-			elif action == "closeShort":
-				if qty > int(state["account"]["shorts"].get(order["ticker"], {}).get("qty", 0)):
-					order["reason"] = "insufficientShortShares"
-					break
-		var cs: Dictionary = state["companies"][order["ticker"]]
-		if String(fill.get("counterparty", "")) == "mm":
-			var inventory_delta := -qty if book_side_for_order(order) == "buy" else qty
-			cs["inventory"] = float(cs["inventory"]) + inventory_delta
-			_dirty_liquidity[String(order["ticker"])] = true
-			_resting_dirty[String(order["ticker"])] = true
-		_record_trade(String(order["ticker"]), price, qty,
-			{"orderId": String(order.get("id", "")), "owner": String(order.get("owner", ""))})
-		_apply_order_fill(order, fill)
-		var counterpart_id := String(fill.get("orderId", ""))
-		if not counterpart_id.is_empty():
-			var counterpart := _find_order(counterpart_id)
-			if not counterpart.is_empty():
-				_apply_order_fill(counterpart, fill)
+			if not SmaMargin.can_open_position(state, action, qty * price, fee, String(order["id"])):
+				return "insufficientMargin"
+		"closeLong":
+			if qty > int(state["account"]["positions"].get(ticker, {}).get("qty", 0)):
+				return "insufficientShares"
+		"closeShort":
+			if qty > int(state["account"]["shorts"].get(ticker, {}).get("qty", 0)):
+				return "insufficientShortShares"
+	return ""
+
+
+## Settle both sides before the book records any consumption of this level.
+func _execute_book_fill(fill: Dictionary, order: Dictionary) -> int:
+	var qty := int(fill["qty"])
+	var price := float(fill["price"])
+	var rejection := _fill_rejection(order, qty, price)
+	if not rejection.is_empty():
+		order["reason"] = rejection
+		return SmaOrderBook.FillDecision.STOP
+	var ticker := String(order["ticker"])
+	var cs: Dictionary = state["companies"][ticker]
+	var counterpart_id := String(fill["orderId"])
+	var counterpart: Dictionary = {}
+	if not counterpart_id.is_empty():
+		counterpart = _find_order(counterpart_id)
+		if not is_live_order(counterpart):
+			cs["book"].remove_order(counterpart_id)
+			return SmaOrderBook.FillDecision.SKIP
+		rejection = _fill_rejection(counterpart, qty, price)
+		if not rejection.is_empty():
+			cancel_order(counterpart_id)
+			counterpart["reason"] = rejection
+			return SmaOrderBook.FillDecision.SKIP
+	else:
+		var inventory_delta := -qty if book_side_for_order(order) == "buy" else qty
+		cs["inventory"] = float(cs["inventory"]) + inventory_delta
+		_dirty_liquidity[ticker] = true
+		_resting_dirty[ticker] = true
+	_record_trade(ticker, price, qty, {"orderId": order["id"], "owner": String(order.get("owner", ""))})
+	_apply_order_fill(order, fill)
+	if not counterpart.is_empty():
+		_apply_order_fill(counterpart, fill)
+	return SmaOrderBook.FillDecision.EXECUTE
+
+
+func _match_exchange_order(order: Dictionary, input: Dictionary, rest: bool = false) -> void:
+	var book: SmaOrderBook = state["companies"][order["ticker"]]["book"]
+	book.match_order(input, _execute_book_fill.bind(order))
+	_finish_matching(order, rest)
+
+
+func _finish_matching(order: Dictionary, rest: bool = false, keep_resting: bool = false) -> void:
 	var remaining := int(order.get("qty", 0)) - int(order.get("filledQty", 0))
 	var blocked := ["insufficientCash", "insufficientShares", "insufficientMargin",
 		"insufficientShortShares", "noShortPosition", "order.invalidPosition"].has(
@@ -951,8 +975,7 @@ func _process_conditional_orders() -> void:
 			var market := {"id": order["id"], "side": side, "type": "market", "excludeOwner": "player",
 				"remaining": int(order["qty"]) - int(order["filledQty"])}
 			order["reason"] = ""
-			var matched: Dictionary = cs["book"].match_order(market)
-			_apply_fills(order, matched["fills"])
+			_match_exchange_order(order, market)
 			if int(order["remaining"]) > 0 and String(order["reason"]) == "insufficientLiquidity":
 				order["active"] = true
 				order["status"] = "partiallyFilled" if int(order["filledQty"]) > 0 else "open"
@@ -970,14 +993,7 @@ func _process_conditional_orders() -> void:
 		var match_input: Dictionary = order.duplicate(true)
 		match_input["side"] = side
 		match_input["remaining"] = int(order["qty"]) - int(order.get("filledQty", 0))
-		var result: Dictionary = cs["book"].match_order(match_input)
-		_apply_fills(order, result["fills"], true, false)
-		if String(order["type"]) == "market" and int(order["remaining"]) > 0:
-			if String(order.get("reason", "")).is_empty():
-				order["reason"] = "insufficientLiquidity"
-			if String(order["status"]) == "open":
-				order["status"] = "cancelled"
-			order["active"] = false
+		_match_exchange_order(order, match_input, true)
 	_has_conditional = still_open
 
 
@@ -1004,13 +1020,7 @@ func _activate_pending() -> void:
 		var match_input: Dictionary = order.duplicate(true)
 		match_input["side"] = book_side_for_order(order)
 		match_input["remaining"] = int(order["qty"]) - int(order.get("filledQty", 0))
-		var result: Dictionary = cs["book"].match_order(match_input)
-		_apply_fills(order, result["fills"], true, false)
-		if (String(order["status"]) == "open" or String(order["status"]) == "partiallyFilled"):
-			if String(order["type"]) == "market" and int(order["remaining"]) > 0:
-				if String(order.get("reason", "")).is_empty():
-					order["reason"] = "insufficientLiquidity"
-					order["status"] = "partiallyFilled" if int(order.get("filledQty", 0)) > 0 else "cancelled"
+		_match_exchange_order(order, match_input, true)
 	_has_pending = still_pending
 
 
@@ -1019,7 +1029,7 @@ func _execute_resting() -> void:
 	_resting_dirty.clear()
 	for ticker in tickers:
 		var book: SmaOrderBook = state["companies"][ticker]["book"]
-		book.match_resting(_settle_resting_order)
+		book.match_resting(_execute_resting_fill, _finish_resting_order)
 	if int(state["second"]) % 5 == 0:
 		for order in state["orders"]:
 			if String(order.get("owner", "")) == "player":
@@ -1034,10 +1044,17 @@ func _execute_resting() -> void:
 				order["active"] = false
 
 
-func _settle_resting_order(order_id: String, fills: Array) -> void:
+func _execute_resting_fill(fill: Dictionary, order_id: String) -> int:
 	var order := _find_order(order_id)
-	if is_live_order(order):
-		_apply_fills(order, fills, false, true)
+	if not is_live_order(order):
+		return SmaOrderBook.FillDecision.STOP
+	return _execute_book_fill(fill, order)
+
+
+func _finish_resting_order(order_id: String) -> void:
+	var order := _find_order(order_id)
+	if not order.is_empty():
+		_finish_matching(order, false, true)
 
 
 func _prune_orders() -> void:
