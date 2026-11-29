@@ -31,6 +31,7 @@ const START_CASH := 100000.0
 const SPEEDS := [1, 5, 10, 30, 60]
 const AUTOSAVE_SECONDS := 20.0
 const MAX_STEPS_PER_FRAME := 240
+const MAX_CLOCK_FRAME_SECONDS := 0.5
 const INTRO_TICKER := "APLA"
 const INTRO_CASH_TARGET := 40.0
 const DAILY_RECORDS_PATH := "user://saves/daily_records.json"
@@ -74,6 +75,7 @@ var save_path := SmaSaveService.SAVE_PATH
 var _keep_save_backup := false
 
 var _accum := 0.0
+var _last_clock_frame_usec := Time.get_ticks_usec()
 var _ui_accum := 0.0
 var _autosave_accum := 0.0
 var _last_day := 0
@@ -100,7 +102,16 @@ func _ready() -> void:
 	daily_records = SmaDailyChallenge.normalize_records(saved_daily.get("records", []))
 
 
-func _process(delta: float) -> void:
+func _process(_delta: float) -> void:
+	# Godot can cap its frame delta on slow renderers. Use monotonic time so
+	# 1× stays in sync, and cap gaps such as returning to a suspended tab.
+	var now_usec := Time.get_ticks_usec()
+	var elapsed := float(now_usec - _last_clock_frame_usec) / 1000000.0
+	_last_clock_frame_usec = now_usec
+	_advance_live_clock(minf(elapsed, MAX_CLOCK_FRAME_SECONDS))
+
+
+func _advance_live_clock(delta: float) -> void:
 	if not started or exchange == null or opening_gap_active or black_friday_active:
 		return
 	if _fast_forward_active:
