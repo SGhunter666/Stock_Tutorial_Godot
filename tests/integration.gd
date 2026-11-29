@@ -22,7 +22,7 @@ func _ready() -> void:
 	if Game.narrative == null or not Game.narrative.is_active():
 		failures.append("opening story did not start")
 	var opening_second := int(Game.exchange.state["second"])
-	Game._process(2.0)
+	Game._advance_live_clock(2.0)
 	if int(Game.exchange.state["second"]) != opening_second:
 		failures.append("the market clock ran during the opening story")
 	if main._dialogue == null or not main._dialogue._portrait_frame.visible:
@@ -1377,7 +1377,7 @@ func _check_live_trade_clock(main: SmaMain, failures: Array[String]) -> void:
 	var previous_price := float(chart.candles.back()["c"])
 	for elapsed in range(1, remaining + 1):
 		for frame in 16:
-			Game._process(1.0 / 16.0)
+			Game._advance_live_clock(1.0 / 16.0)
 		var second := original_second + elapsed
 		if int(Game.exchange.state["second"]) != second \
 				or main._clock_label.text != SmaCalendar.session_clock(second):
@@ -1393,10 +1393,21 @@ func _check_live_trade_clock(main: SmaMain, failures: Array[String]) -> void:
 			failures.append("1m candle price stayed flat at simulated second %d" % second)
 			break
 		previous_price = price
+	var before_slow_frames := int(Game.exchange.state["second"])
+	Game._accum = 0.0
+	for frame in 5:
+		Game._last_clock_frame_usec = Time.get_ticks_usec() - 200000
+		Game._process(0.01)
+	if int(Game.exchange.state["second"]) != before_slow_frames + 1:
+		failures.append("1× clock slowed down when the engine capped its frame delta")
+	Game._last_clock_frame_usec = Time.get_ticks_usec() - 5000000
+	Game._process(0.01)
+	if int(Game.exchange.state["second"]) != before_slow_frames + 1:
+		failures.append("clock jumped after the game was suspended")
 	Game.set_paused(true)
 	var paused_time := main._clock_label.text
 	var paused_bar: Dictionary = chart.candles.back().duplicate()
-	Game._process(2.0)
+	Game._advance_live_clock(2.0)
 	if main._clock_label.text != paused_time or chart.candles.back() != paused_bar:
 		failures.append("pausing did not freeze the live clock and candle")
 
@@ -1472,7 +1483,7 @@ func _check_opening_gap(main: SmaMain, failures: Array[String]) -> void:
 	if not Game.opening_gap_active or main._current_screen != "opening_gap":
 		failures.append("opening-gap entry did not navigate to the chapter")
 		return
-	Game._process(3.0)
+	Game._advance_live_clock(3.0)
 	Game.step_minute()
 	if JSON.parse_string(JSON.stringify(Game.exchange.to_dict())) != career or main._topbar.visible:
 		failures.append("the chapter did not suspend the career clock and controls")

@@ -1643,7 +1643,7 @@ func _current_price() -> float:
 	if _order_type == "stop":
 		return _stop_price.value
 	var buying := _side == "buy" or _side == "cover"
-	var value: Variant = quote.get("ask") if buying else quote.get("bid")
+	var value: Variant = game.exchange.player_executable_price(ticker, "buy" if buying else "sell")
 	return float(value) if value != null else float(quote.get("last", 0.0))
 
 
@@ -1799,9 +1799,11 @@ func set_risk_sizer_open(open: bool) -> void:
 func _current_risk_calc() -> Dictionary:
 	if game == null or not game.started or game.exchange == null or _side not in ["buy", "short"]:
 		return {}
-	var quote: Dictionary = game.exchange.quote(game.selected_ticker)
-	var executable: Variant = quote.get("bid" if _side == "short" else "ask")
-	var price := float(executable if executable != null else quote.get("last", 0.0))
+	var executable: Variant = game.exchange.player_executable_price(game.selected_ticker,
+		"sell" if _side == "short" else "buy")
+	if executable == null:
+		return {"noLiquidity": true}
+	var price := float(executable)
 	var equity: float = float(game.get_equity())
 	var bp: float = float(game.effective_buying_power())
 	return SmaRiskSizer.calculate(price, _rr_stop_spin.value, _rr_tp_spin.value,
@@ -1849,7 +1851,8 @@ func _update_risk_sizer(reset_levels: bool) -> void:
 		if _chart != null:
 			_chart.set_rr_plan(calc)
 	else:
-		_rr_summary_label.text = I18n.t("riskSizer.invalidStop")
+		_rr_summary_label.text = I18n.t("error.order.noLiquidity" if calc.get("noLiquidity", false)
+			else "riskSizer.invalidStop")
 		_rr_summary_label.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 		_rr_apply_btn.disabled = true
 		_rr_bracket_btn.disabled = true

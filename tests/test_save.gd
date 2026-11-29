@@ -46,6 +46,10 @@ func run() -> void:
 	var missing_cost := exchange.to_dict().duplicate(true)
 	missing_cost["account"]["positions"]["GOGL"].erase("avgCost")
 	check(SmaExchange.from_dict(missing_cost) == null, "missing position cost is rejected")
+	for invalid_level in [null, {"price": "101.50", "size": 10}, {"price": 101.5, "size": -1}]:
+		var damaged_book := exchange.to_dict()
+		damaged_book["companies"]["GOGL"]["book"]["mmAsks"] = [invalid_level]
+		check(SmaExchange.from_dict(damaged_book) == null, "invalid book level is rejected")
 	var broken_exchange := SmaExchange.from_dict(exchange.to_dict())
 	broken_exchange.state["account"]["positions"]["GOGL"].erase("avgCost")
 	var balance := float(broken_exchange.state["account"]["cash"])
