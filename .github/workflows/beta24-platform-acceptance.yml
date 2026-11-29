@@ -1,0 +1,131 @@
+name: Beta 24 platform acceptance
+on:
+  push:
+    branches: [qa/beta-24-platforms]
+
+permissions:
+  contents: read
+
+env:
+  GODOT_RELEASE: 4.7.2-stable
+  BETA_23_COMMIT: 0303e1d1d421e6ff47afae0645d821b703658713
+
+jobs:
+  accept:
+    name: Platform acceptance (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Install Godot and platform export template
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          url="https://github.com/godotengine/godot-builds/releases/download/$GODOT_RELEASE"
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            asset="Godot_v${GODOT_RELEASE}_win64.exe"
+            export_dir="$(cygpath "$APPDATA")/Godot/export_templates/4.7.2.stable"
+            patterns=(templates/windows_release_x86_64.exe templates/windows_release_x86_64_console.exe)
+          else
+            asset="Godot_v${GODOT_RELEASE}_linux.x86_64"
+            export_dir="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+            patterns=(templates/web_nothreads_release.zip)
+          fi
+          curl -fsSL --retry 3 "$url/$asset.zip" -o godot.zip
+          unzip -q godot.zip
+          chmod +x "$asset"
+          printf 'QA_GODOT=%s/%s\n' "$RUNNER_TEMP" "$asset" >> "$GITHUB_ENV"
+          curl -fsSL --retry 3 "$url/Godot_v${GODOT_RELEASE}_export_templates.tpz" -o templates.tpz
+          mkdir -p "$export_dir"
+          unzip -q -j templates.tpz templates/version.txt "${patterns[@]}" -d "$export_dir"
+
+      - name: Generate compatibility fixture with beta-23
+        shell: bash
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/beta23" "$BETA_23_COMMIT"
+          cp qa-files/qa_fixture.{gd,tscn} "$RUNNER_TEMP/beta23/"
+          "$QA_GODOT" --headless --path "$RUNNER_TEMP/beta23" --import --quit
+          "$QA_GODOT" --headless --path "$RUNNER_TEMP/beta23" res://qa_fixture.tscn -- "$RUNNER_TEMP/qa_legacy.json"
+
+      - name: Import the release candidate
+        shell: bash
+        run: |
+          touch qa-files/.gdignore
+          "$QA_GODOT" --headless --path . --import --quit
+
+      - name: Validate Windows release package
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $build = Join-Path $env:RUNNER_TEMP 'release'
+          New-Item -ItemType Directory -Path $build | Out-Null
+          $exe = Join-Path $build 'StockMarketAcademy_beta-24.exe'
+          & $env:QA_GODOT --headless --path . --export-release 'Windows Desktop' $exe
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path $exe)) { throw 'Export failed' }
+          if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '0.24.0*') { throw 'Package version mismatch' }
+          $startupLog = Join-Path $build 'startup.log'
+          $process = Start-Process $exe -ArgumentList '--quit-after', '120', '--log-file', ('"' + $startupLog + '"') -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "Startup failed (exit $($process.ExitCode))" }
+          $startup = Get-Content $startupLog -Raw
+          Write-Output $startup
+          if ($startup -notmatch 'OpenGL|ANGLE' -or $startup -match 'SCRIPT ERROR') { throw 'No successful graphics startup' }
+
+      - name: Prepare a separate acceptance package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp qa-files/qa_acceptance.{tscn,gd} .
+          cp "$RUNNER_TEMP/qa_legacy.json" .
+          python - <<'PY'
+          from pathlib import Path
+          config = Path('project.godot')
+          config.write_text(config.read_text().replace('run/main_scene="res://ui/main.tscn"', 'run/main_scene="res://qa_acceptance.tscn"'))
+          presets = Path('export_presets.cfg')
+          presets.write_text(presets.read_text().replace('include_filter=""', 'include_filter="qa_legacy.json"'))
+          PY
+          "$QA_GODOT" --headless --path . --import --quit
+
+      - name: Play, trade, and reopen on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $build = Join-Path $env:RUNNER_TEMP 'acceptance'
+          New-Item -ItemType Directory -Path $build | Out-Null
+          $exe = Join-Path $build 'Acceptance.exe'
+          & $env:QA_GODOT --headless --path . --export-release 'Windows Desktop' $exe
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path $exe)) { throw 'Acceptance export failed' }
+          $save = Join-Path $build 'career.json'
+          $fixture = Join-Path $env:RUNNER_TEMP 'qa_legacy.json'
+          foreach ($phase in @('ACCEPTANCE', 'REOPEN')) {
+            $log = Join-Path $build "$phase.log"
+            $argsForGame = @('--log-file', ('"' + $log + '"'), '--', ('"' + $save + '"'), ('"' + $fixture + '"'))
+            $process = Start-Process $exe -ArgumentList $argsForGame -Wait -PassThru
+            $logs = Get-Content $log -Raw
+            Write-Output $logs
+            if ($process.ExitCode -ne 0 -or $logs -notmatch "$phase PASS") { throw "$phase failed" }
+          }
+
+      - name: Play, trade, and reload in Chromium
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/acceptance-web"
+          "$QA_GODOT" --headless --path . --export-release Web "$RUNNER_TEMP/acceptance-web/index.html"
+          python3 -m http.server 8000 --bind 127.0.0.1 --directory "$RUNNER_TEMP/acceptance-web" &
+          rm -f package-lock.json
+          npm install --no-save playwright
+          npx playwright install chromium
+          cp qa-files/browser.cjs .
+          node browser.cjs
