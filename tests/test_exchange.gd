@@ -117,6 +117,53 @@ func run() -> void:
 	else:
 		check(false, "partially executed OCO assigns two legs")
 
+	describe("exchange-queued-opposite-sides")
+	var queued := SmaExchange.new("queued-opposite", 100000.0)
+	var queued_book: SmaOrderBook = queued.state["companies"]["APLA"]["book"]
+	var long_entry := queued.submit_order({"ticker": "APLA", "side": "buy", "type": "limit",
+		"limitPrice": 100.0, "qty": 10})
+	var short_entry := queued.submit_order({"ticker": "APLA", "side": "short", "type": "limit",
+		"limitPrice": 200.0, "qty": 10})
+	check(long_entry.get("ok", false) and short_entry.get("ok", false), "both entry orders can wait while flat")
+	queued_book.set_market_maker(98.0, 99.0, 20, 1)
+	queued._resting_dirty["APLA"] = true
+	queued._execute_resting()
+	eq(long_entry["order"]["filledQty"], 10, "crossing long entry fills")
+	eq(short_entry["order"]["status"], "cancelled", "long fill cancels the opposite short entry")
+	queued_book.set_market_maker(201.0, 202.0, 20, 1)
+	queued._resting_dirty["APLA"] = true
+	queued._execute_resting()
+	check(not queued.state["account"]["shorts"].has("APLA"), "later price move cannot open an opposite position")
+
+	describe("exchange-self-match")
+	var own := SmaExchange.new("self-match", 100000.0)
+	own.submit_order({"ticker": "APLA", "side": "buy", "qty": 5})
+	own.submit_oco({"ticker": "APLA", "qty": 5, "takeProfitPrice": 300.0, "stopPrice": 50.0})
+	var own_book: SmaOrderBook = own.state["companies"]["APLA"]["book"]
+	own_book.mm_asks = []
+	var own_order := own.submit_order({"ticker": "APLA", "side": "buy", "qty": 5})
+	eq(own_order.get("error"), "order.noLiquidity", "resting player order is not executable liquidity")
+	eq(own.open_order_rows("player").size(), 2, "self-match rejection leaves protection intact")
+	eq(own.state["account"]["trades"].size(), 1, "self-match rejection records no execution")
+
+	describe("exchange-pending-order-reload")
+	var pending := SmaExchange.new("pending-reload", 100000.0)
+	pending.submit_order({"ticker": "APLA", "side": "buy", "qty": 5})
+	var pending_last := float(pending.quote("APLA")["last"])
+	pending.submit_order({"ticker": "APLA", "side": "buy", "type": "limit",
+		"limitPrice": pending_last * 0.6, "qty": 3, "pending": true})
+	pending.submit_order({"ticker": "APLA", "side": "sell", "type": "stop",
+		"stopPrice": pending_last * 1.1, "qty": 5, "pending": true})
+	var reloaded := SmaExchange.from_dict(JSON.parse_string(JSON.stringify(pending.to_dict())))
+	check(reloaded != null, "pending orders are compatible with save version 1")
+	if reloaded != null:
+		var pending_book: SmaOrderBook = reloaded.state["companies"]["APLA"]["book"]
+		eq(pending_book.resting.size(), 0, "pending limit is not live before activation")
+		reloaded._activate_pending()
+		eq(pending_book.resting.size(), 1, "activation inserts the limit once")
+		reloaded._process_conditional_orders()
+		check(not reloaded.state["account"]["positions"].has("APLA"), "activated pending stop executes")
+
 	describe("exchange-determinism")
 	var left := SmaExchange.new("repeatable", 100000.0)
 	var right := SmaExchange.new("repeatable", 100000.0)

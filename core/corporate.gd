@@ -195,13 +195,26 @@ static func _apply_splits(state: Dictionary, quarter: int, day: int) -> Array:
 					if future.has(field):
 						future[field] = float(future[field]) / ratio
 			for order in state.get("orders", []):
-				if String(order.get("ticker", "")) != ticker:
+				if String(order.get("ticker", "")) != ticker or not bool(order.get("active", true)) \
+						or order.get("status") not in ["pending", "open", "partiallyFilled"]:
 					continue
-				order["qty"] = int(roundf(float(order.get("qty", 0)) * ratio))
-				order["filledQty"] = int(roundf(float(order.get("filledQty", 0)) * ratio))
+				var filled := int(order.get("filledQty", 0))
+				var remaining := int(roundf((int(order["qty"]) - filled) * ratio))
+				order["filledQty"] = int(roundf(filled * ratio))
+				order["qty"] = int(order["filledQty"]) + remaining
+				order["remaining"] = remaining
 				for field in ["limitPrice", "stopPrice", "stopLimitPrice", "trailBest"]:
 					if order.has(field) and order[field] != null:
 						order[field] = SmaFormat.round_to(float(order[field]) / ratio, 2)
+				if order.has("avgPrice"):
+					order["avgPrice"] = SmaFormat.round_to(float(order["avgPrice"]) / ratio, 4)
+				if remaining <= 0:
+					order["status"] = "cancelled"
+					order["active"] = false
+					order["reason"] = "order.cancelled"
+					cs["book"].remove_order(String(order["id"]))
+				elif order.get("type") == "limit" and order.get("status") != "pending":
+					cs["book"].reprice_resting(String(order["id"]), float(order["limitPrice"]), remaining)
 			var event := {"type": "split", "ticker": String(ticker), "ratio": ratio,
 				"day": day, "impact": 0.0}
 			_event(state, event)

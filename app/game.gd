@@ -899,9 +899,8 @@ func _order_tool_error(ticker: String, params: Dictionary) -> Dictionary:
 	if action == "openLong" and not academy_is_tool_unlocked("trade.margin"):
 		var qty := int(floor(float(params.get("qty", 0))))
 		if qty > 0:
-			var quote_data: Dictionary = exchange.quote(ticker)
-			var price := float(quote_data.get("ask") if quote_data.get("ask") != null
-				else quote_data.get("last", 0.0))
+			var executable: Variant = exchange.player_executable_price(ticker, "buy")
+			var price := float(executable if executable != null else exchange.quote(ticker).get("last", 0.0))
 			if order_type == "limit":
 				price = float(params.get("limitPrice", price))
 			elif order_type == "stop" or order_type == "stopLimit":
@@ -1853,8 +1852,7 @@ func submit_risk_bracket(ticker: String, side: String, qty: int, target: float, 
 	var exit_action := "closeShort" if side == "short" else "closeLong"
 	if not SmaExchange.valid_oco_prices(exit_action, target, stop):
 		return _reject_order("order.oco")
-	var quote := exchange.quote(ticker)
-	var executable: Variant = quote.get("ask" if side == "buy" else "bid")
+	var executable: Variant = exchange.player_executable_price(ticker, "buy" if side == "buy" else "sell")
 	if executable != null and (float(executable) <= minf(target, stop) or float(executable) >= maxf(target, stop)):
 		return _reject_order("order.oco")
 	var fill_start := exchange.last_player_fills.size()

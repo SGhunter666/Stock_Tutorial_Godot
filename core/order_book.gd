@@ -57,27 +57,40 @@ func add_resting(order: Dictionary) -> void:
 func remove_order(order_id: String) -> void:
 	for index in range(resting.size() - 1, -1, -1):
 		if String(resting[index].get("id", "")) == order_id:
+			resting[index]["remaining"] = 0
 			resting.remove_at(index)
 
 
-func best_bid() -> Variant:
+func reprice_resting(order_id: String, price: float, remaining: int) -> void:
+	for order in resting:
+		if order.get("id") == order_id:
+			order["price"] = price
+			order["remaining"] = remaining
+			return
+
+
+func best_bid(exclude_owner: String = "") -> Variant:
 	var best: Variant = null
 	for level in mm_bids:
 		if int(level["size"]) > 0 and (best == null or float(level["price"]) > best):
 			best = float(level["price"])
 	for order in resting:
+		if exclude_owner != "" and order.get("owner", "") == exclude_owner:
+			continue
 		if String(order.get("side", "")) == "buy" and int(order.get("remaining", 0)) > 0:
 			if best == null or float(order["price"]) > best:
 				best = float(order["price"])
 	return best
 
 
-func best_ask() -> Variant:
+func best_ask(exclude_owner: String = "") -> Variant:
 	var best: Variant = null
 	for level in mm_asks:
 		if int(level["size"]) > 0 and (best == null or float(level["price"]) < best):
 			best = float(level["price"])
 	for order in resting:
+		if exclude_owner != "" and order.get("owner", "") == exclude_owner:
+			continue
 		if String(order.get("side", "")) == "sell" and int(order.get("remaining", 0)) > 0:
 			if best == null or float(order["price"]) < best:
 				best = float(order["price"])
@@ -146,7 +159,7 @@ func buy_quantity_for_budget(budget: float, fee_bps: float, exclude_owner: Strin
 ## remainder; the caller decides whether the remainder rests.
 func match_order(order: Dictionary) -> Dictionary:
 	var buys := String(order.get("side", "")) == "buy"
-	var exclude_owner := String(order.get("excludeOwner", ""))
+	var exclude_owner := "player" if order.get("owner") == "player" else String(order.get("excludeOwner", ""))
 	var liquidity: Array
 	if buys:
 		liquidity = _ask_liquidity(String(order.get("id", "")), exclude_owner)
@@ -189,27 +202,27 @@ func match_order(order: Dictionary) -> Dictionary:
 	return {"fills": fills, "remaining": remaining}
 
 
-## Re-matches resting orders that now cross the changed market-maker ladder.
-func match_resting() -> Array:
-	if resting.is_empty():
-		return []
+## Re-matches live limit orders after the ladder changes. Settle each order
+## before advancing so a fill or cancellation can change the remaining queue.
+func match_resting(settle: Callable = Callable()) -> Array:
 	var results: Array = []
-	for order in resting.duplicate(true):
+	for order in resting.duplicate():
 		if int(order.get("remaining", 0)) <= 0:
 			continue
-		var result := match_order(order)
+		var incoming: Dictionary = order.duplicate()
+		incoming["type"] = "limit"
+		incoming["limitPrice"] = incoming["price"]
+		var result := match_order(incoming)
 		if result["fills"].is_empty():
 			continue
-		var outcome := {"order": order}
+		var outcome := {"order": incoming}
 		outcome.merge(result, true)
 		results.append(outcome)
-		if int(result["remaining"]) > 0:
-			for live in resting:
-				if String(live["id"]) == String(order["id"]):
-					live["remaining"] = int(result["remaining"])
-					break
-		else:
+		order["remaining"] = int(result["remaining"])
+		if int(order["remaining"]) <= 0:
 			remove_order(String(order["id"]))
+		if settle.is_valid():
+			settle.call(String(order["id"]), result["fills"])
 	return results
 
 
@@ -260,3 +273,21 @@ func restore(book_data: Dictionary) -> void:
 	mm_bids = book_data.get("mmBids", []).duplicate(true)
 	mm_asks = book_data.get("mmAsks", []).duplicate(true)
 	resting = []
+
+
+static func is_valid_snapshot(book_data: Dictionary) -> bool:
+	for key in ["mmBids", "mmAsks"]:
+		var levels: Variant = book_data.get(key, [])
+		if not levels is Array:
+			return false
+		for level in levels:
+			if not level is Dictionary:
+				return false
+			var price: Variant = level.get("price")
+			var quantity: Variant = level.get("size")
+			if typeof(price) not in [TYPE_INT, TYPE_FLOAT] or typeof(quantity) not in [TYPE_INT, TYPE_FLOAT]:
+				return false
+			if not is_finite(float(price)) or float(price) <= 0.0 or not is_finite(float(quantity)) \
+					or float(quantity) < 0.0 or floorf(float(quantity)) != float(quantity):
+				return false
+	return true

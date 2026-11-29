@@ -14,6 +14,9 @@ func run() -> void:
 	exchange.state["account"]["positions"]["NGLB"] = {"qty": 100, "avgCost": 18.0}
 	exchange.state["dayIndex"] = 125
 	var price_before := float(exchange.state["companies"]["NCRT"]["last"])
+	var oco := exchange.submit_oco({"ticker": "NCRT", "qty": 10,
+		"takeProfitPrice": price_before * 1.2, "stopPrice": price_before * 0.8})
+	check(oco.get("ok", false), "exit pair was open before the split")
 	_end_session(exchange)
 	eq(int(exchange.state["dayIndex"]), 126, "quarter boundary reached")
 	var cs: Dictionary = exchange.state["companies"]["NCRT"]
@@ -27,6 +30,20 @@ func run() -> void:
 	for action in exchange.state["corporateActions"]:
 		action_types.append(String(action["type"]))
 	check(action_types.has("split"), "split recorded")
+	if oco.get("ok", false):
+		var limit: Dictionary = oco["orders"][0]
+		var stop: Dictionary = oco["orders"][1]
+		var split_book: SmaOrderBook = cs["book"]
+		eq(limit["remaining"], 20, "displayed take-profit shares double after split")
+		eq(stop["remaining"], 20, "stop shares double after split")
+		eq(split_book.resting[0]["price"], limit["limitPrice"], "book uses the adjusted limit price")
+		eq(split_book.resting[0]["remaining"], 20, "book uses the adjusted resting quantity")
+		var target := float(limit["limitPrice"])
+		split_book.set_market_maker(target + 0.01, target + 0.02, 20, 1)
+		exchange._resting_dirty["NCRT"] = true
+		exchange._execute_resting()
+		eq(limit["filledQty"], 20, "adjusted quote closes the entire split position")
+		eq(stop["status"], "cancelled", "take-profit fill cancels the split-adjusted stop")
 
 	# Halt, capital, rights and structural actions use offsets inside a quarter.
 	exchange.state["dayIndex"] = 136

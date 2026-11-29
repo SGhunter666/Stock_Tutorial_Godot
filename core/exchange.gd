@@ -425,6 +425,14 @@ func available_short_shares(ticker: String) -> int:
 	return maxi(0, held - _reserved_quantity(ticker, "closeShort"))
 
 
+func player_executable_price(ticker: String, book_side: String) -> Variant:
+	var cs: Dictionary = state["companies"].get(ticker.to_upper(), {})
+	if cs.is_empty():
+		return null
+	var book: SmaOrderBook = cs["book"]
+	return book.best_ask("player") if book_side == "buy" else book.best_bid("player")
+
+
 func _order_reserve_price(order: Dictionary) -> float:
 	var ticker := String(order.get("ticker", ""))
 	var quote_data := quote(ticker)
@@ -435,7 +443,8 @@ func _order_reserve_price(order: Dictionary) -> float:
 		return float(order.get("stopPrice", 0.0))
 	if order_type == "trailing":
 		return float(quote_data.get("last", 0.0))
-	return float(quote_data.get("ask", 0.0))
+	var ask: Variant = player_executable_price(ticker, "buy")
+	return float(ask if ask != null else order.get("refPrice", 0.0))
 
 
 func available_cash() -> float:
@@ -498,8 +507,7 @@ func submit_order(params: Dictionary) -> Dictionary:
 	var market_price: Variant = null
 	var player_reference := 0.0
 	if order_owner == "player":
-		var quote_data := quote(symbol)
-		var executable: Variant = quote_data.get("ask" if book_side == "buy" else "bid")
+		var executable: Variant = player_executable_price(symbol, book_side)
 		if executable != null:
 			player_reference = float(executable)
 		if order_type == "market":
@@ -586,6 +594,7 @@ func submit_order(params: Dictionary) -> Dictionary:
 	var match_input := {
 		"id": String(order["id"]),
 		"side": book_side,
+		"owner": order_owner,
 		"type": order_type,
 		"limitPrice": order["limitPrice"],
 		"remaining": quantity,
@@ -766,6 +775,8 @@ func _apply_order_fill(order: Dictionary, fill: Dictionary) -> void:
 			return
 		order["fees"] = SmaFormat.round_to(float(order.get("fees", 0.0)) + fee, 2)
 	var filled_before := int(order.get("filledQty", 0))
+	if filled_before == 0 and order.get("owner") == "player":
+		_cancel_opposite_openings(order)
 	var filled_after := filled_before + qty
 	order["filledQty"] = filled_after
 	if filled_after > 0:
@@ -790,6 +801,20 @@ func _apply_order_fill(order: Dictionary, fill: Dictionary) -> void:
 						and sibling["type"] == "stop" and is_live_order(sibling):
 					sibling["qty"] = remaining
 					sibling["remaining"] = remaining
+
+
+func _cancel_opposite_openings(filled_order: Dictionary) -> void:
+	var action := action_for_order(filled_order)
+	if action not in ["openLong", "openShort"]:
+		return
+	var opposite := "openShort" if action == "openLong" else "openLong"
+	var reason := "order.longPosition" if action == "openLong" else "order.shortPosition"
+	for order in state["orders"]:
+		if order["ticker"] != filled_order["ticker"] or order.get("owner") != "player":
+			continue
+		if action_for_order(order) == opposite and is_live_order(order):
+			cancel_order(String(order["id"]))
+			order["reason"] = reason
 
 
 func _has_valid_position_for_order(ticker: String, action: String) -> bool:
@@ -974,6 +999,7 @@ func _activate_pending() -> void:
 			continue
 		order["status"] = "open"
 		if ["stop", "stopLimit", "trailing"].has(String(order["type"])):
+			_has_conditional = true
 			continue
 		var match_input: Dictionary = order.duplicate(true)
 		match_input["side"] = book_side_for_order(order)
@@ -992,12 +1018,8 @@ func _execute_resting() -> void:
 	var tickers: Array = _resting_dirty.keys()
 	_resting_dirty.clear()
 	for ticker in tickers:
-		var results: Array = state["companies"][ticker]["book"].match_resting()
-		for outcome in results:
-			var order := _find_order(String(outcome["order"]["id"]))
-			if order.is_empty():
-				continue
-			_apply_fills(order, outcome["fills"], false, true)
+		var book: SmaOrderBook = state["companies"][ticker]["book"]
+		book.match_resting(_settle_resting_order)
 	if int(state["second"]) % 5 == 0:
 		for order in state["orders"]:
 			if String(order.get("owner", "")) == "player":
@@ -1010,6 +1032,12 @@ func _execute_resting() -> void:
 				order["status"] = "cancelled"
 				order["reason"] = "order.expired"
 				order["active"] = false
+
+
+func _settle_resting_order(order_id: String, fills: Array) -> void:
+	var order := _find_order(order_id)
+	if is_live_order(order):
+		_apply_fills(order, fills, false, true)
 
 
 func _prune_orders() -> void:
@@ -2217,9 +2245,8 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 		if typeof(company) != TYPE_DICTIONARY or typeof(company.get("book", {})) != TYPE_DICTIONARY \
 				or typeof(company.get("series", {})) != TYPE_DICTIONARY:
 			return null
-		for side in ["mmBids", "mmAsks"]:
-			if typeof(company.get("book", {}).get(side, [])) != TYPE_ARRAY:
-				return null
+		if not SmaOrderBook.is_valid_snapshot(company.get("book", {})):
+			return null
 	for order in data.get("orders", []):
 		if not order.has("ticker") or not order.has("id"):
 			return null
@@ -2305,6 +2332,7 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 			continue
 		if String(order.get("status", "")) == "pending":
 			engine._has_pending = true
+			continue
 		elif ["stop", "stopLimit", "trailing"].has(String(order.get("type", ""))):
 			engine._has_conditional = true
 		if String(order.get("type", "")) != "limit":
