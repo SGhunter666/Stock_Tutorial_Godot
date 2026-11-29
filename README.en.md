@@ -1,21 +1,16 @@
 # Stock Market Academy
 
-[![Build, Test & Deploy Web](https://github.com/SGhunter666/Stock_Tutorial_Godot/actions/workflows/deploy-web.yml/badge.svg)](https://github.com/SGhunter666/Stock_Tutorial_Godot/actions/workflows/deploy-web.yml)
+[**Play in your browser**](https://sghunter666.github.io/Stock_Tutorial_Godot/) · [**Download for Windows or macOS**](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) · [简体中文](README.md)
 
-A single-player **16-bit pixel-art** financial education and trading simulation built with **Godot 4** — fusing an interactive Kairosoft-inspired pixel trading floor with a crisp PC-98 CRT terminal, procedural 16-bit FM chiptune music, stepped pixel indicator curves, and segmented LED order-book depth. Players start as a retail investor in a deterministic simulated market, learn trading, risk, options, futures, multi-asset investing, quantitative research, fund management and career decision-making, and follow a complete story arc from apprentice to fund leader.
+Stock Market Academy is a **single-player trading simulator with 16-bit pixel art**. You start as a rookie trader with **$100,000 in virtual cash**. Once the market opens, the clock and the current one-minute candle update each second. Follow quotes and earnings reports, place orders, and review your trading costs, position size, and P&L at the close.
 
-- Version: `beta-15` (100% Full 16-Bit Pixel Edition · 100-Stock Universe, 5-Tier Font Scaling & Web HTML5)
-- **🌐 Play in Browser (No Download)**: <https://sghunter666.github.io/Stock_Tutorial_Godot/> (IndexedDB persistent saves + native browser PNG diploma poster & JSON save import/export)
-- Engine: Godot `4.7+` (tested on `4.7.2`)
-- Renderer: GL Compatibility (integer bitmap font scaling, `NEAREST` filtering, WebGL 2 single-threaded WASM)
-- Languages: Simplified Chinese / English
-- Platforms: Web (HTML5 / WASM), Windows & macOS (all 3 export presets included), Linux from source
-- Repository: <https://github.com/SGhunter666/Stock_Tutorial_Godot>
-- Original project: <https://github.com/SGhunter666/STOCK_Tutorial>
+## Make your first trade
 
-Check [GitHub Releases](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases) for published Windows builds. Download the ZIP, extract it, and open the executable.
+1. Choose **Start a new career**. After the opening story, open the trade ticket from **Today's Task** on the dashboard. You can write down why you want to buy, when you'd exit, and how much you're willing to lose.
+2. Place your first order and check the fill receipt. Choose **Advance to the close**, then review the execution price, fees, and position size against your plan.
+3. After the review, open **Opening Gap** from the dashboard. Make an opening decision in a separate training account, then try a different choice on the same price path.
 
-After reviewing your first trade, open **Opening Gap** from the dashboard. Make an opening decision with the dedicated training account, then compare a different choice on the same price path.
+Trade or study at the Academy to unlock tools for options, futures, and quantitative strategies as you work toward running your own fund. To experiment outside your career, open a separate Sandbox account or replay historical daily prices in the History Lab.
 
 > **Disclaimer**
 >
@@ -28,7 +23,7 @@ After reviewing your first trade, open **Opening Gap** from the dashboard. Make 
 | Item | Count / Content |
 | --- | --- |
 | Simulated stocks | **100 simulated equities** (63 real-world-inspired icons such as `Nvidie`, `TaiSemi`, `Broadkom`, `Berkshyre`, `Eli Lillie`, `Costko` + 37 original issuers across 11 sectors, ≥ 4 per sector) |
-| ETFs | 4: `MKT`, `TECH`, `DIV`, `SMAL` |
+| ETFs | 8 broad-market, growth, dividend, and sector funds |
 | Academy | 32 core units (core + 4 parallel tracks, 85% placement test-out) + 6 branch units = 38 units |
 | Academy stages | 8 |
 | Glossary | 85 terms |
@@ -103,7 +98,7 @@ The default seed is `academy-2026` and the default starting cash is **USD 100,00
 | Page | What it covers |
 | --- | --- |
 | Dashboard | Account snapshot, learning progress, achievements, review and recent activity |
-| Market | Live simulated quotes for 50 stocks and 4 ETFs, search, sector filter, watchlist filter and sector heatmap |
+| Market | Simulated quotes for 100 stocks and 8 ETFs, search, sector filter, watchlist filter and sector heatmap |
 | Watchlist | Every followed ticker, active alerts and triggered alerts, with jump/delete actions |
 | Screener | Filter companies by sector, valuation, dividend yield, market cap, liquidity and today's move |
 | ETF | ETF quotes, NAV, holdings, weights and trading entry |
@@ -169,9 +164,9 @@ The start screen offers:
 The market clock starts automatically after the opening story or when you load a career. It pauses during story dialogue.
 New careers begin with Today’s Task on the dashboard. Write an optional trade plan, place a simulated order, and review its fill, fees, position size and closing cash share.
 
-### Windows build
+### Windows and macOS downloads
 
-Download the Windows ZIP from [GitHub Releases](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases). Extract it and run the EXE. The game's top bar shows the running version.
+Download the ZIP for your platform from the [latest release](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest). Extract it and open the `.exe` on Windows or the `.app` on macOS. The game's top bar shows the version.
 
 ---
 
@@ -207,8 +202,8 @@ Mouse actions:
 
 ### Simulation
 
-- 50 fictional companies across technology, communication, consumer, financials, healthcare, industrials, energy, materials, real estate, utilities and telecom.
-- 4 ETFs whose NAV is derived from component weights.
+- 100 fictional companies across technology, communication, consumer, financials, healthcare, industrials, energy, materials, real estate, utilities and telecom.
+- 8 ETFs whose NAV is derived from component weights.
 - Deterministic seed: the same seed reproduces the same market.
 - 23,400 simulated seconds per trading day, 09:30 to 16:00.
 - Speed from 1× to 60×, pause, step one minute and step one day.
@@ -271,6 +266,10 @@ The academy contains 8 stages, 32 core units and 6 branch units.
 | `TECH` | Innovation Leaders ETF | Technology and innovation leaders |
 | `DIV` | Dividend Income ETF | Dividend income basket |
 | `SMAL` | Small Cap Growth ETF | Small-cap growth basket |
+| `SEMI` | Global Semiconductor & AI ETF | Semiconductors and AI |
+| `HLTH` | BioPharma & MedTech ETF | Biopharma and medical technology |
+| `FINX` | Wall Street Financials ETF | Financial sector |
+| `NRGY` | Energy & Critical Metals ETF | Energy and critical metals |
 
 - ETF prices/NAV are derived from component weights.
 - Each session close marks the fund to NAV and rebuilds the market-maker ladder.
@@ -484,6 +483,8 @@ Typical disk locations:
 ---
 
 ## Tests
+
+[![Build, Test & Deploy Web](https://github.com/SGhunter666/Stock_Tutorial_Godot/actions/workflows/deploy-web.yml/badge.svg)](https://github.com/SGhunter666/Stock_Tutorial_Godot/actions/workflows/deploy-web.yml)
 
 ### Unit tests
 

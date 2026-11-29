@@ -1,21 +1,16 @@
-# Stock Market Academy / 远望交易学院
+# 远望交易学院 · Stock Market Academy
 
-[![Build, Test & Deploy Web](https://github.com/SGhunter666/Stock_Tutorial_Godot/actions/workflows/deploy-web.yml/badge.svg)](https://github.com/SGhunter666/Stock_Tutorial_Godot/actions/workflows/deploy-web.yml)
+[**在线试玩**](https://sghunter666.github.io/Stock_Tutorial_Godot/) · [**下载 Windows / macOS 版**](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) · [English](README.en.md)
 
-一个使用 **Godot 4** 开发的 **16-Bit 经典像素风**单机金融教学与交易模拟游戏。融合「开罗式动态像素交易室」与「PC-98 复古 CRT 交易终端」，内置 16-bit FM 芯片音乐合成器、可点击互动像素大厅与阶梯像素 K 线图。玩家从个人投资者起步，在确定性的模拟市场中学习交易、风控、期权、期货、多资产、量化、基金管理和职业决策，并在一段完整的职场剧情中从学徒成长为基金掌舵人。
+《远望交易学院》是一款 **16-bit 像素风单机交易模拟游戏**。你是一名刚入行的交易员，从 **10 万美元虚拟资金**起步。开盘后，时钟和当前的一分钟 K 线逐秒更新。你可以看行情、读财报、下单，再在收盘后回看这笔交易的成本、仓位和盈亏。
 
-- 当前版本：`beta-15`（100% Full 16-Bit Pixel Edition · 100 只股票全宇宙 + 五档字号调节 + Web 即点即玩）
-- **🌐 在线即点即玩（Web HTML5 版）**：<https://sghunter666.github.io/Stock_Tutorial_Godot/>（浏览器自动通过 IndexedDB 保存进度，支持原生下载像素毕业海报 PNG 与导入/导出存档 JSON）
-- 引擎：Godot `4.7+`（已在 `4.7.2` 测试）
-- 渲染：GL Compatibility（全局整数像素倍率与 `NEAREST` 采样，WebGL 2 单线程 WASM 免跨域头直跑）
-- 语言：简体中文 / English
-- 平台：Web（HTML5 / WASM）、Windows、macOS（内置三平台导出预设）、Linux 可从源码运行
-- 仓库：<https://github.com/SGhunter666/Stock_Tutorial_Godot>
-- 原始项目：<https://github.com/SGhunter666/STOCK_Tutorial>
+## 从第一笔交易开始
 
-在 [GitHub Releases](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases) 查看公开发布的 Windows 版本。下载 ZIP 后解压，再双击游戏程序。
+1. 点击「开始新的职业生涯」。开场剧情结束后，在仪表盘的「今日任务」打开交易台。你可以先写下买入理由、退出条件和最大可接受亏损。
+2. 完成第一笔交易，查看成交回执。点击「推进到收盘」，用实际成交价、手续费和仓位复盘这次决策。
+3. 完成首单复盘后，从仪表盘进入《跳空开盘》。用独立训练账户做一次开盘决策，再用相同的行情试另一种做法。
 
-完成首笔交易的收盘复盘后，在仪表盘进入《跳空开盘》。使用独立训练账户完成开盘决策和收盘复盘，再用相同的行情试一次不同的行动。
+继续职业生涯可以通过交易实践或学院学习逐步解锁进阶工具，接触期权、期货和量化策略，最终经营自己的基金。想自由试策略时，可以用沙盒的独立账户，或在历史实验室回放真实日线场景。
 
 > **免责声明**
 >
@@ -33,11 +28,11 @@
 - [游戏系统](#游戏系统)
 - [存档](#存档)
 - [测试](#测试)
-- [导出 Windows 版本](#导出-windows-版本)
+- [导出 Windows、macOS 和 Web 版本](#导出-windowsmacos-和-web-版本)
 - [项目结构](#项目结构)
 - [数据驱动与扩展](#数据驱动与扩展)
 - [已知边界](#已知边界)
-- [许可证](#许可证)
+- [许可证与第三方致谢](#许可证与第三方致谢)
 - [相关文档](#相关文档)
 
 ---
@@ -47,7 +42,7 @@
 | 项目 | 数量 / 内容 |
 | --- | --- |
 | 模拟股票 | **100 家模拟上市公司**（含 `Nvidie`、`TaiSemi`、`Broadkom`、`Berkshyre`、`Eli Lillie`、`Costko` 等 63 家现实龙头谐音原型 + 37 家原创公司，覆盖 11 个行业且每行业 ≥ 4 家） |
-| ETF | 4 只：`MKT`、`TECH`、`DIV`、`SMAL` |
+| ETF | 8 只，覆盖宽基、成长、股息与行业主题 |
 | 学院课程 | 32 个核心单元（主干 + 4 条并行轨道，支持 85% 跳级考核）+ 6 个分支单元，共 38 个单元 |
 | 课程阶段 | 8 个阶段 |
 | 金融词典 | 85 个词条 |
@@ -122,7 +117,7 @@
 | 页面 | 主要内容 |
 | --- | --- |
 | 仪表盘 | 账户概览、学习进度、成就、复盘与近期动态 |
-| 行情 | 50 家公司与 4 只 ETF 的实时模拟报价、搜索、行业筛选、自选筛选、行业热力图 |
+| 行情 | 100 家公司与 8 只 ETF 的模拟报价、搜索、行业筛选、自选筛选、行业热力图 |
 | 自选与提醒 | 汇总全部自选股、活跃提醒和已触发提醒，支持跳转和删除 |
 | 选股器 | 按行业、估值、股息率、市值、流动性和当日表现筛选公司，筛选条件可保存 |
 | ETF | ETF 报价、净值、成分权重、持仓与交易入口 |
@@ -188,9 +183,9 @@ macOS 如果使用官方应用包：
 开场剧情结束或读档后，模拟行情会自动运行。剧情对话期间时钟暂停。
 新职业从仪表盘的「今日任务」开始。玩家可以先写交易计划，完成第一笔模拟交易后查看成交回执，并在收盘时对照费用、仓位和现金比例完成复盘。
 
-### Windows 可执行文件
+### Windows 和 macOS 下载版
 
-在 [GitHub Releases](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases) 下载当前版本的 Windows ZIP。解压后运行 EXE，游戏顶栏会显示版本号。
+从 [最新发布页](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) 下载对应平台的 ZIP。解压后，Windows 打开 `.exe`，macOS 打开 `.app`。游戏顶栏会显示版本号。
 
 ---
 
@@ -237,8 +232,8 @@ macOS 如果使用官方应用包：
 
 ### 1. 模拟市场
 
-- 50 家虚构公司，覆盖科技、通信、消费、金融、医疗、工业、能源、材料、房地产、公用事业、电信等行业。
-- 4 只 ETF 的净值由成分股加权计算，不独立建模。
+- 100 家虚构公司，覆盖科技、通信、消费、金融、医疗、工业、能源、材料、房地产、公用事业、电信等行业。
+- 8 只 ETF 的净值由成分股加权计算，不独立建模。
 - 确定性随机数：同一种子下行情可复现。
 - 每交易日 23,400 个模拟秒，09:30 开盘、16:00 收盘。
 - 支持 `1×` 到 `60×` 速度、暂停、推进一分钟和推进一天。
@@ -300,7 +295,7 @@ macOS 如果使用官方应用包：
 
 ### 4. ETF
 
-4 只 ETF：
+8 只模拟 ETF。
 
 | 代码 | 名称 | 说明 |
 | --- | --- | --- |
@@ -308,6 +303,10 @@ macOS 如果使用官方应用包：
 | `TECH` | Innovation Leaders ETF | 科技与创新龙头 |
 | `DIV` | Dividend Income ETF | 股息收益组合 |
 | `SMAL` | Small Cap Growth ETF | 小盘成长组合 |
+| `SEMI` | Global Semiconductor & AI ETF | 半导体与人工智能 |
+| `HLTH` | BioPharma & MedTech ETF | 生物医药与医疗科技 |
+| `FINX` | Wall Street Financials ETF | 金融行业 |
+| `NRGY` | Energy & Critical Metals ETF | 能源与关键金属 |
 
 - ETF 价格/净值由成分股权重计算。
 - 每个交易日收盘时按净值重新标记，并重建做市商报价。
@@ -584,6 +583,8 @@ macOS 如果使用官方应用包：
 ---
 
 ## 测试
+
+[![Build, Test & Deploy Web](https://github.com/SGhunter666/Stock_Tutorial_Godot/actions/workflows/deploy-web.yml/badge.svg)](https://github.com/SGhunter666/Stock_Tutorial_Godot/actions/workflows/deploy-web.yml)
 
 项目包含无第三方依赖的无头测试。
 
