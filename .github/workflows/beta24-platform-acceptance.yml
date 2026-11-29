@@ -70,9 +70,17 @@ jobs:
           $build = Join-Path $env:RUNNER_TEMP 'release'
           New-Item -ItemType Directory -Path $build | Out-Null
           $exe = Join-Path $build 'StockMarketAcademy_beta-24.exe'
-          & $env:QA_GODOT --headless --path . --export-release 'Windows Desktop' $exe
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path $exe)) { throw 'Export failed' }
+          $exportLog = Join-Path $build 'export.log'
+          $exportArgs = @('--headless', '--path', '.', '--export-release', '"Windows Desktop"', ('"' + $exe + '"'), '--log-file', ('"' + $exportLog + '"'))
+          $export = Start-Process $env:QA_GODOT -ArgumentList $exportArgs -Wait -PassThru
+          Write-Output (Get-Content $exportLog -Raw)
+          if ($export.ExitCode -ne 0 -or !(Test-Path $exe)) { throw 'Export failed' }
           if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '0.24.0*') { throw 'Package version mismatch' }
+          $zip = Join-Path $build 'StockMarketAcademy_beta-24_windows_x64.zip'
+          Compress-Archive -Path (Join-Path $build '*.exe') -DestinationPath $zip
+          $extracted = Join-Path $build 'extracted'
+          Expand-Archive -Path $zip -DestinationPath $extracted
+          $exe = Join-Path $extracted 'StockMarketAcademy_beta-24.exe'
           $startupLog = Join-Path $build 'startup.log'
           $process = Start-Process $exe -ArgumentList '--quit-after', '120', '--log-file', ('"' + $startupLog + '"') -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Startup failed (exit $($process.ExitCode))" }
@@ -103,8 +111,11 @@ jobs:
           $build = Join-Path $env:RUNNER_TEMP 'acceptance'
           New-Item -ItemType Directory -Path $build | Out-Null
           $exe = Join-Path $build 'Acceptance.exe'
-          & $env:QA_GODOT --headless --path . --export-release 'Windows Desktop' $exe
-          if ($LASTEXITCODE -ne 0 -or !(Test-Path $exe)) { throw 'Acceptance export failed' }
+          $exportLog = Join-Path $build 'export.log'
+          $exportArgs = @('--headless', '--path', '.', '--export-release', '"Windows Desktop"', ('"' + $exe + '"'), '--log-file', ('"' + $exportLog + '"'))
+          $export = Start-Process $env:QA_GODOT -ArgumentList $exportArgs -Wait -PassThru
+          Write-Output (Get-Content $exportLog -Raw)
+          if ($export.ExitCode -ne 0 -or !(Test-Path $exe)) { throw 'Acceptance export failed' }
           $save = Join-Path $build 'career.json'
           $fixture = Join-Path $env:RUNNER_TEMP 'qa_legacy.json'
           foreach ($phase in @('ACCEPTANCE', 'REOPEN')) {
