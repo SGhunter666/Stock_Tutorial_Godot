@@ -73,7 +73,7 @@ jobs:
           $exportLog = Join-Path $build 'export.log'
           $exportArgs = @('--headless', '--path', '.', '--export-release', '"Windows Desktop"', ('"' + $exe + '"'), '--log-file', ('"' + $exportLog + '"'))
           $export = Start-Process $env:QA_GODOT -ArgumentList $exportArgs -Wait -PassThru
-          Write-Output (Get-Content $exportLog -Raw)
+          Get-Content $exportLog -Tail 14
           if ($export.ExitCode -ne 0 -or !(Test-Path $exe)) { throw 'Export failed' }
           if ((Get-Item $exe).VersionInfo.ProductVersion -notlike '0.24.0*') { throw 'Package version mismatch' }
           $zip = Join-Path $build 'StockMarketAcademy_beta-24_windows_x64.zip'
@@ -82,7 +82,7 @@ jobs:
           Expand-Archive -Path $zip -DestinationPath $extracted
           $exe = Join-Path $extracted 'StockMarketAcademy_beta-24.exe'
           $startupLog = Join-Path $build 'startup.log'
-          $process = Start-Process $exe -ArgumentList '--quit-after', '120', '--log-file', ('"' + $startupLog + '"') -Wait -PassThru
+          $process = Start-Process $exe -ArgumentList '--quit-after', '120', '--audio-driver', 'Dummy', '--log-file', ('"' + $startupLog + '"') -Wait -PassThru
           if ($process.ExitCode -ne 0) { throw "Startup failed (exit $($process.ExitCode))" }
           $startup = Get-Content $startupLog -Raw
           Write-Output $startup
@@ -97,9 +97,9 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           config = Path('project.godot')
-          config.write_text(config.read_text().replace('run/main_scene="res://ui/main.tscn"', 'run/main_scene="res://qa_acceptance.tscn"'))
+          config.write_text(config.read_text(encoding="utf-8").replace('run/main_scene="res://ui/main.tscn"', 'run/main_scene="res://qa_acceptance.tscn"'), encoding="utf-8")
           presets = Path('export_presets.cfg')
-          presets.write_text(presets.read_text().replace('include_filter=""', 'include_filter="qa_legacy.json"'))
+          presets.write_text(presets.read_text(encoding="utf-8").replace('include_filter=""', 'include_filter="qa_legacy.json"'), encoding="utf-8")
           PY
           "$QA_GODOT" --headless --path . --import --quit
 
@@ -114,13 +114,13 @@ jobs:
           $exportLog = Join-Path $build 'export.log'
           $exportArgs = @('--headless', '--path', '.', '--export-release', '"Windows Desktop"', ('"' + $exe + '"'), '--log-file', ('"' + $exportLog + '"'))
           $export = Start-Process $env:QA_GODOT -ArgumentList $exportArgs -Wait -PassThru
-          Write-Output (Get-Content $exportLog -Raw)
+          Get-Content $exportLog -Tail 14
           if ($export.ExitCode -ne 0 -or !(Test-Path $exe)) { throw 'Acceptance export failed' }
           $save = Join-Path $build 'career.json'
           $fixture = Join-Path $env:RUNNER_TEMP 'qa_legacy.json'
           foreach ($phase in @('ACCEPTANCE', 'REOPEN')) {
             $log = Join-Path $build "$phase.log"
-            $argsForGame = @('--log-file', ('"' + $log + '"'), '--', ('"' + $save + '"'), ('"' + $fixture + '"'))
+            $argsForGame = @('--audio-driver', 'Dummy', '--log-file', ('"' + $log + '"'), '--', ('"' + $save + '"'), ('"' + $fixture + '"'))
             $process = Start-Process $exe -ArgumentList $argsForGame -Wait -PassThru
             $logs = Get-Content $log -Raw
             Write-Output $logs
