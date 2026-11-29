@@ -46,7 +46,7 @@ func _init() -> void:
 	var failures: Array[String] = []
 	for path in SUITES:
 		var script: Script = load(path)
-		if script == null:
+		if script == null or not script.can_instantiate():
 			failures.append("%s: failed to load suite" % path)
 			continue
 		var suite = script.new()

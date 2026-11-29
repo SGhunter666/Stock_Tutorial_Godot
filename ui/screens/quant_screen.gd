@@ -835,6 +835,11 @@ func _render_live_bots() -> void:
 				"winRate": SmaFormat.pct_plain(float(bot.get("winRatePct", 0.0)), 0),
 			})
 			info.add_child(SmaKit.caption(meta_txt))
+			if bool(bot.get("migratedHolding", false)):
+				info.add_child(SmaKit.caption(I18n.t("bots.migratedHolding")))
+			var error_key := String(bot.get("lastError", ""))
+			if not error_key.is_empty():
+				info.add_child(SmaKit.caption(I18n.t(error_key)))
 			rb.add_child(info)
 
 			var pnl_lbl := SmaKit.label(SmaFormat.signed_money(net_pnl), 14, SmaKit.value_color(net_pnl))

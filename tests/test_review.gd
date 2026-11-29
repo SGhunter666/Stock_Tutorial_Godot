@@ -158,6 +158,32 @@ func run() -> void:
 	var bot_sum := SmaQuantBots.summary(step_res["store"], ex_bot.state["companies"])
 	eq(int(bot_sum["count"]), 1, "summary reports 1 bot")
 	check(int(bot_sum["bots"][0]["holdingQty"]) > 0, "live bot executed real market buy order")
+	var bot_order: Dictionary = ex_bot.state["orders"].back()
+	var bot: Dictionary = step_res["store"]["bots"][0]
+	approx(float(bot["entryPrice"]), float(bot_order.get("avgPrice", 0.0)), 0.0001,
+		"bot uses the exchange's volume-weighted fill price")
+	approx(float(bot["entryFees"]), float(bot_order.get("fees", 0.0)), 0.01,
+		"bot records the exchange's actual entry fees")
+	le(float(bot["holdingQty"]) * float(bot["entryPrice"]) + float(bot["entryFees"]),
+		float(bot["budget"]) + 0.01, "bot fills remain within its cash budget")
+	if int(bot["holdingQty"]) > 1:
+		var desk: SmaOrderBook = ex_bot.state["companies"]["NVDO"]["book"]
+		var new_exit := base_p * 1.1
+		desk.mm_bids = [{"price": new_exit, "size": 1}]
+		var entry_fee_share := SmaFormat.round_to(float(bot["entryFees"]) / int(bot["holdingQty"]), 2)
+		var exit: Dictionary = SmaQuantBots.close_holding(
+			bot, ex_bot, ex_bot.submit_order, 5, "sell", "test")
+		eq(exit.get("qty", 0), 1, "one share closes in a partial liquidation")
+		approx(float(exit.get("pnl", 0.0)), new_exit - float(bot["entryPrice"]) - entry_fee_share
+			- float(exit.get("fee", 0.0)), 0.011, "partial exit accounts for both sides' fees")
+		eq(int(bot["holdingQty"]), int(bot_order.get("filledQty", 0)) - 1,
+			"unfilled quantity stays with the bot")
+	var legacy_store := SmaQuantBots.normalize_store({"bots": [{"id": 7, "ticker": "NVDO",
+		"holdingQty": 4, "entryPrice": 120.0, "realizedPnl": 75.0}]})
+	var legacy_bot: Dictionary = legacy_store["bots"][0]
+	eq(legacy_bot["holdingQty"], 0, "legacy estimates do not allocate manual holdings")
+	check(bool(legacy_bot["paused"]), "legacy bot with estimated shares loads paused")
+	approx(float(legacy_bot["realizedPnl"]), 75.0, 0.001, "historical realized P&L remains")
 
 	describe("beta22-risk-sizer")
 	var rs_long := SmaRiskSizer.calculate(100.0, 95.0, 115.0, 100000.0, 2.0, "buy", 100000.0)

@@ -694,7 +694,7 @@ func _apply_quick_ratio(ratio: float) -> void:
 	var ticker: String = game.selected_ticker
 	var qty := 0
 	if _side == "sell":
-		var held: int = game.exchange.available_shares(ticker)
+		var held: int = game.manual_available_shares(ticker)
 		qty = maxi(1, int(floor(float(held) * ratio))) if held > 0 else 1
 	elif _side == "cover":
 		var short_held: int = game.exchange.available_short_shares(ticker)
@@ -1397,10 +1397,12 @@ func _signed_num(value: float) -> String:
 func _update_position(ticker: String) -> void:
 	var long_position: Dictionary = game.exchange.state["account"]["positions"].get(ticker, {})
 	var short_position: Dictionary = game.exchange.state["account"]["shorts"].get(ticker, {})
-	var key := "%s|%d|%.4f|%d|%.4f" % [
+	var manual_qty: int = game.manual_available_shares(ticker)
+	var key := "%s|%d|%.4f|%d|%.4f|%d" % [
 		ticker,
 		int(long_position.get("qty", 0)), float(long_position.get("avgCost", 0.0)),
 		int(short_position.get("qty", 0)), float(short_position.get("avgPrice", 0.0)),
+		manual_qty,
 	]
 	var quote: Dictionary = game.exchange.quote(ticker)
 	var last := float(quote.get("last", 0.0))
@@ -1427,12 +1429,13 @@ func _update_position(ticker: String) -> void:
 		_position_box.add_child(row)
 		var actions := SmaKit.hbox(6)
 		actions.add_child(SmaKit.hspacer())
-		if qty >= 2:
+		if manual_qty >= 2:
 			var half_btn := SmaKit.button(I18n.t("trade.closeHalf"),
-				_quick_close.bind("sell", int(floor(qty / 2.0))))
+				_quick_close.bind("sell", int(floor(manual_qty / 2.0))))
 			SmaKit.set_small_font(half_btn, 11)
 			actions.add_child(half_btn)
-		var close_btn := SmaKit.button(I18n.t("trade.closeAll"), _quick_close.bind("sell", qty))
+		var close_btn := SmaKit.button(I18n.t("trade.closeAll"), _quick_close.bind("sell", manual_qty))
+		close_btn.disabled = manual_qty == 0
 		SmaKit.set_small_font(close_btn, 11)
 		actions.add_child(close_btn)
 		_position_box.add_child(actions)
@@ -1598,7 +1601,7 @@ func _update_oco(ticker: String, last: float) -> void:
 	var long_qty := int(account["positions"].get(ticker, {}).get("qty", 0))
 	var short_qty := int(account["shorts"].get(ticker, {}).get("qty", 0))
 	var action := "closeLong" if long_qty > 0 else "closeShort"
-	var available: int = game.exchange.available_shares(ticker) if long_qty > 0 \
+	var available: int = game.manual_available_shares(ticker) if long_qty > 0 \
 		else game.exchange.available_short_shares(ticker)
 	_oco_card.visible = available > 0
 	if not _oco_card.visible:
@@ -1684,6 +1687,7 @@ func _on_side(side: String) -> void:
 		_reset_stop_price()
 	_update_available()
 	_update_estimate()
+	_update_risk_sizer(false)
 
 
 func _on_type(order_type: String) -> void:
@@ -1793,14 +1797,15 @@ func set_risk_sizer_open(open: bool) -> void:
 
 
 func _current_risk_calc() -> Dictionary:
-	if game == null or not game.started or game.exchange == null:
+	if game == null or not game.started or game.exchange == null or _side not in ["buy", "short"]:
 		return {}
-	var price := _current_price()
+	var quote: Dictionary = game.exchange.quote(game.selected_ticker)
+	var executable: Variant = quote.get("bid" if _side == "short" else "ask")
+	var price := float(executable if executable != null else quote.get("last", 0.0))
 	var equity: float = float(game.get_equity())
 	var bp: float = float(game.effective_buying_power())
-	var side_for_calc := "short" if _side == "short" else "buy"
 	return SmaRiskSizer.calculate(price, _rr_stop_spin.value, _rr_tp_spin.value,
-		equity, _rr_risk_pct, side_for_calc, bp)
+		equity, _rr_risk_pct, _side, bp)
 
 
 func _update_risk_sizer(reset_levels: bool) -> void:
@@ -1823,6 +1828,11 @@ func _update_risk_sizer(reset_levels: bool) -> void:
 		return
 	var calc := _current_risk_calc()
 	if calc.is_empty():
+		_rr_summary_label.text = I18n.t("riskSizer.openingOnly")
+		_rr_summary_label.add_theme_color_override("font_color", SmaUiTheme.MUTED)
+		_rr_apply_btn.disabled = true
+		_rr_bracket_btn.disabled = true
+		_chart.set_rr_plan({})
 		return
 	if bool(calc.get("ok", false)):
 		_rr_summary_label.text = I18n.t("riskSizer.summary", {
@@ -1859,34 +1869,25 @@ func _submit_risk_bracket() -> void:
 	var calc := _current_risk_calc()
 	if not bool(calc.get("ok", false)) or not bool(calc.get("validTarget", false)):
 		return
-	var qty := int(calc["qty"])
-	var entry_side := "short" if _side == "short" else "buy"
-	var res: Dictionary = game.submit_order({
-		"ticker": game.selected_ticker,
-		"side": entry_side,
-		"type": "market",
-		"qty": qty,
-	})
-	if not bool(res.get("ok", false)):
-		_feedback.text = I18n.t("error.%s" % String(res.get("error", "order.invalid")))
-		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
-		refresh()
-		return
-	var filled := int(res.get("order", {}).get("filledQty", 0))
-	if filled > 0:
-		var oco_res: Dictionary = game.submit_oco({
-			"ticker": game.selected_ticker,
-			"action": "closeShort" if entry_side == "short" else "closeLong",
-			"qty": filled,
-			"takeProfitPrice": float(calc["target"]),
-			"stopPrice": float(calc["stop"]),
-		})
-		if bool(oco_res.get("ok", false)):
-			game.toast(I18n.t("riskSizer.bracketDone", {
-				"qty": filled,
-				"tp": SmaFormat.money(float(calc["target"])),
-				"sl": SmaFormat.money(float(calc["stop"])),
-			}))
+	var res: Dictionary = game.submit_risk_bracket(game.selected_ticker, _side,
+		int(calc["qty"]), float(calc["target"]), float(calc["stop"]))
 	_orders_key = ""
 	_position_key = ""
 	refresh()
+	var error := String(res.get("error", "order.invalid"))
+	if not res.get("ok", false):
+		_feedback.text = I18n.t("error.%s" % error)
+		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
+		return
+	var exposed := int(res["unprotectedQty"])
+	if exposed > 0:
+		_feedback.text = I18n.t("riskSizer.bracketUnprotected", {
+			"qty": exposed, "error": I18n.t("error.%s" % error)})
+		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
+		game.toast(_feedback.text)
+		return
+	_feedback.text = I18n.t("riskSizer.bracketDone", {
+		"filled": int(res["filledQty"]), "protected": int(res["protectedQty"]),
+		"closed": int(res["closedQty"]),
+	})
+	_feedback.add_theme_color_override("font_color", SmaUiTheme.POSITIVE)

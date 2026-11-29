@@ -84,7 +84,7 @@ func best_ask() -> Variant:
 	return best
 
 
-func _ask_liquidity(exclude_id: String) -> Array:
+func _ask_liquidity(exclude_id: String, exclude_owner: String = "") -> Array:
 	var order_levels: Array = []
 	for index in mm_asks.size():
 		var level: Dictionary = mm_asks[index]
@@ -92,6 +92,8 @@ func _ask_liquidity(exclude_id: String) -> Array:
 			"type": "mm", "index": index})
 	for order in resting:
 		if String(order.get("id", "")) == exclude_id:
+			continue
+		if exclude_owner != "" and order.get("owner", "") == exclude_owner:
 			continue
 		if String(order.get("side", "")) != "sell" or int(order.get("remaining", 0)) <= 0:
 			continue
@@ -101,7 +103,7 @@ func _ask_liquidity(exclude_id: String) -> Array:
 	return order_levels
 
 
-func _bid_liquidity(exclude_id: String) -> Array:
+func _bid_liquidity(exclude_id: String, exclude_owner: String = "") -> Array:
 	var order_levels: Array = []
 	for index in mm_bids.size():
 		var level: Dictionary = mm_bids[index]
@@ -109,6 +111,8 @@ func _bid_liquidity(exclude_id: String) -> Array:
 			"type": "mm", "index": index})
 	for order in resting:
 		if String(order.get("id", "")) == exclude_id:
+			continue
+		if exclude_owner != "" and order.get("owner", "") == exclude_owner:
 			continue
 		if String(order.get("side", "")) != "buy" or int(order.get("remaining", 0)) <= 0:
 			continue
@@ -118,15 +122,36 @@ func _bid_liquidity(exclude_id: String) -> Array:
 	return order_levels
 
 
+## Size a market buy against the same executable ladder used for matching.
+func buy_quantity_for_budget(budget: float, fee_bps: float, exclude_owner: String) -> int:
+	var left := budget
+	var total := 0
+	for level in _ask_liquidity("", exclude_owner):
+		var price := float(level["price"])
+		if price <= 0.0:
+			continue
+		var qty := mini(int(level["size"]), int(floor(left / (price * (1.0 + fee_bps / 10000.0)))))
+		var fee := _round(qty * price * fee_bps / 10000.0)
+		if qty * price + fee > left:
+			qty -= 1
+			fee = _round(qty * price * fee_bps / 10000.0)
+		if qty <= 0:
+			continue
+		total += qty
+		left -= qty * price + fee
+	return total
+
+
 ## Matches an order against the book. Returns real fills plus the unfilled
 ## remainder; the caller decides whether the remainder rests.
 func match_order(order: Dictionary) -> Dictionary:
 	var buys := String(order.get("side", "")) == "buy"
+	var exclude_owner := String(order.get("excludeOwner", ""))
 	var liquidity: Array
 	if buys:
-		liquidity = _ask_liquidity(String(order.get("id", "")))
+		liquidity = _ask_liquidity(String(order.get("id", "")), exclude_owner)
 	else:
-		liquidity = _bid_liquidity(String(order.get("id", "")))
+		liquidity = _bid_liquidity(String(order.get("id", "")), exclude_owner)
 	var is_market := String(order.get("type", "market")) == "market"
 	var limit := -INF if not buys else INF
 	if not is_market:

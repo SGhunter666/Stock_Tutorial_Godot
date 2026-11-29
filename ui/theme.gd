@@ -155,13 +155,13 @@ static func _load_pixel_font(res_path: String, sys_fallback: Font) -> Font:
 		if raw.load_dynamic_font(ProjectSettings.globalize_path(res_path)) == OK:
 			file = raw
 	if file == null:
-		return sys_fallback
+		return sys_fallback if sys_fallback != null else ThemeDB.fallback_font
 	file.antialiasing = TextServer.FONT_ANTIALIASING_NONE
 	file.hinting = TextServer.HINTING_NONE
 	file.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
 	file.multichannel_signed_distance_field = false
 	file.oversampling = 1.0
-	file.allow_system_fallback = true
+	file.allow_system_fallback = sys_fallback != null
 	if sys_fallback != null:
 		file.fallbacks = [sys_fallback]
 	return file
@@ -170,22 +170,25 @@ static func _load_pixel_font(res_path: String, sys_fallback: Font) -> Font:
 static func _ensure_pixel_fonts() -> void:
 	if _pixel_font_12 != null and _pixel_font_10 != null and _pixel_font_scaled != null:
 		return
-	var sys := SystemFont.new()
-	sys.font_names = PackedStringArray([
-		"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
-		"Noto Sans CJK SC", "Apple Symbols", "sans-serif",
-	])
-	sys.allow_system_fallback = true
-	sys.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	var sys: SystemFont
+	var sys_smooth: SystemFont
+	if DisplayServer.get_name() != "headless":
+		sys = SystemFont.new()
+		sys.font_names = PackedStringArray([
+			"PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+			"Noto Sans CJK SC", "Apple Symbols", "sans-serif",
+		])
+		sys.allow_system_fallback = true
+		sys.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+		sys_smooth = SystemFont.new()
+		sys_smooth.font_names = sys.font_names
+		sys_smooth.allow_system_fallback = true
+		sys_smooth.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 	_pixel_font_10 = _load_pixel_font(
 		"res://assets/fonts/fusion-pixel-10px-proportional-zh_hans.ttf", sys)
 	_pixel_font_12 = _load_pixel_font(
 		"res://assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf", sys)
 
-	var sys_smooth := SystemFont.new()
-	sys_smooth.font_names = sys.font_names
-	sys_smooth.allow_system_fallback = true
-	sys_smooth.antialiasing = TextServer.FONT_ANTIALIASING_GRAY
 	var smooth := _load_pixel_font(
 		"res://assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf", sys_smooth)
 	if smooth is FontFile:

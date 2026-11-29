@@ -499,9 +499,11 @@ func submit_order(params: Dictionary) -> Dictionary:
 	var player_reference := 0.0
 	if order_owner == "player":
 		var quote_data := quote(symbol)
-		player_reference = float(quote_data.get("ask") if book_side == "buy" else quote_data.get("bid"))
+		var executable: Variant = quote_data.get("ask" if book_side == "buy" else "bid")
+		if executable != null:
+			player_reference = float(executable)
 		if order_type == "market":
-			market_price = quote_data.get("ask") if book_side == "buy" else quote_data.get("bid")
+			market_price = executable
 	elif order_type == "market":
 		market_price = cs["book"].best_ask() if book_side == "buy" else cs["book"].best_bid()
 	var reference_price := 0.0
@@ -570,6 +572,8 @@ func submit_order(params: Dictionary) -> Dictionary:
 		order["stopPrice"] = SmaFormat.round_to(
 			reference_price * (1.0 - float(order["trailPct"])) if book_side == "sell"
 			else reference_price * (1.0 + float(order["trailPct"])), 2)
+	if int(params.get("botId", 0)) > 0:
+		order["botId"] = int(params["botId"])
 	state["nextOrderId"] = int(state["nextOrderId"]) + 1
 	state["orders"].append(order)
 	if bool(params.get("pending", false)):
@@ -586,6 +590,8 @@ func submit_order(params: Dictionary) -> Dictionary:
 		"limitPrice": order["limitPrice"],
 		"remaining": quantity,
 	}
+	if bool(params.get("excludeSelf", false)):
+		match_input["excludeOwner"] = order_owner
 	var result: Dictionary = cs["book"].match_order(match_input)
 	_apply_fills(order, result["fills"], true, false)
 	if order["type"] == "market" and int(order["remaining"]) > 0 and String(order["reason"]).is_empty():
@@ -628,6 +634,15 @@ func _cancel_oco_siblings(order: Dictionary) -> void:
 		sibling["active"] = false
 
 
+static func valid_oco_prices(action: String, take_profit: float, stop: float) -> bool:
+	if not is_finite(take_profit) or not is_finite(stop):
+		return false
+	var tp := SmaFormat.round_to(take_profit, 2)
+	var sl := SmaFormat.round_to(stop, 2)
+	return tp > 0.0 and sl > 0.0 and (
+		(action == "closeLong" and sl < tp) or (action == "closeShort" and sl > tp))
+
+
 func submit_oco(params: Dictionary) -> Dictionary:
 	var symbol := String(params.get("ticker", "")).to_upper()
 	var cs: Dictionary = state["companies"].get(symbol, {})
@@ -637,10 +652,7 @@ func submit_oco(params: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "order.invalid"}
 	var take_profit := float(params.get("takeProfitPrice", 0.0))
 	var stop := float(params.get("stopPrice", 0.0))
-	if not is_finite(take_profit) or not is_finite(stop) or take_profit <= 0.0 or stop <= 0.0:
-		return {"ok": false, "error": "order.oco"}
-	var inverted := (stop <= take_profit) if action == "closeShort" else (stop >= take_profit)
-	if inverted:
+	if not valid_oco_prices(action, take_profit, stop):
 		return {"ok": false, "error": "order.oco"}
 	var available := available_short_shares(symbol) if action == "closeShort" else available_shares(symbol)
 	if quantity > available:
@@ -650,19 +662,22 @@ func submit_oco(params: Dictionary) -> Dictionary:
 	var first := submit_order({
 		"ticker": symbol, "side": "cover" if action == "closeShort" else "sell",
 		"action": action, "type": "limit", "qty": quantity,
-		"limitPrice": take_profit, "ocoGroup": group,
+		"limitPrice": take_profit, "ocoGroup": group, "excludeSelf": true,
 	})
 	if not bool(first["ok"]):
 		return first
 	if String(first["order"]["status"]) == "filled":
 		return {"ok": true, "orders": [first["order"]], "ocoGroup": group}
+	if not is_live_order(first["order"]):
+		return {"ok": false, "error": "order.oco", "closedQty": int(first["order"]["filledQty"])}
 	var second := submit_order({
 		"ticker": symbol, "side": "cover" if action == "closeShort" else "sell",
-		"action": action, "type": "stop", "qty": quantity,
+		"action": action, "type": "stop", "qty": int(first["order"]["remaining"]),
 		"stopPrice": stop, "ocoGroup": group, "skipAvailability": true,
 	})
 	if not bool(second["ok"]):
 		cancel_order(String(first["order"]["id"]))
+		second["closedQty"] = int(first["order"]["filledQty"])
 		return second
 	return {"ok": true, "orders": [first["order"], second["order"]], "ocoGroup": group}
 
@@ -749,6 +764,7 @@ func _apply_order_fill(order: Dictionary, fill: Dictionary) -> void:
 		fee = SmaFormat.round_to(qty * price * fee_bps / 10000.0, 2)
 		if not _apply_account_fill(order, qty, price, fee):
 			return
+		order["fees"] = SmaFormat.round_to(float(order.get("fees", 0.0)) + fee, 2)
 	var filled_before := int(order.get("filledQty", 0))
 	var filled_after := filled_before + qty
 	order["filledQty"] = filled_after
@@ -762,6 +778,18 @@ func _apply_order_fill(order: Dictionary, fill: Dictionary) -> void:
 	var remaining := int(order["qty"]) - filled_after
 	order["remaining"] = remaining
 	order["status"] = "filled" if remaining <= 0 else "partiallyFilled"
+	# A resting take-profit can also fill as the incoming order's counterparty.
+	# Its conditional sibling must protect only the shares still open.
+	var group := String(order.get("ocoGroup", ""))
+	if not group.is_empty() and order["type"] == "limit":
+		if remaining <= 0:
+			_cancel_oco_siblings(order)
+		else:
+			for sibling in state["orders"]:
+				if sibling != order and sibling.get("ocoGroup", "") == group \
+						and sibling["type"] == "stop" and is_live_order(sibling):
+					sibling["qty"] = remaining
+					sibling["remaining"] = remaining
 
 
 func _has_valid_position_for_order(ticker: String, action: String) -> bool:
@@ -836,6 +864,8 @@ func _apply_account_fill(order: Dictionary, qty: int, price: float, fee: float) 
 		"day": int(state["dayIndex"]), "second": int(state["second"]),
 		"date": _date_text(), "time": _clock_text(),
 	}
+	if order.has("botId"):
+		trade["botId"] = order["botId"]
 	account["trades"].append(trade)
 	if account["trades"].size() > ACCOUNT_TRADE_LIMIT:
 		account["trades"] = account["trades"].slice(
@@ -864,7 +894,8 @@ func _process_conditional_orders() -> void:
 			continue
 		if not ["stop", "stopLimit", "trailing"].has(String(order.get("type", ""))):
 			continue
-		if String(order.get("status", "")) != "open" or order.get("active", true) == false:
+		var oco_stop: bool = order["type"] == "stop" and not String(order.get("ocoGroup", "")).is_empty()
+		if not is_live_order(order) or (order["status"] != "open" and not oco_stop):
 			continue
 		still_open = true
 		if is_trading_halted(String(order["ticker"])):
@@ -884,7 +915,22 @@ func _process_conditional_orders() -> void:
 				float(order["trailBest"]) * (1.0 - float(order["trailPct"])) if side == "sell"
 				else float(order["trailBest"]) * (1.0 + float(order["trailPct"])), 2)
 		var triggered := last >= float(order["stopPrice"]) if side == "buy" else last <= float(order["stopPrice"])
-		if not triggered:
+		var retry_stop: bool = oco_stop and order.has("triggeredAt")
+		if not triggered and not retry_stop:
+			continue
+		if oco_stop:
+			if not retry_stop:
+				order["triggeredAt"] = {"day": int(state["dayIndex"]),
+					"second": int(state["second"]), "price": SmaFormat.round_to(last, 2)}
+				_cancel_oco_siblings(order)
+			var market := {"id": order["id"], "side": side, "type": "market", "excludeOwner": "player",
+				"remaining": int(order["qty"]) - int(order["filledQty"])}
+			order["reason"] = ""
+			var matched: Dictionary = cs["book"].match_order(market)
+			_apply_fills(order, matched["fills"])
+			if int(order["remaining"]) > 0 and String(order["reason"]) == "insufficientLiquidity":
+				order["active"] = true
+				order["status"] = "partiallyFilled" if int(order["filledQty"]) > 0 else "open"
 			continue
 		order["triggeredAt"] = {"day": int(state["dayIndex"]),
 			"second": int(state["second"]), "price": SmaFormat.round_to(last, 2)}
@@ -1663,7 +1709,7 @@ func buy_option(ticker: String, option_type: String, strike: float, expiry_day: 
 
 
 func sell_option(ticker: String, option_type: String, strike: float, expiry_day: int,
-		qty: int) -> Dictionary:
+		qty: int, covered_shares: int = -1) -> Dictionary:
 	var chain := option_chain(ticker)
 	var contract := SmaOptions.find_contract(chain, option_type, strike, expiry_day)
 	if contract.is_empty():
@@ -1676,7 +1722,7 @@ func sell_option(ticker: String, option_type: String, strike: float, expiry_day:
 		if strike * SmaOptions.CONTRACT_SIZE * quantity > cash_room + 0.000000001:
 			return {"ok": false, "error": "error.insufficientOptionCollateral"}
 	else:
-		var covered := available_covered_shares(ticker)
+		var covered := available_covered_shares(ticker) if covered_shares < 0 else covered_shares
 		var naked := maxi(0, quantity - int(floor(float(covered) / float(SmaOptions.CONTRACT_SIZE))))
 		var spot := float(quote(ticker).get("last", 0.0))
 		if float(naked) * spot * SmaOptions.CONTRACT_SIZE * 0.2 > cash_room + 0.000000001:

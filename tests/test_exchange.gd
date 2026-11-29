@@ -93,6 +93,29 @@ func run() -> void:
 	var first_id := String(oco["orders"][0]["id"])
 	oco_exchange.cancel_order(first_id)
 	eq(oco_exchange.open_order_rows("player").size(), 0, "cancelling one leg cancels the sibling")
+	var test_book: SmaOrderBook = oco_exchange.state["companies"]["VISO"]["book"]
+	var take_profit := oco_reference * 1.2
+	test_book.mm_bids = [{"price": take_profit + 1.0, "size": 2}]
+	var partial_oco := oco_exchange.submit_oco({"ticker": "VISO", "qty": 10,
+		"takeProfitPrice": take_profit, "stopPrice": oco_reference * 1.1})
+	check(partial_oco.get("ok", false), "OCO can start with a partial take-profit fill")
+	var partial_orders: Array = partial_oco.get("orders", [])
+	if partial_orders.size() == 2:
+		eq(partial_orders[0]["remaining"], 8, "remaining take-profit covers eight shares")
+		eq(partial_orders[1]["qty"], 8, "stop excludes shares already closed by take-profit")
+		oco_exchange.state["companies"]["VISO"]["last"] = oco_reference
+		test_book.mm_bids = [{"price": oco_reference * 0.98, "size": 3}]
+		oco_exchange._process_conditional_orders()
+		eq(partial_orders[1]["filledQty"], 3, "triggered stop executes part of the order")
+		check(oco_exchange.is_live_order(partial_orders[1]), "rest of triggered OCO stop stays active")
+		eq(partial_orders[0]["status"], "cancelled", "trigger cancels the take-profit")
+		oco_exchange.state["companies"]["VISO"]["last"] = take_profit + 1.0
+		test_book.mm_bids = [{"price": oco_reference * 0.99, "size": 5}]
+		oco_exchange._process_conditional_orders()
+		eq(partial_orders[1]["filledQty"], 8, "stop retries residual once liquidity returns")
+		eq(oco_exchange.open_order_rows("player").size(), 0, "OCO leaves no live order after all shares exit")
+	else:
+		check(false, "partially executed OCO assigns two legs")
 
 	describe("exchange-determinism")
 	var left := SmaExchange.new("repeatable", 100000.0)

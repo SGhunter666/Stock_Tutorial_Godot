@@ -1,5 +1,12 @@
 # Changelog
 
+## beta-23
+
+- 「下单＋挂 OCO」限定买入和做空。保护单按实际成交股数挂出，界面显示未受保护或已经平仓的股数。
+- 量化机器人使用成交均价和手续费记账。手动持仓与各机器人份额独立，未完全平仓的机器人会暂停并保留剩余持股。旧档中由机器人估算的份额归入手动持仓。
+- 收盘自动存档包含已结算的职业、挑战、基金和机器人状态，并保留最新收盘战报。
+- 游戏顶栏显示运行版本。Windows、macOS 和 Web 的发布包名从项目版本读取。
+
 ## beta-22
 
 - **四大旗舰可玩性与专业工具大升级（`core/quant_bots.gd` + `core/risk_sizer.gd` + `core/journal.gd` + `core/flash_trainer.gd` + `core/office.gd` + `ui/components/command_palette.gd` + `ui/screens/flash_trainer_screen.gd`）**：

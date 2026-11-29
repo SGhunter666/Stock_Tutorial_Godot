@@ -190,13 +190,7 @@ macOS 如果使用官方应用包：
 
 ### Windows 可执行文件
 
-已导出的版本位于：
-
-```text
-build/windows/StockMarketAcademy_beta-03.1.exe
-```
-
-该目录在 `.gitignore` 中，不会提交到 Git。
+在 [GitHub Releases](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases) 下载当前版本的 Windows ZIP。解压后运行 EXE，游戏顶栏会显示版本号。
 
 ---
 
@@ -640,25 +634,15 @@ macOS 官方应用包示例：
 
 ---
 
-## 导出 Windows 与 macOS 版本
+## 导出 Windows、macOS 和 Web 版本
 
-仓库已在 `export_presets.cfg` 中内置 **`Windows Desktop`** 与 **`macOS`** 双平台导出预设（像素图标均已锁定无损最近邻插值 `icon_interpolation = 0`）：
+安装 Godot 4.7.2 的对应导出模板，然后在项目根目录运行：
 
 ```bash
-# 导出 Windows 独立单文件 EXE
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path . \
-  --export-release "Windows Desktop" build/windows/StockMarketAcademy_beta-11.exe
-
-# 导出 macOS Universal (.app 压缩包)
-/Applications/Godot.app/Contents/MacOS/Godot --headless --path . \
-  --export-release "macOS" build/macos/StockMarketAcademy_beta-11.zip
+bash tools/export_release.sh /Applications/Godot.app/Contents/MacOS/Godot
 ```
 
-注意事项：
-
-- 需要先在 Godot 中安装对应版本的导出模板（`4.7.2.stable`）。
-- `build/` 已加入 `.gitignore`，不会提交到仓库。
-- 当前版本号来自 `project.godot` 的 `config/version = "beta-11"`。
+三个 ZIP 输出到 `build/releases/`。文件名与游戏顶栏都读取 `project.godot` 中的版本号。
 
 ---
 
@@ -802,6 +786,6 @@ macOS 官方应用包示例：
 
 ---
 
-- **版本**：`beta-11`
+- **版本**：见 `project.godot` 和游戏顶栏
 - **引擎**：Godot 4.7+
 - **语言**：简体中文 / English

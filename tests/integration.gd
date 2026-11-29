@@ -1125,6 +1125,8 @@ func _ready() -> void:
 	_check_live_trade_clock(main, failures)
 	await _check_pixel_beta10(main, failures)
 	await _check_pixel_beta12(main, failures)
+	_check_beta23_orders(main, failures)
+	_check_beta23_close_save(failures)
 
 	if failures.is_empty():
 		print("INTEGRATION OK equity=%.2f day=%d stories=%d" % [
@@ -1138,6 +1140,93 @@ func _ready() -> void:
 		SmaSaveService.clear(Game.save_path)
 		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_beta23_orders(main: SmaMain, failures: Array[String]) -> void:
+	if not Game.start_sandbox(100000.0, "integration-beta23", "normal").get("ok", false):
+		failures.append("could not start beta-23 trade test sandbox")
+		return
+	Game.set_paused(true)
+	main.navigate("trade")
+	var trade: SmaTradeScreen = main._screens["trade"]
+	trade.set_risk_sizer_open(true)
+	for side in ["sell", "cover"]:
+		trade._side_buttons[side].pressed.emit()
+		if not trade._rr_bracket_btn.disabled:
+			failures.append("risk bracket remained available on %s" % side)
+		trade._rr_bracket_btn.pressed.emit()
+	if not Game.exchange.state["account"]["trades"].is_empty():
+		failures.append("a close-side risk button opened a position")
+	for setup in [["APLA", "buy", "closeLong"], ["NVDO", "short", "closeShort"]]:
+		var ticker := String(setup[0])
+		var side := String(setup[1])
+		var quote := Game.exchange.quote(ticker)
+		var last := float(quote["last"])
+		var book: SmaOrderBook = Game.exchange.state["companies"][ticker]["book"]
+		if side == "buy":
+			book.mm_asks = [{"price": float(quote["ask"]), "size": 3}]
+		else:
+			book.mm_bids = [{"price": float(quote["bid"]), "size": 3}]
+		var levels := SmaRiskSizer.default_levels(last, side)
+		var open := Game.submit_risk_bracket(ticker, side, 10, levels["target"], levels["stop"])
+		if open.get("filledQty", 0) != 3 or open.get("protectedQty", 0) != 3:
+			failures.append("partial %s entry did not protect exactly the three filled shares" % side)
+		var legs := 0
+		for order: Dictionary in Game.exchange.state["orders"]:
+			if order["ticker"] == ticker and Game.exchange.is_live_order(order):
+				if order["action"] == setup[2] and order["qty"] == 3:
+					legs += 1
+		if legs != 2:
+			failures.append("incorrect OCO legs for %s bracket" % side)
+
+	Game.submit_order({"ticker": "MSFY", "side": "buy", "type": "market", "qty": 5})
+	var company: Dictionary = Game.exchange.state["companies"]["MSFY"]
+	var current := float(company["last"])
+	for i in 25:
+		company["series"]["daily"][-25 + i]["c"] = current * (0.7 + i * 0.01)
+	var store := Game._quant_bots_store()
+	for i in 2:
+		store = SmaQuantBots.deploy(store, "MSFY", "ma_cross", 5000.0, 6.0, 2, 0)["store"]
+	Game._save_quant_bots_store(store)
+	Game.run_quant_bots_step()
+	var bots: Array = Game.quant_bots_summary()["bots"]
+	var held_by_second := int(bots[1]["holdingQty"])
+	if held_by_second <= 0 or int(bots[0]["holdingQty"]) <= 0 or Game.manual_available_shares("MSFY") != 5:
+		failures.append("manual and bot shares were not tracked separately")
+	if Game.submit_order({"ticker": "MSFY", "side": "sell", "qty": 6}).get("ok", false):
+		failures.append("manual sell was allowed to use bot shares")
+	company["haltedUntilDay"] = Game.get_day()
+	if Game.remove_quant_bot(1) or Game.quant_bots_summary()["count"] != 2:
+		failures.append("bot with a rejected liquidation was removed")
+	company["haltedUntilDay"] = null
+	if not Game.remove_quant_bot(1) or Game.get_position_qty("MSFY") != 5 + held_by_second:
+		failures.append("bot liquidation changed another bot or manual shares")
+	Game.exit_sandbox()
+
+
+func _check_beta23_close_save(failures: Array[String]) -> void:
+	var close_day := SmaCareer.SALARY_INTERVAL - 1
+	Game.exchange.state["dayIndex"] = close_day
+	Game.exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+	Game._last_day = close_day
+	Game.career["rank"] = 5
+	Game.career["salaryPaidDay"] = 0
+	Game.fund["lastFeeDay"] = 0
+	var checkpoints: Array = []
+	var saved := func(): checkpoints.append(SmaSaveService.read(Game.save_path))
+	Game.game_saved.connect(saved)
+	Game._advance_steps(1)
+	Game.game_saved.disconnect(saved)
+	var snapshot := SmaSaveService.read(Game.save_path)
+	if checkpoints.size() != 1 or int(snapshot.get("career", {}).get("salaryPaidDay", -1)) != close_day + 1:
+		failures.append("the closing save did not include salary in its only checkpoint")
+	if int(snapshot.get("fund", {}).get("lastFeeDay", -1)) != close_day + 1:
+		failures.append("the closing save did not include fund settlement")
+	var income := float(Game.exchange.state["account"].get("careerIncome", 0.0))
+	if not Game.load_game() or not Game.load_game() \
+			or float(Game.exchange.state["account"].get("careerIncome", 0.0)) != income \
+			or int(Game.last_close_recap.get("closedDay", -1)) != close_day:
+		failures.append("loading the close changed career income or lost the closing recap")
 
 
 func _check_pixel_beta10(main: SmaMain, failures: Array[String]) -> void:

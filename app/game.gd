@@ -82,6 +82,7 @@ var _story_pause := false
 var _fast_forward_remaining := 0
 var _fast_forward_total := 1
 var _fast_forward_active := false
+var _settling_session := false
 
 
 func _ready() -> void:
@@ -222,12 +223,16 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 			for fill in exchange.last_player_fills:
 				_record_intro_fill(fill)
 			fills.append_array(exchange.last_player_fills)
+	exchange.clear_player_fills()
+	var day_after := int(exchange.state["dayIndex"])
+	var session_closed := day_after != _last_day
+	_settling_session = session_closed
+	if session_closed or not fills.is_empty():
+		_reconcile_quant_bots()
 	for fill in fills:
 		_emit_trade_fill(fill)
-	var day_after := int(exchange.state["dayIndex"])
-	if day_after != _last_day:
+	if session_closed:
 		_last_day = day_after
-		day_closed.emit(day_after)
 		var early_assignments: Array = exchange.state.get("earlyAssignments", [])
 		if not early_assignments.is_empty():
 			toast_requested.emit(I18n.t("toast.optionAssignedEarly", {
@@ -268,7 +273,6 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 			academy_changed.emit()
 		if narrative != null:
 			narrative.handle_event("day_closed", {"day": day_after})
-		save_game(false)
 		academy_sync_practice()
 		_check_challenges()
 		_advance_career()
@@ -290,6 +294,11 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 	if not fills.is_empty():
 		state_changed.emit("trade")
 		academy_sync_practice()
+	if session_closed:
+		_settling_session = false
+		if save_game(false):
+			_autosave_accum = 0.0
+		day_closed.emit(day_after)
 
 
 func _emit_trade_fill(fill: Dictionary) -> void:
@@ -945,10 +954,16 @@ func _order_reduces_position(ticker: String, params: Dictionary) -> bool:
 	return false
 
 
-func submit_order(params: Dictionary) -> Dictionary:
+func _reject_order(error: String) -> Dictionary:
+	last_error = error
+	order_rejected.emit(error)
+	return {"ok": false, "error": error}
+
+
+func _execute_stock_order(params: Dictionary, bot_trade: bool = false) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
-	var ticker := String(params.get("ticker", ""))
+	var ticker := String(params.get("ticker", "")).to_upper()
 	if not _order_reduces_position(ticker, params):
 		var lock_error := _market_lock_error(ticker)
 		if not lock_error.is_empty():
@@ -956,23 +971,39 @@ func submit_order(params: Dictionary) -> Dictionary:
 	var tool_error := _order_tool_error(ticker, params)
 	if not tool_error.is_empty():
 		return tool_error
-	var fill_start := exchange.last_player_fills.size()
-	var result := exchange.submit_order(params)
+	var action := SmaExchange.resolve_order_action(
+		String(params.get("side", "")), String(params.get("action", "")))
+	if action == "closeLong" and not bot_trade and int(params.get("qty", 0)) > manual_available_shares(ticker):
+		return _reject_order("order.insufficientShares")
+	var order := params
+	if bot_trade:
+		order = params.duplicate()
+		order["excludeSelf"] = true
+	var result := exchange.submit_order(order)
 	if not bool(result.get("ok", false)):
-		last_error = String(result.get("error", "order.invalid"))
-		order_rejected.emit(last_error)
-		exchange.clear_player_fills()
-		return result
+		_reject_order(String(result.get("error", "order.invalid")))
+	return result
+
+
+func _finish_stock_orders(fill_start: int, reason: String = "order", save_always: bool = false) -> void:
 	var fills: Array = exchange.last_player_fills.slice(fill_start)
 	exchange.clear_player_fills()
 	for fill in fills:
 		_record_intro_fill(fill)
 		_emit_trade_fill(fill)
 	if not fills.is_empty():
-		save_game(false)
 		academy_sync_practice()
+	if save_always or not fills.is_empty():
+		save_game(false)
 	_sync_achievements()
-	state_changed.emit("order")
+	state_changed.emit(reason)
+
+
+func submit_order(params: Dictionary) -> Dictionary:
+	var fill_start := exchange.last_player_fills.size() if exchange != null else 0
+	var result := _execute_stock_order(params)
+	if bool(result.get("ok", false)):
+		_finish_stock_orders(fill_start)
 	return result
 
 
@@ -1009,7 +1040,8 @@ func available_option_cash() -> float:
 func available_covered_shares(ticker: String) -> int:
 	if exchange == null:
 		return 0
-	return exchange.available_covered_shares(ticker)
+	return maxi(0, exchange.available_covered_shares(ticker)
+		- SmaQuantBots.assigned_shares(_stored_quant_bots(), ticker.to_upper()))
 
 
 func buy_option(ticker: String, option_type: String, strike: float, expiry_day: int,
@@ -1078,6 +1110,7 @@ func exercise_option(key: String, qty: int) -> Dictionary:
 		last_error = String(result.get("error", "exchange.error.option.noPosition"))
 		order_rejected.emit(last_error)
 		return result
+	_reconcile_quant_bots()
 	save_game(false)
 	academy_sync_practice()
 	if narrative != null:
@@ -1097,7 +1130,8 @@ func sell_option(ticker: String, option_type: String, strike: float, expiry_day:
 		return {"ok": false, "error": "error.optionsLocked"}
 	if not academy_is_tool_unlocked("options.sell"):
 		return {"ok": false, "error": "error.optionsSellLocked"}
-	var result := exchange.sell_option(ticker, option_type, strike, expiry_day, qty)
+	var result := exchange.sell_option(ticker, option_type, strike, expiry_day, qty,
+		available_covered_shares(ticker))
 	if not bool(result.get("ok", false)):
 		last_error = String(result.get("error", "error.insufficientOptionCollateral"))
 		order_rejected.emit(last_error)
@@ -1133,7 +1167,7 @@ func open_option_strategy(strategy_id: String, ticker: String, expiry_days: int,
 	var epsilon := 0.000000001
 	match strategy_id:
 		"coveredCall":
-			if exchange.available_covered_shares(ticker) < SmaOptions.CONTRACT_SIZE * quantity:
+			if available_covered_shares(ticker) < SmaOptions.CONTRACT_SIZE * quantity:
 				return {"ok": false, "error": "error.needCoveredShares"}
 		"cashSecuredPut":
 			var put: Dictionary = strategy["legs"][0]["contract"]
@@ -1364,15 +1398,34 @@ func claim_office_interaction(kind: String) -> Dictionary:
 	return {"ok": true, "alreadyClaimed": false, "xp": gained}
 
 
+func _stored_quant_bots() -> Dictionary:
+	var stored: Variant = academy.get("milestones", {}).get("quantBots", {})
+	return stored if stored is Dictionary else {}
+
+
 func _quant_bots_store() -> Dictionary:
-	var milestones: Dictionary = academy.get("milestones", {})
-	return SmaQuantBots.normalize_store(milestones.get("quantBots", {}))
+	return SmaQuantBots.normalize_store(_stored_quant_bots())
 
 
 func _save_quant_bots_store(store: Dictionary) -> void:
 	var milestones: Dictionary = academy.get("milestones", {})
 	milestones["quantBots"] = store
 	academy["milestones"] = milestones
+
+
+func _reconcile_quant_bots() -> void:
+	if exchange != null and not _stored_quant_bots().is_empty():
+		var store := _quant_bots_store()
+		SmaQuantBots.reconcile_positions(store, exchange)
+		_save_quant_bots_store(store)
+
+
+func manual_available_shares(ticker: String) -> int:
+	if exchange == null:
+		return 0
+	var symbol := ticker.to_upper()
+	return maxi(0, exchange.available_shares(symbol)
+		- SmaQuantBots.assigned_shares(_stored_quant_bots(), symbol))
 
 
 func quant_bots_summary() -> Dictionary:
@@ -1387,6 +1440,9 @@ func deploy_quant_bot(ticker: String, strategy: String, budget: float,
 		stop_loss_pct: float) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
+	if not exchange.state["companies"].has(ticker.strip_edges().to_upper()):
+		toast_requested.emit(I18n.t("bots.errorTicker"))
+		return {"ok": false, "error": "bots.errorTicker"}
 	var store := _quant_bots_store()
 	var max_slots := int(office_perks().get("botSlots", 1))
 	var res := SmaQuantBots.deploy(store, ticker, strategy, budget, stop_loss_pct,
@@ -1425,27 +1481,26 @@ func remove_quant_bot(bot_id: int, liquidate: bool = true) -> bool:
 	if not started or exchange == null:
 		return false
 	var store := _quant_bots_store()
+	SmaQuantBots.reconcile_positions(store, exchange)
 	var bots: Array = store["bots"]
-	var kept: Array = []
-	var found := false
-	for bot in bots:
-		if int(bot["id"]) == bot_id:
-			found = true
-			var hold := int(bot.get("holdingQty", 0))
-			if liquidate and hold > 0:
-				var tk := String(bot["ticker"])
-				var sell_qty := mini(hold, exchange.available_shares(tk))
-				if sell_qty > 0:
-					exchange.submit_order({"ticker": tk, "side": "sell", "type": "market", "qty": sell_qty})
+	for index in bots.size():
+		var bot: Dictionary = bots[index]
+		if int(bot["id"]) != bot_id:
 			continue
-		kept.append(bot)
-	if not found:
-		return false
-	store["bots"] = kept
-	_save_quant_bots_store(store)
-	save_game(false)
-	state_changed.emit("quant_bots")
-	return true
+		var fill_start := exchange.last_player_fills.size()
+		if liquidate and int(bot["holdingQty"]) > 0:
+			bot["paused"] = true
+			SmaQuantBots.close_holding(bot, exchange, _execute_stock_order.bind(true),
+				int(exchange.state["dayIndex"]), "sell", "retired")
+		var removed := not liquidate or int(bot["holdingQty"]) == 0
+		if removed:
+			bots.remove_at(index)
+		else:
+			toast_requested.emit(I18n.t("bots.closePending", {"qty": int(bot["holdingQty"])}))
+		_save_quant_bots_store(store)
+		_finish_stock_orders(fill_start, "quant_bots", true)
+		return removed
+	return false
 
 
 func run_quant_bots_step(target_bot_id: int = -1, force_same_day: bool = false) -> Array:
@@ -1454,10 +1509,11 @@ func run_quant_bots_step(target_bot_id: int = -1, force_same_day: bool = false) 
 	var store := _quant_bots_store()
 	if (store["bots"] as Array).is_empty():
 		return []
-	var res := SmaQuantBots.run_step(store, exchange, int(exchange.state["dayIndex"]),
-		target_bot_id, force_same_day)
-	_save_quant_bots_store(res["store"])
-	var evts: Array = res.get("events", [])
+	var fill_start := exchange.last_player_fills.size()
+	var result := SmaQuantBots.run_step(store, exchange, int(exchange.state["dayIndex"]),
+		target_bot_id, force_same_day, _execute_stock_order.bind(true))
+	_save_quant_bots_store(result["store"])
+	var evts: Array = result["events"]
 	for ev in evts:
 		var act := String(ev.get("action", "buy"))
 		if act == "buy":
@@ -1473,8 +1529,7 @@ func run_quant_bots_step(target_bot_id: int = -1, force_same_day: bool = false) 
 				"pnl": SmaFormat.signed_money(float(ev["pnl"])),
 			}))
 	if not evts.is_empty() or target_bot_id > 0:
-		save_game(false)
-		state_changed.emit("quant_bots")
+		_finish_stock_orders(fill_start, "quant_bots", true)
 	return evts
 
 
@@ -1762,36 +1817,65 @@ func etf_rows() -> Array:
 	return rows
 
 
-func submit_oco(params: Dictionary) -> Dictionary:
+func _validate_oco_tools() -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
 	if not academy_is_tool_unlocked("order.limit"):
 		return _tool_lock_error("order.limitLocked")
 	if not academy_is_tool_unlocked("order.stop"):
 		return _tool_lock_error("order.stopLocked")
-	var ticker := String(params.get("ticker", ""))
-	if not _order_reduces_position(ticker, params):
-		var lock_error := _market_lock_error(ticker)
-		if not lock_error.is_empty():
-			return lock_error
+	return {}
+
+
+func submit_oco(params: Dictionary) -> Dictionary:
+	var validation := _validate_oco_tools()
+	if not validation.is_empty():
+		return validation
+	var ticker := String(params.get("ticker", "")).to_upper()
+	if params.get("action", "closeLong") == "closeLong" \
+			and int(params.get("qty", 0)) > manual_available_shares(ticker):
+		return _reject_order("order.insufficientShares")
 	var fill_start := exchange.last_player_fills.size()
 	var result := exchange.submit_oco(params)
 	if not bool(result.get("ok", false)):
-		last_error = String(result.get("error", "order.invalid"))
-		order_rejected.emit(last_error)
-		exchange.clear_player_fills()
-		return result
-	var fills: Array = exchange.last_player_fills.slice(fill_start)
-	exchange.clear_player_fills()
-	for fill in fills:
-		_record_intro_fill(fill)
-		_emit_trade_fill(fill)
-	if not fills.is_empty():
-		save_game(false)
-		academy_sync_practice()
-	_sync_achievements()
-	state_changed.emit("order")
+		_reject_order(String(result.get("error", "order.invalid")))
+	if result.get("ok", false) or exchange.last_player_fills.size() > fill_start:
+		_finish_stock_orders(fill_start, "order", true)
 	return result
+
+
+func submit_risk_bracket(ticker: String, side: String, qty: int, target: float, stop: float) -> Dictionary:
+	var validation := _validate_oco_tools()
+	if not validation.is_empty():
+		return validation
+	if side not in ["buy", "short"]:
+		return _reject_order("order.invalid")
+	var exit_action := "closeShort" if side == "short" else "closeLong"
+	if not SmaExchange.valid_oco_prices(exit_action, target, stop):
+		return _reject_order("order.oco")
+	var quote := exchange.quote(ticker)
+	var executable: Variant = quote.get("ask" if side == "buy" else "bid")
+	if executable != null and (float(executable) <= minf(target, stop) or float(executable) >= maxf(target, stop)):
+		return _reject_order("order.oco")
+	var fill_start := exchange.last_player_fills.size()
+	var entry := _execute_stock_order({"ticker": ticker, "side": side, "type": "market",
+		"qty": qty, "excludeSelf": true})
+	if not entry.get("ok", false):
+		return entry
+	var filled := int(entry["order"]["filledQty"])
+	if filled <= 0:
+		_finish_stock_orders(fill_start)
+		return _reject_order("order.noLiquidity")
+	var protection := exchange.submit_oco({"ticker": ticker, "action": exit_action,
+		"qty": filled, "takeProfitPrice": target, "stopPrice": stop})
+	var closed := int(protection.get("closedQty", 0))
+	var protected := 0
+	if protection.get("ok", false):
+		closed = int(protection["orders"][0]["filledQty"])
+		protected = filled - closed
+	_finish_stock_orders(fill_start)
+	return {"ok": true, "filledQty": filled, "closedQty": closed, "protectedQty": protected,
+		"unprotectedQty": filled - closed - protected, "error": protection.get("error", "")}
 
 
 func cancel_order(order_id: String) -> Dictionary:
@@ -3132,6 +3216,8 @@ func has_save() -> bool:
 
 
 func save_game(manual: bool = true) -> bool:
+	if _settling_session:
+		return false
 	if sandbox_mode:
 		if manual:
 			toast_requested.emit(I18n.t("sandbox.noSave"))
@@ -3153,6 +3239,7 @@ func save_game(manual: bool = true) -> bool:
 		"fund": fund,
 		"alerts": alerts,
 		"office": office,
+		"lastCloseRecap": last_close_recap,
 		"intro": intro,
 		"openingGap": opening_gap,
 		"blackFriday": black_friday,
@@ -3194,7 +3281,8 @@ func _decode_save(payload: Dictionary) -> Dictionary:
 			or typeof(payload.get("exchange")) != TYPE_DICTIONARY:
 		return {}
 	for key in ["settings", "academy", "challenges", "career", "quant", "fund",
-			"alerts", "office", "history", "narrative", "intro", "openingGap", "blackFriday"]:
+			"alerts", "office", "history", "narrative", "intro", "openingGap", "blackFriday",
+			"lastCloseRecap"]:
 		if typeof(payload.get(key, {})) != TYPE_DICTIONARY:
 			return {}
 	var saved_story: Dictionary = payload.get("narrative", {})
@@ -3263,6 +3351,7 @@ func _decode_save(payload: Dictionary) -> Dictionary:
 		"fund": SmaFund.normalize_state(payload.get("fund", {}), saved_day, String(engine.state["seed"])),
 		"alerts": SmaAlerts.normalize_state(payload.get("alerts", {})),
 		"office": SmaOffice.normalize_state(payload.get("office", {})),
+		"lastCloseRecap": payload.get("lastCloseRecap", {}),
 		"intro": saved_intro,
 		"openingGap": saved_gap,
 		"blackFriday": saved_bf,
@@ -3279,7 +3368,7 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	fund = loaded["fund"]
 	alerts = loaded["alerts"]
 	office = loaded.get("office", SmaOffice.create_state())
-	last_close_recap = {}
+	last_close_recap = loaded.get("lastCloseRecap", {})
 	_pending_recap = {}
 	daily_sprint_active = false
 	daily_sprint_code = ""
@@ -3329,6 +3418,7 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	_ui_accum = 0.0
 	_autosave_accum = 0.0
 	_last_day = int(exchange.state["dayIndex"])
+	_reconcile_quant_bots()
 	_last_call_id = _current_call_id()
 	_story_pause = narrative.is_active()
 	game_loaded.emit()

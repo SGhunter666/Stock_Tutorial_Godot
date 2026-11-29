@@ -462,8 +462,9 @@ func _build_topbar() -> Control:
 		"%s [SMA]" % I18n.t("app.title") if SmaUiTheme.is_pixel() else "SMA",
 		18, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT)
 	brand.add_child(_brand_label)
-	if not SmaUiTheme.is_pixel():
-		brand.add_child(SmaKit.caption(I18n.t("app.title")))
+	var version := String(ProjectSettings.get_setting("application/config/version", ""))
+	brand.add_child(SmaKit.caption(version if SmaUiTheme.is_pixel() else
+		"%s · %s" % [I18n.t("app.title"), version]))
 	row.add_child(brand)
 	row.add_child(_vertical_divider())
 

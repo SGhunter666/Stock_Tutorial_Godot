@@ -62,11 +62,11 @@ static func list_slots() -> Array:
 	return rows
 
 
-static func _ensure_dir(dir_path: String) -> bool:
-	var global := ProjectSettings.globalize_path(dir_path)
-	if DirAccess.dir_exists_absolute(global):
-		return true
-	return DirAccess.make_dir_recursive_absolute(global) == OK
+static func _absolute_path(path: String) -> String:
+	var global := ProjectSettings.globalize_path(path)
+	if global.is_absolute_path():
+		return global
+	return ProjectSettings.globalize_path("res://").path_join(global).simplify_path()
 
 
 static func exists(path: String = SAVE_PATH) -> bool:
@@ -75,8 +75,10 @@ static func exists(path: String = SAVE_PATH) -> bool:
 
 static func write(payload: Dictionary, path: String = SAVE_PATH,
 		keep_backup: bool = false) -> bool:
+	path = _absolute_path(path)
 	var dir_path := path.get_base_dir()
-	if not _ensure_dir(dir_path):
+	if not DirAccess.dir_exists_absolute(dir_path) \
+			and DirAccess.make_dir_recursive_absolute(dir_path) != OK:
 		push_error("SmaSaveService: cannot create save directory %s" % dir_path)
 		return false
 	var temporary_suffix := ".%d.%d.tmp" % [OS.get_process_id(), Time.get_ticks_usec()]
@@ -127,6 +129,7 @@ static func read(path: String = SAVE_PATH) -> Dictionary:
 
 
 static func clear(path: String = SAVE_PATH) -> void:
+	path = _absolute_path(path)
 	var dir := DirAccess.open(path.get_base_dir())
 	if dir != null:
 		for suffix: String in ["", ".bak", ".tmp", ".bak.tmp"]:

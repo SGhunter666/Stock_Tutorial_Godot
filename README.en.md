@@ -171,11 +171,7 @@ New careers begin with Today’s Task on the dashboard. Write an optional trade 
 
 ### Windows build
 
-```text
-build/windows/StockMarketAcademy_beta-03.1.exe
-```
-
-`build/` is ignored by Git.
+Download the Windows ZIP from [GitHub Releases](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases). Extract it and run the EXE. The game's top bar shows the running version.
 
 ---
 
@@ -530,18 +526,15 @@ macOS app bundle:
 
 ---
 
-## Export Windows & macOS Builds
+## Export Windows, macOS and Web Builds
 
-Presets `Windows Desktop` and `macOS` are configured in `export_presets.cfg` with nearest-neighbor pixel icon scaling (`icon_interpolation = 0`):
+Install the Godot 4.7.2 export templates and run this command from the project root:
 
 ```bash
-godot --headless --path . --export-release "Windows Desktop" build/windows/StockMarketAcademy_beta-11.exe
-godot --headless --path . --export-release "macOS" build/macos/StockMarketAcademy_beta-11.zip
+bash tools/export_release.sh godot
 ```
 
-- Godot `4.7.2.stable` export templates must be installed.
-- `build/` is ignored by Git.
-- Version comes from `project.godot` (`beta-11`).
+The three ZIP files are written to `build/releases/`. Package names and the game’s top bar read the version from `project.godot`.
 
 ---
 
@@ -642,6 +635,6 @@ Code layers:
 
 ---
 
-- **Version:** `beta-11`
+- **Version** is shown in `project.godot` and the game’s top bar.
 - **Engine:** Godot 4.7+
 - **Languages:** Simplified Chinese / English
