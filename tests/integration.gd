@@ -91,6 +91,15 @@ func _ready() -> void:
 	if first_receipt.get("qty") != 10 or first_receipt.get("ticker") != "APLA" \
 			or not bool(Game.intro["plan"].get("beforeFill", false)):
 		failures.append("first fill did not capture the trade and its plan")
+	var first_company: Dictionary = Game.exchange.state["companies"]["APLA"]
+	var original_mark := float(first_company["last"])
+	first_company["last"] = float(first_receipt["price"]) - 15.0
+	Game._sample_intro_open_loss()
+	first_company["last"] = float(first_receipt["price"]) + 2.0
+	Game._sample_intro_open_loss()
+	first_company["last"] = original_mark
+	if not is_equal_approx(float(Game.intro["risk"]["maxLoss"]), 150.0):
+		failures.append("the first trade lost its intraday loss after recovering")
 	if Game.narrative == null or not Game.narrative.is_active():
 		failures.append("first-trade story did not trigger")
 	# Close the first-trade story so it does not block the clock.
@@ -823,6 +832,8 @@ func _ready() -> void:
 	elif Game.paused:
 		failures.append("loading a career left the market clock paused")
 	var restored_receipt: Dictionary = Game.intro.get("receipt", {})
+	if float(Game.intro.get("risk", {}).get("maxLoss", 0.0)) < 149.99:
+		failures.append("reloading the career lost the first trade's intraday loss")
 	if restored_receipt.get("orderId") != first_receipt.get("orderId") \
 			or not is_equal_approx(float(restored_receipt.get("price", 0.0)), float(first_receipt["price"])) \
 			or not is_equal_approx(float(restored_receipt.get("weight", 0.0)), float(first_receipt["weight"])):
@@ -927,6 +938,8 @@ func _ready() -> void:
 	if review.get("day") != day_before or not review.has("cashPct") or not review.has("fees") \
 			or not review.has("firstTradePnl"):
 		failures.append("first fill did not produce a session close review")
+	if float(review.get("maxOpenLoss", 0.0)) < 149.99:
+		failures.append("closing review did not report the maximum intraday loss")
 	for i in 12:
 		if not Game.narrative.is_active():
 			break
@@ -946,7 +959,20 @@ func _ready() -> void:
 		failures.append("close review did not complete the task")
 	if Game.intro["review"].get("exitOutcome") != "notTriggered":
 		failures.append("close review did not keep the player's exit assessment")
+	var next_chapter := main._screens["dashboard"].find_child("OpeningGapCard", true, false) as Control
+	if next_chapter == null or next_chapter.get_index() != 1:
+		failures.append("Opening Gap was not promoted above other dashboard events")
 	await _check_opening_gap(main, failures)
+	main.navigate("etf")
+	var etf: SmaEtfScreen = main._screens["etf"]
+	var before_etf_practice := Game.exchange.equity()
+	var market_shock := etf.find_child("EtfPracticeMarket", true, false) as Button
+	if market_shock == null:
+		failures.append("ETF desk did not offer the diversification practice")
+	else:
+		market_shock.pressed.emit()
+		if etf._practice_output.get_child_count() == 0 or Game.exchange.equity() != before_etf_practice:
+			failures.append("ETF practice did not show results independently of the career")
 	await _check_black_friday(main, failures)
 	main.navigate("portfolio")
 	await get_tree().process_frame
@@ -1496,7 +1522,13 @@ func _check_opening_gap(main: SmaMain, failures: Array[String]) -> void:
 		else:
 			Game.narrative.advance()
 	var legacy := SmaSaveService.read(Game.save_path)
+	var corrupt := legacy.duplicate(true)
+	corrupt["intro"]["risk"]["openBasis"] = -1.0
+	if not Game._decode_save(corrupt).is_empty():
+		failures.append("a corrupt first-trade risk tracker was accepted")
 	legacy.erase("openingGap")
+	legacy["intro"].erase("risk")
+	legacy["intro"]["review"].erase("maxOpenLoss")
 	if Game._decode_save(legacy).is_empty():
 		failures.append("a completed beta-02.1 save could not unlock the new chapter")
 	main.navigate("dashboard")

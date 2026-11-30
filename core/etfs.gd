@@ -111,6 +111,14 @@ const DEFS := [
 ]
 
 const ETF_SECTOR := "etf"
+const PRACTICE_STOCK := "NVDO"
+const PRACTICE_ETF := "SEMI"
+const PRACTICE_CAPITAL := 10000.0
+# Each pair is [NVDO return, other component returns] since the prior close.
+const PRACTICE_SHOCKS := {
+	"company": [[-20.0, -2.0], [-28.0, -4.0], [-12.0, 0.0]],
+	"market": [[-10.0, -10.0], [-16.0, -16.0], [-8.0, -8.0]],
+}
 
 
 static func tickers() -> Array:
@@ -240,6 +248,44 @@ static func holdings_rows(companies: Dictionary, etf_ticker: String) -> Array:
 				float(component["weight"]) / weight_total * change, 2),
 		})
 	return rows
+
+
+## Uses the same initial capital and fixed marks for both simulated holdings.
+static func diversification_practice(shock: String) -> Dictionary:
+	if not PRACTICE_SHOCKS.has(shock):
+		return {}
+	var path: Array = PRACTICE_SHOCKS[shock]
+	var components := holdings_rows({}, PRACTICE_ETF)
+	var stock_weight := 0.0
+	var close_returns: Array = path.back()
+	for row: Dictionary in components:
+		var is_stock: bool = row["ticker"] == PRACTICE_STOCK
+		if is_stock:
+			stock_weight = float(row["weight"])
+		var change: float = close_returns[0] if is_stock else close_returns[1]
+		row["changePct"] = change
+		row["contribution"] = PRACTICE_CAPITAL * float(row["weight"]) * change / 100.0
+	var stock_returns := []
+	var etf_returns := []
+	for change in path:
+		stock_returns.append(change[0])
+		etf_returns.append(change[0] * stock_weight + change[1] * (1.0 - stock_weight))
+	return {
+		"stock": _practice_position(stock_returns),
+		"etf": _practice_position(etf_returns),
+		"components": components,
+	}
+
+
+static func _practice_position(returns: Array) -> Dictionary:
+	var peak := PRACTICE_CAPITAL
+	var equity := PRACTICE_CAPITAL
+	var drawdown := 0.0
+	for change in returns:
+		equity = PRACTICE_CAPITAL * (1.0 + float(change) / 100.0)
+		peak = maxf(peak, equity)
+		drawdown = maxf(drawdown, (peak - equity) / peak * 100.0)
+	return {"equity": equity, "pnl": equity - PRACTICE_CAPITAL, "drawdown": drawdown}
 
 
 ## Premium or discount of the traded price versus basket NAV, in percent.

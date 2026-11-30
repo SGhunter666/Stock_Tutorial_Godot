@@ -62,3 +62,16 @@ func run() -> void:
 	var semi_after := float(live_etf_ex.state["companies"]["SEMI"]["fairValue"])
 	check(semi_after > semi_before * 1.02,
 		"SEMI ETF fair value updates intraday when NVDO surges")
+
+	describe("etf-diversification-practice")
+	var company := SmaEtfs.diversification_practice("company")
+	approx(company["stock"]["pnl"], -1200.0, 0.01, "single stock loss uses the same starting equity")
+	approx(company["etf"]["pnl"], -216.0, 0.01, "basket loss reflects NVDO's weight")
+	approx(company["etf"]["drawdown"], 8.32, 0.01, "maximum drawdown captures the intraday low")
+	var attributed := 0.0
+	for row in company["components"]:
+		attributed += float(row["contribution"])
+	approx(attributed, company["etf"]["pnl"], 0.01, "holdings contributions add to basket P&L")
+	var market := SmaEtfs.diversification_practice("market")
+	approx(market["stock"]["pnl"], market["etf"]["pnl"], 0.01, "market shock affects both equally")
+	approx(market["etf"]["drawdown"], 16.0, 0.01, "market shock is not mitigated by the basket")

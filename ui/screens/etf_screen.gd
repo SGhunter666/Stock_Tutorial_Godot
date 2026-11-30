@@ -8,6 +8,9 @@ var _body: VBoxContainer
 var _selected := "MKT"
 var _qty: SpinBox
 var _feedback: Label
+var _practice_shock := ""
+var _practice_output: VBoxContainer
+var _practice_collapse: Button
 
 
 func _build() -> void:
@@ -31,6 +34,7 @@ func refresh(_reason: String = "") -> void:
 	if game == null or not game.started:
 		return
 	_render_header()
+	_render_diversification_practice()
 	var lock: Dictionary = game.market_lock_info(_selected)
 	if bool(lock.get("locked", false)):
 		_render_lock_banner(lock)
@@ -60,6 +64,68 @@ func _render_header() -> void:
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	header.add_child(subtitle)
 	_body.add_child(header)
+
+
+func _render_diversification_practice() -> void:
+	var card := SmaKit.card(12)
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	box.add_child(SmaKit.title(I18n.t("etf.practiceTitle"), 16))
+	var setup := SmaKit.muted(I18n.t("etf.practiceSetup", {
+		"capital": SmaFormat.money(SmaEtfs.PRACTICE_CAPITAL),
+		"stock": SmaEtfs.PRACTICE_STOCK, "etf": SmaEtfs.PRACTICE_ETF,
+	}), 12)
+	setup.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(setup)
+	var actions := SmaKit.flow(8)
+	box.add_child(actions)
+	for shock in ["company", "market"]:
+		var button := SmaKit.button(I18n.t("etf.practice.%s" % shock),
+			_select_practice_shock.bind(shock), true)
+		button.focus_mode = Control.FOCUS_ALL
+		button.name = "EtfPractice" + shock.capitalize()
+		actions.add_child(button)
+	_practice_collapse = SmaKit.button(I18n.t("etf.practice.collapse"), _select_practice_shock.bind(""))
+	_practice_collapse.focus_mode = Control.FOCUS_ALL
+	actions.add_child(_practice_collapse)
+	_practice_output = SmaKit.vbox(6)
+	_practice_output.name = "EtfPracticeResult"
+	box.add_child(_practice_output)
+	_body.add_child(card)
+	_select_practice_shock(_practice_shock)
+
+
+func _select_practice_shock(shock: String) -> void:
+	_practice_shock = shock
+	SmaKit.clear_children(_practice_output)
+	var result := SmaEtfs.diversification_practice(shock)
+	_practice_collapse.visible = not result.is_empty()
+	if result.is_empty():
+		return
+	var note := SmaKit.muted(I18n.t("etf.practiceNote.%s" % shock), 12)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_practice_output.add_child(note)
+	_practice_output.add_child(SmaKit.header_row(
+		["etf.practiceHolding", "etf.practiceClose", "etf.practicePnl", "gap.drawdown"],
+		[1.6, 1.0, 1.0, 1.0]))
+	for key in ["stock", "etf"]:
+		var stats: Dictionary = result[key]
+		var ticker := SmaEtfs.PRACTICE_STOCK if key == "stock" else SmaEtfs.PRACTICE_ETF
+		_practice_output.add_child(SmaKit.data_row([
+			ticker, SmaFormat.money(stats["equity"]), SmaFormat.signed_money(stats["pnl"]),
+			SmaFormat.pct_plain(stats["drawdown"]),
+		], [1.6, 1.0, 1.0, 1.0], [SmaUiTheme.TEXT, SmaUiTheme.TEXT,
+			SmaKit.value_color(stats["pnl"]), SmaUiTheme.TEXT]))
+	_practice_output.add_child(SmaKit.label(I18n.t("etf.practiceAttribution"), 13))
+	_practice_output.add_child(SmaKit.header_row(
+		["etf.holding", "etf.weight", "etf.change", "etf.contribution"],
+		[1.6, 1.0, 1.0, 1.0]))
+	for holding: Dictionary in result["components"]:
+		_practice_output.add_child(SmaKit.data_row([
+			holding["ticker"], SmaFormat.pct_plain(100.0 * float(holding["weight"]), 1),
+			SmaFormat.pct(holding["changePct"]), SmaFormat.signed_money(holding["contribution"]),
+		], [1.6, 1.0, 1.0, 1.0], [SmaUiTheme.TEXT, SmaUiTheme.MUTED,
+			SmaKit.value_color(holding["changePct"]), SmaKit.value_color(holding["contribution"])]))
 
 
 func _render_summary() -> void:

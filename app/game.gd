@@ -224,6 +224,7 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		return
 	var fills: Array = []
 	var call_before := _current_call_id()
+	var track_intro_risk: bool = has_intro_task() and intro["review"].is_empty()
 	for index in steps:
 		if int(exchange.state["second"]) == SmaExchange.SESSION_SECONDS - 1:
 			_record_intro_close()
@@ -234,6 +235,8 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 			for fill in exchange.last_player_fills:
 				_record_intro_fill(fill)
 			fills.append_array(exchange.last_player_fills)
+		if track_intro_risk:
+			_sample_intro_open_loss()
 	exchange.clear_player_fills()
 	var day_after := int(exchange.state["dayIndex"])
 	var session_closed := day_after != _last_day
@@ -472,6 +475,7 @@ func _record_intro_fill(fill: Dictionary) -> void:
 	var order_id := String(fill.get("orderId", ""))
 	var receipt: Dictionary = intro["receipt"]
 	if not receipt.is_empty() and receipt.get("orderId") != order_id:
+		_reduce_intro_open_position(receipt, fill)
 		return
 	var qty := int(fill["qty"])
 	var price := float(fill["price"])
@@ -481,10 +485,48 @@ func _record_intro_fill(fill: Dictionary) -> void:
 	var held := int(exchange.state["account"][position_key].get(ticker, {}).get("qty", 0))
 	var total_qty := int(receipt.get("qty", 0)) + qty
 	var total_value := float(receipt.get("gross", 0.0)) + qty * price
+	if receipt.is_empty() and fill["action"] in ["openLong", "openShort"]:
+		intro["risk"] = {"openQty": 0, "openBasis": 0.0, "maxLoss": 0.0}
+	if intro.has("risk"):
+		var risk: Dictionary = intro["risk"]
+		risk["openQty"] = int(risk["openQty"]) + qty
+		risk["openBasis"] = float(risk["openBasis"]) + qty * price
 	intro["receipt"] = {"orderId": order_id, "ticker": ticker, "side": fill["side"],
 		"day": int(receipt.get("day", fill["day"])), "qty": total_qty, "gross": total_value,
 		"price": total_value / total_qty, "fee": float(receipt.get("fee", 0.0)) + float(fill["fee"]),
 		"weight": held * price / equity * 100.0 if equity > 0.0 else 0.0}
+
+
+func _reduce_intro_open_position(receipt: Dictionary, fill: Dictionary) -> void:
+	if not intro.has("risk") or fill["ticker"] != receipt["ticker"]:
+		return
+	var close_action := "closeShort" if receipt["side"] == "short" else "closeLong"
+	if fill["action"] != close_action:
+		return
+	var risk: Dictionary = intro["risk"]
+	var held := int(risk["openQty"])
+	if held <= 0:
+		return
+	_sample_intro_open_loss()
+	var remaining := maxi(0, held - int(fill["qty"]))
+	risk["openBasis"] = float(risk["openBasis"]) * remaining / held
+	risk["openQty"] = remaining
+
+
+func _sample_intro_open_loss() -> void:
+	if not intro.has("risk") or not intro["review"].is_empty():
+		return
+	var risk: Dictionary = intro["risk"]
+	var qty := int(risk["openQty"])
+	if qty <= 0:
+		return
+	var receipt: Dictionary = intro["receipt"]
+	var company: Dictionary = exchange.state["companies"].get(receipt["ticker"], {})
+	if company.is_empty():
+		return
+	var pnl := qty * float(company["last"]) - float(risk["openBasis"])
+	var loss := pnl if receipt["side"] == "short" else -pnl
+	risk["maxLoss"] = maxf(float(risk["maxLoss"]), loss)
 
 
 func _capture_session_recap_pre_close() -> void:
@@ -582,6 +624,7 @@ func _finalize_session_recap(day_after: int, dividends_paid: float) -> void:
 func _record_intro_close() -> void:
 	if not has_intro_task() or intro["receipt"].is_empty() or not intro["review"].is_empty():
 		return
+	_sample_intro_open_loss()
 	var equity := get_equity()
 	var cash_pct := get_cash() / equity * 100.0 if equity > 0.0 else 0.0
 	var session_fees := 0.0
@@ -593,6 +636,8 @@ func _record_intro_close() -> void:
 	var first_trade_pnl: Variant = _first_trade_pnl_at_close()
 	if first_trade_pnl != null:
 		intro["review"]["firstTradePnl"] = first_trade_pnl
+	if intro.has("risk"):
+		intro["review"]["maxOpenLoss"] = SmaFormat.round_to(float(intro["risk"]["maxLoss"]), 2)
 
 
 func _first_trade_pnl_at_close() -> Variant:
@@ -1002,6 +1047,7 @@ func _finish_stock_orders(fill_start: int, reason: String = "order", save_always
 		_record_intro_fill(fill)
 		_emit_trade_fill(fill)
 	if not fills.is_empty():
+		_sample_intro_open_loss()
 		academy_sync_practice()
 	if save_always or not fills.is_empty():
 		save_game(false)
@@ -3314,6 +3360,27 @@ func _decode_save(payload: Dictionary) -> Dictionary:
 		for key in ["plan", "receipt", "review"]:
 			if typeof(saved_intro.get(key)) != TYPE_DICTIONARY:
 				return {}
+		if saved_intro.has("risk"):
+			var risk: Variant = saved_intro["risk"]
+			if not risk is Dictionary or saved_intro["receipt"].is_empty():
+				return {}
+			for key in ["openQty", "openBasis", "maxLoss"]:
+				var value: Variant = risk.get(key)
+				if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) \
+						or float(value) < 0.0:
+					return {}
+			var held: float = float(risk["openQty"])
+			var receipt: Dictionary = saved_intro["receipt"]
+			var filled: Variant = receipt.get("qty")
+			if typeof(filled) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(filled)) \
+					or held != floorf(held) or held > float(filled) \
+					or not receipt.get("side") in ["buy", "short"] \
+					or not receipt.get("ticker") is String:
+				return {}
+		var max_loss: Variant = saved_intro["review"].get("maxOpenLoss", 0.0)
+		if typeof(max_loss) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(max_loss)) \
+				or float(max_loss) < 0.0:
+			return {}
 	var saved_gap: Dictionary = payload.get("openingGap", {})
 	if not SmaOpeningGap.is_valid(saved_gap) \
 			or (not saved_gap.is_empty() and not bool(saved_intro.get("complete", false))):

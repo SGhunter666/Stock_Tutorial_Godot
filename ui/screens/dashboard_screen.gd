@@ -26,20 +26,24 @@ func refresh(reason: String = "") -> void:
 	if game == null or not game.started:
 		return
 	var show_intro: bool = game.has_intro_task()
+	var has_gap: bool = game.opening_gap_unlocked()
+	var show_next_chapter: bool = has_gap and not SmaOpeningGap.is_complete(game.opening_gap)
 	_render_header()
 	if show_intro:
 		_body.add_child(_render_intro())
-		if reason == "nav":
-			_scroll.set_deferred("scroll_vertical", 0)
+	elif show_next_chapter:
+		_body.add_child(_render_opening_gap())
+	if (show_intro and reason == "nav") or (show_next_chapter and reason == "intro"):
+		_scroll.set_deferred("scroll_vertical", 0)
 	if not game.last_close_recap.is_empty():
 		_body.add_child(_render_close_recap())
 	var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"))
 	if mkt_evt_card != null:
 		_body.add_child(mkt_evt_card)
-	if not show_intro:
+	if not show_intro and not show_next_chapter:
 		_body.add_child(_render_objective())
 	_body.add_child(_render_rivals())
-	if not show_intro and game.opening_gap_unlocked():
+	if has_gap and not show_next_chapter:
 		_body.add_child(_render_opening_gap())
 	if game.black_friday_unlocked():
 		_body.add_child(_render_black_friday())
@@ -352,6 +356,7 @@ func _render_black_friday() -> Control:
 
 func _render_opening_gap() -> Control:
 	var card := SmaKit.card(14)
+	card.name = "OpeningGapCard"
 	var content := SmaKit.vbox(8)
 	card.add_child(content)
 	content.add_child(SmaKit.title(I18n.t("gap.title"), 19))
@@ -433,6 +438,13 @@ func _render_intro() -> Control:
 				var budget := float(plan["maxLoss"])
 				_add_intro_text(box, I18n.t("intro.riskBudgetMet" if pnl >= -budget \
 					else "intro.riskBudgetExceeded", {"budget": SmaFormat.money(budget)}))
+		if review.has("maxOpenLoss"):
+			var loss := float(review["maxOpenLoss"])
+			_add_intro_text(box, I18n.t("intro.maxOpenLoss", {"loss": SmaFormat.money(loss)}))
+			if bool(plan.get("beforeFill", false)) and loss > float(plan["maxLoss"]):
+				_add_intro_text(box, I18n.t("intro.openLossOverBudget", {
+					"budget": SmaFormat.money(float(plan["maxLoss"])),
+				}))
 		var feedback := "intro.noPlan" if plan.is_empty() else (
 			"intro.beforeFill" if bool(plan["beforeFill"]) else "intro.afterFill")
 		_add_intro_text(box, I18n.t(feedback))
