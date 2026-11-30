@@ -4,6 +4,7 @@ class_name SmaDashboardScreen
 extends SmaScreen
 
 var _body: VBoxContainer
+var _scroll: ScrollContainer
 
 
 func _build() -> void:
@@ -12,29 +13,33 @@ func _build() -> void:
 	var root := SmaKit.vbox(10)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
-	var scroll := SmaKit.scroll()
-	root.add_child(scroll)
+	_scroll = SmaKit.scroll()
+	root.add_child(_scroll)
 	_body = SmaKit.vbox(12)
-	scroll.add_child(_body)
+	_scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
 	if game == null or not game.started:
 		return
+	var show_intro: bool = game.has_intro_task()
 	_render_header()
+	if show_intro:
+		_body.add_child(_render_intro())
+		if reason == "nav":
+			_scroll.set_deferred("scroll_vertical", 0)
 	if not game.last_close_recap.is_empty():
 		_body.add_child(_render_close_recap())
 	var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"))
 	if mkt_evt_card != null:
 		_body.add_child(mkt_evt_card)
-	_body.add_child(_render_objective())
+	if not show_intro:
+		_body.add_child(_render_objective())
 	_body.add_child(_render_rivals())
-	if game.has_intro_task():
-		_body.add_child(_render_intro())
-	elif game.opening_gap_unlocked():
+	if not show_intro and game.opening_gap_unlocked():
 		_body.add_child(_render_opening_gap())
 	if game.black_friday_unlocked():
 		_body.add_child(_render_black_friday())
@@ -63,7 +68,7 @@ func refresh(_reason: String = "") -> void:
 	review.custom_minimum_size.x = 420
 	bottom.add_child(review)
 	_body.add_child(bottom)
-	if not game.intro.is_empty() and not game.has_intro_task():
+	if not game.intro.is_empty() and not show_intro:
 		_body.add_child(_render_intro())
 
 
@@ -375,6 +380,7 @@ func _render_opening_gap() -> Control:
 
 func _render_intro() -> Control:
 	var card := SmaKit.card(14)
+	card.name = "IntroTask"
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
 	var receipt: Dictionary = game.intro["receipt"]
@@ -386,14 +392,25 @@ func _render_intro() -> Control:
 			"intro.completed" if complete else "intro.closeReview"))
 	box.add_child(SmaKit.label(I18n.t(title), 19))
 	if receipt.is_empty():
-		_add_intro_text(box, I18n.t("intro.firstOrderHint"))
+		_add_intro_text(box, I18n.t("intro.firstOrderHint", {
+			"cash": SmaFormat.pct_plain(game.INTRO_CASH_TARGET, 0),
+		}))
 	else:
+		var qty := int(receipt["qty"])
+		var price := float(receipt["price"])
+		var fee := float(receipt["fee"])
 		_add_intro_text(box, I18n.t("intro.receipt", {
 			"ticker": receipt["ticker"], "side": I18n.t("trade.%s" % receipt["side"]),
-			"qty": SmaFormat.quantity(float(receipt["qty"])),
-			"price": SmaFormat.money(float(receipt["price"])),
-			"fee": SmaFormat.money(float(receipt["fee"])),
+			"qty": SmaFormat.quantity(qty),
+			"price": SmaFormat.money(price),
+			"fee": SmaFormat.money(fee),
 			"weight": SmaFormat.pct_plain(float(receipt["weight"]), 1),
+		}))
+		var gross := float(receipt.get("gross", price * qty))
+		var pays_cash: bool = receipt["side"] in ["buy", "cover"]
+		_add_intro_text(box, I18n.t("intro.cashPaid" if pays_cash else "intro.cashReceived", {
+			"gross": SmaFormat.money(gross), "fee": SmaFormat.money(fee),
+			"total": SmaFormat.money(gross + fee if pays_cash else gross - fee),
 		}))
 	if not plan.is_empty():
 		_add_intro_text(box, I18n.t("intro.planSummary", {
@@ -436,12 +453,16 @@ func _render_intro() -> Control:
 				exit_row.add_child(picker)
 			box.add_child(exit_row)
 	var actions := SmaKit.hbox(8)
+	var next_action: Button
 	if receipt.is_empty():
-		actions.add_child(SmaKit.button(I18n.t("intro.openTrade"), _open_intro_trade, true))
+		next_action = SmaKit.button(I18n.t("intro.openTrade"), _open_intro_trade, true)
 	elif review.is_empty():
-		actions.add_child(SmaKit.button(I18n.t("intro.advanceClose"), game.step_day, true))
+		next_action = SmaKit.button(I18n.t("intro.advanceClose"), game.step_day, true)
 	elif not complete:
-		actions.add_child(SmaKit.button(I18n.t("intro.finishReview"), game.finish_intro_review, true))
+		next_action = SmaKit.button(I18n.t("intro.finishReview"), game.finish_intro_review, true)
+	if next_action != null:
+		next_action.name = "IntroNextAction"
+		actions.add_child(next_action)
 	if review.is_empty() and (receipt.is_empty() or not bool(plan.get("beforeFill", false))):
 		actions.add_child(SmaKit.button(I18n.t("intro.openPlan"), _edit_intro_plan))
 	if actions.get_child_count() > 0:
@@ -474,11 +495,13 @@ func _edit_intro_plan() -> void:
 	dialog.add_child(form)
 	var reason := LineEdit.new()
 	reason.max_length = 180
+	reason.placeholder_text = I18n.t("intro.reasonExample")
 	reason.text = String(plan.get("reason", ""))
 	form.add_child(SmaKit.label(I18n.t("intro.reason")))
 	form.add_child(reason)
 	var exit_rule := LineEdit.new()
 	exit_rule.max_length = 180
+	exit_rule.placeholder_text = I18n.t("intro.exitExample")
 	exit_rule.text = String(plan.get("exitRule", ""))
 	form.add_child(SmaKit.label(I18n.t("intro.exitRule")))
 	form.add_child(exit_rule)
@@ -489,6 +512,7 @@ func _edit_intro_plan() -> void:
 	max_loss.value = float(plan.get("maxLoss", 0.0))
 	form.add_child(SmaKit.label(I18n.t("intro.maxLoss")))
 	form.add_child(max_loss)
+	_add_intro_text(form, I18n.t("intro.maxLossExample"))
 	var update_button := func():
 		dialog.get_ok_button().disabled = reason.text.strip_edges().is_empty() \
 			or exit_rule.text.strip_edges().is_empty() or max_loss.value <= 0.0

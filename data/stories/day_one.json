@@ -13,8 +13,8 @@
         "en": "Lin Lan · Lead Mentor"
       },
       "text": {
-        "zh_CN": "收盘了。检查成交后的仓位、实际费用和现金占比。给自己留出至少 40% 的现金作为练习目标，看看还有多少资金可以应对明天的变化。",
-        "en": "The market has closed. Review your position size, trading fees and cash share. Use a 40% cash target for this exercise and see what you have available for tomorrow."
+        "zh_CN": "收盘了。检查成交后的仓位、实际费用和现金占比。看看你有没有达到至少保留 40% 现金的练习目标，以及还有多少资金可以应对明天的变化。",
+        "en": "The market has closed. Review your position size and trading fees. Check if you met the exercise's 40% cash target and how much you have available for tomorrow."
       },
       "next": "gu_yan_object"
     },
@@ -94,8 +94,8 @@
         "en": "Lin Lan · Lead Mentor"
       },
       "text": {
-        "zh_CN": "很好。打开持仓页，看清楚每一笔资产的风险敞口。明天的每一笔交易，都要能回答“这笔仓位为什么存在”。",
-        "en": "Good. Open the Portfolio screen and understand every exposure. Tomorrow, every trade must answer one question: why does this position exist?"
+        "zh_CN": "很好。先在仪表盘完成首笔交易的收盘复盘。明天的每一笔交易，都要能回答“这笔仓位为什么存在”。",
+        "en": "Good. Complete your first trade's closing review on the dashboard. Tomorrow, be ready to explain why you opened each position."
       },
       "next": "end"
     },

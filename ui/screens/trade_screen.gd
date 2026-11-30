@@ -382,6 +382,9 @@ func _build() -> void:
 	var ticket := SmaKit.vbox(8)
 	ticket_card.add_child(ticket)
 	ticket.add_child(SmaKit.label(I18n.t("trade.title"), 14))
+	_intro_review = SmaKit.button(I18n.t("intro.openReview"), _open_intro_review, true)
+	_intro_review.visible = false
+	ticket.add_child(_intro_review)
 	var side_row := SmaKit.hbox(4)
 	for entry in [["buy", "trade.buy"], ["sell", "trade.sell"], ["short", "trade.short"], ["cover", "trade.cover"]]:
 		var side_id := String(entry[0])
@@ -505,9 +508,6 @@ func _build() -> void:
 	_feedback = SmaKit.muted("")
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ticket.add_child(_feedback)
-	_intro_review = SmaKit.button(I18n.t("intro.openReview"), _open_intro_review)
-	_intro_review.visible = false
-	ticket.add_child(_intro_review)
 	right.add_child(ticket_card)
 
 	var rr_card := SmaKit.card(10)
@@ -814,7 +814,13 @@ func refresh(reason: String = "") -> void:
 	if _timeframe != timeframe:
 		_timeframe = timeframe
 		_timeframe_buttons[_timeframe].set_pressed_no_signal(true)
-	_intro_review.visible = game.has_intro_task() and not game.intro["receipt"].is_empty()
+	var show_intro_review: bool = game.has_intro_task() and not game.intro["receipt"].is_empty()
+	if show_intro_review and not _intro_review.visible:
+		_right_scroll.set_deferred("scroll_vertical", 0)
+	_intro_review.visible = show_intro_review
+	if show_intro_review:
+		_intro_review.text = I18n.t("intro.openReview" if game.intro["review"].is_empty() \
+			else "objective.goDashboard")
 	var lock: Dictionary = game.market_lock_info(ticker)
 	var locked := bool(lock.get("locked", false))
 	if _lock_card != null:

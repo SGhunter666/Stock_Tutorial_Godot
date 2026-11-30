@@ -2749,12 +2749,16 @@ func current_objective() -> Dictionary:
 		path_hint = I18n.t("objective.pathHint.momentum")
 	var challenge_info := challenge_progress() if exchange != null else {}
 	if has_intro_task():
+		var needs_first_fill: bool = intro["receipt"].is_empty()
+		var intro_button := "objective.goTrade"
+		if not needs_first_fill:
+			intro_button = "intro.openReview" if intro["review"].is_empty() else "objective.goDashboard"
 		return {
 			"act": 1, "actKey": "objective.act1",
 			"title": I18n.t("objective.intro.title"),
 			"detail": I18n.t("objective.intro.detail"),
-			"target": "trade" if intro.get("receipt", {}).is_empty() else "dashboard",
-			"button": I18n.t("objective.goTrade" if intro.get("receipt", {}).is_empty() else "objective.goDashboard"),
+			"target": "trade" if needs_first_fill else "dashboard",
+			"button": I18n.t(intro_button),
 			"pathHint": path_hint, "challenge": challenge_info,
 		}
 	if opening_gap_unlocked() and not SmaOpeningGap.is_complete(opening_gap):

@@ -104,6 +104,18 @@ func run() -> void:
 	check(achievements.has("academyInitiate"), "academy initiate achievement unlocked")
 	check(achievements.has("quizAce"), "quiz ace achievement unlocked")
 
+	var limit_state := SmaAcademy.create_state()
+	var limit_orders := [
+		{"type": "limit", "status": "filled", "owner": "sim:momentum"},
+		{"type": "market", "status": "filled", "owner": "player"},
+		{"type": "limit", "status": "partial", "owner": "player"},
+	]
+	check(not SmaAcademy.evaluate_achievements(limit_state, {"orders": limit_orders}).has("limitMaster"),
+		"simulator fills, market orders, and unfinished orders do not award limit mastery")
+	limit_orders.append({"type": "limit", "status": "filled", "owner": "player"})
+	check(SmaAcademy.evaluate_achievements(limit_state, {"orders": limit_orders}).has("limitMaster"),
+		"the player earns limit mastery after their own limit order fills")
+
 	describe("academy-achievements-expanded")
 	var rich := SmaAcademy.create_state()
 	SmaAcademy.ensure_unit(rich, "b1")["completed"] = true

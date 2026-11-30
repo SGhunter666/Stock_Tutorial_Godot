@@ -49,7 +49,13 @@ func _ready() -> void:
 	main.navigate("opening_gap")
 	if main._current_screen == "opening_gap" or Game.opening_gap_active:
 		failures.append("opening-gap chapter unlocked before the first review")
-	main._screens["dashboard"]._open_intro_trade()
+	var intro_dashboard: SmaDashboardScreen = main._screens["dashboard"]
+	var intro_card := intro_dashboard.find_child("IntroTask", true, false) as Control
+	var intro_action := intro_dashboard.find_child("IntroNextAction", true, false) as Button
+	if intro_card == null or intro_card.get_index() != 1 or intro_action == null:
+		failures.append("the first-trade task is not directly below the dashboard header")
+	else:
+		intro_action.pressed.emit()
 	if main._current_screen != "trade" or Game.selected_ticker != "APLA":
 		failures.append("first task did not open the APLA ticket")
 	var first_chart: SmaCandleChart = main._screens["trade"]._chart
@@ -90,6 +96,17 @@ func _ready() -> void:
 			Game.narrative.choose(0)
 		else:
 			Game.narrative.advance()
+
+	var first_ticket: SmaTradeScreen = main._screens["trade"]
+	if not first_ticket._intro_review.is_visible_in_tree():
+		failures.append("the first fill did not make its review route visible")
+	first_ticket._intro_review.pressed.emit()
+	await get_tree().process_frame
+	intro_action = intro_dashboard.find_child("IntroNextAction", true, false) as Button
+	if main._current_screen != "dashboard" or intro_dashboard._scroll.scroll_vertical != 0 \
+			or intro_action == null or intro_action.text != I18n.t("intro.advanceClose"):
+		failures.append("the first fill did not bring the player to the next tutorial action")
+	main.navigate("trade")
 
 	var expected_minute_step := int(Game.exchange.state["second"]) + 60
 	Game.step_minute()
@@ -913,7 +930,12 @@ func _ready() -> void:
 		else:
 			Game.narrative.advance()
 	Game.set_intro_exit_outcome("notTriggered")
-	Game.finish_intro_review()
+	main.navigate("dashboard")
+	var finish_action := main._screens["dashboard"].find_child("IntroNextAction", true, false) as Button
+	if finish_action == null or finish_action.text != I18n.t("intro.finishReview"):
+		failures.append("the closing review did not offer a completion button")
+	else:
+		finish_action.pressed.emit()
 	if Game.has_intro_task() or not bool(Game.intro.get("complete", false)):
 		failures.append("close review did not complete the task")
 	if Game.intro["review"].get("exitOutcome") != "notTriggered":

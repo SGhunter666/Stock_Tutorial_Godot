@@ -1242,7 +1242,8 @@ static func _has_perfect_quiz(state: Dictionary) -> bool:
 
 static func _has_filled_limit(orders: Array) -> bool:
 	for order in orders:
-		if String(order.get("status", "")) == "filled" and String(order.get("type", "")) == "limit":
+		if order.get("owner") == "player" and order.get("type") == "limit" \
+				and order.get("status") == "filled":
 			return true
 	return false
 
