@@ -3021,7 +3021,7 @@
   "intro.firstOrder": "今日任务｜第一笔交易",
   "intro.firstOrderHint": "先观察 APLA 的买价和卖价，再用小额模拟单体验成交。练习目标是收盘时至少保留 {cash} 的现金。",
   "intro.maxLoss": "最大可接受亏损（美元）",
-  "intro.maxLossExample": "例如买入 10 股，每股跌 $2 时离场，计入费用和少量余量后可设 $25 的风险预算。",
+  "intro.maxLossExample": "例如买入 10 股，每股跌 $2 时离场。\n算上费用和余量，可设 $25 的练习预算。",
   "intro.noPlan": "这次没有填写交易计划。下一笔可以先写下理由和风险预算。",
   "intro.openPlan": "交易计划（可选）",
   "intro.openReview": "查看首笔成交",

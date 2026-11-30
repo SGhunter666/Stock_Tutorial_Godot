@@ -55,6 +55,12 @@ func _ready() -> void:
 	if intro_card == null or intro_card.get_index() != 1 or intro_action == null:
 		failures.append("the first-trade task is not directly below the dashboard header")
 	else:
+		intro_dashboard._edit_intro_plan()
+		await get_tree().process_frame
+		var dialog := intro_dashboard.get_node("IntroPlanDialog") as ConfirmationDialog
+		if dialog.size.y >= 600:
+			failures.append("the first-trade plan is too tall for a 720px browser")
+		dialog.canceled.emit()
 		intro_action.pressed.emit()
 	if main._current_screen != "trade" or Game.selected_ticker != "APLA":
 		failures.append("first task did not open the APLA ticket")

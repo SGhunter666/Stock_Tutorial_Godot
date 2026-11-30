@@ -487,6 +487,7 @@ func _open_intro_trade() -> void:
 func _edit_intro_plan() -> void:
 	var plan: Dictionary = game.intro["plan"]
 	var dialog := ConfirmationDialog.new()
+	dialog.name = "IntroPlanDialog"
 	dialog.title = I18n.t("intro.planTitle")
 	dialog.ok_button_text = I18n.t("intro.savePlan")
 	dialog.get_cancel_button().text = I18n.t("start.cancel")
@@ -512,7 +513,8 @@ func _edit_intro_plan() -> void:
 	max_loss.value = float(plan.get("maxLoss", 0.0))
 	form.add_child(SmaKit.label(I18n.t("intro.maxLoss")))
 	form.add_child(max_loss)
-	_add_intro_text(form, I18n.t("intro.maxLossExample"))
+	# An auto-wrapped label can grow the popup before its width is assigned.
+	form.add_child(SmaKit.muted(I18n.t("intro.maxLossExample"), 12))
 	var update_button := func():
 		dialog.get_ok_button().disabled = reason.text.strip_edges().is_empty() \
 			or exit_rule.text.strip_edges().is_empty() or max_loss.value <= 0.0

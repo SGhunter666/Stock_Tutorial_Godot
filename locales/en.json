@@ -3021,7 +3021,7 @@
   "intro.firstOrder": "Today’s task · First trade",
   "intro.firstOrderHint": "Check APLA’s bid and ask, then try a small simulated order. Aim to keep at least {cash} in cash at the close for this exercise.",
   "intro.maxLoss": "Maximum acceptable loss (USD)",
-  "intro.maxLossExample": "For 10 shares with a $2 per-share exit threshold, a $25 practice budget includes fees and a small buffer.",
+  "intro.maxLossExample": "For 10 shares with a $2 per-share exit threshold,\na $25 practice budget leaves room for fees.",
   "intro.noPlan": "This trade had no written plan. Before the next one, try recording your reason and risk budget.",
   "intro.openPlan": "Trade plan (optional)",
   "intro.openReview": "Review your first fill",
