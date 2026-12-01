@@ -17,6 +17,8 @@ var _chain: Dictionary = {}
 var _body: VBoxContainer
 var _ticket_refs: Dictionary = {}
 var _positions_body: VBoxContainer
+var _positions_sig := ""
+var _position_row_refs: Dictionary = {}
 var _feedback: Label
 var _submit_button: Button
 var _qty_spin: SpinBox
@@ -45,6 +47,8 @@ func refresh(_reason: String = "") -> void:
 	SmaKit.clear_children(_body)
 	_ticket_refs.clear()
 	_positions_body = null
+	_positions_sig = ""
+	_position_row_refs.clear()
 	_feedback = null
 	_submit_button = null
 	_qty_spin = null
@@ -654,8 +658,21 @@ func _render_positions() -> void:
 func _refresh_positions() -> void:
 	if _positions_body == null:
 		return
-	SmaKit.clear_children(_positions_body)
 	var rows: Array = game.option_rows()
+	var structure: Array = []
+	for row in rows:
+		structure.append([row["key"], row["side"], row["qty"], row["premium"]])
+	var signature := str(structure)
+	if signature != _positions_sig:
+		_positions_sig = signature
+		_rebuild_positions(rows)
+	for row in rows:
+		_update_position_row(row)
+
+
+func _rebuild_positions(rows: Array) -> void:
+	SmaKit.clear_children(_positions_body)
+	_position_row_refs.clear()
 	if rows.is_empty():
 		_positions_body.add_child(SmaKit.muted(I18n.t("options.noPositions"), 12))
 		return
@@ -680,27 +697,40 @@ func _refresh_positions() -> void:
 			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11))
 		line.add_child(SmaKit.cell(SmaFormat.money(float(row["premium"])), 1.0,
 			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.MUTED, 11))
-		line.add_child(SmaKit.cell(SmaFormat.money(float(row["value"])), 1.0,
-			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11))
-		line.add_child(SmaKit.cell("%s · %s" % [SmaFormat.signed_money(float(row["pnl"])),
-			SmaFormat.pct(float(row["pnlPct"]), 1)], 1.2, HORIZONTAL_ALIGNMENT_RIGHT,
-			SmaKit.value_color(float(row["pnl"])), 11))
-		line.add_child(SmaKit.cell(I18n.t("options.daysLeftValue", {
-			"days": int(row["daysLeft"])}), 0.7, HORIZONTAL_ALIGNMENT_RIGHT,
-			SmaUiTheme.MUTED, 11))
+		var refs := {
+			"value": SmaKit.cell("", 1.0, HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11),
+			"pnl": SmaKit.cell("", 1.2, HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11),
+			"days": SmaKit.cell("", 0.7, HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.MUTED, 11),
+		}
+		for label in refs.values():
+			line.add_child(label)
 		var close := SmaKit.button(I18n.t("options.close"),
 			_close_position.bind(String(row["key"]), absi(int(row["qty"]))))
 		SmaKit.set_small_font(close, 11)
 		close.custom_minimum_size.x = 54
 		line.add_child(close)
-		if int(row["qty"]) > 0 and int(row["daysLeft"]) == 0 \
-				and float(row.get("intrinsic", 0.0)) > 0.0:
+		refs["close"] = close
+		if int(row["qty"]) > 0:
 			var exercise := SmaKit.button(I18n.t("exchange.optionExercise"),
 				_exercise_position.bind(String(row["key"]), absi(int(row["qty"]))))
 			SmaKit.set_small_font(exercise, 11)
 			exercise.custom_minimum_size.x = 54
 			line.add_child(exercise)
+			refs["exercise"] = exercise
+		_position_row_refs[String(row["key"])] = refs
 		_positions_body.add_child(line)
+
+
+func _update_position_row(row: Dictionary) -> void:
+	var refs: Dictionary = _position_row_refs[String(row["key"])]
+	var pnl := float(row["pnl"])
+	refs["value"].text = SmaFormat.money(float(row["value"]))
+	refs["pnl"].text = "%s · %s" % [SmaFormat.signed_money(pnl),
+		SmaFormat.pct(float(row["pnlPct"]), 1)]
+	refs["pnl"].add_theme_color_override("font_color", SmaKit.value_color(pnl))
+	refs["days"].text = I18n.t("options.daysLeftValue", {"days": int(row["daysLeft"])})
+	if refs.has("exercise"):
+		refs["exercise"].visible = int(row["daysLeft"]) == 0 and float(row.get("intrinsic", 0.0)) > 0.0
 
 
 func _close_position(key: String, qty: int) -> void:

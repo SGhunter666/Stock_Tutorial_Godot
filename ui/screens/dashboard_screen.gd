@@ -5,6 +5,9 @@ extends SmaScreen
 
 var _body: VBoxContainer
 var _scroll: ScrollContainer
+var _portfolio_labels: Array[Label] = []
+var _index_labels: Array[Label] = []
+var _mover_rows: Array[HBoxContainer] = []
 
 
 func _build() -> void:
@@ -23,6 +26,9 @@ func refresh(reason: String = "") -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
+	_portfolio_labels.clear()
+	_index_labels.clear()
+	_mover_rows.clear()
 	if game == null or not game.started:
 		return
 	var show_intro: bool = game.has_intro_task()
@@ -74,6 +80,7 @@ func refresh(reason: String = "") -> void:
 	_body.add_child(bottom)
 	if not game.intro.is_empty() and not show_intro:
 		_body.add_child(_render_intro())
+	on_tick()
 
 
 func _render_header() -> void:
@@ -598,22 +605,10 @@ func _render_portfolio() -> PanelContainer:
 	var box := SmaKit.vbox(5)
 	card.add_child(box)
 	box.add_child(SmaKit.caption(I18n.t("dashboard.portfolioEyebrow")))
-	box.add_child(SmaKit.label(SmaFormat.money(game.get_equity()), 26))
-	var initial := 100000.0
-	if game.exchange != null:
-		initial = float(game.exchange.state["account"].get("initialCash", initial))
-	var ret: float = (game.get_equity() / initial - 1.0) * 100.0 if initial > 0.0 else 0.0
-	box.add_child(SmaKit.label("%s %s" % [SmaFormat.pct(ret, 2),
-		I18n.t("dashboard.sinceStart")], 12, SmaKit.value_color(ret)))
-	var cash := 0.0
-	var positions := 0
-	if game.exchange != null:
-		cash = float(game.exchange.state["account"]["cash"])
-		positions = game.exchange.state["account"]["positions"].size()
-	box.add_child(SmaKit.muted(I18n.t("dashboard.cashLine", {
-		"value": SmaFormat.money(cash)}), 11))
-	box.add_child(SmaKit.muted(I18n.t("dashboard.positionsLine", {
-		"value": positions}), 11))
+	_portfolio_labels.assign([SmaKit.label("", 26), SmaKit.label("", 12),
+		SmaKit.muted("", 11), SmaKit.muted("", 11)])
+	for label in _portfolio_labels:
+		box.add_child(label)
 	box.add_child(SmaKit.button(I18n.t("nav.portfolio"), _go_portfolio))
 	return card
 
@@ -627,41 +622,75 @@ func _render_market_pulse() -> PanelContainer:
 	var index_row := SmaKit.hbox(8)
 	index_row.add_child(SmaKit.caption(I18n.t("dashboard.indexLabel")))
 	index_row.add_child(SmaKit.hspacer())
-	index_row.add_child(SmaKit.label(SmaFormat.num(game.market_index(), 2), 16))
-	index_row.add_child(SmaKit.label(SmaFormat.pct(game.market_index_change(), 2), 12,
-		SmaKit.value_color(game.market_index_change())))
+	_index_labels.assign([SmaKit.label("", 16), SmaKit.label("", 12)])
+	for label in _index_labels:
+		index_row.add_child(label)
 	box.add_child(index_row)
-	var movers: Array = []
-	if game.exchange != null:
-		for ticker in game.exchange.state["companies"].keys():
-			var cs: Dictionary = game.exchange.state["companies"][ticker]
-			var last := float(cs.get("last", 0.0))
-			var previous := float(cs.get("prevClose", last))
-			var change := (last / previous - 1.0) * 100.0 if previous > 0.0 else 0.0
-			movers.append({"ticker": String(ticker), "last": last, "change": change,
-				"name": String(cs.get("company", {}).get("name", ticker))})
-	movers.sort_custom(func(a, b): return float(a["change"]) > float(b["change"]))
 	box.add_child(SmaKit.caption(I18n.t("dashboard.gainers")))
-	for row in movers.slice(0, 2):
-		box.add_child(_mover_row(row))
+	for index in 2:
+		box.add_child(_mover_row())
 	box.add_child(SmaKit.caption(I18n.t("dashboard.losers")))
-	var losers: Array = movers.slice(maxi(0, movers.size() - 2), movers.size())
-	losers.reverse()
-	for row in losers:
-		box.add_child(_mover_row(row))
+	for index in 2:
+		box.add_child(_mover_row())
 	box.add_child(SmaKit.button(I18n.t("nav.market"), _go_market))
 	return card
 
 
-func _mover_row(row: Dictionary) -> HBoxContainer:
+func _mover_row() -> HBoxContainer:
 	var line := SmaKit.hbox(6)
-	line.add_child(SmaKit.label(String(row["ticker"]), 12))
-	line.add_child(SmaKit.muted(String(row["name"]), 10))
+	line.add_child(SmaKit.label("", 12))
+	line.add_child(SmaKit.muted("", 10))
 	line.add_child(SmaKit.hspacer())
-	line.add_child(SmaKit.label(SmaFormat.money(float(row["last"])), 11))
-	line.add_child(SmaKit.label(SmaFormat.pct(float(row["change"]), 2), 11,
-		SmaKit.value_color(float(row["change"]))))
+	line.add_child(SmaKit.label("", 11))
+	line.add_child(SmaKit.label("", 11))
+	_mover_rows.append(line)
 	return line
+
+
+func on_tick() -> void:
+	if _portfolio_labels.is_empty() or game.exchange == null:
+		return
+	var account: Dictionary = game.exchange.state["account"]
+	var equity: float = game.get_equity()
+	var initial := float(account.get("initialCash", 100000.0))
+	var ret := (equity / initial - 1.0) * 100.0 if initial > 0.0 else 0.0
+	_portfolio_labels[0].text = SmaFormat.money(equity)
+	_portfolio_labels[1].text = "%s %s" % [SmaFormat.pct(ret, 2), I18n.t("dashboard.sinceStart")]
+	_portfolio_labels[1].add_theme_color_override("font_color", SmaKit.value_color(ret))
+	_portfolio_labels[2].text = I18n.t("dashboard.cashLine", {
+		"value": SmaFormat.money(float(account["cash"]))})
+	_portfolio_labels[3].text = I18n.t("dashboard.positionsLine", {
+		"value": account["positions"].size()})
+	var index_change: float = game.market_index_change()
+	_index_labels[0].text = SmaFormat.num(game.market_index(), 2)
+	_index_labels[1].text = SmaFormat.pct(index_change, 2)
+	_index_labels[1].add_theme_color_override("font_color", SmaKit.value_color(index_change))
+
+	var companies: Dictionary = game.exchange.state["companies"]
+	var movers: Array = []
+	for ticker in companies:
+		var company: Dictionary = companies[ticker]
+		var last := float(company.get("last", 0.0))
+		var previous := float(company.get("prevClose", last))
+		var change := (last / previous - 1.0) * 100.0 if previous > 0.0 else 0.0
+		movers.append({
+			"ticker": String(ticker), "last": last, "change": change,
+			"name": String(company.get("company", {}).get("name", ticker)),
+		})
+	movers.sort_custom(func(a, b): return float(a["change"]) > float(b["change"]))
+	for i in _mover_rows.size():
+		var at := i if i < 2 else movers.size() + 1 - i
+		var line := _mover_rows[i]
+		line.visible = at >= 0 and at < movers.size()
+		if not line.visible:
+			continue
+		var row: Dictionary = movers[at]
+		line.get_child(0).text = row["ticker"]
+		line.get_child(1).text = row["name"]
+		line.get_child(3).text = SmaFormat.money(row["last"])
+		var change_label := line.get_child(4) as Label
+		change_label.text = SmaFormat.pct(row["change"], 2)
+		change_label.add_theme_color_override("font_color", SmaKit.value_color(row["change"]))
 
 
 func _render_path() -> PanelContainer:

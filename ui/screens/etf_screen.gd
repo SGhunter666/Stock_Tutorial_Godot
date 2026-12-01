@@ -11,6 +11,11 @@ var _feedback: Label
 var _practice_shock := ""
 var _practice_output: VBoxContainer
 var _practice_collapse: Button
+var _summary_values: Dictionary = {}
+var _detail_values: Dictionary = {}
+var _quote_rows: Dictionary = {}
+var _holding_rows: Dictionary = {}
+var _position_rows: Dictionary = {}
 
 
 func _build() -> void:
@@ -29,6 +34,11 @@ func refresh(_reason: String = "") -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
+	_summary_values.clear()
+	_detail_values.clear()
+	_quote_rows.clear()
+	_holding_rows.clear()
+	_position_rows.clear()
 	_qty = null
 	_feedback = null
 	if game == null or not game.started:
@@ -43,6 +53,7 @@ func refresh(_reason: String = "") -> void:
 	_render_detail()
 	_render_positions()
 	_body.add_child(SmaKit.muted(I18n.t("etf.note"), 10))
+	on_tick()
 
 
 func _render_lock_banner(lock: Dictionary) -> void:
@@ -129,36 +140,20 @@ func _select_practice_shock(shock: String) -> void:
 
 
 func _render_summary() -> void:
-	var rows: Array = game.etf_rows()
-	var total_premium := 0.0
-	var holdings_value := 0.0
-	var count := rows.size()
-	for row in rows:
-		total_premium += float(row["premium"])
-	for position in game.exchange.position_rows():
-		if SmaEtfs.is_etf(String(position["ticker"])):
-			holdings_value += float(position["marketValue"])
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", 8)
-	grid.add_child(_stat("etf.stats.count", SmaFormat.num(float(count), 0), "etf.stats.countSub", SmaUiTheme.TEXT))
-	grid.add_child(_stat("etf.stats.premium",
-		SmaFormat.pct(total_premium / float(maxi(1, count)), 2), "etf.stats.premiumSub",
-		SmaKit.value_color(total_premium)))
-	grid.add_child(_stat("etf.stats.holdings", SmaFormat.money(holdings_value), "etf.stats.holdingsSub", SmaUiTheme.TEXT))
-	grid.add_child(_stat("etf.stats.cash", SmaFormat.money(float(game.exchange.state["account"]["cash"])),
-		"etf.stats.cashSub", SmaUiTheme.TEXT))
+	for key: String in ["count", "premium", "holdings", "cash"]:
+		var card := SmaKit.card(10)
+		var box := SmaKit.vbox(2)
+		card.add_child(box)
+		box.add_child(SmaKit.caption(I18n.t("etf.stats." + key)))
+		var label := SmaKit.label("", 15)
+		_summary_values[key] = label
+		box.add_child(label)
+		box.add_child(SmaKit.muted(I18n.t("etf.stats." + key + "Sub"), 10))
+		grid.add_child(card)
 	_body.add_child(grid)
-
-
-func _stat(label_key: String, value: String, sub_key: String, color: Color) -> PanelContainer:
-	var card := SmaKit.card(10)
-	var box := SmaKit.vbox(2)
-	card.add_child(box)
-	box.add_child(SmaKit.caption(I18n.t(label_key)))
-	box.add_child(SmaKit.label(value, 15, color))
-	box.add_child(SmaKit.muted(I18n.t(sub_key), 10))
-	return card
 
 
 func _render_list() -> void:
@@ -182,22 +177,16 @@ func _render_list() -> void:
 		panel.mouse_filter = Control.MOUSE_FILTER_STOP
 		panel.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		panel.gui_input.connect(_on_row_input.bind(ticker))
-		var premium := float(row["premium"])
-		var change := float(row["changePct"])
 		var line := SmaKit.data_row([
-			"%s · %s" % [ticker, String(row["name"])],
-			SmaFormat.money(float(row["last"])),
-			SmaFormat.money(float(row["nav"])),
-			SmaFormat.pct(premium, 2),
-			SmaFormat.pct(change, 2),
-			SmaFormat.num(float(row["expenseRatio"]), 2) + "%",
-			SmaFormat.compact(float(row["volume"])),
+			"%s · %s" % [ticker, String(row["name"])], "", "", "", "",
+			SmaFormat.num(float(row["expenseRatio"]), 2) + "%", "",
 		], [2.2, 0.9, 0.9, 0.9, 0.9, 0.8, 1.0],
-		[SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaKit.value_color(premium),
-			SmaKit.value_color(change), SmaUiTheme.MUTED, SmaUiTheme.MUTED],
+		[SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.TEXT,
+			SmaUiTheme.TEXT, SmaUiTheme.MUTED, SmaUiTheme.MUTED],
 		[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT])
+		_quote_rows[ticker] = line
 		panel.add_child(line)
 		box.add_child(panel)
 	_body.add_child(card)
@@ -213,10 +202,6 @@ func _render_detail() -> void:
 	var definition := SmaEtfs.definition(_selected)
 	if definition.is_empty():
 		return
-	var quote: Dictionary = game.exchange.quote(_selected)
-	var nav_value: float = game.etf_nav(_selected)
-	var last := float(quote.get("last", 0.0))
-	var premium := SmaEtfs.premium(last, nav_value)
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(7)
 	card.add_child(box)
@@ -226,14 +211,15 @@ func _render_detail() -> void:
 	titles.add_child(SmaKit.muted(I18n.t("etf.detailSubtitle"), 11))
 	head.add_child(titles)
 	head.add_child(SmaKit.hspacer())
-	head.add_child(SmaKit.label(SmaFormat.pct(premium, 2), 15, SmaKit.value_color(premium)))
+	_detail_values["premium"] = SmaKit.label("", 15)
+	head.add_child(_detail_values["premium"])
 	box.add_child(head)
 
 	var metrics := SmaKit.hbox(18)
-	metrics.add_child(_metric("etf.price", SmaFormat.money(last)))
-	metrics.add_child(_metric("etf.nav", SmaFormat.money(nav_value)))
-	metrics.add_child(_metric("etf.bid", SmaFormat.money(float(quote.get("bid", 0.0)))))
-	metrics.add_child(_metric("etf.ask", SmaFormat.money(float(quote.get("ask", 0.0)))))
+	for key: String in ["price", "nav", "bid", "ask"]:
+		var metric := _metric("etf." + key, "")
+		_detail_values[key] = metric.get_child(1)
+		metrics.add_child(metric)
 	metrics.add_child(_metric("etf.expense", SmaFormat.num(float(definition["expenseRatio"]), 2) + "%"))
 	box.add_child(metrics)
 	box.add_child(SmaKit.muted(I18n.t("etf.premiumNote"), 10))
@@ -246,18 +232,14 @@ func _render_detail() -> void:
 		[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
 	for row in game.etf_holdings(_selected):
-		var change := float(row["changePct"])
-		var contribution := float(row["contribution"])
-		box.add_child(SmaKit.data_row([
+		var line := SmaKit.data_row([
 			"%s · %s" % [String(row["ticker"]), String(row["name"])],
-			SmaFormat.num(float(row["weight"]) * 100.0, 1) + "%",
-			SmaFormat.pct(change, 2),
-			SmaFormat.pct(contribution, 2),
-		], [2.4, 1.0, 1.0, 1.0],
-		[SmaUiTheme.TEXT, SmaUiTheme.MUTED, SmaKit.value_color(change),
-			SmaKit.value_color(contribution)],
+			SmaFormat.num(float(row["weight"]) * 100.0, 1) + "%", "", "",
+		], [2.4, 1.0, 1.0, 1.0], [SmaUiTheme.TEXT, SmaUiTheme.MUTED],
 		[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
-			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
+			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT])
+		_holding_rows[String(row["ticker"])] = line
+		box.add_child(line)
 
 	box.add_child(SmaKit.separator())
 	var trade := SmaKit.hbox(8)
@@ -326,16 +308,63 @@ func _render_positions() -> void:
 			[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
 		for row in rows:
-			var pnl := float(row["unrealized"])
-			box.add_child(SmaKit.data_row([
+			var line := SmaKit.data_row([
 				"%s · %s" % [String(row["ticker"]), String(row["name"])],
-				SmaFormat.num(float(row["qty"]), 0),
-				SmaFormat.money(float(row["avgCost"])),
-				SmaFormat.money(float(row["marketValue"])),
-				SmaFormat.signed_money(pnl),
-			], [2.0, 0.8, 1.0, 1.0, 1.0],
-			[SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.MUTED, SmaUiTheme.TEXT,
-				SmaKit.value_color(pnl)],
+				SmaFormat.num(float(row["qty"]), 0), SmaFormat.money(float(row["avgCost"])), "", "",
+			], [2.0, 0.8, 1.0, 1.0, 1.0], [SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.MUTED],
 			[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
-				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
+				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT])
+			_position_rows[String(row["ticker"])] = line
+			box.add_child(line)
 	_body.add_child(card)
+
+
+func on_tick() -> void:
+	if _summary_values.is_empty() or game.exchange == null:
+		return
+	var rows: Array = game.etf_rows()
+	var total_premium := 0.0
+	for row in rows:
+		var ticker := String(row["ticker"])
+		var premium := float(row["premium"])
+		var change := float(row["changePct"])
+		total_premium += premium
+		var line: HBoxContainer = _quote_rows[ticker]
+		line.get_child(1).text = SmaFormat.money(row["last"])
+		line.get_child(2).text = SmaFormat.money(row["nav"])
+		_set_colored(line.get_child(3), SmaFormat.pct(premium, 2), premium)
+		_set_colored(line.get_child(4), SmaFormat.pct(change, 2), change)
+		line.get_child(6).text = SmaFormat.compact(float(row["volume"]))
+		if ticker == _selected and not _detail_values.is_empty():
+			_detail_values["price"].text = SmaFormat.money(row["last"])
+			_detail_values["nav"].text = SmaFormat.money(row["nav"])
+			for key in ["bid", "ask"]:
+				_detail_values[key].text = SmaFormat.money(float(row[key])) if row[key] != null else "—"
+			_set_colored(_detail_values["premium"], SmaFormat.pct(premium, 2), premium)
+	for holding in game.etf_holdings(_selected):
+		var line: HBoxContainer = _holding_rows.get(String(holding["ticker"]))
+		if line != null:
+			var change := float(holding["changePct"])
+			var contribution := float(holding["contribution"])
+			_set_colored(line.get_child(2), SmaFormat.pct(change, 2), change)
+			_set_colored(line.get_child(3), SmaFormat.pct(contribution, 2), contribution)
+	var holdings_value := 0.0
+	for position in game.exchange.position_rows():
+		var line: HBoxContainer = _position_rows.get(String(position["ticker"]))
+		if line == null:
+			continue
+		var value := float(position["marketValue"])
+		var pnl := float(position["unrealized"])
+		holdings_value += value
+		line.get_child(3).text = SmaFormat.money(value)
+		_set_colored(line.get_child(4), SmaFormat.signed_money(pnl), pnl)
+	_summary_values["count"].text = SmaFormat.num(float(rows.size()), 0)
+	_set_colored(_summary_values["premium"],
+		SmaFormat.pct(total_premium / float(maxi(1, rows.size())), 2), total_premium)
+	_summary_values["holdings"].text = SmaFormat.money(holdings_value)
+	_summary_values["cash"].text = SmaFormat.money(game.get_cash())
+
+
+func _set_colored(label: Label, label_text: String, amount: float) -> void:
+	label.text = label_text
+	label.add_theme_color_override("font_color", SmaKit.value_color(amount))

@@ -51,6 +51,16 @@ func _ready() -> void:
 		failures.append("opening-gap chapter unlocked before the first review")
 	var intro_dashboard: SmaDashboardScreen = main._screens["dashboard"]
 	var intro_card := intro_dashboard.find_child("IntroTask", true, false) as Control
+	var before_dashboard_equity := intro_dashboard._portfolio_labels[0].text
+	var dashboard_account: Dictionary = Game.exchange.state["account"]
+	var before_dashboard_cash := float(dashboard_account["cash"])
+	dashboard_account["cash"] = before_dashboard_cash + 123.0
+	Game.tick.emit()
+	if intro_dashboard._portfolio_labels[0].text == before_dashboard_equity \
+			or intro_dashboard.find_child("IntroTask", true, false) != intro_card:
+		failures.append("dashboard tick did not update equity in place")
+	dashboard_account["cash"] = before_dashboard_cash
+	Game.tick.emit()
 	var intro_action := intro_dashboard.find_child("IntroNextAction", true, false) as Button
 	if intro_card == null or intro_card.get_index() != 1 or intro_action == null:
 		failures.append("the first-trade task is not directly below the dashboard header")
@@ -522,6 +532,7 @@ func _ready() -> void:
 				Game.academy_snapshot())["done"]):
 			failures.append("put purchase did not satisfy u23 practice")
 		var option_rows: Array = Game.option_rows()
+		_check_derivative_position_tick(options_screen, option_rows, "value", failures)
 		for row in option_rows:
 			if String(row.get("type", "")) == "put":
 				options_screen._close_position(String(row["key"]), 1)
@@ -628,6 +639,7 @@ func _ready() -> void:
 		if not bool(SmaAcademy.evaluate_practice(Game.academy, SmaAcademy.unit("u29"),
 				Game.academy_snapshot())["done"]):
 			failures.append("opening a future did not satisfy u29 practice")
+		_check_derivative_position_tick(futures_screen, Game.futures_rows(), "current", failures)
 	Game.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 10})
 	var hedge_open: Dictionary = Game.open_future("APLA", 30, "short", 1)
 	if not bool(hedge_open.get("ok", false)):
@@ -703,6 +715,7 @@ func _ready() -> void:
 		failures.append("commodity position was not recorded")
 	if Game.crypto_rows().size() != 1:
 		failures.append("crypto position was not recorded")
+	_check_multiasset_tick(multiasset_screen, failures)
 
 	main.navigate("history")
 	await get_tree().process_frame
@@ -973,6 +986,20 @@ func _ready() -> void:
 		market_shock.pressed.emit()
 		if etf._practice_output.get_child_count() == 0 or Game.exchange.equity() != before_etf_practice:
 			failures.append("ETF practice did not show results independently of the career")
+		var qty_id := etf._qty.get_instance_id()
+		etf._qty.value = 37
+		var etf_mark: Dictionary = Game.exchange.state["companies"][etf._selected]
+		var old_etf_price := float(etf_mark["last"])
+		var practice_id := etf._practice_output.get_instance_id()
+		etf_mark["last"] = old_etf_price + 10.0
+		Game.tick.emit()
+		if etf._detail_values["price"].text != SmaFormat.money(old_etf_price + 10.0) \
+				or etf._qty.get_instance_id() != qty_id or etf._qty.value != 37 \
+				or etf._practice_output.get_instance_id() != practice_id \
+				or etf._practice_output.get_child_count() == 0:
+			failures.append("ETF tick did not update quotes while preserving its trade and practice controls")
+		etf_mark["last"] = old_etf_price
+		Game.tick.emit()
 	await _check_black_friday(main, failures)
 	main.navigate("portfolio")
 	await get_tree().process_frame
@@ -1194,6 +1221,59 @@ func _ready() -> void:
 		SmaSaveService.clear(Game.save_path)
 		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_derivative_position_tick(screen, rows: Array, quote_label: String,
+		failures: Array[String]) -> void:
+	if rows.is_empty():
+		return
+	var row: Dictionary = rows[0]
+	var key: String = row["key"]
+	var refs: Dictionary = screen._position_row_refs.get(key, {})
+	if refs.is_empty():
+		failures.append("derivative position did not render")
+		return
+	var close_id: int = refs["close"].get_instance_id()
+	var old_value: String = refs[quote_label].text
+	var old_pnl: String = refs["pnl"].text
+	var company: Dictionary = Game.exchange.state["companies"][row["ticker"]]
+	var original := float(company["last"])
+	for multiplier in [0.4, 1.6]:
+		company["last"] = original * multiplier
+		Game.tick.emit()
+	var updated: Dictionary = screen._position_row_refs[key]
+	if updated["close"].get_instance_id() != close_id or updated[quote_label].text == old_value \
+			or updated["pnl"].text == old_pnl:
+		failures.append("derivative mark or P&L did not update without replacing the close button")
+	company["last"] = original
+	Game.tick.emit()
+
+
+func _check_multiasset_tick(screen: SmaMultiAssetScreen, failures: Array[String]) -> void:
+	screen._active_tab = "fx"
+	screen.refresh("tab")
+	var quantity := screen.find_children("*", "SpinBox", true, false).back() as SpinBox
+	var row: HBoxContainer = screen._quote_rows["EURUSD"]
+	var label := row.get_child(1) as Label
+	var quote_before := label.text
+	var qty_id := quantity.get_instance_id()
+	quantity.value = 2000
+	var draft_quantity := quantity.value
+	var day := Game.get_day()
+	Game.exchange.state["dayIndex"] = day + 15
+	Game.tick.emit()
+	var expected_quote := ""
+	for quote in Game.fx_quotes():
+		if quote["id"] == "EURUSD":
+			expected_quote = SmaFormat.num(float(quote["rate"]), 4)
+	if label.text == quote_before or label.text != expected_quote \
+			or screen._quote_rows["EURUSD"] != row or not is_instance_valid(quantity) \
+			or quantity.get_instance_id() != qty_id or quantity.value != draft_quantity:
+		failures.append("multi-asset tick did not update the active tab in place (%s → %s, expected %s)" % [
+			quote_before, label.text, expected_quote])
+	Game.exchange.state["dayIndex"] = day
+	screen._active_tab = "bonds"
+	screen.refresh("tab")
 
 
 func _check_beta23_orders(main: SmaMain, failures: Array[String]) -> void:

@@ -11,6 +11,8 @@ var _chain: Dictionary = {}
 var _body: VBoxContainer
 var _ticket_refs: Dictionary = {}
 var _positions_body: VBoxContainer
+var _positions_sig := ""
+var _position_row_refs: Dictionary = {}
 var _feedback: Label
 var _submit_button: Button
 var _qty_spin: SpinBox
@@ -35,6 +37,8 @@ func refresh(_reason: String = "") -> void:
 	SmaKit.clear_children(_body)
 	_ticket_refs.clear()
 	_positions_body = null
+	_positions_sig = ""
+	_position_row_refs.clear()
 	_feedback = null
 	_submit_button = null
 	_qty_spin = null
@@ -318,8 +322,21 @@ func _render_positions() -> PanelContainer:
 func _refresh_positions() -> void:
 	if _positions_body == null:
 		return
-	SmaKit.clear_children(_positions_body)
 	var rows: Array = game.futures_rows()
+	var structure: Array = []
+	for row in rows:
+		structure.append([row["key"], row["side"], row["qty"], row["entryPrice"]])
+	var signature := str(structure)
+	if signature != _positions_sig:
+		_positions_sig = signature
+		_rebuild_positions(rows)
+	for row in rows:
+		_update_position_row(row)
+
+
+func _rebuild_positions(rows: Array) -> void:
+	SmaKit.clear_children(_positions_body)
+	_position_row_refs.clear()
 	if rows.is_empty():
 		_positions_body.add_child(SmaKit.muted(I18n.t("futures.noPositions"), 12))
 		return
@@ -341,18 +358,30 @@ func _refresh_positions() -> void:
 			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11))
 		line.add_child(SmaKit.cell(SmaFormat.money(float(row["entryPrice"])), 0.9,
 			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.MUTED, 11))
-		line.add_child(SmaKit.cell(SmaFormat.money(float(row["currentPrice"])), 0.9,
-			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11))
-		line.add_child(SmaKit.cell(SmaFormat.signed_money(float(row["unrealized"])), 1.0,
-			HORIZONTAL_ALIGNMENT_RIGHT, SmaKit.value_color(float(row["unrealized"])), 11))
-		line.add_child(SmaKit.cell(SmaFormat.money(float(row["margin"])), 0.9,
-			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.MUTED, 11))
+		var refs := {
+			"current": SmaKit.cell("", 0.9, HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11),
+			"pnl": SmaKit.cell("", 1.0, HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11),
+			"margin": SmaKit.cell("", 0.9, HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 11),
+		}
+		for label in refs.values():
+			line.add_child(label)
 		var close := SmaKit.button(I18n.t("futures.close"),
 			_close_position.bind(String(row["key"]), int(row["qty"])))
 		SmaKit.set_small_font(close, 11)
 		close.custom_minimum_size.x = 54
 		line.add_child(close)
+		refs["close"] = close
+		_position_row_refs[String(row["key"])] = refs
 		_positions_body.add_child(line)
+
+
+func _update_position_row(row: Dictionary) -> void:
+	var refs: Dictionary = _position_row_refs[String(row["key"])]
+	var pnl := float(row["unrealized"])
+	refs["current"].text = SmaFormat.money(float(row["currentPrice"]))
+	refs["pnl"].text = SmaFormat.signed_money(pnl)
+	refs["pnl"].add_theme_color_override("font_color", SmaKit.value_color(pnl))
+	refs["margin"].text = SmaFormat.money(float(row["margin"]))
 
 
 func _close_position(key: String, qty: int) -> void:

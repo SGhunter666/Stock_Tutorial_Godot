@@ -15,6 +15,9 @@ var _bond_id := "gov2"
 var _fx_id := "EURUSD"
 var _commodity_id := "gold"
 var _crypto_id := "BTC"
+var _summary_labels: Dictionary = {}
+var _quote_rows: Dictionary = {}
+var _position_rows: Dictionary = {}
 
 
 func _build() -> void:
@@ -34,6 +37,9 @@ func refresh(_reason: String = "") -> void:
 		return
 	var saved_scroll := _scroll.scroll_vertical if _scroll != null else 0
 	SmaKit.clear_children(_body)
+	_summary_labels.clear()
+	_quote_rows.clear()
+	_position_rows.clear()
 	_bond_select = null
 	_fx_select = null
 	_commodity_select = null
@@ -56,6 +62,7 @@ func refresh(_reason: String = "") -> void:
 		_:
 			_render_bonds()
 	_body.add_child(SmaKit.muted(I18n.t("multiasset.note"), 10))
+	on_tick()
 	_restore_scroll.call_deferred(saved_scroll)
 
 
@@ -124,26 +131,14 @@ func _render_header() -> void:
 
 
 func _render_summary() -> void:
-	var bonds: Array = game.bond_rows()
-	var fx: Array = game.fx_rows()
-	var commodities: Array = game.commodity_rows()
-	var crypto: Array = game.crypto_rows()
 	var grid := GridContainer.new()
 	grid.columns = 5
 	grid.add_theme_constant_override("h_separation", 8)
-	for spec in [
-		["multiasset.bondValue", _sum_rows(bonds, "value"), _sum_rows(bonds, "pnl")],
-		["multiasset.fxValue", _sum_rows(fx, "value"), _sum_rows(fx, "pnl")],
-		["multiasset.commodityValue", _sum_rows(commodities, "value"),
-			_sum_rows(commodities, "pnl")],
-		["multiasset.cryptoValue", _sum_rows(crypto, "value"),
-			_sum_rows(crypto, "pnl")],
-	]:
-		grid.add_child(_stat_card(String(spec[0]), float(spec[1]), float(spec[2])))
-	var cash := 0.0
-	if game.exchange != null:
-		cash = float(game.exchange.state["account"]["cash"])
-	grid.add_child(_stat_card("multiasset.cash", cash, 0.0, false))
+	grid.add_child(_stat_card("bonds", "multiasset.bondValue"))
+	grid.add_child(_stat_card("fx", "multiasset.fxValue"))
+	grid.add_child(_stat_card("commodities", "multiasset.commodityValue"))
+	grid.add_child(_stat_card("crypto", "multiasset.cryptoValue"))
+	grid.add_child(_stat_card("cash", "multiasset.cash"))
 	_body.add_child(grid)
 
 
@@ -154,19 +149,77 @@ func _sum_rows(rows: Array, key: String) -> float:
 	return SmaFormat.round_to(total, 2)
 
 
-func _stat_card(label_key: String, value: float, pnl: float,
-		show_pnl: bool = true) -> PanelContainer:
+func _stat_card(key: String, label_key: String) -> PanelContainer:
 	var card := SmaKit.card(10)
 	var box := SmaKit.vbox(2)
 	card.add_child(box)
 	box.add_child(SmaKit.caption(I18n.t(label_key)))
-	box.add_child(SmaKit.label(SmaFormat.money(value), 15))
-	if show_pnl:
-		box.add_child(SmaKit.label(SmaFormat.signed_money(pnl), 10,
-			SmaKit.value_color(pnl)))
-	else:
-		box.add_child(SmaKit.muted(I18n.t("multiasset.cashSub"), 10))
+	var value := SmaKit.label("", 15)
+	var pnl := SmaKit.muted(I18n.t("multiasset.cashSub"), 10) if key == "cash" else SmaKit.label("", 10)
+	_summary_labels[key] = [value, pnl]
+	box.add_child(value)
+	box.add_child(pnl)
 	return card
+
+
+func on_tick() -> void:
+	if _summary_labels.is_empty() or game.exchange == null:
+		return
+	var positions := {
+		"bonds": game.bond_rows(), "fx": game.fx_rows(),
+		"commodities": game.commodity_rows(), "crypto": game.crypto_rows(),
+	}
+	_summary_labels["cash"][0].text = SmaFormat.money(game.get_cash())
+	for asset in positions:
+		var rows: Array = positions[asset]
+		var pnl := _sum_rows(rows, "pnl")
+		_summary_labels[asset][0].text = SmaFormat.money(_sum_rows(rows, "value"))
+		_summary_labels[asset][1].text = SmaFormat.signed_money(pnl)
+		_summary_labels[asset][1].add_theme_color_override("font_color", SmaKit.value_color(pnl))
+	for position in positions[_active_tab]:
+		var line: HBoxContainer = _position_rows.get(String(position["id"]))
+		if line == null:
+			continue
+		var pnl := float(position["pnl"])
+		line.get_child(3).text = SmaFormat.num(float(position["currentRate"]), 4) if _active_tab == "fx" \
+			else SmaFormat.money(float(position["currentPrice"]))
+		line.get_child(4).text = SmaFormat.money(float(position["value"]))
+		var label := line.get_child(5) as Label
+		label.text = SmaFormat.signed_money(pnl)
+		label.add_theme_color_override("font_color", SmaKit.value_color(pnl))
+	match _active_tab:
+		"fx":
+			_update_live_quotes(game.fx_quotes(), _fx_select)
+		"commodities":
+			_update_live_quotes(game.commodity_quotes(), _commodity_select)
+		"crypto":
+			_update_live_quotes(game.crypto_quotes(), _crypto_select)
+		_:
+			_update_live_quotes(game.bond_quotes(), _bond_select)
+
+
+func _update_live_quotes(quotes: Array, selector: OptionButton) -> void:
+	for index in quotes.size():
+		var quote: Dictionary = quotes[index]
+		var id := String(quote["id"])
+		var line: HBoxContainer = _quote_rows.get(id)
+		if line == null:
+			continue
+		if _active_tab == "bonds":
+			line.get_child(3).text = SmaFormat.num(float(quote["yieldPct"]), 2) + "%"
+			line.get_child(4).text = SmaFormat.money(float(quote["price"]))
+		else:
+			line.get_child(1).text = SmaFormat.num(float(quote["rate"]), 4) if _active_tab == "fx" \
+				else SmaFormat.money(float(quote["price"]))
+			var change := float(quote["changePct"])
+			var label := line.get_child(2) as Label
+			label.text = SmaFormat.pct(change, 2)
+			label.add_theme_color_override("font_color", SmaKit.value_color(change))
+		if _active_tab != "fx" and index < selector.item_count:
+			var name_text := id if _active_tab == "crypto" else I18n.t(String(quote["nameKey"]))
+			var item_text := "%s · %s" % [name_text, SmaFormat.money(float(quote["price"]))]
+			if selector.get_item_text(index) != item_text:
+				selector.set_item_text(index, item_text)
 
 
 func _section_head(box: VBoxContainer, title_key: String, subtitle_key: String) -> void:
@@ -193,6 +246,7 @@ func _render_bonds() -> void:
 			SmaFormat.num(float(row.get("yieldPct", 0.0)), 2) + "%",
 			SmaFormat.money(float(row.get("price", 0.0)))],
 			[2.2, 0.7, 0.8, 0.9, 1.0], [0, 1, 2, 3, 4])
+		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
 	var buy_row := SmaKit.hbox(6)
 	var select := OptionButton.new()
@@ -243,6 +297,7 @@ func _render_bonds() -> void:
 		SmaKit.set_small_font(sell, 11)
 		sell.custom_minimum_size.x = 64
 		line.add_child(sell)
+		_position_rows[String(row["id"])] = line
 		box.add_child(line)
 	_body.add_child(card)
 
@@ -280,10 +335,12 @@ func _render_fx() -> void:
 		["multiasset.change", 1.0]]))
 	for row in quotes:
 		var pair_id := String(row.get("id", ""))
-		box.add_child(_table_row([pair_id, SmaFormat.num(float(row.get("rate", 0.0)), 4),
+		var line := _table_row([pair_id, SmaFormat.num(float(row.get("rate", 0.0)), 4),
 			SmaFormat.pct(float(row.get("changePct", 0.0)), 2)], [2.0, 1.0, 1.0],
 			[0, 1, 2], [SmaUiTheme.TEXT, SmaUiTheme.TEXT,
-				SmaKit.value_color(float(row.get("changePct", 0.0)))]))
+				SmaKit.value_color(float(row.get("changePct", 0.0)))])
+		_quote_rows[String(row["id"])] = line
+		box.add_child(line)
 	var buy_row := SmaKit.hbox(6)
 	var select := OptionButton.new()
 	select.custom_minimum_size.x = 240
@@ -331,6 +388,7 @@ func _render_fx() -> void:
 		SmaKit.set_small_font(sell, 11)
 		sell.custom_minimum_size.x = 64
 		line.add_child(sell)
+		_position_rows[String(row["id"])] = line
 		box.add_child(line)
 	_body.add_child(card)
 
@@ -367,11 +425,13 @@ func _render_commodities() -> void:
 	box.add_child(_table_header([["multiasset.commodity", 2.0], ["multiasset.price", 1.0],
 		["multiasset.change", 1.0]]))
 	for row in quotes:
-		box.add_child(_table_row([I18n.t(String(row.get("nameKey", ""))),
+		var line := _table_row([I18n.t(String(row.get("nameKey", ""))),
 			SmaFormat.money(float(row.get("price", 0.0))),
 			SmaFormat.pct(float(row.get("changePct", 0.0)), 2)],
 			[2.0, 1.0, 1.0], [0, 1, 2], [SmaUiTheme.TEXT, SmaUiTheme.TEXT,
-				SmaKit.value_color(float(row.get("changePct", 0.0)))]))
+				SmaKit.value_color(float(row.get("changePct", 0.0)))])
+		_quote_rows[String(row["id"])] = line
+		box.add_child(line)
 	var buy_row := SmaKit.hbox(6)
 	var select := OptionButton.new()
 	select.custom_minimum_size.x = 240
@@ -421,6 +481,7 @@ func _render_commodities() -> void:
 		SmaKit.set_small_font(sell, 11)
 		sell.custom_minimum_size.x = 64
 		line.add_child(sell)
+		_position_rows[String(row["id"])] = line
 		box.add_child(line)
 	_body.add_child(card)
 
@@ -457,11 +518,13 @@ func _render_crypto() -> void:
 	box.add_child(_table_header([["multiasset.crypto", 2.0], ["multiasset.price", 1.0],
 		["multiasset.change", 1.0]]))
 	for row in quotes:
-		box.add_child(_table_row([String(row.get("id", "")),
+		var line := _table_row([String(row.get("id", "")),
 			SmaFormat.money(float(row.get("price", 0.0))),
 			SmaFormat.pct(float(row.get("changePct", 0.0)), 2)],
 			[2.0, 1.0, 1.0], [0, 1, 2], [SmaUiTheme.TEXT, SmaUiTheme.TEXT,
-				SmaKit.value_color(float(row.get("changePct", 0.0)))]))
+				SmaKit.value_color(float(row.get("changePct", 0.0)))])
+		_quote_rows[String(row["id"])] = line
+		box.add_child(line)
 	var buy_row := SmaKit.hbox(6)
 	var select := OptionButton.new()
 	select.custom_minimum_size.x = 240
@@ -511,6 +574,7 @@ func _render_crypto() -> void:
 		SmaKit.set_small_font(sell, 11)
 		sell.custom_minimum_size.x = 64
 		line.add_child(sell)
+		_position_rows[String(row["id"])] = line
 		box.add_child(line)
 	_body.add_child(card)
 
