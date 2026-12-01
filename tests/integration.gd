@@ -1208,6 +1208,7 @@ func _ready() -> void:
 	await _check_pixel_beta10(main, failures)
 	await _check_pixel_beta12(main, failures)
 	_check_beta23_orders(main, failures)
+	_check_intraday_bot_stop(main, failures)
 	_check_beta23_close_save(failures)
 	_check_legacy_nav_mode(failures)
 
@@ -1376,6 +1377,80 @@ func _check_beta23_orders(main: SmaMain, failures: Array[String]) -> void:
 	company["haltedUntilDay"] = null
 	if not Game.remove_quant_bot(1) or Game.get_position_qty("MSFY") != 5 + held_by_second:
 		failures.append("bot liquidation changed another bot or manual shares")
+	Game.exit_sandbox()
+
+
+func _check_intraday_bot_stop(main: SmaMain, failures: Array[String]) -> void:
+	if not Game.start_sandbox(100000.0, "integration-bot-stop", "normal").get("ok", false):
+		failures.append("could not start bot stop sandbox")
+		return
+	Game.set_paused(true)
+	main.navigate("quant")
+	var screen: SmaQuantScreen = main._screens["quant"]
+	var preset := SmaQuantBots.from_quant_config({
+		"ticker": "APLA", "strategy": "momentum", "params": {"lookback": 10, "threshold": 5.0},
+	})
+	screen._prefill_bot(preset)
+	if screen._bot_ticker != "APLA" or screen._bot_params != preset["params"]:
+		failures.append("backtest configuration did not prefill the bot's deploy form")
+	Game.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 5})
+	var company: Dictionary = Game.exchange.state["companies"]["APLA"]
+	var original_mark := float(company["last"])
+	for index in 25:
+		company["series"]["daily"][-25 + index]["c"] = original_mark * (0.6 + 0.01 * index)
+	var deployed := Game.deploy_quant_bot("APLA", "momentum_break", 5000.0, 6.0, preset["params"], true)
+	if not deployed.get("ok", false):
+		failures.append("could not deploy a bot with a custom intraday stop")
+		Game.exit_sandbox()
+		return
+	var bot_id := int(deployed["bot"]["id"])
+	Game.run_quant_bots_step(bot_id, true)
+	var bot: Dictionary = Game.quant_bots_summary()["bots"][0]
+	var stop_id := String(bot["stopOrderId"])
+	var order := Game.exchange._find_order(stop_id)
+	var held := int(bot["holdingQty"])
+	if not Game.exchange.is_live_order(order) or order.get("qty", 0) != held or held < 2:
+		failures.append("the bot did not place a stop for its actual filled quantity")
+		Game.exit_sandbox()
+		return
+	if Game.manual_available_shares("APLA") != 5 or Game.exchange.available_shares("APLA") != 5:
+		failures.append("the bot stop double-counted the reservation of its shares")
+	var stop_price := float(order["stopPrice"])
+	var book: SmaOrderBook = company["book"]
+	company["last"] = stop_price - 2.0
+	Game.exchange._dirty_liquidity.clear()
+	book.mm_bids = [{"price": stop_price - 3.0, "size": 1}]
+	Game._advance_steps(1, false)
+	var partial: Dictionary = Game.quant_bots_summary()["bots"][0]
+	var residual_stop := Game.exchange._find_order(String(partial["stopOrderId"]))
+	if int(partial["holdingQty"]) != held - 1 or int(partial["trades"]) != 1 \
+			or not Game.exchange.is_live_order(residual_stop) or not residual_stop.has("triggeredAt"):
+		failures.append("partial intraday stop was not settled and rearmed for the remainder")
+	else:
+		Game.exchange._dirty_liquidity.clear()
+		book.mm_bids = [{"price": stop_price - 4.0, "size": held}]
+		Game._advance_steps(1, false)
+		var settled: Dictionary = Game.quant_bots_summary()["bots"][0]
+		var expected := (float(order["avgPrice"]) - float(bot["entryPrice"])) \
+			+ (float(residual_stop["avgPrice"]) - float(bot["entryPrice"])) * (held - 1) \
+			- float(bot["entryFees"]) - float(order["fees"]) - float(residual_stop["fees"])
+		if settled["holdingQty"] != 0 or settled["stopOrderId"] != "" \
+				or absf(float(settled["realizedPnl"]) - expected) > 0.02 \
+				or Game.get_position_qty("APLA") != 5:
+			failures.append("intraday stop did not account for actual fill prices and fees")
+	Game.remove_quant_bot(bot_id)
+	Game.exchange.refresh_liquidity("APLA")
+	var replacement := Game.deploy_quant_bot("APLA", "momentum_break", 5000.0, 6.0, preset["params"], true)
+	if replacement.get("ok", false):
+		bot_id = int(replacement["bot"]["id"])
+		Game.run_quant_bots_step(bot_id, true)
+		var replacement_bot: Dictionary = Game.quant_bots_summary()["bots"][0]
+		var replacement_stop := Game.exchange._find_order(String(replacement_bot["stopOrderId"]))
+		if replacement_stop.is_empty() or not Game.remove_quant_bot(bot_id) \
+				or replacement_stop.get("status") != "cancelled" or Game.get_position_qty("APLA") != 5:
+			failures.append("retiring the bot did not cancel its stop before liquidating its position")
+	else:
+		failures.append("could not deploy the replacement bot")
 	Game.exit_sandbox()
 
 

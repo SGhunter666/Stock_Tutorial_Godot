@@ -15,6 +15,12 @@ const STRATEGIES := [
 const BUDGET_PRESETS := [5000.0, 10000.0, 20000.0, 30000.0]
 const STOP_LOSS_PRESETS := [4.0, 6.0, 8.0, 12.0]
 const MAX_LOGS_PER_BOT := 12
+const BACKTEST_STRATEGIES := {
+	"smaCross": "ma_cross",
+	"rsiReversion": "rsi_rebound",
+	"momentum": "momentum_break",
+	"breakout": "momentum_break",
+}
 
 
 static func strategy_ids() -> Array[String]:
@@ -29,6 +35,45 @@ static func strategy_def(strategy_id: String) -> Dictionary:
 		if String(spec["id"]) == strategy_id:
 			return spec
 	return STRATEGIES[0]
+
+
+static func from_quant_config(config: Dictionary) -> Dictionary:
+	var source := String(config.get("strategy", ""))
+	if not BACKTEST_STRATEGIES.has(source):
+		return {"ok": false, "error": "bots.unsupportedStrategy"}
+	var strategy_id: String = BACKTEST_STRATEGIES[source]
+	var raw: Variant = config.get("params", {})
+	var params: Dictionary = raw.duplicate() if raw is Dictionary else {}
+	params["sourceStrategy"] = source
+	return {
+		"ok": true, "ticker": String(config.get("ticker", "")).strip_edges().to_upper(),
+		"strategy": strategy_id, "params": _normalize_params(strategy_id, params),
+	}
+
+
+static func _normalize_params(strategy_id: String, saved: Variant) -> Dictionary:
+	if not saved is Dictionary or saved.is_empty():
+		return {}
+	var default_source := ""
+	match strategy_id:
+		"ma_cross":
+			default_source = "smaCross"
+		"rsi_rebound":
+			default_source = "rsiReversion"
+		"momentum_break":
+			default_source = "momentum"
+	var source: Variant = saved.get("sourceStrategy", default_source)
+	if not source is String or BACKTEST_STRATEGIES.get(source) != strategy_id:
+		return {}
+	var numeric := {}
+	for param in SmaQuant.strategy(source)["params"]:
+		var key: String = param["id"]
+		var value: Variant = saved.get(key)
+		if value is float or value is int:
+			numeric[key] = value
+	var normalized := SmaQuant.normalize_params(source, numeric)
+	normalized["sourceStrategy"] = source
+	return normalized
 
 
 static func normalize_store(saved: Variant) -> Dictionary:
@@ -63,6 +108,9 @@ static func normalize_store(saved: Variant) -> Dictionary:
 				"id": id,
 				"ticker": tid,
 				"strategy": strat,
+				"params": _normalize_params(strat, entry.get("params", {})),
+				"intradayStop": bool(entry.get("intradayStop", false)),
+				"stopOrderId": String(entry.get("stopOrderId", "")),
 				"budget": clampf(float(entry.get("budget", 10000.0)), 1000.0, 250000.0),
 				"stopLossPct": clampf(float(entry.get("stopLossPct", 6.0)), 1.0, 35.0),
 				"paused": migrated or bool(entry.get("paused", false)),
@@ -85,7 +133,8 @@ static func normalize_store(saved: Variant) -> Dictionary:
 
 
 static func deploy(store: Dictionary, ticker: String, strategy: String, budget: float,
-		stop_loss_pct: float, max_slots: int, day: int) -> Dictionary:
+		stop_loss_pct: float, max_slots: int, day: int, params: Dictionary = {},
+		intraday_stop: bool = false) -> Dictionary:
 	var norm := normalize_store(store)
 	var bots: Array = norm["bots"]
 	if bots.size() >= maxi(1, max_slots):
@@ -100,6 +149,9 @@ static func deploy(store: Dictionary, ticker: String, strategy: String, budget: 
 		"id": bot_id,
 		"ticker": tk,
 		"strategy": strat,
+		"params": _normalize_params(strat, params),
+		"intradayStop": intraday_stop,
+		"stopOrderId": "",
 		"budget": clampf(budget, 1000.0, 250000.0),
 		"stopLossPct": clampf(stop_loss_pct, 1.0, 35.0),
 		"paused": false,
@@ -125,13 +177,29 @@ static func deploy(store: Dictionary, ticker: String, strategy: String, budget: 
 ## Pure signal engine evaluated on daily closing history + latest spot price.
 ## Returns {"signal": "buy" | "sell" | "stop_loss" | "hold", "reason": String, "metric": float}.
 static func evaluate_signal(strategy: String, closes: Array[float], last_price: float,
-		holding_qty: int, entry_price: float, stop_loss_pct: float) -> Dictionary:
+		holding_qty: int, entry_price: float, stop_loss_pct: float,
+		params: Dictionary = {}, candles: Array = []) -> Dictionary:
 	if last_price <= 0.0:
 		return {"signal": "hold", "reason": "no_price", "metric": 0.0}
 	if holding_qty > 0 and entry_price > 0.0:
 		var dd_pct := (last_price - entry_price) / entry_price * 100.0
 		if dd_pct <= -absf(stop_loss_pct):
 			return {"signal": "stop_loss", "reason": "stop_loss", "metric": SmaFormat.round_to(dd_pct, 2)}
+
+	var calibrated := _normalize_params(strategy, params)
+	if not calibrated.is_empty():
+		var history := candles
+		if history.is_empty():
+			history = []
+			for price in closes:
+				history.append({"c": price, "h": price, "l": price})
+			if closes.is_empty() or not is_equal_approx(closes.back(), last_price):
+				history.append({"c": last_price, "h": last_price, "l": last_price})
+		var signal_id := SmaQuant.signal_at(String(calibrated["sourceStrategy"]), calibrated,
+			history, history.size() - 1)
+		if (signal_id == "buy" and holding_qty == 0) or (signal_id == "sell" and holding_qty > 0):
+			return {"signal": signal_id, "reason": calibrated["sourceStrategy"], "metric": 0.0}
+		return {"signal": "hold", "reason": calibrated["sourceStrategy"], "metric": 0.0}
 
 	var series: Array[float] = closes.duplicate()
 	if series.is_empty() or not is_equal_approx(series[series.size() - 1], last_price):
@@ -205,12 +273,23 @@ static func _append_log(bot: Dictionary, entry: Dictionary) -> void:
 
 
 ## The account is the source of truth after splits, assignments and forced sales.
-static func reconcile_positions(store: Dictionary, exchange: SmaExchange) -> void:
+static func reconcile_positions(store: Dictionary, exchange: SmaExchange,
+		stop_submit: Callable = Callable()) -> void:
 	var positions: Dictionary = exchange.state["account"]["positions"]
 	var companies: Dictionary = exchange.state["companies"]
 	var assigned := {}
 	for bot: Dictionary in store["bots"]:
 		var ticker := String(bot["ticker"])
+		var stop_id := String(bot.get("stopOrderId", ""))
+		var stop := exchange._find_order(stop_id) if not stop_id.is_empty() else {}
+		var trigger: Dictionary = {}
+		if not stop_id.is_empty() and not exchange.is_live_order(stop):
+			if int(stop.get("botId", 0)) == int(bot["id"]) and String(stop.get("ticker", "")) == ticker:
+				if int(stop.get("filledQty", 0)) > 0 and int(bot["holdingQty"]) > 0:
+					_record_execution(bot, {"order": stop}, int(exchange.state["dayIndex"]),
+						"stop_loss", "stop_loss")
+					trigger = stop.get("triggeredAt", {})
+			bot["stopOrderId"] = ""
 		var factor := float(companies.get(ticker, {}).get("splitFactor", 1.0))
 		var ratio := factor / float(bot["splitFactor"])
 		bot["splitFactor"] = factor
@@ -226,6 +305,43 @@ static func reconcile_positions(store: Dictionary, exchange: SmaExchange) -> voi
 			bot["lastError"] = "bots.positionAdjusted"
 		assigned[ticker] = int(assigned.get(ticker, 0)) + remaining
 
+		if exchange.is_live_order(stop) and (remaining == 0 or int(stop["remaining"]) != remaining):
+			cancel_stop(bot, exchange)
+		if stop_submit.is_valid():
+			_arm_stop(bot, exchange, stop_submit, trigger)
+
+
+static func cancel_stop(bot: Dictionary, exchange: SmaExchange) -> void:
+	var stop_id := String(bot.get("stopOrderId", ""))
+	if not stop_id.is_empty():
+		var stop := exchange._find_order(stop_id)
+		if exchange.is_live_order(stop) and int(stop.get("botId", 0)) == int(bot["id"]):
+			exchange.cancel_order(stop_id)
+	bot["stopOrderId"] = ""
+
+
+static func _arm_stop(bot: Dictionary, exchange: SmaExchange, submit: Callable,
+		trigger: Dictionary = {}) -> void:
+	if not bool(bot.get("intradayStop", false)) or not String(bot.get("stopOrderId", "")).is_empty():
+		return
+	var ticker := String(bot["ticker"])
+	var qty := int(bot["holdingQty"])
+	var entry := float(bot["entryPrice"])
+	if qty <= 0 or entry <= 0.0 or exchange.is_trading_halted(ticker):
+		return
+	var stop_price := maxf(0.01, SmaFormat.round_to(entry * (1.0 - float(bot["stopLossPct"]) / 100.0), 2))
+	var result: Dictionary = submit.call({
+		"ticker": ticker, "side": "sell", "type": "stop", "qty": qty, "stopPrice": stop_price,
+		"botId": bot["id"], "excludeSelf": true,
+	})
+	if result.get("ok", false):
+		var order: Dictionary = result["order"]
+		bot["stopOrderId"] = order["id"]
+		if not trigger.is_empty():
+			order["triggeredAt"] = trigger.duplicate()
+	else:
+		bot["lastError"] = "error.%s" % String(result.get("error", "order.invalid"))
+
 
 static func assigned_shares(store: Dictionary, ticker: String) -> int:
 	var total := 0
@@ -237,21 +353,27 @@ static func assigned_shares(store: Dictionary, ticker: String) -> int:
 
 ## A close can fill in pieces. Keep the residual lot with its remaining entry fees.
 static func close_holding(bot: Dictionary, exchange: SmaExchange, submit: Callable,
-		day: int, signal_id: String, reason: String) -> Dictionary:
+		day: int, signal_id: String, reason: String, protect_remaining: bool = false) -> Dictionary:
 	var ticker := String(bot["ticker"])
+	cancel_stop(bot, exchange)
 	var qty := mini(int(bot["holdingQty"]), exchange.available_shares(ticker))
 	if qty <= 0:
 		bot["lastError"] = "error.order.insufficientShares"
 		return {}
-	return _record_execution(bot, submit.call({
+	var event := _record_execution(bot, submit.call({
 		"ticker": ticker, "side": "sell", "type": "market", "qty": qty, "botId": bot["id"],
 	}), day, signal_id, reason)
+	if protect_remaining:
+		_arm_stop(bot, exchange, submit)
+	return event
 
 
 static func _record_execution(bot: Dictionary, result: Dictionary, day: int,
 		action: String, reason: String) -> Dictionary:
 	var order: Dictionary = result.get("order", {})
 	var qty := int(order.get("filledQty", 0))
+	if action != "buy":
+		qty = mini(qty, int(bot["holdingQty"]))
 	if qty <= 0:
 		bot["lastError"] = "error.%s" % String(result.get("error", "order.noLiquidity"))
 		return {}
@@ -285,17 +407,18 @@ static func _record_execution(bot: Dictionary, result: Dictionary, day: int,
 ## Run the daily signals through the game's normal order checks. Only the
 ## actual execution returned by the exchange changes bot positions.
 static func run_step(store: Dictionary, exchange: SmaExchange, day: int,
-		target_bot_id: int = -1, force_same_day: bool = false, submit: Callable = Callable()) -> Dictionary:
+		target_bot_id: int = -1, force_same_day: bool = false, submit: Callable = Callable(),
+		allow_intraday_stop: bool = true) -> Dictionary:
 	var normalized := normalize_store(store)
 	var events: Array = []
 	if exchange == null:
 		return {"store": normalized, "events": events}
-	reconcile_positions(normalized, exchange)
 	var execute := submit
 	if not execute.is_valid():
 		execute = func(params: Dictionary) -> Dictionary:
 			params["excludeSelf"] = true
 			return exchange.submit_order(params)
+	reconcile_positions(normalized, exchange, execute if allow_intraday_stop else Callable())
 	var companies: Dictionary = exchange.state["companies"]
 	for bot: Dictionary in normalized["bots"]:
 		if target_bot_id > 0 and int(bot["id"]) != target_bot_id:
@@ -310,7 +433,8 @@ static func run_step(store: Dictionary, exchange: SmaExchange, day: int,
 		for bar in company["series"]["daily"]:
 			closes.append(float(bar.get("c", 0.0)))
 		var eval := evaluate_signal(String(bot["strategy"]), closes, float(company["last"]),
-			int(bot["holdingQty"]), float(bot["entryPrice"]), float(bot["stopLossPct"]))
+			int(bot["holdingQty"]), float(bot["entryPrice"]), float(bot["stopLossPct"]),
+			bot["params"], company["series"]["daily"])
 		bot["lastSignalDay"] = day
 		var signal_id := String(eval["signal"])
 		var reason := String(eval["reason"])
@@ -324,8 +448,10 @@ static func run_step(store: Dictionary, exchange: SmaExchange, day: int,
 				}), day, signal_id, reason)
 			else:
 				bot["lastError"] = "bots.noAffordableLiquidity"
+			if allow_intraday_stop and not event.is_empty():
+				_arm_stop(bot, exchange, execute)
 		elif signal_id in ["sell", "stop_loss"]:
-			event = close_holding(bot, exchange, execute, day, signal_id, reason)
+			event = close_holding(bot, exchange, execute, day, signal_id, reason, allow_intraday_stop)
 		else:
 			bot["lastAction"] = "hold"
 			bot["lastError"] = ""

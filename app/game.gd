@@ -1481,7 +1481,8 @@ func _save_quant_bots_store(store: Dictionary) -> void:
 func _reconcile_quant_bots() -> void:
 	if exchange != null and not _stored_quant_bots().is_empty():
 		var store := _quant_bots_store()
-		SmaQuantBots.reconcile_positions(store, exchange)
+		var submit := _execute_stock_order.bind(true) if academy_is_tool_unlocked("order.stop") else Callable()
+		SmaQuantBots.reconcile_positions(store, exchange, submit)
 		_save_quant_bots_store(store)
 
 
@@ -1489,7 +1490,7 @@ func manual_available_shares(ticker: String) -> int:
 	if exchange == null:
 		return 0
 	var symbol := ticker.to_upper()
-	return maxi(0, exchange.available_shares(symbol)
+	return maxi(0, exchange.available_shares(symbol, true)
 		- SmaQuantBots.assigned_shares(_stored_quant_bots(), symbol))
 
 
@@ -1502,7 +1503,7 @@ func quant_bots_summary() -> Dictionary:
 
 
 func deploy_quant_bot(ticker: String, strategy: String, budget: float,
-		stop_loss_pct: float) -> Dictionary:
+		stop_loss_pct: float, params: Dictionary = {}, intraday_stop: bool = false) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
 	if not exchange.state["companies"].has(ticker.strip_edges().to_upper()):
@@ -1510,17 +1511,22 @@ func deploy_quant_bot(ticker: String, strategy: String, budget: float,
 		return {"ok": false, "error": "bots.errorTicker"}
 	var store := _quant_bots_store()
 	var max_slots := int(office_perks().get("botSlots", 1))
+	if intraday_stop and not academy_is_tool_unlocked("order.stop"):
+		return _tool_lock_error("order.stopLocked")
 	var res := SmaQuantBots.deploy(store, ticker, strategy, budget, stop_loss_pct,
-		max_slots, int(exchange.state["dayIndex"]))
+		max_slots, int(exchange.state["dayIndex"]), params, intraday_stop)
 	if not bool(res.get("ok", false)):
 		last_error = String(res.get("error", "bots.errorSlots"))
 		order_rejected.emit(last_error)
 		return res
 	_save_quant_bots_store(res["store"])
 	save_game(false)
+	var applied: Dictionary = res["bot"]["params"]
+	var strategy_key := String(SmaQuant.strategy(String(applied["sourceStrategy"]))["nameKey"]) \
+		if not applied.is_empty() else "bots.strategy.%s" % String(res["bot"]["strategy"])
 	toast_requested.emit(I18n.t("bots.deployedToast", {
 		"ticker": String(res["bot"]["ticker"]),
-		"strategy": I18n.t("bots.strategy.%s" % String(res["bot"]["strategy"])),
+		"strategy": I18n.t(strategy_key),
 	}))
 	state_changed.emit("quant_bots")
 	return res
@@ -1556,7 +1562,9 @@ func remove_quant_bot(bot_id: int, liquidate: bool = true) -> bool:
 		if liquidate and int(bot["holdingQty"]) > 0:
 			bot["paused"] = true
 			SmaQuantBots.close_holding(bot, exchange, _execute_stock_order.bind(true),
-				int(exchange.state["dayIndex"]), "sell", "retired")
+				int(exchange.state["dayIndex"]), "sell", "retired", academy_is_tool_unlocked("order.stop"))
+		else:
+			SmaQuantBots.cancel_stop(bot, exchange)
 		var removed := not liquidate or int(bot["holdingQty"]) == 0
 		if removed:
 			bots.remove_at(index)
@@ -1576,7 +1584,7 @@ func run_quant_bots_step(target_bot_id: int = -1, force_same_day: bool = false) 
 		return []
 	var fill_start := exchange.last_player_fills.size()
 	var result := SmaQuantBots.run_step(store, exchange, int(exchange.state["dayIndex"]),
-		target_bot_id, force_same_day, _execute_stock_order.bind(true))
+		target_bot_id, force_same_day, _execute_stock_order.bind(true), academy_is_tool_unlocked("order.stop"))
 	_save_quant_bots_store(result["store"])
 	var evts: Array = result["events"]
 	for ev in evts:
@@ -1950,6 +1958,16 @@ func cancel_order(order_id: String) -> Dictionary:
 		last_error = String(order_result.get("error", "order.invalid"))
 		order_rejected.emit(last_error)
 		return order_result
+	var order: Dictionary = order_result["order"]
+	if int(order.get("botId", 0)) > 0:
+		var store := _quant_bots_store()
+		for bot: Dictionary in store["bots"]:
+			if String(bot["stopOrderId"]) == order_id:
+				bot["intradayStop"] = false
+				bot["stopOrderId"] = ""
+				break
+		_save_quant_bots_store(store)
+		save_game(false)
 	academy_sync_practice()
 	state_changed.emit("order")
 	return order_result

@@ -8,6 +8,7 @@ var _body: VBoxContainer
 var _draft: Dictionary = {}
 var _mode := "backtest"
 var _result: Dictionary = {}
+var _backtest_config: Dictionary = {}
 var _result_mode := ""
 var _factor_result: Dictionary = {}
 var _fields: Dictionary = {}
@@ -15,6 +16,8 @@ var _bot_ticker := ""
 var _bot_strategy := "ma_cross"
 var _bot_budget := 10000.0
 var _bot_stop := 6.0
+var _bot_params: Dictionary = {}
+var _bot_intraday_stop := false
 
 
 func _build() -> void:
@@ -337,6 +340,7 @@ func _run() -> void:
 	var config := _read_config()
 	match _mode:
 		"backtest":
+			_backtest_config = config.duplicate(true)
 			_result = game.quant_backtest(config)
 			_factor_result = game.quant_factor_research(String(config["factor"]),
 				int(config["factorLookback"]))
@@ -353,6 +357,7 @@ func _run() -> void:
 func _render_result() -> void:
 	if _result.is_empty() and _mode == "backtest":
 		var config := _read_config()
+		_backtest_config = config.duplicate(true)
 		_result = game.quant_backtest(config)
 		_factor_result = game.quant_factor_research(String(config["factor"]),
 			int(config["factorLookback"]))
@@ -405,10 +410,36 @@ func _render_backtest() -> void:
 				else I18n.t("quant.stats.flat"), 0.0],
 	])
 	_body.add_child(grid)
+	var preset := SmaQuantBots.from_quant_config(_backtest_config)
+	var use_result := SmaKit.button(I18n.t("bots.prefillBacktest"),
+		_prefill_bot.bind(preset), true)
+	use_result.disabled = not bool(preset.get("ok", false))
+	use_result.tooltip_text = I18n.t(String(preset["error"])) if use_result.disabled else ""
+	_body.add_child(use_result)
 	_add_chart(_result["equityCurve"], "quant.chartTitle", "quant.chartNote")
 	_render_trades()
 	if not _factor_result.is_empty():
 		_render_factor()
+
+
+func _prefill_bot(preset: Dictionary) -> void:
+	if not bool(preset.get("ok", false)):
+		return
+	_bot_ticker = String(preset["ticker"])
+	_bot_strategy = String(preset["strategy"])
+	_bot_params = preset["params"].duplicate(true)
+	refresh("bot_prefill")
+	_body.get_parent().set_deferred("scroll_vertical", 0)
+
+
+func _describe_bot_params(params: Dictionary) -> String:
+	var settings_text: Array[String] = []
+	for spec in SmaQuant.strategy(String(params["sourceStrategy"]))["params"]:
+		settings_text.append("%s %s" % [
+			I18n.t(String(spec["labelKey"])),
+			SmaFormat.num(float(params[spec["id"]]), 2),
+		])
+	return I18n.t("bots.backtestParams", {"params": " · ".join(settings_text)})
 
 
 func _stat_grid(specs: Array) -> GridContainer:
@@ -768,7 +799,9 @@ func _render_live_bots() -> void:
 		if String(spec["id"]) == _bot_strategy:
 			strat_sel.selected = i
 	strat_sel.item_selected.connect(func(idx: int):
-		_bot_strategy = String(SmaQuantBots.STRATEGIES[idx]["id"]))
+		_bot_strategy = String(SmaQuantBots.STRATEGIES[idx]["id"])
+		_bot_params.clear()
+		refresh("bot_strategy"))
 	form.add_child(_field_box("bots.fieldStrategy", strat_sel))
 
 	var bud_sel := OptionButton.new()
@@ -793,14 +826,24 @@ func _render_live_bots() -> void:
 		_bot_stop = float(SmaQuantBots.STOP_LOSS_PRESETS[idx]))
 	form.add_child(_field_box("bots.fieldStopLoss", sl_sel))
 
+	var intraday := CheckBox.new()
+	intraday.text = I18n.t("bots.intradayStop")
+	intraday.disabled = not game.academy_is_tool_unlocked("order.stop")
+	intraday.button_pressed = _bot_intraday_stop and not intraday.disabled
+	intraday.tooltip_text = I18n.t("error.order.stopLocked") if intraday.disabled else ""
+	intraday.toggled.connect(func(checked: bool): _bot_intraday_stop = checked)
+	form.add_child(intraday)
 	var deploy_btn := SmaKit.arcade_button(I18n.t("bots.deploy"), "buy", func():
-		var res: Dictionary = game.deploy_quant_bot(_bot_ticker, _bot_strategy, _bot_budget, _bot_stop)
+		var res: Dictionary = game.deploy_quant_bot(_bot_ticker, _bot_strategy, _bot_budget,
+			_bot_stop, _bot_params, intraday.button_pressed)
 		if bool(res.get("ok", false)):
 			refresh("bot_deploy"))
 	deploy_btn.disabled = bots.size() >= max_slots
 	deploy_btn.size_flags_vertical = Control.SIZE_SHRINK_END
 	form.add_child(deploy_btn)
 	box.add_child(form)
+	if not _bot_params.is_empty():
+		box.add_child(SmaKit.muted(_describe_bot_params(_bot_params), 11))
 
 	if bots.is_empty():
 		box.add_child(SmaKit.muted(I18n.t("bots.empty"), 11))
@@ -819,7 +862,10 @@ func _render_live_bots() -> void:
 			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			var title_row := SmaKit.hbox(8)
 			title_row.add_child(SmaKit.label("#%d %s" % [bid, String(bot["ticker"])], 13, SmaUiTheme.GOLD))
-			title_row.add_child(SmaKit.label(I18n.t("bots.strategy.%s" % String(bot["strategy"])), 12, SmaUiTheme.ACCENT))
+			var params: Dictionary = bot["params"]
+			var strategy_key := String(SmaQuant.strategy(String(params["sourceStrategy"]))["nameKey"]) \
+				if not params.is_empty() else "bots.strategy.%s" % String(bot["strategy"])
+			title_row.add_child(SmaKit.label(I18n.t(strategy_key), 12, SmaUiTheme.ACCENT))
 			title_row.add_child(SmaKit.label(
 				I18n.t("bots.statePaused" if paused else "bots.stateLive"), 10,
 				SmaUiTheme.WARNING if paused else SmaUiTheme.POSITIVE))
@@ -835,6 +881,12 @@ func _render_live_bots() -> void:
 				"winRate": SmaFormat.pct_plain(float(bot.get("winRatePct", 0.0)), 0),
 			})
 			info.add_child(SmaKit.caption(meta_txt))
+			if not params.is_empty():
+				info.add_child(SmaKit.caption(_describe_bot_params(params)))
+			if bool(bot["intradayStop"]):
+				info.add_child(SmaKit.caption(I18n.t("bots.stopStatus", {
+					"order": String(bot["stopOrderId"]) if not String(bot["stopOrderId"]).is_empty() else "—",
+				})))
 			if bool(bot.get("migratedHolding", false)):
 				info.add_child(SmaKit.caption(I18n.t("bots.migratedHolding")))
 			var error_key := String(bot.get("lastError", ""))

@@ -19,7 +19,38 @@ func _candles(count: int = 120, drift: float = 0.002) -> Array:
 	return result
 
 
+func _check_backtest_bot_params() -> void:
+	describe("quant-bot-parameters")
+	for strategy in SmaQuantBots.BACKTEST_STRATEGIES:
+		var config := {"ticker": "apla", "strategy": strategy, "params": {"lookback": 12}}
+		var mapped := SmaQuantBots.from_quant_config(config)
+		check(mapped.get("ok", false), "backtest strategy can deploy: %s" % strategy)
+		eq(mapped["ticker"], "APLA", "deployment keeps the backtested ticker")
+		eq(mapped["strategy"], SmaQuantBots.BACKTEST_STRATEGIES[strategy],
+			"deployment uses the mapped bot strategy")
+		eq(mapped["params"]["sourceStrategy"], strategy, "bot keeps the source signal family")
+	eq(SmaQuantBots.from_quant_config({"strategy": "buyHold"}).get("error"),
+		"bots.unsupportedStrategy", "buy and hold has no deployable bot")
+	var closes: Array[float] = []
+	for index in 12:
+		closes.append(100.0)
+	var low := SmaQuantBots.evaluate_signal("momentum_break", closes, 104.0,
+		0, 0.0, 6.0, {"lookback": 10, "threshold": 3.0})
+	var high := SmaQuantBots.evaluate_signal("momentum_break", closes, 104.0,
+		0, 0.0, 6.0, {"lookback": 10, "threshold": 5.0})
+	eq(low["signal"], "buy", "custom momentum threshold permits a four percent move")
+	eq(high["signal"], "hold", "higher custom threshold changes the deployment signal")
+	var old: Dictionary = SmaQuantBots.normalize_store({
+		"ownershipVersion": 1, "bots": [{"id": 1, "ticker": "APLA", "holdingQty": 3}],
+	})["bots"][0]
+	eq(old["holdingQty"], 3, "old bot retains ownership")
+	eq(old["params"], {}, "old bot retains default signal parameters")
+	eq(old["intradayStop"], false, "old bot has no intraday stop by default")
+	eq(old["stopOrderId"], "", "old bot has no stop order reference by default")
+
+
 func run() -> void:
+	_check_backtest_bot_params()
 	describe("quant-backtest")
 	var candles := _candles()
 	var buy_hold := SmaQuant.run_backtest(candles, "buyHold", {}, 100000.0, 1.0)

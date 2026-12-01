@@ -395,10 +395,12 @@ func is_trading_halted(ticker: String) -> bool:
 	return false
 
 
-func _reserved_quantity(ticker: String, action: String) -> int:
+func _reserved_quantity(ticker: String, action: String, exclude_bot_orders: bool = false) -> int:
 	var groups := {}
 	for order in state["orders"]:
 		if String(order.get("owner", "")) != "player" or String(order.get("ticker", "")) != ticker:
+			continue
+		if exclude_bot_orders and int(order.get("botId", 0)) > 0:
 			continue
 		if action_for_order(order) != action or not is_live_order(order):
 			continue
@@ -415,9 +417,9 @@ func _reserved_quantity(ticker: String, action: String) -> int:
 	return total
 
 
-func available_shares(ticker: String) -> int:
+func available_shares(ticker: String, exclude_bot_orders: bool = false) -> int:
 	var held := int(state["account"]["positions"].get(ticker, {}).get("qty", 0))
-	return maxi(0, held - _reserved_quantity(ticker, "closeLong"))
+	return maxi(0, held - _reserved_quantity(ticker, "closeLong", exclude_bot_orders))
 
 
 func available_short_shares(ticker: String) -> int:
@@ -946,7 +948,9 @@ func _process_conditional_orders() -> void:
 		if not ["stop", "stopLimit", "trailing"].has(String(order.get("type", ""))):
 			continue
 		var oco_stop: bool = order["type"] == "stop" and not String(order.get("ocoGroup", "")).is_empty()
-		if not is_live_order(order) or (order["status"] != "open" and not oco_stop):
+		var bot_stop: bool = order["type"] == "stop" and int(order.get("botId", 0)) > 0
+		var protected_stop := oco_stop or bot_stop
+		if not is_live_order(order) or (order["status"] != "open" and not protected_stop):
 			continue
 		still_open = true
 		if is_trading_halted(String(order["ticker"])):
@@ -966,10 +970,10 @@ func _process_conditional_orders() -> void:
 				float(order["trailBest"]) * (1.0 - float(order["trailPct"])) if side == "sell"
 				else float(order["trailBest"]) * (1.0 + float(order["trailPct"])), 2)
 		var triggered := last >= float(order["stopPrice"]) if side == "buy" else last <= float(order["stopPrice"])
-		var retry_stop: bool = oco_stop and order.has("triggeredAt")
+		var retry_stop: bool = protected_stop and order.has("triggeredAt")
 		if not triggered and not retry_stop:
 			continue
-		if oco_stop:
+		if protected_stop:
 			if not retry_stop:
 				order["triggeredAt"] = {"day": int(state["dayIndex"]),
 					"second": int(state["second"]), "price": SmaFormat.round_to(last, 2)}
@@ -978,7 +982,9 @@ func _process_conditional_orders() -> void:
 				"remaining": int(order["qty"]) - int(order["filledQty"])}
 			order["reason"] = ""
 			_match_exchange_order(order, market)
-			if int(order["remaining"]) > 0 and String(order["reason"]) == "insufficientLiquidity":
+			# A bot settles actual executions before placing protection for the residual lot.
+			if int(order["remaining"]) > 0 and String(order["reason"]) == "insufficientLiquidity" \
+					and (oco_stop or int(order["filledQty"]) == 0):
 				order["active"] = true
 				order["status"] = "partiallyFilled" if int(order["filledQty"]) > 0 else "open"
 			continue
