@@ -121,6 +121,16 @@ func _render_simulation() -> void:
 	layout_row.add_child(layout_select)
 	box.add_child(layout_row)
 	box.add_child(SmaKit.muted(I18n.t("settings.layoutHint"), 10))
+	var nav_row := SmaKit.hbox(6)
+	nav_row.add_child(SmaKit.label(I18n.t("settings.navMode"), 11))
+	var nav_select := OptionButton.new()
+	nav_select.add_item(I18n.t("settings.navModeGuided"))
+	nav_select.add_item(I18n.t("settings.navModeFull"))
+	nav_select.select(1 if game.settings.get("navMode") == "full" else 0)
+	nav_select.item_selected.connect(func(index):
+		game.set_nav_mode("full" if index == 1 else "guided"))
+	nav_row.add_child(nav_select)
+	box.add_child(nav_row)
 	var theme_row := SmaKit.hbox(6)
 	theme_row.add_child(SmaKit.label(I18n.t("settings.themeTitle"), 11))
 	var theme_select := OptionButton.new()
@@ -438,9 +448,11 @@ func _render_boundaries() -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
-	box.add_child(SmaKit.label(I18n.t("boundaries.title"), 14))
-	box.add_child(SmaKit.muted(I18n.t("boundaries.intro"), 11))
-	box.add_child(SmaKit.button(I18n.t("boundaries.settingsLink"), _go_boundaries))
+	box.add_child(SmaKit.label(I18n.t("settings.about"), 14))
+	var links := SmaKit.flow(8)
+	links.add_child(SmaKit.button(I18n.t("boundaries.settingsLink"), _go_reference.bind("boundaries")))
+	links.add_child(SmaKit.button(I18n.t("roadmap.title"), _go_reference.bind("roadmap")))
+	box.add_child(links)
 	_body.add_child(card)
 
 
@@ -460,7 +472,7 @@ func _append_font_scale_controls(box: VBoxContainer) -> void:
 	box.add_child(SmaKit.muted(I18n.t("settings.fontScaleHint"), 10))
 
 
-func _go_boundaries() -> void:
+func _go_reference(screen_id: String) -> void:
 	var main := get_tree().get_first_node_in_group("main")
 	if main != null and main.has_method("navigate"):
-		main.navigate("boundaries")
+		main.navigate(screen_id)

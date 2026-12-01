@@ -46,6 +46,7 @@ func _ready() -> void:
 		failures.append("story choice did not set the path flag")
 	if main._current_screen != "dashboard" or not Game.has_intro_task():
 		failures.append("opening did not lead to today's task")
+	_check_guided_nav(main, failures)
 	main.navigate("opening_gap")
 	if main._current_screen == "opening_gap" or Game.opening_gap_active:
 		failures.append("opening-gap chapter unlocked before the first review")
@@ -1208,6 +1209,7 @@ func _ready() -> void:
 	await _check_pixel_beta12(main, failures)
 	_check_beta23_orders(main, failures)
 	_check_beta23_close_save(failures)
+	_check_legacy_nav_mode(failures)
 
 	if failures.is_empty():
 		print("INTEGRATION OK equity=%.2f day=%d stories=%d" % [
@@ -1221,6 +1223,45 @@ func _ready() -> void:
 		SmaSaveService.clear(Game.save_path)
 		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_guided_nav(main: SmaMain, failures: Array[String]) -> void:
+	var visible_pages: Array = []
+	for id in main._nav_buttons:
+		if main._nav_buttons[id].visible:
+			visible_pages.append(id)
+	visible_pages.sort()
+	var core := SmaMain.CORE_NAV.duplicate()
+	core.sort()
+	if Game.settings.get("navMode") != "guided" or visible_pages != core \
+			or main._nav_menu_entries.size() != core.size():
+		failures.append("new careers did not use the same guided navigation in the sidebar and menu")
+	main._nav_mode_button.pressed.emit()
+	if Game.settings.get("navMode") != "full" \
+			or main._nav_menu_entries.size() != main._nav_buttons.size() \
+			or not main._nav_buttons["quant"].visible:
+		failures.append("the sidebar switch did not reveal the full terminal")
+	if main._nav_buttons.has("boundaries") or main._nav_buttons.has("roadmap"):
+		failures.append("reference pages still occupy sidebar rows")
+	for id in ["boundaries", "roadmap"]:
+		main.navigate(id)
+		if main._current_screen != id:
+			failures.append("reference page was not directly accessible: %s" % id)
+	main._nav_mode_button.pressed.emit()
+	main.navigate("dashboard")
+
+
+func _check_legacy_nav_mode(failures: Array[String]) -> void:
+	var legacy := SmaSaveService.read(Game.save_path)
+	legacy["settings"].erase("navMode")
+	var loaded := Game._decode_save(legacy)
+	if loaded.is_empty():
+		failures.append("a save without a navigation setting did not load")
+		return
+	loaded["intro"]["complete"] = true
+	Game._apply_loaded_save(loaded)
+	if Game.get_day() < 3 or Game.settings.get("navMode") != "full":
+		failures.append("an established career did not retain full navigation after migration")
 
 
 func _check_derivative_position_tick(screen, rows: Array, quote_label: String,

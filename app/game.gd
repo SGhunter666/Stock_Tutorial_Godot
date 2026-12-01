@@ -60,7 +60,7 @@ var started := false
 var paused := true
 var speed := 1
 var selected_ticker := "APLA"
-var settings := {"locale": "zh_CN", "speed": 1, "layout": "beginner",
+var settings := {"locale": "zh_CN", "speed": 1, "layout": "beginner", "navMode": "guided",
 	"theme": "pixel", "pixelMigrated": true, "showPixelOffice": true,
 	"chartPixelStepped": true, "fontScale": "comfortable",
 	"colorScheme": "intl", "playerName": "", "displayMode": "windowed",
@@ -172,6 +172,7 @@ func new_game(seed_value: String = DEFAULT_SEED) -> void:
 	settings["speed"] = 1
 	settings["locale"] = I18n.locale
 	settings["chartTimeframe"] = "1m"
+	settings["navMode"] = "guided"
 	selected_ticker = INTRO_TICKER
 	_last_day = 0
 	_last_call_id = ""
@@ -726,6 +727,14 @@ func set_layout(value: String) -> void:
 	_apply_layout(layout)
 	layout_changed.emit()
 	save_game(false)
+
+
+func set_nav_mode(mode: String) -> void:
+	if mode not in ["guided", "full"] or settings.get("navMode") == mode:
+		return
+	settings["navMode"] = mode
+	save_game(false)
+	state_changed.emit("nav_mode")
 
 
 func _apply_layout(value: String) -> void:
@@ -3463,6 +3472,10 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	var saved_settings: Dictionary = loaded["settings"]
 	for key in saved_settings.keys():
 		settings[key] = saved_settings[key]
+	var nav_mode: Variant = saved_settings.get("navMode")
+	if nav_mode not in ["guided", "full"]:
+		nav_mode = "full" if not has_intro_task() and get_day() >= 3 else "guided"
+	settings["navMode"] = nav_mode
 	if not bool(saved_settings.get("pixelMigrated", false)):
 		settings["theme"] = "pixel"
 		settings["pixelMigrated"] = true

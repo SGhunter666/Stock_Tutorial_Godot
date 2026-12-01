@@ -74,21 +74,19 @@ const NAV_GROUPS := [
 	{"id": "system", "titleKey": "nav.group.system", "items": [
 		["glossary", "nav.glossary"],
 		["settings", "nav.settings"],
-		["boundaries", "boundaries.title"],
-		["roadmap", "roadmap.title"],
 	]},
 ]
 const CORE_NAV := ["dashboard", "market", "watchlist", "trade", "portfolio", "academy",
 	"story", "settings"]
+const NAV_TOGGLE_ID := 1000
 const COMPACT_WIDTH := 1360.0
 const COMPACT_HEIGHT := 740.0
 
 var _screens: Dictionary = {}
 var _nav_buttons: Dictionary = {}
-var _nav_label_keys: Dictionary = {}
 var _group_open: Dictionary = {
 	"overview": true, "research": true, "execution": true,
-	"growth": true, "fund_lab": false, "system": false,
+	"growth": true, "fund_lab": false, "system": true,
 }
 var _group_boxes: Dictionary = {}
 var _group_headers: Dictionary = {}
@@ -100,6 +98,8 @@ var _office_toggle: Button
 var _topbar: Control
 var _sidebar: Control
 var _nav_menu: MenuButton
+var _nav_mode_button: Button
+var _nav_menu_entries: Array[int] = []
 var _speed_box: HBoxContainer
 var _speed_picker: OptionButton
 var _dialogue: SmaDialoguePanel
@@ -302,7 +302,9 @@ func _ready() -> void:
 		if _pixel_fx != null:
 			_pixel_fx.spawn_trade_fill(trade))
 	Game.order_rejected.connect(func(_error): _play_sound("reject"))
-	Game.day_closed.connect(func(_day): _play_sound("day_close"))
+	Game.day_closed.connect(func(_day):
+		_play_sound("day_close")
+		_refresh_nav())
 	Game.achievement_unlocked.connect(func(ids: Array):
 		_play_sound("achievement")
 		if _pixel_fx != null and not ids.is_empty():
@@ -350,6 +352,7 @@ func _build_ui() -> void:
 	_pixel_fx = null
 	_help_dialog = null
 	_nav_buttons.clear()
+	_nav_menu_entries.clear()
 	_group_boxes.clear()
 	_group_headers.clear()
 	_screen_group.clear()
@@ -445,10 +448,11 @@ func _build_topbar() -> Control:
 	_nav_menu = MenuButton.new()
 	_nav_menu.text = I18n.t("nav.menu")
 	_nav_menu.focus_mode = Control.FOCUS_ALL
-	var navigation := _nav_menu.get_popup()
-	for index in NAV_ITEMS.size():
-		navigation.add_radio_check_item(I18n.t(String(NAV_ITEMS[index][1])), index)
-	navigation.id_pressed.connect(func(id): navigate(String(NAV_ITEMS[id][0])))
+	_nav_menu.get_popup().id_pressed.connect(func(id):
+		if id == NAV_TOGGLE_ID:
+			_toggle_nav_mode()
+		else:
+			navigate(String(NAV_ITEMS[id][0])))
 	row.add_child(_nav_menu)
 
 	if SmaUiTheme.is_pixel():
@@ -658,7 +662,6 @@ func _build_sidebar() -> Control:
 			var screen_id := String(entry[0])
 			var label_key := String(entry[1])
 			_screen_group[screen_id] = gid
-			_nav_label_keys[screen_id] = label_key
 			var button := SmaKit.toggle(I18n.t(label_key), group)
 			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			button.custom_minimum_size.y = 32
@@ -669,6 +672,8 @@ func _build_sidebar() -> Control:
 			items_box.add_child(button)
 	_story_badge = SmaKit.caption("")
 	nav_box.add_child(_story_badge)
+	_nav_mode_button = SmaKit.button("", _toggle_nav_mode)
+	box.add_child(_nav_mode_button)
 	var disclaimer := SmaKit.caption(I18n.t("app.disclaimer"))
 	disclaimer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(disclaimer)
@@ -758,9 +763,6 @@ func navigate(screen_id: String, force: bool = false) -> void:
 	elif Game.black_friday_active:
 		Game.leave_black_friday()
 	_current_screen = screen_id
-	var navigation := _nav_menu.get_popup()
-	for index in NAV_ITEMS.size():
-		navigation.set_item_checked(index, NAV_ITEMS[index][0] == screen_id)
 	var gid := String(_screen_group.get(screen_id, ""))
 	if gid != "" and _group_boxes.has(gid) and not bool(_group_open.get(gid, false)):
 		_group_open[gid] = true
@@ -772,8 +774,7 @@ func navigate(screen_id: String, force: bool = false) -> void:
 					break
 	for id in _screens.keys():
 		_screens[id].visible = id == screen_id
-	for id in _nav_buttons.keys():
-		_nav_buttons[id].button_pressed = id == screen_id
+	_refresh_nav()
 	var screen: SmaScreen = _screens[screen_id]
 	if force or not screen.built:
 		screen.setup(Game)
@@ -830,24 +831,90 @@ func _nav_badge_for(screen_id: String) -> String:
 	return ""
 
 
+func _toggle_nav_mode() -> void:
+	Game.set_nav_mode("guided" if Game.settings.get("navMode") == "full" else "full")
+
+
+func _nav_item_available(screen_id: String, full: bool) -> bool:
+	if screen_id in ["boundaries", "roadmap"]:
+		return false
+	if full or screen_id in CORE_NAV or Game.sandbox_mode:
+		return true
+	if not Game.started or Game.exchange == null:
+		return false
+	var day := Game.get_day()
+	var intro_complete := not Game.has_intro_task()
+	match screen_id:
+		"etf":
+			return intro_complete or not bool(Game.market_lock_info("MKT").get("locked", true))
+		"screener", "news", "earnings", "challenges", "flash_trainer", "replay":
+			return day >= 1
+		"options":
+			return Game.academy_is_tool_unlocked("options.trade")
+		"futures":
+			return Game.academy_is_tool_unlocked("trade.futures")
+		"multiasset", "macro":
+			return Game.multiasset_unlocked()
+		"quant":
+			return day >= 10 or Game.is_unit_complete("u16")
+		"fund":
+			return Game.fund_unlocked() or Game.is_fund_active()
+		"career", "sandbox", "history", "tax":
+			return day >= 3 or Game.is_unit_complete("u4") or intro_complete
+		"statements":
+			return day >= 1 or Game.is_unit_complete("u11")
+		"glossary":
+			return day >= 1 or intro_complete
+	return false
+
+
 func _refresh_nav() -> void:
+	if _nav_mode_button == null:
+		return
+	var full: bool = Game.settings.get("navMode") == "full"
+	var toggle_label := I18n.t("nav.showGuided" if full else "nav.showAll")
+	_nav_mode_button.text = toggle_label
 	var group_has_badge: Dictionary = {}
-	for id in _nav_buttons.keys():
-		var btn: Button = _nav_buttons[id]
-		btn.button_pressed = id == _current_screen
-		var base_key := String(_nav_label_keys.get(id, ""))
-		if base_key != "":
-			var badge := _nav_badge_for(String(id))
-			btn.text = ("%s %s" % [I18n.t(base_key), badge]) if badge != "" else I18n.t(base_key)
-			if badge != "":
-				group_has_badge[String(_screen_group.get(id, ""))] = true
+	var group_has_items: Dictionary = {}
+	var entries: Array[int] = []
+	for index in NAV_ITEMS.size():
+		var id := String(NAV_ITEMS[index][0])
+		var btn: Button = _nav_buttons.get(id)
+		if btn == null:
+			continue
+		btn.visible = _nav_item_available(id, full)
+		btn.set_pressed_no_signal(id == _current_screen)
+		if not btn.visible:
+			continue
+		entries.append(index)
+		var gid: String = _screen_group[id]
+		group_has_items[gid] = true
+		var base_label := I18n.t(String(NAV_ITEMS[index][1]))
+		var badge := _nav_badge_for(id)
+		btn.text = ("%s %s" % [base_label, badge]) if badge != "" else base_label
+		if badge != "":
+			group_has_badge[gid] = true
 	for section in NAV_GROUPS:
 		var gid := String(section["id"])
-		if _group_headers.has(gid):
-			var open_now := bool(_group_open.get(gid, true))
-			var dot := " ★" if (not open_now and bool(group_has_badge.get(gid, false))) else ""
-			_group_headers[gid].text = "%s %s%s" % [
-				"▾" if open_now else "▸", I18n.t(String(section["titleKey"])), dot]
+		var open_now := bool(_group_open.get(gid, true))
+		var visible_group := bool(group_has_items.get(gid, false))
+		_group_headers[gid].visible = visible_group
+		_group_boxes[gid].visible = open_now and visible_group
+		var dot := " ★" if not open_now and bool(group_has_badge.get(gid, false)) else ""
+		_group_headers[gid].text = "%s %s%s" % [
+			"▾" if open_now else "▸", I18n.t(String(section["titleKey"])), dot]
+	var navigation := _nav_menu.get_popup()
+	if entries != _nav_menu_entries:
+		_nav_menu_entries = entries
+		navigation.clear()
+		for id in entries:
+			navigation.add_radio_check_item(I18n.t(String(NAV_ITEMS[id][1])), id)
+		navigation.add_separator()
+		navigation.add_item(toggle_label, NAV_TOGGLE_ID)
+	else:
+		navigation.set_item_text(navigation.get_item_index(NAV_TOGGLE_ID), toggle_label)
+	for index in entries.size():
+		navigation.set_item_checked(index, NAV_ITEMS[entries[index]][0] == _current_screen)
 	if _story_badge != null:
 		var active := Game.started and Game.narrative != null and Game.narrative.is_active()
 		_story_badge.text = "● %s" % I18n.t("story.active") if active else ""
@@ -855,7 +922,12 @@ func _refresh_nav() -> void:
 
 func _on_state_changed(reason: String) -> void:
 	_update_topbar()
+	if reason == "nav_mode" and Game.settings.get("navMode") == "full":
+		for group in _group_open:
+			_group_open[group] = true
 	_refresh_nav()
+	if reason == "nav_mode" and _current_screen != "settings":
+		return
 	if _office_banner != null:
 		_office_banner.set_screen(_current_screen)
 		_office_banner.refresh_state()
