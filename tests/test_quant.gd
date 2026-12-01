@@ -40,6 +40,16 @@ func _check_backtest_bot_params() -> void:
 		0, 0.0, 6.0, {"lookback": 10, "threshold": 5.0})
 	eq(low["signal"], "buy", "custom momentum threshold permits a four percent move")
 	eq(high["signal"], "hold", "higher custom threshold changes the deployment signal")
+	var daily_bars: Array = []
+	for index in 22:
+		daily_bars.append({"o": 100.0, "h": 101.0, "l": 99.0, "c": 100.0})
+	var live_mom := SmaQuantBots.evaluate_signal("momentum_break", closes, 104.0,
+		0, 0.0, 6.0, {"sourceStrategy": "momentum", "lookback": 10, "threshold": 3.0}, daily_bars)
+	var live_brk := SmaQuantBots.evaluate_signal("momentum_break", closes, 104.0,
+		0, 0.0, 6.0, {"sourceStrategy": "breakout", "lookback": 20}, daily_bars)
+	eq(live_mom["signal"], "buy", "calibrated momentum bot evaluates intraday live price with daily candles")
+	eq(live_brk["signal"], "buy", "calibrated breakout bot evaluates intraday live price above prior highs")
+	eq(daily_bars.size(), 22, "evaluate_signal does not mutate caller daily candles")
 	var old: Dictionary = SmaQuantBots.normalize_store({
 		"ownershipVersion": 1, "bots": [{"id": 1, "ticker": "APLA", "holdingQty": 3}],
 	})["bots"][0]

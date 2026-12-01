@@ -188,13 +188,14 @@ static func evaluate_signal(strategy: String, closes: Array[float], last_price: 
 
 	var calibrated := _normalize_params(strategy, params)
 	if not calibrated.is_empty():
-		var history := candles
-		if history.is_empty():
-			history = []
+		var history: Array = []
+		if candles.is_empty():
 			for price in closes:
 				history.append({"c": price, "h": price, "l": price})
-			if closes.is_empty() or not is_equal_approx(closes.back(), last_price):
-				history.append({"c": last_price, "h": last_price, "l": last_price})
+		else:
+			history = candles.duplicate()
+		if history.is_empty() or not is_equal_approx(float(history.back().get("c", 0.0)), last_price):
+			history.append({"c": last_price, "h": last_price, "l": last_price})
 		var signal_id := SmaQuant.signal_at(String(calibrated["sourceStrategy"]), calibrated,
 			history, history.size() - 1)
 		if (signal_id == "buy" and holding_qty == 0) or (signal_id == "sell" and holding_qty > 0):

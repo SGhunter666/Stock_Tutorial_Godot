@@ -1497,6 +1497,8 @@ func _check_chart_order_actions(main: SmaMain, failures: Array[String]) -> void:
 	var revised := SmaFormat.round_to(initial - 2.0, 2)
 	if order["limitPrice"] != revised:
 		failures.append("releasing the dragged label did not amend the order")
+	if chart._order_line_at(Vector2(485.0, chart._price_y(revised) - 12.0), true).get("orderId", "") != order["id"]:
+		failures.append("upper half of the chart order label was not clickable")
 	var right_click := InputEventMouseButton.new()
 	right_click.button_index = MOUSE_BUTTON_RIGHT
 	right_click.pressed = true

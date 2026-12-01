@@ -768,14 +768,15 @@ func _draw_price_lines() -> void:
 		var color: Color = entry.get("color", SmaUiTheme.INFO)
 		var order_id := String(entry.get("orderId", ""))
 		if order_id != "" and order_id == _drag_order_id:
-			_draw_dashed_line(price, color.darkened(0.55), label, false)
-			_draw_dashed_line(_drag_order_preview, SmaUiTheme.GOLD, label, false)
+			_draw_dashed_line(price, color.darkened(0.55), label, false, true)
+			_draw_dashed_line(_drag_order_preview, SmaUiTheme.GOLD, label, false, true)
 		else:
 			var hovered := order_id != "" and order_id == _hover_order_id
-			_draw_dashed_line(price, SmaUiTheme.GOLD if hovered else color, label, false)
+			_draw_dashed_line(price, SmaUiTheme.GOLD if hovered else color, label, false, order_id != "")
 
 
-func _draw_dashed_line(price: float, color: Color, label: String, left_label: bool) -> void:
+func _draw_dashed_line(price: float, color: Color, label: String, left_label: bool,
+		badge: bool = false) -> void:
 	if price <= 0.0:
 		return
 	var y := _price_y(price)
@@ -798,7 +799,12 @@ func _draw_dashed_line(price: float, color: Color, label: String, left_label: bo
 			HORIZONTAL_ALIGNMENT_LEFT, -1, f_px, color)
 	else:
 		var text_w := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, f_px).x
-		draw_string(_font, Vector2(maxf(_left + 6.0, _right - text_w - 6.0), y - 4), text,
+		var label_x := maxf(_left + 6.0, _right - text_w - 6.0)
+		if badge:
+			var tag_rect := Rect2(label_x - 3.0, y - float(f_px) - 4.0, text_w + 6.0, float(f_px) + 3.0)
+			draw_rect(tag_rect, Color(0.03, 0.06, 0.11, 0.88))
+			draw_rect(tag_rect, Color(color.r, color.g, color.b, 0.72), false, 1.0)
+		draw_string(_font, Vector2(label_x, y - 4), text,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, f_px, color)
 
 
@@ -1253,7 +1259,7 @@ func _order_line_at(point: Vector2, draggable_only: bool = false) -> Dictionary:
 	if _font == null or not _plot.has_point(point):
 		return {}
 	var match_line := {}
-	var distance := 6.1
+	var distance := INF
 	var font_size := 10 if SmaUiTheme.is_pixel() else 9
 	for line in price_lines:
 		if not line is Dictionary or not line.has("orderId") \
@@ -1261,8 +1267,12 @@ func _order_line_at(point: Vector2, draggable_only: bool = false) -> Dictionary:
 			continue
 		var price := float(line["price"])
 		var y := _price_y(price)
-		var gap := absf(point.y - (y - 4.0))
-		if y < _top or y > _price_bottom or gap >= distance:
+		var top_y := y - float(font_size) - 6.0
+		var bottom_y := y + 4.0
+		if y < _top or y > _price_bottom or point.y < top_y or point.y > bottom_y:
+			continue
+		var gap := absf(point.y - (y - float(font_size) * 0.5 - 2.0))
+		if gap >= distance:
 			continue
 		var text := "%s %s" % [line["label"], SmaFormat.num(price, 2)]
 		var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
