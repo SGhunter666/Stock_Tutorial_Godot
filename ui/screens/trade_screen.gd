@@ -312,6 +312,8 @@ func _build() -> void:
 			_reset_pan_button.visible = panned)
 	_chart.chart_price_action.connect(_on_chart_price_action)
 	_chart.user_lines_changed.connect(_on_user_lines_changed)
+	_chart.order_reprice_requested.connect(_on_chart_order_reprice)
+	_chart.order_cancel_requested.connect(_cancel)
 	chart_box.add_child(_chart)
 	_sync_chart_overlays()
 	left.add_child(chart_card)
@@ -1264,6 +1266,8 @@ func _collect_price_lines(ticker: String) -> Array:
 		var is_buy := String(order.get("side", "")) in ["buy", "cover"]
 		lines.append({
 			"price": price,
+			"orderId": String(order["id"]),
+			"draggable": game.exchange.order_price_editable(order),
 			"label": "%s %s" % [I18n.t("trade.%s" % String(order.get("side", "buy"))),
 				I18n.t("trade.%s" % order_type) if I18n.has_key("trade.%s" % order_type) else order_type],
 			"color": SmaUiTheme.POSITIVE if is_buy else SmaUiTheme.NEGATIVE,
@@ -1314,6 +1318,16 @@ func _on_clear_chart_lines() -> void:
 func _on_user_lines_changed(lines: Array) -> void:
 	if game != null and game.selected_ticker != "":
 		_drawn_hlines[String(game.selected_ticker)] = lines.duplicate()
+
+
+func _on_chart_order_reprice(order_id: String, price: float) -> void:
+	var result: Dictionary = game.modify_order_price(order_id, price)
+	if bool(result.get("ok", false)):
+		_feedback.text = I18n.t("chart.orderRepriced", {"order": order_id, "price": SmaFormat.money(price)})
+		_feedback.add_theme_color_override("font_color", SmaUiTheme.INFO)
+	else:
+		_feedback.text = I18n.t("error.%s" % String(result["error"]))
+		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 
 
 func _on_chart_price_action(price: float, action: String) -> void:
@@ -1506,8 +1520,8 @@ func _update_orders() -> void:
 	var orders: Array = game.exchange.open_order_rows("player")
 	var key_parts: Array[String] = []
 	for order in orders:
-		key_parts.append("%s:%s:%s:%s" % [order.get("id", ""), order.get("status", ""),
-			order.get("filledQty", 0), str(order.get("stopPrice", ""))])
+		key_parts.append("%s:%s:%s:%s:%s" % [order.get("id", ""), order.get("status", ""),
+			order.get("filledQty", 0), str(order.get("stopPrice", "")), str(order.get("limitPrice", ""))])
 	var key := "|".join(key_parts)
 	if key == _orders_key:
 		return
@@ -1767,9 +1781,12 @@ func _submit() -> void:
 
 
 func _cancel(order_id: String) -> void:
-	game.cancel_order(order_id)
+	var result: Dictionary = game.cancel_order(order_id)
 	_orders_key = ""
 	refresh()
+	if not bool(result.get("ok", false)):
+		_feedback.text = I18n.t("error.%s" % String(result["error"]))
+		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 
 
 func _submit_oco() -> void:

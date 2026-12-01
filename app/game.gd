@@ -329,205 +329,60 @@ func _emit_trade_fill(fill: Dictionary) -> void:
 
 
 func has_intro_task() -> bool:
-	return not intro.is_empty() and not bool(intro.get("complete", false))
+	return SmaIntroController.has_task(self)
 
 
 func set_intro_plan(reason: String, exit_rule: String, max_loss: float) -> bool:
-	if not has_intro_task() or not intro["review"].is_empty():
-		return false
-	var existing: Dictionary = intro["plan"]
-	if not intro["receipt"].is_empty() and bool(existing.get("beforeFill", false)):
-		return false
-	reason = reason.strip_edges().left(180)
-	exit_rule = exit_rule.strip_edges().left(180)
-	if reason.is_empty() or exit_rule.is_empty() or not is_finite(max_loss) or max_loss <= 0.0:
-		return false
-	intro["plan"] = {"reason": reason, "exitRule": exit_rule, "maxLoss": max_loss,
-		"beforeFill": intro["receipt"].is_empty()}
-	save_game(false)
-	state_changed.emit("intro")
-	return true
+	return SmaIntroController.set_plan(self, reason, exit_rule, max_loss)
 
 
 func finish_intro_review() -> void:
-	if not has_intro_task() or intro["review"].is_empty():
-		return
-	intro["complete"] = true
-	save_game(false)
-	state_changed.emit("intro")
+	SmaIntroController.finish_review(self)
 
 
 func opening_gap_unlocked() -> bool:
-	return started and not sandbox_mode and bool(intro.get("complete", false))
+	return SmaTrainingChapters.opening_gap_unlocked(self)
 
 
 func enter_opening_gap() -> bool:
-	if not opening_gap_unlocked() or _story_pause or _fast_forward_active:
-		return false
-	if opening_gap.is_empty():
-		var plan: Dictionary = intro["plan"]
-		var next := SmaOpeningGap.start(str(plan.get("exitRule", "")))
-		if next.is_empty():
-			toast_requested.emit(I18n.t("gap.unavailable"))
-			return false
-		if not _save_opening_gap(next):
-			return false
-	opening_gap_active = true
-	return true
+	return SmaTrainingChapters.enter_opening_gap(self)
 
 
 func leave_opening_gap() -> void:
-	opening_gap_active = false
+	SmaTrainingChapters.leave_opening_gap(self)
 
 
 func apply_opening_gap(index: int, stage: int, event: String, value: String = "",
 		outcome: String = "unrecorded") -> bool:
-	if not opening_gap_active:
-		return false
-	var next := SmaOpeningGap.transition(opening_gap, index, stage, event, value, outcome)
-	if next.is_empty() or not _save_opening_gap(next):
-		return false
-	state_changed.emit("opening_gap")
-	return true
-
-
-func _save_opening_gap(next: Dictionary) -> bool:
-	var previous := opening_gap
-	opening_gap = next
-	if save_game(false):
-		return true
-	opening_gap = previous
-	toast_requested.emit(I18n.t("toast.saveFailed"))
-	return false
+	return SmaTrainingChapters.apply_opening_gap(self, index, stage, event, value, outcome)
 
 
 func black_friday_unlocked() -> bool:
-	if not started or sandbox_mode:
-		return false
-	return is_fund_active() or is_unit_complete("u31") \
-		or (narrative != null and bool(narrative.seen.get("black_friday", false)))
+	return SmaTrainingChapters.black_friday_unlocked(self)
 
 
 func enter_black_friday() -> bool:
-	if not black_friday_unlocked() or _story_pause or _fast_forward_active:
-		return false
-	if black_friday.is_empty():
-		var trust := String(narrative.flags.get("client_trust", "high")) if narrative != null else "high"
-		var next := SmaBlackFriday.start(trust)
-		if next.is_empty():
-			toast_requested.emit(I18n.t("bf.unavailable"))
-			return false
-		if not _save_black_friday(next):
-			return false
-	black_friday_active = true
-	return true
+	return SmaTrainingChapters.enter_black_friday(self)
 
 
 func leave_black_friday() -> void:
-	black_friday_active = false
+	SmaTrainingChapters.leave_black_friday(self)
 
 
 func apply_black_friday(index: int, stage: int, event: String, value: String = "") -> bool:
-	if not black_friday_active:
-		return false
-	var was_complete := SmaBlackFriday.is_complete(black_friday)
-	var next := SmaBlackFriday.transition(black_friday, index, stage, event, value)
-	if next.is_empty():
-		return false
-	if not _save_black_friday(next):
-		return false
-	if not was_complete and SmaBlackFriday.is_complete(black_friday):
-		var snap := SmaBlackFriday.snapshot(black_friday["attempts"][0])
-		if narrative != null:
-			narrative.flags["crisis_choice"] = String(snap["crisisChoice"])
-			narrative.seen["black_friday"] = true
-		SmaAcademy.award_xp(academy, "scenario:black_friday", 50)
-		save_game(false)
-		toast_requested.emit(I18n.t("bf.completedToast"))
-		story_changed.emit()
-		academy_changed.emit()
-	state_changed.emit("black_friday")
-	return true
-
-
-func _save_black_friday(next: Dictionary) -> bool:
-	var previous := black_friday
-	black_friday = next
-	if save_game(false):
-		return true
-	black_friday = previous
-	toast_requested.emit(I18n.t("toast.saveFailed"))
-	return false
+	return SmaTrainingChapters.apply_black_friday(self, index, stage, event, value)
 
 
 func set_intro_exit_outcome(value: String) -> void:
-	if not has_intro_task() or intro["review"].is_empty() or intro["plan"].is_empty():
-		return
-	if value not in ["unrecorded", "triggered", "notTriggered"]:
-		return
-	intro["review"]["exitOutcome"] = value
-	save_game(false)
-	state_changed.emit("intro")
+	SmaIntroController.set_exit_outcome(self, value)
 
 
 func _record_intro_fill(fill: Dictionary) -> void:
-	if not has_intro_task() or not intro["review"].is_empty():
-		return
-	var order_id := String(fill.get("orderId", ""))
-	var receipt: Dictionary = intro["receipt"]
-	if not receipt.is_empty() and receipt.get("orderId") != order_id:
-		_reduce_intro_open_position(receipt, fill)
-		return
-	var qty := int(fill["qty"])
-	var price := float(fill["price"])
-	var ticker := String(fill["ticker"])
-	var position_key := "shorts" if fill.get("action") in ["openShort", "closeShort"] else "positions"
-	var equity := get_equity()
-	var held := int(exchange.state["account"][position_key].get(ticker, {}).get("qty", 0))
-	var total_qty := int(receipt.get("qty", 0)) + qty
-	var total_value := float(receipt.get("gross", 0.0)) + qty * price
-	if receipt.is_empty() and fill["action"] in ["openLong", "openShort"]:
-		intro["risk"] = {"openQty": 0, "openBasis": 0.0, "maxLoss": 0.0}
-	if intro.has("risk"):
-		var risk: Dictionary = intro["risk"]
-		risk["openQty"] = int(risk["openQty"]) + qty
-		risk["openBasis"] = float(risk["openBasis"]) + qty * price
-	intro["receipt"] = {"orderId": order_id, "ticker": ticker, "side": fill["side"],
-		"day": int(receipt.get("day", fill["day"])), "qty": total_qty, "gross": total_value,
-		"price": total_value / total_qty, "fee": float(receipt.get("fee", 0.0)) + float(fill["fee"]),
-		"weight": held * price / equity * 100.0 if equity > 0.0 else 0.0}
-
-
-func _reduce_intro_open_position(receipt: Dictionary, fill: Dictionary) -> void:
-	if not intro.has("risk") or fill["ticker"] != receipt["ticker"]:
-		return
-	var close_action := "closeShort" if receipt["side"] == "short" else "closeLong"
-	if fill["action"] != close_action:
-		return
-	var risk: Dictionary = intro["risk"]
-	var held := int(risk["openQty"])
-	if held <= 0:
-		return
-	_sample_intro_open_loss()
-	var remaining := maxi(0, held - int(fill["qty"]))
-	risk["openBasis"] = float(risk["openBasis"]) * remaining / held
-	risk["openQty"] = remaining
+	SmaIntroController.record_fill(self, fill)
 
 
 func _sample_intro_open_loss() -> void:
-	if not intro.has("risk") or not intro["review"].is_empty():
-		return
-	var risk: Dictionary = intro["risk"]
-	var qty := int(risk["openQty"])
-	if qty <= 0:
-		return
-	var receipt: Dictionary = intro["receipt"]
-	var company: Dictionary = exchange.state["companies"].get(receipt["ticker"], {})
-	if company.is_empty():
-		return
-	var pnl := qty * float(company["last"]) - float(risk["openBasis"])
-	var loss := pnl if receipt["side"] == "short" else -pnl
-	risk["maxLoss"] = maxf(float(risk["maxLoss"]), loss)
+	SmaIntroController.sample_open_loss(self)
 
 
 func _capture_session_recap_pre_close() -> void:
@@ -623,57 +478,7 @@ func _finalize_session_recap(day_after: int, dividends_paid: float) -> void:
 
 
 func _record_intro_close() -> void:
-	if not has_intro_task() or intro["receipt"].is_empty() or not intro["review"].is_empty():
-		return
-	_sample_intro_open_loss()
-	var equity := get_equity()
-	var cash_pct := get_cash() / equity * 100.0 if equity > 0.0 else 0.0
-	var session_fees := 0.0
-	for trade: Dictionary in exchange.state["account"]["trades"]:
-		if int(trade.get("day", -1)) == get_day():
-			session_fees += float(trade.get("fee", 0.0))
-	intro["review"] = {"day": get_day(), "equity": equity, "cashPct": cash_pct,
-		"fees": session_fees, "cashTargetMet": cash_pct >= INTRO_CASH_TARGET}
-	var first_trade_pnl: Variant = _first_trade_pnl_at_close()
-	if first_trade_pnl != null:
-		intro["review"]["firstTradePnl"] = first_trade_pnl
-	if intro.has("risk"):
-		intro["review"]["maxOpenLoss"] = SmaFormat.round_to(float(intro["risk"]["maxLoss"]), 2)
-
-
-func _first_trade_pnl_at_close() -> Variant:
-	var receipt: Dictionary = intro["receipt"]
-	if receipt["side"] not in ["buy", "short"]:
-		return null
-	var ticker := String(receipt["ticker"])
-	var is_short: bool = receipt["side"] == "short"
-	var close_action := "closeShort" if is_short else "closeLong"
-	var direction := -1.0 if is_short else 1.0
-	var opened := 0
-	var open_qty := 0
-	var open_cost := 0.0
-	var pnl := 0.0
-	for trade: Dictionary in exchange.state["account"]["trades"]:
-		if trade.get("ticker") != ticker or int(trade.get("day", -1)) != get_day():
-			continue
-		var qty := int(trade["qty"])
-		var price := float(trade["price"])
-		var fee := float(trade.get("fee", 0.0))
-		if trade.get("orderId") == receipt["orderId"]:
-			opened += qty
-			open_qty += qty
-			open_cost += qty * price
-			pnl -= fee
-		elif trade.get("action") == close_action and open_qty > 0:
-			var closed := mini(open_qty, qty)
-			var basis := open_cost / open_qty * closed
-			pnl += (closed * price - basis) * direction - fee * closed / qty
-			open_qty -= closed
-			open_cost -= basis
-	if opened != int(receipt["qty"]):
-		return null
-	var mark := float(exchange.state["companies"][ticker]["last"])
-	return SmaFormat.round_to(pnl + (open_qty * mark - open_cost) * direction, 2)
+	SmaIntroController.record_close(self)
 
 
 func _check_price_alerts() -> void:
@@ -1950,6 +1755,24 @@ func submit_risk_bracket(ticker: String, side: String, qty: int, target: float, 
 		"unprotectedQty": filled - closed - protected, "error": protection.get("error", "")}
 
 
+func modify_order_price(order_id: String, new_price: float) -> Dictionary:
+	if not started or exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	var order := exchange._find_order(order_id)
+	if exchange.order_price_editable(order) and exchange.action_for_order(order) == "openLong" \
+			and not academy_is_tool_unlocked("trade.margin"):
+		var needed := int(order["remaining"]) * SmaFormat.round_to(new_price, 2) \
+			* (1.0 + exchange.fee_bps / 10000.0)
+		if is_finite(needed) and needed > exchange.available_cash(order_id) + 1e-6:
+			return _tool_lock_error("order.marginLocked")
+	var fill_start := exchange.last_player_fills.size()
+	var result := exchange.modify_order_price(order_id, new_price)
+	if not result.get("ok", false):
+		return _reject_order(String(result["error"]))
+	_finish_stock_orders(fill_start, "order", true)
+	return result
+
+
 func cancel_order(order_id: String) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
@@ -1967,8 +1790,8 @@ func cancel_order(order_id: String) -> Dictionary:
 				bot["stopOrderId"] = ""
 				break
 		_save_quant_bots_store(store)
-		save_game(false)
 	academy_sync_practice()
+	save_game(false)
 	state_changed.emit("order")
 	return order_result
 
@@ -3290,7 +3113,7 @@ func import_save_payload(payload: Dictionary) -> bool:
 
 
 func import_save_json_text(raw_json: String) -> bool:
-	var parsed: Variant = JSON.parse_string(raw_json)
+	var parsed: Variant = SmaSaveCodec.parse_payload(raw_json)
 	if typeof(parsed) != TYPE_DICTIONARY:
 		toast_requested.emit(I18n.t("toast.importInvalid"))
 		return false
@@ -3310,26 +3133,7 @@ func save_game(manual: bool = true) -> bool:
 		return false
 	if not started or exchange == null:
 		return false
-	var payload := {
-		"version": SAVE_VERSION,
-		"savedAt": int(Time.get_unix_time_from_system()),
-		"settings": settings,
-		"selectedTicker": selected_ticker,
-		"exchange": exchange.to_dict(),
-		"narrative": narrative.to_dict() if narrative != null else {},
-		"academy": academy,
-		"history": history.to_dict() if history != null else {},
-		"challenges": challenges,
-		"career": career,
-		"quant": quant,
-		"fund": fund,
-		"alerts": alerts,
-		"office": office,
-		"lastCloseRecap": last_close_recap,
-		"intro": intro,
-		"openingGap": opening_gap,
-		"blackFriday": black_friday,
-	}
+	var payload := SmaSaveCodec.build_payload(self, SAVE_VERSION)
 	var ok := _write_save(payload)
 	if ok:
 		game_saved.emit()
@@ -3363,107 +3167,7 @@ func load_game() -> bool:
 
 
 func _decode_save(payload: Dictionary) -> Dictionary:
-	if payload.get("version") != SAVE_VERSION \
-			or typeof(payload.get("exchange")) != TYPE_DICTIONARY:
-		return {}
-	for key in ["settings", "academy", "challenges", "career", "quant", "fund",
-			"alerts", "office", "history", "narrative", "intro", "openingGap", "blackFriday",
-			"lastCloseRecap"]:
-		if typeof(payload.get(key, {})) != TYPE_DICTIONARY:
-			return {}
-	var saved_story: Dictionary = payload.get("narrative", {})
-	var saved_settings: Dictionary = payload.get("settings", {})
-	for key in ["locale", "layout", "theme", "colorScheme", "playerName", "displayMode",
-			"windowPreset", "uiScale", "chartTimeframe", "fontScale"]:
-		if typeof(saved_settings.get(key, "")) != TYPE_STRING:
-			return {}
-	for key in ["speed", "masterVolume", "musicVolume", "sfxVolume"]:
-		if typeof(saved_settings.get(key, 0)) not in [TYPE_INT, TYPE_FLOAT]:
-			return {}
-	if typeof(payload.get("selectedTicker", "")) != TYPE_STRING:
-		return {}
-	var saved_intro: Dictionary = payload.get("intro", {})
-	if not saved_intro.is_empty():
-		for key in ["plan", "receipt", "review"]:
-			if typeof(saved_intro.get(key)) != TYPE_DICTIONARY:
-				return {}
-		if saved_intro.has("risk"):
-			var risk: Variant = saved_intro["risk"]
-			if not risk is Dictionary or saved_intro["receipt"].is_empty():
-				return {}
-			for key in ["openQty", "openBasis", "maxLoss"]:
-				var value: Variant = risk.get(key)
-				if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) \
-						or float(value) < 0.0:
-					return {}
-			var held: float = float(risk["openQty"])
-			var receipt: Dictionary = saved_intro["receipt"]
-			var filled: Variant = receipt.get("qty")
-			if typeof(filled) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(filled)) \
-					or held != floorf(held) or held > float(filled) \
-					or not receipt.get("side") in ["buy", "short"] \
-					or not receipt.get("ticker") is String:
-				return {}
-		var max_loss: Variant = saved_intro["review"].get("maxOpenLoss", 0.0)
-		if typeof(max_loss) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(max_loss)) \
-				or float(max_loss) < 0.0:
-			return {}
-	var saved_gap: Dictionary = payload.get("openingGap", {})
-	if not SmaOpeningGap.is_valid(saved_gap) \
-			or (not saved_gap.is_empty() and not bool(saved_intro.get("complete", false))):
-		return {}
-	var saved_bf: Dictionary = payload.get("blackFriday", {})
-	if not SmaBlackFriday.is_valid(saved_bf):
-		return {}
-	for key in ["flags", "seen"]:
-		if typeof(saved_story.get(key, {})) != TYPE_DICTIONARY:
-			return {}
-	for key in ["history", "queue"]:
-		if typeof(saved_story.get(key, [])) != TYPE_ARRAY:
-			return {}
-	var saved_history: Dictionary = payload.get("history", {})
-	if typeof(saved_history.get("runs", {})) != TYPE_DICTIONARY:
-		return {}
-	for run_data in saved_history.get("runs", {}).values():
-		if typeof(run_data) != TYPE_DICTIONARY:
-			return {}
-	var saved_academy: Dictionary = payload.get("academy", {})
-	if typeof(saved_academy.get("units", {})) != TYPE_DICTIONARY:
-		return {}
-	for unit in saved_academy.get("units", {}).values():
-		if typeof(unit) != TYPE_DICTIONARY:
-			return {}
-	var saved_quant: Dictionary = payload.get("quant", {})
-	if typeof(saved_quant.get("params", {})) != TYPE_DICTIONARY:
-		return {}
-	var engine := SmaExchange.from_dict(payload["exchange"])
-	if engine == null:
-		return {}
-	var saved_day := int(engine.state["dayIndex"])
-	var history_service := SmaHistoryService.new()
-	history_service.from_dict(saved_history)
-	var story_service := SmaStoryService.new()
-	story_service.setup(self)
-	if not story_service.load_content():
-		return {}
-	story_service.from_dict(saved_story)
-	if story_service.is_active() and story_service.current_node().is_empty():
-		return {}
-	return {
-		"exchange": engine, "history": history_service, "narrative": story_service,
-		"academy": SmaAcademy.normalize_state(saved_academy),
-		"challenges": SmaChallenges.normalize_state(payload.get("challenges", {})),
-		"career": SmaCareer.normalize_state(payload.get("career", {}), saved_day),
-		"quant": SmaQuant.normalize_config(saved_quant),
-		"fund": SmaFund.normalize_state(payload.get("fund", {}), saved_day, String(engine.state["seed"])),
-		"alerts": SmaAlerts.normalize_state(payload.get("alerts", {})),
-		"office": SmaOffice.normalize_state(payload.get("office", {})),
-		"lastCloseRecap": payload.get("lastCloseRecap", {}),
-		"intro": saved_intro,
-		"openingGap": saved_gap,
-		"blackFriday": saved_bf,
-		"settings": saved_settings, "selectedTicker": payload.get("selectedTicker", INTRO_TICKER),
-	}
+	return SmaSaveCodec.decode(self, payload, SAVE_VERSION, INTRO_TICKER)
 
 
 func _apply_loaded_save(loaded: Dictionary) -> void:

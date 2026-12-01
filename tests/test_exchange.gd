@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> void:
+	_check_order_repricing()
 	describe("exchange-init")
 	var exchange := SmaExchange.new("test-seed", 100000.0)
 	eq(exchange.state["companies"].size(), 108, "universe has 100 companies and 8 ETFs")
@@ -298,6 +299,44 @@ func run() -> void:
 	if not dividend_rows.is_empty():
 		check(float(dividend_rows[0]["amount"]) > 0.0, "dividend amount is positive")
 		eq(String(dividend_rows[0]["ticker"]), "APLA", "dividend attributed to the holding")
+
+
+func _check_order_repricing() -> void:
+	describe("exchange-order-repricing")
+	var exchange := SmaExchange.new("modify-order", 100000.0)
+	var company: Dictionary = exchange.state["companies"]["APLA"]
+	var book: SmaOrderBook = company["book"]
+	book.set_market_maker(98.0, 99.0, 2, 1)
+	var placed := exchange.submit_order({
+		"ticker": "APLA", "side": "buy", "type": "limit", "qty": 5, "limitPrice": 95.0,
+	})
+	var order: Dictionary = placed["order"]
+	var order_id: String = order["id"]
+	check(exchange.modify_order_price(order_id, 97.0).get("ok", false), "passive order can be amended")
+	eq(book.resting[0]["price"], 97.0, "amended price is reflected in exchange depth")
+	eq(exchange.modify_order_price(order_id, 1000000.0).get("error"),
+		"order.insufficientMargin", "unaffordable amendment is rejected")
+	eq(order["limitPrice"], 97.0, "rejection leaves the original limit in place")
+	company["haltedUntilDay"] = 0
+	check(not exchange.modify_order_price(order_id, 100.0).get("ok", false),
+		"a halted instrument cannot be repriced")
+	company["haltedUntilDay"] = null
+	check(exchange.modify_order_price(order_id, 100.0).get("ok", false), "crossing amendment is accepted")
+	eq(order["filledQty"], 2, "crossing amendment immediately fills available depth")
+	eq(order["avgPrice"], 99.0, "amended order still trades at the executable price")
+	eq(book.resting.size(), 1, "amendment retains exactly one working remainder")
+	eq(book.resting[0]["remaining"], 3, "only the unfilled quantity remains")
+	exchange.cancel_order(order_id)
+	var exits := exchange.submit_oco({"ticker": "APLA", "qty": 2,
+		"takeProfitPrice": 110.0, "stopPrice": 90.0})
+	var stop: Dictionary = exits["orders"][1]
+	eq(exchange.modify_order_price(stop["id"], 112.0).get("error"), "order.oco",
+		"amendments cannot invert OCO legs")
+	check(exchange.modify_order_price(stop["id"], 92.0).get("ok", false), "OCO stop can be moved")
+	eq(stop["stopPrice"], 92.0, "amended stop is persisted in the order")
+	stop["triggeredAt"] = {"day": 0, "second": 1, "price": 91.0}
+	check(not exchange.modify_order_price(stop["id"], 93.0).get("ok", false),
+		"a stop that has already triggered cannot be moved")
 
 
 func _check_live_minutes() -> void:

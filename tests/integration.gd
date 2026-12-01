@@ -1209,6 +1209,7 @@ func _ready() -> void:
 	await _check_pixel_beta12(main, failures)
 	_check_beta23_orders(main, failures)
 	_check_intraday_bot_stop(main, failures)
+	_check_chart_order_actions(main, failures)
 	_check_beta23_close_save(failures)
 	_check_legacy_nav_mode(failures)
 
@@ -1451,6 +1452,63 @@ func _check_intraday_bot_stop(main: SmaMain, failures: Array[String]) -> void:
 			failures.append("retiring the bot did not cancel its stop before liquidating its position")
 	else:
 		failures.append("could not deploy the replacement bot")
+	Game.exit_sandbox()
+
+
+func _check_chart_order_actions(main: SmaMain, failures: Array[String]) -> void:
+	if not Game.start_sandbox(100000.0, "integration-chart-orders", "normal").get("ok", false):
+		failures.append("could not start chart order sandbox")
+		return
+	Game.set_paused(true)
+	main.open_ticker("APLA")
+	var reference := float(Game.exchange.quote("APLA")["last"])
+	var initial := SmaFormat.round_to(reference - 1.0, 2)
+	var placed := Game.submit_order({"ticker": "APLA", "side": "buy", "type": "limit",
+		"qty": 1, "limitPrice": initial})
+	if not placed.get("ok", false):
+		failures.append("could not place chart test order")
+		Game.exit_sandbox()
+		return
+	var order: Dictionary = placed["order"]
+	var chart: SmaCandleChart = main._screens["trade"]._chart
+	# Supply the same axis geometry the chart draws in a graphical viewport.
+	chart._font = SmaUiTheme.pixel_font_10()
+	chart._left = 12.0
+	chart._right = 490.0
+	chart._top = 50.0
+	chart._price_bottom = 250.0
+	chart._plot = Rect2(12, 50, 478, 200)
+	chart._low = reference - 10.0
+	chart._high = reference + 10.0
+	var press := InputEventMouseButton.new()
+	press.button_index = MOUSE_BUTTON_LEFT
+	press.pressed = true
+	press.position = Vector2(485.0, chart._price_y(initial) - 4.0)
+	chart._gui_input(press)
+	var motion := InputEventMouseMotion.new()
+	motion.position = press.position + Vector2(0.0, 20.0)
+	chart._gui_input(motion)
+	if chart._drag_order_id != order["id"] or order["limitPrice"] != initial:
+		failures.append("chart drag did not preview the amendment independently of the order")
+	var release := InputEventMouseButton.new()
+	release.button_index = MOUSE_BUTTON_LEFT
+	release.position = motion.position
+	chart._gui_input(release)
+	var revised := SmaFormat.round_to(initial - 2.0, 2)
+	if order["limitPrice"] != revised:
+		failures.append("releasing the dragged label did not amend the order")
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	right_click.position = Vector2(485.0, chart._price_y(revised) - 4.0)
+	chart._gui_input(right_click)
+	if chart._ctx_menu == null or chart._ctx_menu.get_item_index(5) < 0:
+		failures.append("the working order has no chart context-menu cancel action")
+	else:
+		chart._ctx_menu.id_pressed.emit(5)
+		chart._ctx_menu.hide()
+		if order["status"] != "cancelled":
+			failures.append("chart cancel did not remove the working order")
 	Game.exit_sandbox()
 
 

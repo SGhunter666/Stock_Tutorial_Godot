@@ -9,6 +9,8 @@ signal visible_count_changed(count: int)
 signal pan_changed(panned: bool)
 signal chart_price_action(price: float, action: String)
 signal user_lines_changed(lines: Array)
+signal order_reprice_requested(order_id: String, new_price: float)
+signal order_cancel_requested(order_id: String)
 
 const MA_PERIODS := [5, 10, 20, 60]
 const VMA_PERIOD := 5
@@ -51,6 +53,13 @@ var rr_plan: Dictionary = {}
 var _visible_start := 0
 var _ctx_menu: PopupMenu = null
 var _ctx_price := 0.0
+var _ctx_order_id := ""
+var _hover_order_id := ""
+var _drag_order_id := ""
+var _drag_order_origin := Vector2.ZERO
+var _drag_order_axis := Vector2.ZERO
+var _drag_order_original_price := 0.0
+var _drag_order_preview := 0.0
 var _plot := Rect2()
 var _left := 0.0
 var _right := 0.0
@@ -183,6 +192,10 @@ func set_candle_notes(next_notes: Dictionary) -> void:
 
 func set_price_lines(next_lines: Array) -> void:
 	price_lines = next_lines
+	if _drag_order_id != "" and not price_lines.any(func(line):
+		return line is Dictionary and line.get("orderId") == _drag_order_id \
+			and bool(line.get("draggable", false))):
+		_drag_order_id = ""
 	queue_redraw()
 
 
@@ -340,6 +353,9 @@ func _draw() -> void:
 	var padding := (_high - _low) * 0.08
 	_high += padding
 	_low -= padding
+	if _drag_order_id != "":
+		_low = _drag_order_axis.x
+		_high = _drag_order_axis.y
 	_slot = (_right - _left) / float(count)
 	_plot = Rect2(_left, _top, _right - _left, _volume_bottom - _top)
 	# Keep the crosshair under the pointer while live candles append or the
@@ -750,7 +766,13 @@ func _draw_price_lines() -> void:
 		var price := float(entry.get("price", 0.0))
 		var label := String(entry.get("label", ""))
 		var color: Color = entry.get("color", SmaUiTheme.INFO)
-		_draw_dashed_line(price, color, label, false)
+		var order_id := String(entry.get("orderId", ""))
+		if order_id != "" and order_id == _drag_order_id:
+			_draw_dashed_line(price, color.darkened(0.55), label, false)
+			_draw_dashed_line(_drag_order_preview, SmaUiTheme.GOLD, label, false)
+		else:
+			var hovered := order_id != "" and order_id == _hover_order_id
+			_draw_dashed_line(price, SmaUiTheme.GOLD if hovered else color, label, false)
 
 
 func _draw_dashed_line(price: float, color: Color, label: String, left_label: bool) -> void:
@@ -1156,7 +1178,9 @@ func _bar_title(bar: Dictionary) -> String:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseMotion:
-		if _ruler_dragging and _slot > 0.0:
+		if _drag_order_id != "":
+			_update_order_preview(event.position)
+		elif _ruler_dragging and _slot > 0.0:
 			var idx := clampi(int(floor((event.position.x - _left) / _slot)), 0, maxi(0, _visible.size() - 1))
 			_ruler_end_abs = _visible_start + idx
 			_ruler_end_price = _price_from_y(clampf(event.position.y, _top, _price_bottom))
@@ -1174,8 +1198,15 @@ func _gui_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if event.pressed:
+				var order := _order_line_at(event.position, true)
 				if event.double_click:
 					reset_pan()
+				elif not order.is_empty():
+					_drag_order_id = String(order["orderId"])
+					_drag_order_axis = Vector2(_low, _high)
+					_drag_order_origin = event.position
+					_drag_order_original_price = float(order["price"])
+					_drag_order_preview = _drag_order_original_price
 				elif tool_mode == "hline" and event.position.y >= _top and event.position.y <= _price_bottom \
 						and event.position.x >= _left and event.position.x <= _right:
 					add_user_hline(_price_from_y(event.position.y))
@@ -1194,13 +1225,21 @@ func _gui_input(event: InputEvent) -> void:
 					_drag_start_x = event.position.x
 					_drag_start_pan = pan_offset
 			else:
+				if _drag_order_id != "":
+					_update_order_preview(event.position)
+					var order_id := _drag_order_id
+					_drag_order_id = ""
+					if absf(event.position.y - _drag_order_origin.y) > 2.0 \
+							and not is_equal_approx(_drag_order_preview, _drag_order_original_price):
+						order_reprice_requested.emit(order_id, _drag_order_preview)
 				_dragging = false
 				_ruler_dragging = false
 			accept_event()
 		elif event.pressed and event.button_index == MOUSE_BUTTON_RIGHT:
 			if event.position.y >= _top and event.position.y <= _price_bottom \
 					and event.position.x >= _left and event.position.x <= _right:
-				_open_context_menu(_price_from_y(event.position.y))
+				var order := _order_line_at(event.position)
+				_open_context_menu(_price_from_y(event.position.y), String(order.get("orderId", "")))
 				accept_event()
 		elif event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
 			set_visible_count(visible_count - 10)
@@ -1210,14 +1249,49 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 
-func _open_context_menu(price: float) -> void:
+func _order_line_at(point: Vector2, draggable_only: bool = false) -> Dictionary:
+	if _font == null or not _plot.has_point(point):
+		return {}
+	var match_line := {}
+	var distance := 6.1
+	var font_size := 10 if SmaUiTheme.is_pixel() else 9
+	for line in price_lines:
+		if not line is Dictionary or not line.has("orderId") \
+				or (draggable_only and not bool(line.get("draggable", false))):
+			continue
+		var price := float(line["price"])
+		var y := _price_y(price)
+		var gap := absf(point.y - (y - 4.0))
+		if y < _top or y > _price_bottom or gap >= distance:
+			continue
+		var text := "%s %s" % [line["label"], SmaFormat.num(price, 2)]
+		var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		if point.x >= maxf(_left, _right - width - 12.0):
+			match_line = line
+			distance = gap
+	return match_line
+
+
+func _update_order_preview(point: Vector2) -> void:
+	var delta := (point.y - _drag_order_origin.y) / maxf(1.0, _price_bottom - _top)
+	var price := _drag_order_original_price - delta * (_drag_order_axis.y - _drag_order_axis.x)
+	_drag_order_preview = SmaFormat.round_to(
+		clampf(price, maxf(0.01, _drag_order_axis.x), _drag_order_axis.y), 2)
+	queue_redraw()
+
+
+func _open_context_menu(price: float, order_id: String = "") -> void:
 	_ctx_price = SmaFormat.round_to(maxf(0.01, price), 2)
+	_ctx_order_id = order_id
 	if _ctx_menu == null or not is_instance_valid(_ctx_menu):
 		_ctx_menu = PopupMenu.new()
 		_ctx_menu.id_pressed.connect(_on_context_menu_id)
 		add_child(_ctx_menu)
 	_ctx_menu.clear()
 	var p_txt := SmaFormat.money(_ctx_price)
+	if not order_id.is_empty():
+		_ctx_menu.add_item(I18n.t("chart.ctx.cancelOrder", {"order": order_id}), 5)
+		_ctx_menu.add_separator()
 	_ctx_menu.add_item(I18n.t("chart.ctx.limitBuy", {"price": p_txt}), 0)
 	_ctx_menu.add_item(I18n.t("chart.ctx.limitSell", {"price": p_txt}), 1)
 	_ctx_menu.add_item(I18n.t("chart.ctx.stopSell", {"price": p_txt}), 2)
@@ -1241,10 +1315,16 @@ func _on_context_menu_id(id: int) -> void:
 			add_user_hline(_ctx_price)
 		4:
 			clear_user_hlines()
+		5:
+			if not _ctx_order_id.is_empty():
+				order_cancel_requested.emit(_ctx_order_id)
 
 
 func _update_hover(position: Vector2) -> void:
 	_hover_pos = position
+	var order := _order_line_at(position, true)
+	_hover_order_id = String(order.get("orderId", ""))
+	mouse_default_cursor_shape = Control.CURSOR_VSIZE if _hover_order_id != "" else Control.CURSOR_CROSS
 	if _plot.size.x <= 0.0 or _slot <= 0.0 or not _plot.has_point(position):
 		_hover_index = -1
 		queue_redraw()
@@ -1256,6 +1336,9 @@ func _update_hover(position: Vector2) -> void:
 
 func _on_mouse_exited() -> void:
 	_dragging = false
+	_drag_order_id = ""
+	_hover_order_id = ""
+	mouse_default_cursor_shape = Control.CURSOR_CROSS
 	_hover_index = -1
 	_hover_pos = Vector2(-1, -1)
 	queue_redraw()

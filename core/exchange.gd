@@ -449,10 +449,12 @@ func _order_reserve_price(order: Dictionary) -> float:
 	return float(ask if ask != null else order.get("refPrice", 0.0))
 
 
-func available_cash() -> float:
+func available_cash(exclude_order_id: String = "") -> float:
 	var groups := {}
 	for order in state["orders"]:
 		if String(order.get("owner", "")) != "player" or action_for_order(order) != "openLong":
+			continue
+		if exclude_order_id != "" and String(order.get("id", "")) == exclude_order_id:
 			continue
 		if not is_live_order(order):
 			continue
@@ -604,6 +606,56 @@ func submit_order(params: Dictionary) -> Dictionary:
 	if bool(params.get("excludeSelf", false)):
 		match_input["excludeOwner"] = order_owner
 	_match_exchange_order(order, match_input, true)
+	return {"ok": true, "order": order}
+
+
+func order_price_editable(order: Dictionary) -> bool:
+	return is_live_order(order) and order.get("owner") == "player" \
+		and order.get("status") != "pending" and order.get("type") in ["limit", "stop"] \
+		and (order.get("type") != "stop" or not order.has("triggeredAt")) \
+		and int(order.get("botId", 0)) == 0 \
+		and not is_trading_halted(String(order.get("ticker", "")))
+
+
+func modify_order_price(order_id: String, new_price: float) -> Dictionary:
+	var order := _find_order(order_id)
+	if not order_price_editable(order):
+		return {"ok": false, "error": "order.notEditable"}
+	var limit_order: bool = order["type"] == "limit"
+	var price := SmaFormat.round_to(new_price, 2)
+	if not is_finite(price) or price <= 0.0:
+		return {"ok": false, "error": "order.limit" if limit_order else "order.stop"}
+	var action := action_for_order(order)
+	var group := String(order.get("ocoGroup", ""))
+	if group != "":
+		for sibling: Dictionary in state["orders"]:
+			if sibling != order and sibling.get("ocoGroup") == group and is_live_order(sibling):
+				var target := price if limit_order else float(sibling["limitPrice"])
+				var stop := float(sibling["stopPrice"]) if limit_order else price
+				if not valid_oco_prices(action, target, stop):
+					return {"ok": false, "error": "order.oco"}
+	var remaining := int(order["remaining"])
+	if action in ["openLong", "openShort"]:
+		var gross := remaining * price
+		var fee := SmaFormat.round_to(gross * fee_bps / 10000.0, 2)
+		if not SmaMargin.can_open_position(state, action, gross, fee, order_id):
+			return {"ok": false, "error": "order.insufficientMargin"}
+	if limit_order:
+		var ticker: String = order["ticker"]
+		var book: SmaOrderBook = state["companies"][ticker]["book"]
+		var side := book_side_for_order(order)
+		order["limitPrice"] = price
+		book.reprice_resting(order_id, price, remaining)
+		_resting_dirty[ticker] = true
+		var executable: Variant = player_executable_price(ticker, side)
+		if executable != null and (price >= float(executable) if side == "buy" else price <= float(executable)):
+			book.remove_order(order_id)
+			_match_exchange_order(order, {
+				"id": order_id, "owner": "player", "side": side, "type": "limit",
+				"limitPrice": price, "remaining": remaining,
+			}, true)
+	else:
+		order["stopPrice"] = price
 	return {"ok": true, "order": order}
 
 
