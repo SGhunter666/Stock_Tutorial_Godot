@@ -813,6 +813,8 @@ func _apply_order_fill(order: Dictionary, fill: Dictionary) -> void:
 	var remaining := int(order["qty"]) - filled_after
 	order["remaining"] = remaining
 	order["status"] = "filled" if remaining <= 0 else "partiallyFilled"
+	if remaining <= 0:
+		order["active"] = false
 	# A resting take-profit can also fill as the incoming order's counterparty.
 	# Its conditional sibling must protect only the shares still open.
 	var group := String(order.get("ocoGroup", ""))
