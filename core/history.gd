@@ -49,11 +49,23 @@ func load_dataset(scenario_id: String) -> Dictionary:
 	if entry.is_empty():
 		return {}
 	var path := "%s/%s.json" % [DATASET_DIR, scenario_id]
-	var file := FileAccess.open(path, FileAccess.READ)
-	if file == null:
-		push_error("SmaHistory: cannot open %s" % path)
-		return {}
-	var parsed: Variant = JSON.parse_string(file.get_as_text())
+	var gzip_path := path + ".gz"
+	var json_text: String
+	if FileAccess.file_exists(gzip_path):
+		path = gzip_path
+		var compressed := FileAccess.get_file_as_bytes(path)
+		var decompressed := compressed.decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)
+		if decompressed.is_empty():
+			push_error("SmaHistory: cannot decompress %s" % path)
+			return {}
+		json_text = decompressed.get_string_from_utf8()
+	else:
+		var file := FileAccess.open(path, FileAccess.READ)
+		if file == null:
+			push_error("SmaHistory: cannot open %s" % path)
+			return {}
+		json_text = file.get_as_text()
+	var parsed: Variant = JSON.parse_string(json_text)
 	if typeof(parsed) != TYPE_DICTIONARY or not parsed.has("tickers"):
 		push_error("SmaHistory: malformed dataset %s" % path)
 		return {}

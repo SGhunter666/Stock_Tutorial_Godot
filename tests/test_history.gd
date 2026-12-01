@@ -8,15 +8,26 @@ func run() -> void:
 	eq(service.scenario("2008-crisis").get("events", []).size(), 12, "2008 has curated events")
 
 	describe("history-dataset")
+	var endpoints := {
+		"2008-crisis": [12, 504, "AAPL", 3.62, 4.26],
+		"2015-long": [75, 2975, "AAPL", 24.63, 344.63],
+		"2020-covid": [115, 253, "NVDA", 5.93, 12.99],
+		"2022-hikes": [115, 251, "NVDA", 29.69, 14.57],
+	}
+	for entry in service.scenarios():
+		var id: String = entry["id"]
+		var expected: Array = endpoints[id]
+		var scenario_data := service.load_dataset(id)
+		var tickers: Array = scenario_data.get("tickers", [])
+		eq(tickers.size(), expected[0], "%s retains its ticker count" % id)
+		eq(SmaHistoryService.bar_count(scenario_data), expected[1], "%s retains its bar count" % id)
+		var scenario_bars := SmaHistoryService.bars_for(scenario_data, expected[2])
+		check(not scenario_bars.is_empty(), "%s retains its reference ticker" % id)
+		if not scenario_bars.is_empty():
+			approx(float(scenario_bars.front()[1]), expected[3], 0.0, "%s retains its first open" % id)
+			approx(float(scenario_bars.back()[4]), expected[4], 0.0, "%s retains its last close" % id)
 	var dataset := service.load_dataset("2008-crisis")
 	check(not dataset.is_empty(), "2008 dataset loads")
-	eq(dataset.get("tickers", []).size(), 12, "2008 universe has twelve tickers")
-	eq(SmaHistoryService.bar_count(dataset), 504, "2008 has 504 daily bars")
-	var long_dataset := service.load_dataset("2015-long")
-	eq(long_dataset.get("tickers", []).size(), 75, "long-history universe has 75 tickers")
-	eq(SmaHistoryService.bar_count(long_dataset), 2975, "long-history has 2975 bars")
-	var covid_dataset := service.load_dataset("2020-covid")
-	eq(covid_dataset.get("tickers", []).size(), 115, "sector universe has 115 tickers")
 	var symbol := String(dataset["tickers"][0]["symbol"])
 	var bars := SmaHistoryService.bars_for(dataset, symbol)
 	var bar: Array = bars[0]
