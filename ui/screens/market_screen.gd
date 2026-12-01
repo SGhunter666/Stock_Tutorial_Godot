@@ -441,7 +441,9 @@ func _update_rows() -> void:
 		if badge_rect != null:
 			badge_rect.texture = SmaPixelArt.ticker_badge(String(ticker), String(entry["sector"]), locked)
 		if locked:
-			cells["ticker"].text = ticker if badge_rect != null else ("🔒 %s" % ticker)
+			cells["ticker"].text = ticker if badge_rect != null else I18n.t("market.lockedTicker", {
+				"ticker": ticker,
+			})
 			cells["last"].text = "—"
 			cells["change"].text = I18n.t("market.locked")
 			cells["change"].add_theme_color_override("font_color", SmaUiTheme.DIM)

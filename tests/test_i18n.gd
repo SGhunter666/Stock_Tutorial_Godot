@@ -14,6 +14,20 @@ func _load(path: String) -> Dictionary:
 	return parsed if typeof(parsed) == TYPE_DICTIONARY else {}
 
 
+func _has_unsafe_glyph(value: Variant) -> bool:
+	if value is String:
+		for index in value.length():
+			var code: int = value.unicode_at(index)
+			if code > 0xFFFF or code == 0xFE0F or code == 0x26A0:
+				return true
+	elif value is Dictionary or value is Array:
+		var children: Array = value.values() if value is Dictionary else value
+		for child in children:
+			if _has_unsafe_glyph(child):
+				return true
+	return false
+
+
 func run() -> void:
 	describe("i18n-parity")
 	var zh := _load(ZH_PATH)
@@ -38,3 +52,13 @@ func run() -> void:
 	check(zh.has("error.order.insufficientMargin"), "error keys are present")
 	check(zh.has("sector.technology"), "sector keys are present")
 	check(zh.has("story.seen"), "story keys are present")
+
+	describe("i18n-pixel-glyphs")
+	var tables := {"zh_CN": zh, "en": en}
+	for lang in tables:
+		var table: Dictionary = tables[lang]
+		var unsafe_keys: Array[String] = []
+		for key in table:
+			if _has_unsafe_glyph(table[key]):
+				unsafe_keys.append(String(key))
+		check(unsafe_keys.is_empty(), "%s contains unsupported glyphs: %s" % [lang, unsafe_keys])
