@@ -1513,13 +1513,26 @@ func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:
 	var benchmark := Game.history.benchmark_curve(lab._scenario_id, lab._dataset)
 	if benchmark["symbol"] != "QQQ" or benchmark["reference"].size() != benchmark["portfolio"].size():
 		failures.append("historical equity and QQQ curves did not align")
+	Game.history.reset_run(lab._scenario_id, true)
+	var shorted := Game.history.trade(lab._scenario_id, lab._dataset,
+		{"side": "short", "symbol": lab._selected_symbol, "qty": 1})
+	lab._update_all()
+	if not shorted.get("ok", false) or not lab._summary_labels["availableCash"].get_parent().visible \
+			or not lab._summary_labels["shortCollateral"].get_parent().visible:
+		failures.append("historical short did not expose available and locked cash: " + String(shorted.get("error", "display")))
+	Game.history.advance_day(lab._scenario_id, lab._dataset, true)
+	benchmark = Game.history.benchmark_curve(lab._scenario_id, lab._dataset)
+	var dca := Game.history.dca_benchmark_curve(lab._scenario_id, lab._dataset, 12, benchmark)
 	var png_path := "user://saves/integration_history_poster.png"
-	if not SmaReportPoster.write_headless_png({"netReturnPct": 0.0, "benchmarkCurve": benchmark}, png_path):
+	if not SmaReportPoster.write_headless_png({"netReturnPct": 0.0, "benchmarkCurve": benchmark, "dcaCurve": dca,
+			"dcaAlphaPct": -float(dca["dcaReturnPct"])}, png_path):
 		failures.append("historical report could not export a PNG")
 	else:
 		var poster := Image.load_from_file(png_path)
 		if poster == null or poster.get_size() != Vector2i(920, 540):
 			failures.append("historical report did not export a valid sized PNG")
+		elif not poster.get_pixel(68, 474).is_equal_approx(Color("#f0a1df")):
+			failures.append("historical report PNG omitted its DCA footer")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(png_path))
 
 

@@ -1,4 +1,7 @@
 {
+  "history.statAvailable": "Available cash",
+  "history.statCollateral": "Locked short collateral",
+  "history.posterDca": "vs DCA {alpha}",
   "flash.sourceSim": "Simulated market",
   "flash.sourceHistory": "Real market history",
   "flash.openHistory": "Open historical lab",

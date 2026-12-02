@@ -67,7 +67,8 @@ static func write_headless_png(report: Dictionary, target_path: String) -> bool:
 	var ret := float(report.get("netReturnPct", 0.0))
 	var bar_col := Color("#4ade80") if ret >= 0.0 else Color("#f87171")
 	if report.has("benchmarkCurve"):
-		_draw_history_export(img, report["benchmarkCurve"], bar_col)
+		_draw_history_export(img, report["benchmarkCurve"], bar_col, report.get("dcaCurve", {}),
+			float(report.get("dcaAlphaPct", 0.0)))
 	else:
 		for i in 24:
 			var bh := 40 + ((i * 19 + int(absf(ret) * 10.0)) % 180)
@@ -77,13 +78,15 @@ static func write_headless_png(report: Dictionary, target_path: String) -> bool:
 	return img.save_png(ProjectSettings.globalize_path(target_path)) == OK
 
 
-static func _draw_history_export(img: Image, data: Dictionary, line_color: Color) -> void:
+static func _draw_history_export(img: Image, data: Dictionary, line_color: Color,
+		dca: Dictionary, dca_alpha: float) -> void:
 	var bounds := Rect2(56, 124, img.get_width() - 112, img.get_height() - 214)
 	var portfolio: Array = data.get("portfolio", [])
 	var reference: Array = data.get("reference", [])
+	var dca_values: Array = dca.get("dcaPct", [])
 	var low := 0.0
 	var high := 0.0
-	for value in portfolio + reference:
+	for value in portfolio + reference + dca_values:
 		low = minf(low, float(value))
 		high = maxf(high, float(value))
 	var pad := maxf(0.5, (high - low) * 0.10)
@@ -91,7 +94,7 @@ static func _draw_history_export(img: Image, data: Dictionary, line_color: Color
 	high += pad
 	var zero_y := int(round(lerpf(bounds.end.y, bounds.position.y, -low / (high - low))))
 	img.fill_rect(Rect2i(int(bounds.position.x), zero_y, int(bounds.size.x), 2), Color("#345480"))
-	for spec in [[portfolio, line_color], [reference, Color("#fbbf24")]]:
+	for spec in [[portfolio, line_color], [reference, Color("#fbbf24")], [dca_values, Color("#f0a1df")]]:
 		var series: Array = spec[0]
 		for index in range(1, series.size()):
 			var before := Vector2(bounds.position.x + bounds.size.x * (index - 1.0) / (series.size() - 1),
@@ -102,6 +105,28 @@ static func _draw_history_export(img: Image, data: Dictionary, line_color: Color
 			for step in range(length + 1):
 				var pixel := Vector2i(before.lerp(after, float(step) / length).round())
 				img.fill_rect(Rect2i(pixel, Vector2i(2, 2)), spec[1])
+
+	if not dca_values.is_empty():
+		_draw_dca_caption(img, "vs DCA %+.2f%%" % dca_alpha)
+
+
+## Small fixed glyph set for the headless chart footer, which has no canvas renderer.
+static func _draw_dca_caption(img: Image, caption: String) -> void:
+	var glyphs := {
+		"v": [0, 0, 5, 5, 2], "s": [0, 0, 3, 2, 6], "D": [6, 5, 5, 5, 6],
+		"C": [7, 4, 4, 4, 7], "A": [2, 5, 7, 5, 5], "+": [0, 2, 7, 2, 0],
+		"-": [0, 0, 7, 0, 0], ".": [0, 0, 0, 0, 2], "%": [5, 1, 2, 4, 5],
+		"0": [7, 5, 5, 5, 7], "1": [2, 6, 2, 2, 7], "2": [7, 1, 7, 4, 7],
+		"3": [7, 1, 7, 1, 7], "4": [5, 5, 7, 1, 1], "5": [7, 4, 7, 1, 7],
+		"6": [7, 4, 7, 5, 7], "7": [7, 1, 1, 1, 1], "8": [7, 5, 7, 5, 7],
+		"9": [7, 5, 7, 1, 7],
+	}
+	for i in caption.length():
+		var rows: Array = glyphs.get(caption[i], [])
+		for y in rows.size():
+			for x in 3:
+				if (int(rows[y]) & (4 >> x)) != 0:
+					img.fill_rect(Rect2i(68 + (i * 4 + x) * 3, 468 + y * 3, 3, 3), Color("#f0a1df"))
 
 
 func _build() -> void:
@@ -214,6 +239,9 @@ func _build_poster_card() -> PanelContainer:
 		banner_title = String(_history_data["scenarioTitle"])
 		sub_line = I18n.t("history.posterSubtitle", {"date": _history_data["date"],
 			"alpha": SmaFormat.pct(float(_history_data["alphaPct"]), 2)})
+		if not _history_data.get("dcaCurve", {}).get("dcaPct", []).is_empty():
+			sub_line += " · " + I18n.t("history.posterDca", {
+				"alpha": SmaFormat.pct(float(_history_data.get("dcaAlphaPct", 0.0)), 2)})
 		if not player_name.is_empty():
 			sub_line = "%s · %s" % [player_name, sub_line]
 	elif is_daily:
@@ -286,6 +314,8 @@ func _build_poster_card() -> PanelContainer:
 		var curve: Dictionary = _history_data["benchmarkCurve"]
 		chart.set_series(curve["portfolio"], ret_col, "pct", curve["startDate"], curve["endDate"])
 		chart.set_overlay_series(curve["reference"], Color("#fbbf24"), curve["symbol"])
+		chart.set_second_overlay_series(_history_data.get("dcaCurve", {}).get("dcaPct", []),
+			Color("#f0a1df"), I18n.t("history.dcaLegend"))
 		chart.set_zero_line(true)
 	elif game != null and game.exchange != null:
 		for entry in game.exchange.state["account"].get("equityHistory", []):

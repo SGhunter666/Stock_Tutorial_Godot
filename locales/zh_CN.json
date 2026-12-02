@@ -1,4 +1,7 @@
 {
+  "history.statAvailable": "可用现金",
+  "history.statCollateral": "空头冻结资金",
+  "history.posterDca": "相对定投 {alpha}",
   "flash.sourceSim": "模拟行情",
   "flash.sourceHistory": "真实历史",
   "flash.openHistory": "打开历史实验室",

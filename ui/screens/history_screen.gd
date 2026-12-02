@@ -435,11 +435,12 @@ func _build_lab() -> void:
 	var summary_box := SmaKit.vbox(4)
 	summary_card.add_child(summary_box)
 	summary_box.add_child(SmaKit.label(I18n.t("history.summaryTitle"), 13))
-	for key in ["equity", "pnl", "benchmark", "cash", "drawdown", "trades", "winRate"]:
+	for key in ["equity", "pnl", "benchmark", "cash", "availableCash", "shortCollateral", "drawdown", "trades", "winRate"]:
 		var row := SmaKit.hbox(8)
 		var label_keys := {
 			"equity": "history.statEquity", "pnl": "history.statPnl",
 			"benchmark": "history.statBenchmark", "cash": "history.statCash",
+			"availableCash": "history.statAvailable", "shortCollateral": "history.statCollateral",
 			"drawdown": "history.statDrawdown", "trades": "history.statTrades",
 			"winRate": "history.statWinRate",
 		}
@@ -709,6 +710,8 @@ func _open_history_poster() -> void:
 	if main == null:
 		return
 	var summary := Game.history.summary(_scenario_id, _dataset)
+	var curve := Game.history.benchmark_curve(_scenario_id, _dataset)
+	var dca := Game.history.dca_benchmark_curve(_scenario_id, _dataset, 12, curve)
 	var report := {
 		"scenarioId": _scenario_id,
 		"scenarioTitle": I18n.t(Game.history.scenario(_scenario_id)["titleKey"]),
@@ -718,7 +721,8 @@ func _open_history_poster() -> void:
 		"maxDrawdownPct": summary["maxDrawdown"], "winRatePct": summary["winRate"],
 		"totalTrades": summary["trades"], "alphaPct": summary["alphaPct"],
 		"survivalGrade": summary["survivalGrade"],
-		"benchmarkCurve": Game.history.benchmark_curve(_scenario_id, _dataset),
+		"benchmarkCurve": curve, "dcaCurve": dca,
+		"dcaAlphaPct": float(summary["returnPct"]) - float(dca["dcaReturnPct"]),
 	}
 	var poster := SmaReportPoster.new()
 	main.add_child(poster)
@@ -784,11 +788,18 @@ func _update_positions() -> void:
 
 
 func _update_summary(summary: Dictionary) -> void:
+	var cash := float(summary["cash"])
+	var available := float(summary.get("availableCash", cash))
+	var collateral := maxf(0.0, cash - available)
+	for key in ["availableCash", "shortCollateral"]:
+		_summary_labels[key].get_parent().visible = collateral > 0.01
 	var values := {
 		"equity": SmaFormat.money(float(summary["equity"])),
 		"pnl": SmaFormat.signed_money(float(summary["equity"]) - float(summary["initialCash"])),
 		"benchmark": SmaFormat.pct(float(summary["benchmarkPct"])),
-		"cash": SmaFormat.money(float(summary["cash"])),
+		"cash": SmaFormat.money(cash),
+		"availableCash": SmaFormat.money(available),
+		"shortCollateral": SmaFormat.money(collateral),
 		"drawdown": SmaFormat.num(float(summary["maxDrawdown"]), 2) + "%",
 		"trades": str(int(summary["trades"])),
 		"winRate": SmaFormat.num(float(summary["winRate"]), 1) + "%",
