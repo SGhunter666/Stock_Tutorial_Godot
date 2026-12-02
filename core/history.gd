@@ -554,11 +554,54 @@ func summary(scenario_id: String, dataset: Dictionary) -> Dictionary:
 		"equity": current_equity, "cash": float(account["cash"]),
 		"initialCash": initial, "returnPct": return_pct,
 		"benchmarkPct": benchmark_pct, "maxDrawdown": max_drawdown,
+		"alphaPct": return_pct - benchmark_pct,
+		"survivalGrade": survival_grade(return_pct - benchmark_pct, max_drawdown),
 		"trades": account["trades"].size(), "closedTrades": closed,
 		"winRate": (float(wins) / float(closed) * 100.0) if closed > 0 else 0.0,
 		"realizedPnl": float(account["realizedPnl"]), "fees": float(account["fees"]),
 		"dayIndex": int(run_data["dayIndex"]), "tick": int(run_data["tick"]),
 	}
+
+
+static func survival_grade(alpha_pct: float, drawdown_pct: float) -> String:
+	var score := 100.0 + alpha_pct - drawdown_pct * 1.5
+	if score >= 108.0:
+		return "S"
+	if score >= 94.0:
+		return "A"
+	if score >= 80.0:
+		return "B"
+	return "C" if score >= 65.0 else "D"
+
+
+func benchmark_curve(scenario_id: String, dataset: Dictionary) -> Dictionary:
+	var run_data := ensure_run(scenario_id, dataset)
+	var start := int(run_data["startIndex"])
+	var last_day := int(run_data["dayIndex"])
+	var symbol := String(dataset.get("benchmark", "QQQ"))
+	var bars := bars_for(dataset, symbol)
+	var initial := maxf(0.01, float(run_data["account"]["initialCash"]))
+	var has_benchmark := start >= 0 and last_day < bars.size()
+	var reference: Array = []
+	var portfolio: Array = [0.0]
+	var base := 0.0
+	if has_benchmark:
+		base = float(intraday_bar(bars[start], symbol, int(run_data["startTick"]))["c"])
+		reference.append(0.0)
+	for point: Dictionary in run_data.get("equityHistory", []):
+		var day := int(point.get("day", start))
+		if day < start or day >= last_day:
+			continue
+		portfolio.append((float(point["equity"]) / initial - 1.0) * 100.0)
+		if has_benchmark:
+			var tick := clampi(int(point.get("tick", TICKS_PER_DAY - 1)), 0, TICKS_PER_DAY - 1)
+			var price := float(intraday_bar(bars[day], symbol, tick)["c"])
+			reference.append((price / base - 1.0) * 100.0)
+	portfolio.append((equity(scenario_id, dataset) / initial - 1.0) * 100.0)
+	if has_benchmark:
+		reference.append(_benchmark_return(run_data, dataset))
+	return {"portfolio": portfolio, "reference": reference, "symbol": symbol,
+		"startDate": current_date(dataset, start), "endDate": current_date(dataset, last_day)}
 
 
 func _benchmark_return(run_data: Dictionary, dataset: Dictionary) -> float:
@@ -576,7 +619,7 @@ func _benchmark_return(run_data: Dictionary, dataset: Dictionary) -> float:
 func _record_equity(run_data: Dictionary, dataset: Dictionary) -> void:
 	var history: Array = run_data.get("equityHistory", [])
 	var value := equity(String(run_data["scenarioId"]), dataset)
-	var point := {"day": int(run_data["dayIndex"]), "equity": value}
+	var point := {"day": int(run_data["dayIndex"]), "tick": int(run_data["tick"]), "equity": value}
 	if not history.is_empty() and int(history[-1].get("day", -1)) == int(point["day"]):
 		history[-1] = point
 	else:

@@ -45,6 +45,10 @@ func _render_header() -> void:
 	titles.add_child(subtitle)
 	header.add_child(titles)
 	header.add_child(SmaKit.hspacer())
+	header.add_child(SmaKit.button(I18n.t("drill.title"), func():
+		var main := get_tree().get_first_node_in_group("main")
+		if main != null:
+			main.navigate("drill")))
 	header.add_child(SmaKit.label(I18n.t("challenges.badge", {
 		"done": SmaChallenges.completed_count(game.challenges),
 		"total": SmaChallenges.DEFS.size(),

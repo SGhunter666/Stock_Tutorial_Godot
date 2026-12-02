@@ -1,0 +1,145 @@
+class_name SmaDrillScreen
+extends SmaScreen
+
+var _body: VBoxContainer
+var _run := {}
+var _elapsed := 0.0
+var _countdown: Label
+
+
+func _build() -> void:
+	var scroll := SmaKit.scroll()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(scroll)
+	_body = SmaKit.vbox(12)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_body)
+
+
+func refresh(_reason: String = "") -> void:
+	if game == null or not game.started or _body == null:
+		return
+	SmaKit.clear_children(_body)
+	_countdown = null
+	var header := SmaKit.flow(8)
+	header.add_child(SmaKit.button(I18n.t("drill.back"), _back))
+	header.add_child(SmaKit.title(I18n.t("drill.title"), 22))
+	_body.add_child(header)
+	if _run.is_empty():
+		_show_list()
+	else:
+		_show_run()
+
+
+func _show_list() -> void:
+	for id in SmaScenarioDrills.DRILLS:
+		var card := SmaKit.card(14)
+		var content := SmaKit.vbox(6)
+		card.add_child(content)
+		content.add_child(SmaKit.label(I18n.t("drill.%s.title" % id), 18, SmaUiTheme.GOLD))
+		var briefing := SmaKit.muted(I18n.t("drill.%s.brief" % id))
+		briefing.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		content.add_child(briefing)
+		var attempts := SmaScenarioDrills.attempts(game.academy, id)
+		content.add_child(SmaKit.button(I18n.t("drill.start" if attempts.is_empty() else "drill.retry"),
+			_start.bind(id, mini(2, attempts.size() + 1)), true))
+		for result: Dictionary in attempts:
+			content.add_child(_result_label(result))
+		_body.add_child(card)
+
+
+func _start(id: String, attempt: int) -> void:
+	_run = SmaScenarioDrills.create(id, attempt)
+	_elapsed = 0.0
+	refresh()
+
+
+func _show_run() -> void:
+	var id := String(_run["id"])
+	var card := SmaKit.card(14)
+	var panel := SmaKit.vbox(8)
+	card.add_child(panel)
+	panel.add_child(SmaKit.title(I18n.t("drill.%s.title" % id), 18))
+	var brief := SmaKit.muted(I18n.t("drill.%s.brief" % id))
+	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	panel.add_child(brief)
+	var mark := SmaScenarioDrills.quote(_run)
+	var step := int(_run["step"])
+	var path: Array = SmaScenarioDrills.DRILLS[id]["path"]
+	panel.add_child(SmaKit.label(I18n.t("drill.quote", {"step": step + 1, "total": path.size(),
+		"price": SmaFormat.money(mark["price"]), "spread": SmaFormat.money(mark["spread"]),
+		"depth": mark["depth"], "iv": SmaFormat.pct_plain(float(mark["iv"]) * 100.0, 0)}), 13))
+	var chart := SmaLineChart.new()
+	var revealed := path.slice(0, step + 1)
+	chart.set_series(revealed if revealed.size() >= 2 else [revealed[0], revealed[0]], SmaUiTheme.ACCENT)
+	panel.add_child(chart)
+	panel.add_child(_result_label(SmaScenarioDrills.summary(_run)))
+	var choices := SmaKit.flow(8)
+	if String(_run["choice"]).is_empty():
+		for choice: String in SmaScenarioDrills.DRILLS[id]["choices"]:
+			choices.add_child(SmaKit.button(I18n.t("drill.choice.%s" % choice), _choose.bind(choice)))
+	elif bool(_run["done"]):
+		var lesson := SmaKit.muted(I18n.t("drill.%s.lesson" % id))
+		lesson.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		panel.add_child(lesson)
+		for result: Dictionary in SmaScenarioDrills.attempts(game.academy, id):
+			if int(result["attempt"]) != int(_run["attempt"]):
+				panel.add_child(_result_label(result))
+		choices.add_child(SmaKit.button(I18n.t("drill.retry"), _start.bind(id, 2)))
+	else:
+		choices.add_child(SmaKit.button(I18n.t("drill.next"), _next, true))
+		_countdown = SmaKit.caption("")
+		choices.add_child(_countdown)
+		_update_countdown()
+	panel.add_child(choices)
+	_body.add_child(card)
+
+
+func _result_label(result: Dictionary) -> Label:
+	var choice := String(result.get("choice", ""))
+	var label := SmaKit.label(I18n.t("drill.result", {
+		"attempt": result["attempt"], "equity": SmaFormat.money(result["equity"]),
+		"drawdown": SmaFormat.pct_plain(result["maxDrawdown"], 2), "cost": SmaFormat.money(result["cost"]),
+		"choice": I18n.t("drill.choice.%s" % choice) if not choice.is_empty() else "—",
+	}), 13)
+	if bool(result["forced"]):
+		label.text += " · " + I18n.t("drill.forced")
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+
+func _choose(choice: String) -> void:
+	if SmaScenarioDrills.choose(_run, choice):
+		refresh()
+
+
+func _next() -> void:
+	_elapsed = 0.0
+	if SmaScenarioDrills.advance(_run):
+		if bool(_run["done"]):
+			game.record_scenario_drill(_run)
+		refresh()
+
+
+func _process(delta: float) -> void:
+	if not is_visible_in_tree() or _countdown == null:
+		return
+	_elapsed += delta
+	if _elapsed >= SmaScenarioDrills.STEP_SECONDS:
+		_next()
+	else:
+		_update_countdown()
+
+
+func _update_countdown() -> void:
+	_countdown.text = I18n.t("drill.countdown", {"seconds": int(ceil(SmaScenarioDrills.STEP_SECONDS - _elapsed))})
+
+
+func _back() -> void:
+	if not _run.is_empty():
+		_run = {}
+		refresh()
+		return
+	var main := get_tree().get_first_node_in_group("main")
+	if main != null:
+		main.navigate("challenges")

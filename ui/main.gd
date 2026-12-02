@@ -590,7 +590,7 @@ func _sync_compact_layout() -> void:
 		return
 	var compact := size.x < COMPACT_WIDTH
 	var use_speed_menu := compact or SmaUiTheme.font_scale >= 1.15
-	var in_scenario: bool = Game.opening_gap_active or Game.black_friday_active
+	var in_scenario: bool = Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active
 	_topbar.visible = not in_scenario
 	_sidebar.visible = not compact and not in_scenario
 	_nav_menu.visible = compact
@@ -693,6 +693,7 @@ func _build_screens() -> void:
 	_screens["dashboard"] = SmaDashboardScreen.new()
 	_screens["opening_gap"] = SmaOpeningGapScreen.new()
 	_screens["black_friday"] = SmaBlackFridayScreen.new()
+	_screens["drill"] = SmaDrillScreen.new()
 	_screens["market"] = SmaMarketScreen.new()
 	_screens["watchlist"] = SmaWatchlistScreen.new()
 	_screens["screener"] = SmaScreenerScreen.new()
@@ -762,6 +763,7 @@ func navigate(screen_id: String, force: bool = false) -> void:
 		_play_sound("crisis_alarm")
 	elif Game.black_friday_active:
 		Game.leave_black_friday()
+	Game.scenario_drill_active = screen_id == "drill"
 	_current_screen = screen_id
 	var gid := String(_screen_group.get(screen_id, ""))
 	if gid != "" and _group_boxes.has(gid) and not bool(_group_open.get(gid, false)):
@@ -1456,7 +1458,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _shortcuts_blocked() -> bool:
-	if not Game.started or Game.opening_gap_active or Game.black_friday_active:
+	if not Game.started or Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active:
 		return true
 	if _start_overlay != null and _start_overlay.visible:
 		return true

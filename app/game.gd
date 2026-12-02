@@ -47,6 +47,7 @@ var fund: Dictionary = SmaFund.create_state()
 var alerts: Dictionary = SmaAlerts.create_state()
 var office: Dictionary = SmaOffice.create_state()
 var last_close_recap: Dictionary = {}
+var scenario_drill_active := false
 var _pending_recap: Dictionary = {}
 var daily_sprint_active := false
 var daily_sprint_code := ""
@@ -112,7 +113,7 @@ func _process(_delta: float) -> void:
 
 
 func _advance_live_clock(delta: float) -> void:
-	if not started or exchange == null or opening_gap_active or black_friday_active:
+	if not started or exchange == null or opening_gap_active or black_friday_active or scenario_drill_active:
 		return
 	if _fast_forward_active:
 		_process_fast_forward()
@@ -141,6 +142,7 @@ func _advance_live_clock(delta: float) -> void:
 # ---------------------------------------------------------------------------
 
 func new_game(seed_value: String = DEFAULT_SEED) -> void:
+	scenario_drill_active = false
 	if not started and SmaSaveService.exists(save_path + ".bak"):
 		_keep_save_backup = _decode_save(SmaSaveService.read(save_path)).is_empty()
 	sandbox_mode = false
@@ -675,8 +677,14 @@ func set_paused(value: bool) -> void:
 	state_changed.emit("clock")
 
 
+func record_scenario_drill(run: Dictionary) -> bool:
+	if not SmaScenarioDrills.record_attempt(academy, run):
+		return false
+	return save_game(false)
+
+
 func step_minute() -> void:
-	if not started or opening_gap_active or _story_pause or exchange == null or _fast_forward_active:
+	if not started or opening_gap_active or scenario_drill_active or _story_pause or exchange == null or _fast_forward_active:
 		return
 	paused = true
 	_advance_steps(60)
@@ -685,7 +693,7 @@ func step_minute() -> void:
 
 
 func step_day() -> void:
-	if not started or opening_gap_active or _story_pause or exchange == null or _fast_forward_active:
+	if not started or opening_gap_active or scenario_drill_active or _story_pause or exchange == null or _fast_forward_active:
 		return
 	paused = true
 	_fast_forward_total = maxi(1, SmaExchange.SESSION_SECONDS - int(exchange.state["second"]))

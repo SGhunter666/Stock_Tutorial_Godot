@@ -13,6 +13,7 @@ var daily_data: Dictionary = {}
 var _poster_card: PanelContainer
 var _status_label: Label
 var _saved_user_path := ""
+var _history_data := {}
 
 
 class SmaPixelWaxSeal extends Control:
@@ -44,10 +45,11 @@ class SmaPixelWaxSeal extends Control:
 				HORIZONTAL_ALIGNMENT_CENTER, 68, 10, gold)
 
 
-func setup(game_ref: Node, custom_daily: Dictionary = {}) -> void:
+func setup(game_ref: Node, custom_daily: Dictionary = {}, custom_history: Dictionary = {}) -> void:
 	game = game_ref
 	daily_data = custom_daily
-	report_data = game.graduation_report() if game != null else {}
+	_history_data = custom_history
+	report_data = custom_history if not custom_history.is_empty() else (game.graduation_report() if game != null else {})
 	_build()
 	_auto_export_initial.call_deferred()
 
@@ -64,12 +66,42 @@ static func write_headless_png(report: Dictionary, target_path: String) -> bool:
 	img.fill_rect(Rect2i(24, 96, w - 48, h - 136), Color("#060d18"))
 	var ret := float(report.get("netReturnPct", 0.0))
 	var bar_col := Color("#4ade80") if ret >= 0.0 else Color("#f87171")
-	for i in 24:
-		var bh := 40 + ((i * 19 + int(absf(ret) * 10.0)) % 180)
-		img.fill_rect(Rect2i(52 + i * 34, h - 64 - bh, 22, bh), bar_col)
+	if report.has("benchmarkCurve"):
+		_draw_history_export(img, report["benchmarkCurve"], bar_col)
+	else:
+		for i in 24:
+			var bh := 40 + ((i * 19 + int(absf(ret) * 10.0)) % 180)
+			img.fill_rect(Rect2i(52 + i * 34, h - 64 - bh, 22, bh), bar_col)
 	var abs_dir := ProjectSettings.globalize_path(target_path.get_base_dir())
 	DirAccess.make_dir_recursive_absolute(abs_dir)
 	return img.save_png(ProjectSettings.globalize_path(target_path)) == OK
+
+
+static func _draw_history_export(img: Image, data: Dictionary, line_color: Color) -> void:
+	var bounds := Rect2(56, 124, img.get_width() - 112, img.get_height() - 214)
+	var portfolio: Array = data.get("portfolio", [])
+	var reference: Array = data.get("reference", [])
+	var low := 0.0
+	var high := 0.0
+	for value in portfolio + reference:
+		low = minf(low, float(value))
+		high = maxf(high, float(value))
+	var pad := maxf(0.5, (high - low) * 0.10)
+	low -= pad
+	high += pad
+	var zero_y := int(round(lerpf(bounds.end.y, bounds.position.y, -low / (high - low))))
+	img.fill_rect(Rect2i(int(bounds.position.x), zero_y, int(bounds.size.x), 2), Color("#345480"))
+	for spec in [[portfolio, line_color], [reference, Color("#fbbf24")]]:
+		var series: Array = spec[0]
+		for index in range(1, series.size()):
+			var before := Vector2(bounds.position.x + bounds.size.x * (index - 1.0) / (series.size() - 1),
+				lerpf(bounds.end.y, bounds.position.y, (float(series[index - 1]) - low) / (high - low)))
+			var after := Vector2(bounds.position.x + bounds.size.x * index / (series.size() - 1),
+				lerpf(bounds.end.y, bounds.position.y, (float(series[index]) - low) / (high - low)))
+			var length := maxi(1, ceili(before.distance_to(after)))
+			for step in range(length + 1):
+				var pixel := Vector2i(before.lerp(after, float(step) / length).round())
+				img.fill_rect(Rect2i(pixel, Vector2i(2, 2)), spec[1])
 
 
 func _build() -> void:
@@ -127,10 +159,12 @@ func _build_poster_card() -> PanelContainer:
 	head.add_child(brand)
 	head.add_child(SmaKit.hspacer())
 	var is_daily := not daily_data.is_empty()
+	var is_history := not _history_data.is_empty()
 	var seed_str := String(daily_data.get("seed", ""))
 	if seed_str == "" and game != null and game.exchange != null:
 		seed_str = String(game.exchange.state.get("seed", "academy-2026"))
-	var seed_pill := SmaKit.label("SEED · %s" % seed_str, 11, Color("#5eead4"))
+	var seed_pill := SmaKit.label(String(_history_data["badge"]) if is_history else "SEED · %s" % seed_str,
+		11, Color("#5eead4"))
 	head.add_child(seed_pill)
 	root.add_child(head)
 
@@ -176,7 +210,13 @@ func _build_poster_card() -> PanelContainer:
 	var player_name := String(report_data.get("playerName", "Trader"))
 	var banner_title := ""
 	var sub_line := ""
-	if is_daily:
+	if is_history:
+		banner_title = String(_history_data["scenarioTitle"])
+		sub_line = I18n.t("history.posterSubtitle", {"date": _history_data["date"],
+			"alpha": SmaFormat.pct(float(_history_data["alphaPct"]), 2)})
+		if not player_name.is_empty():
+			sub_line = "%s · %s" % [player_name, sub_line]
+	elif is_daily:
 		banner_title = I18n.t("poster.dailyTitle", {
 			"code": String(daily_data.get("code", "")),
 			"grade": String(daily_data.get("grade", "B")),
@@ -210,6 +250,9 @@ func _build_poster_card() -> PanelContainer:
 			int(report_data.get("unitsTotal", 32)),
 			int(report_data.get("achievementsCount", 0)),
 		]
+	if is_history:
+		fourth_title = I18n.t("history.survivalGrade")
+		fourth_val = _history_data["survivalGrade"]
 
 	var pos_c := Color("#4ade80") if SmaUiTheme.color_scheme != "cn" else Color("#f87171")
 	var neg_c := Color("#f87171") if SmaUiTheme.color_scheme != "cn" else Color("#4ade80")
@@ -239,13 +282,19 @@ func _build_poster_card() -> PanelContainer:
 	var chart := SmaLineChart.new()
 	chart.custom_minimum_size = Vector2(560, 158)
 	var pts: Array = []
-	if game != null and game.exchange != null:
+	if is_history:
+		var curve: Dictionary = _history_data["benchmarkCurve"]
+		chart.set_series(curve["portfolio"], ret_col, "pct", curve["startDate"], curve["endDate"])
+		chart.set_overlay_series(curve["reference"], Color("#fbbf24"), curve["symbol"])
+		chart.set_zero_line(true)
+	elif game != null and game.exchange != null:
 		for entry in game.exchange.state["account"].get("equityHistory", []):
 			pts.append(float(entry.get("equity", 100000.0)))
 		pts.append(float(game.get_equity()))
-	if pts.size() < 2:
-		pts = [100000.0, eq_val]
-	chart.set_series(pts, ret_col, "money", "DAY 01", "NOW")
+	if not is_history:
+		if pts.size() < 2:
+			pts = [100000.0, eq_val]
+		chart.set_series(pts, ret_col, "money", "DAY 01", "NOW")
 	right_col.add_child(chart)
 
 	var foot := SmaKit.hbox(8)
@@ -262,6 +311,8 @@ func _auto_export_initial() -> void:
 	var slot_num := int(game.active_slot) if game != null else 1
 	var suffix := ("daily_%s" % String(daily_data.get("code", "run"))) \
 		if not daily_data.is_empty() else ("slot_%d" % slot_num)
+	if not _history_data.is_empty():
+		suffix = "history_%s" % String(_history_data["scenarioId"])
 	_saved_user_path = "user://saves/farview_poster_%s.png" % suffix
 	var ok := await capture_to_png(_saved_user_path)
 	if _status_label != null and is_instance_valid(_status_label):
@@ -306,6 +357,8 @@ func capture_to_png(target_path: String) -> bool:
 
 func _save_to_desktop() -> void:
 	var tag := String(daily_data.get("code", "Slot%d" % (int(game.active_slot) if game != null else 1)))
+	if not _history_data.is_empty():
+		tag = "History_%s" % String(_history_data["scenarioId"])
 	if SmaWebIo.is_web():
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw

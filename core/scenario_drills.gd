@@ -1,0 +1,204 @@
+class_name SmaScenarioDrills
+extends RefCounted
+
+const INITIAL_EQUITY := 10000.0
+const STEP_SECONDS := 30.0
+const DRILLS := {
+	"iv_crush": {"path": [100.0, 100.4, 99.7, 101.9, 102.3, 102.0, 102.5],
+		"choices": ["heavy_call", "light_stock", "sell_put", "observe"]},
+	"squeeze_night": {"path": [112.0, 117.0, 124.0, 120.0, 138.0, 156.0, 164.0],
+		"choices": ["stop_now", "hedge_call", "hold_short"]},
+	"flash_liquidity": {"path": [96.0, 93.0, 96.5, 97.0, 98.0, 99.1, 99.3],
+		"choices": ["market_exit", "staged_limit", "buy_dip"]},
+}
+
+
+static func create(id: String, attempt: int) -> Dictionary:
+	if not DRILLS.has(id):
+		return {}
+	var cash := INITIAL_EQUITY
+	var shares := 0
+	if id == "squeeze_night":
+		cash += 10000.0
+		shares = -100
+	elif id == "flash_liquidity":
+		cash -= 8000.0
+		shares = 80
+	var run := {"id": id, "attempt": clampi(attempt, 1, 2), "step": 0, "choice": "",
+		"cash": cash, "shares": shares, "option": {}, "cost": 0.0, "fills": [],
+		"peak": INITIAL_EQUITY, "maxDrawdown": 0.0, "forced": false, "done": false,
+		"equityHistory": []}
+	_mark(run)
+	return run
+
+
+static func quote(run: Dictionary) -> Dictionary:
+	var id := String(run["id"])
+	var step := int(run["step"])
+	var price := float(DRILLS[id]["path"][step])
+	var spread := 0.12
+	var depth := 100
+	var iv := 0.42
+	if id == "iv_crush":
+		iv = 0.85 if step < 3 else 0.32
+	elif id == "squeeze_night":
+		iv = 0.65
+		spread = 0.40
+		depth = 42
+	elif step < 2:
+		spread *= 8.0
+		depth = 15
+	return {"price": price, "spread": spread, "depth": depth, "iv": iv}
+
+
+static func choose(run: Dictionary, choice: String) -> bool:
+	if run.is_empty() or not String(run["choice"]).is_empty() \
+			or choice not in DRILLS[run["id"]]["choices"]:
+		return false
+	run["choice"] = choice
+	match choice:
+		"heavy_call":
+			var contract := {"type": "call", "strike": 100.0, "qty": 1}
+			var premium := _option_mark(run, contract)
+			contract["qty"] = maxi(1, int(floor(INITIAL_EQUITY * 0.8 / (premium * SmaOptions.CONTRACT_SIZE + 1.0))))
+			_open_option(run, contract)
+		"light_stock":
+			_trade_stock(run, "buy", 20)
+		"sell_put":
+			_open_option(run, {"type": "put", "strike": 95.0, "qty": -1})
+		"stop_now":
+			_trade_stock(run, "buy", -int(run["shares"]))
+		"hedge_call":
+			_open_option(run, {"type": "call", "strike": 115.0, "qty": 1})
+		"market_exit":
+			_trade_stock(run, "sell", int(run["shares"]))
+		"buy_dip":
+			_trade_stock(run, "buy", 12, 93.50)
+	_mark(run)
+	return true
+
+
+static func advance(run: Dictionary) -> bool:
+	if run.is_empty() or bool(run["done"]) or String(run["choice"]).is_empty():
+		return false
+	run["step"] += 1
+	var step := int(run["step"])
+	var finish: bool = step == DRILLS[run["id"]]["path"].size() - 1
+	var id := String(run["id"])
+	var choice := String(run["choice"])
+	if id == "squeeze_night" and int(run["shares"]) < 0:
+		var required := absf(float(run["shares"])) * float(quote(run)["price"]) * SmaMargin.MAINTENANCE_SHORT
+		if _equity(run) < required:
+			run["forced"] = true
+			_trade_stock(run, "buy", -int(run["shares"]))
+	if id == "flash_liquidity":
+		if choice == "staged_limit" and step >= 2:
+			_trade_stock(run, "sell", mini(20, int(run["shares"])), 96.40)
+		elif choice == "buy_dip" and step == 1:
+			_trade_stock(run, "buy", 12, 93.50)
+	if finish:
+		var shares := int(run["shares"])
+		if shares != 0:
+			_trade_stock(run, "sell" if shares > 0 else "buy", absi(shares))
+		if not run["option"].is_empty():
+			var option: Dictionary = run["option"]
+			run["cash"] += _option_mark(run, option) * int(option["qty"]) * SmaOptions.CONTRACT_SIZE
+			run["option"] = {}
+		run["done"] = true
+	_mark(run)
+	return true
+
+
+static func _option_mark(run: Dictionary, option: Dictionary) -> float:
+	var mark := quote(run)
+	var remaining := 0.0
+	if run["id"] == "iv_crush":
+		remaining = maxf(0.0, (6.0 - int(run["step"])) / 3.0)
+	else:
+		remaining = 30.0 - int(run["step"])
+	return float(SmaOptions.black_scholes({"type": option["type"], "strike": option["strike"],
+		"spot": mark["price"], "vol": mark["iv"], "years": remaining / SmaOptions.TRADING_DAYS})["price"])
+
+
+static func _open_option(run: Dictionary, position: Dictionary) -> void:
+	var fee := absi(int(position["qty"])) * 1.0
+	run["cash"] -= _option_mark(run, position) * int(position["qty"]) * SmaOptions.CONTRACT_SIZE + fee
+	run["cost"] += fee
+	run["option"] = position
+
+
+static func _trade_stock(run: Dictionary, side: String, quantity: int, limit: float = 0.0) -> void:
+	if quantity <= 0:
+		return
+	var mark := quote(run)
+	var price := float(mark["price"])
+	var half := float(mark["spread"]) * 0.5
+	var book := SmaOrderBook.new("DRILL")
+	book.set_market_maker(price - half, price + half, float(mark["depth"]))
+	if run["id"] == "flash_liquidity" and int(run["step"]) < 2:
+		for level in book.mm_bids.size():
+			book.mm_bids[level]["price"] -= level * 0.65
+			book.mm_asks[level]["price"] += level * 0.65
+	var result := book.match_order({"side": side, "qty": quantity,
+		"type": "limit" if limit > 0.0 else "market", "limitPrice": limit})
+	var direction := 1 if side == "buy" else -1
+	for fill: Dictionary in result["fills"]:
+		var qty := int(fill["qty"])
+		var execution := float(fill["price"])
+		var fee := SmaFormat.round_to(qty * execution * 0.0005, 2)
+		run["shares"] += qty * direction
+		run["cash"] -= qty * execution * direction + fee
+		run["cost"] += qty * absf(execution - price) + fee
+		run["fills"].append({"step": run["step"], "side": side, "qty": qty, "price": execution})
+
+
+static func _equity(run: Dictionary) -> float:
+	var equity := float(run["cash"]) + float(run["shares"]) * float(quote(run)["price"])
+	var option: Dictionary = run["option"]
+	if not option.is_empty():
+		equity += _option_mark(run, option) * int(option["qty"]) * SmaOptions.CONTRACT_SIZE
+	return SmaFormat.round_to(equity, 2)
+
+
+static func _mark(run: Dictionary) -> void:
+	var equity := _equity(run)
+	var peak := maxf(equity, float(run["peak"]))
+	run["peak"] = peak
+	run["maxDrawdown"] = maxf(float(run["maxDrawdown"]), (1.0 - equity / peak) * 100.0)
+	var history: Array = run["equityHistory"]
+	if history.size() <= int(run["step"]):
+		history.append(equity)
+	else:
+		history[-1] = equity
+
+
+static func summary(run: Dictionary) -> Dictionary:
+	return {"id": run["id"], "attempt": run["attempt"], "choice": run["choice"],
+		"equity": _equity(run), "maxDrawdown": float(run["maxDrawdown"]),
+		"cost": SmaFormat.round_to(float(run["cost"]), 2), "forced": bool(run["forced"])}
+
+
+static func attempts(academy: Dictionary, id: String) -> Array:
+	var raw: Variant = academy.get("milestones", {}).get("scenarioDrills", {})
+	if not raw is Dictionary or not raw.get(id, []) is Array:
+		return []
+	return raw.get(id, []).filter(func(record): return record is Dictionary).slice(0, 2)
+
+
+static func record_attempt(academy: Dictionary, run: Dictionary) -> bool:
+	if run.is_empty() or not bool(run["done"]):
+		return false
+	var id := String(run["id"])
+	var milestones: Dictionary = academy["milestones"]
+	var raw: Variant = milestones.get("scenarioDrills", {})
+	var store: Dictionary = raw if raw is Dictionary else {}
+	var records := attempts(academy, id)
+	var record := summary(run)
+	var index := int(run["attempt"]) - 1
+	if index < records.size():
+		records[index] = record
+	else:
+		records.append(record)
+	store[id] = records
+	milestones["scenarioDrills"] = store
+	return true

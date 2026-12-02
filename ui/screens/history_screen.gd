@@ -8,6 +8,7 @@ const TIMEFRAMES := ["1d", "1w", "1mo", "1y"]
 
 var _list_view: VBoxContainer
 var _lab_view: VBoxContainer
+var _lab_scroll: ScrollContainer
 var _scenario_id := ""
 var _dataset: Dictionary = {}
 var _selected_symbol := ""
@@ -27,6 +28,8 @@ var _equity_label: Label
 var _return_label: Label
 var _play_button: Button
 var _chart: SmaCandleChart
+var _benchmark_chart: SmaLineChart
+var _benchmark_meta: Label
 var _chart_note: Label
 var _quote_labels: Dictionary = {}
 var _summary_labels: Dictionary = {}
@@ -51,9 +54,12 @@ func _build() -> void:
 	add_child(root)
 	_list_view = SmaKit.vbox(12)
 	_lab_view = SmaKit.vbox(10)
-	_lab_view.visible = false
+	_lab_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lab_scroll = SmaKit.scroll()
+	_lab_scroll.visible = false
 	root.add_child(_list_view)
-	root.add_child(_lab_view)
+	root.add_child(_lab_scroll)
+	_lab_scroll.add_child(_lab_view)
 	visibility_changed.connect(func(): if not visible: _playing = false)
 
 
@@ -62,11 +68,11 @@ func refresh(_reason: String = "") -> void:
 		return
 	if _scenario_id == "":
 		_list_view.visible = true
-		_lab_view.visible = false
+		_lab_scroll.visible = false
 		_rebuild_scenarios()
 		return
 	_list_view.visible = false
-	_lab_view.visible = true
+	_lab_scroll.visible = true
 	if _lab_view.get_child_count() == 0:
 		_build_lab()
 	_update_all()
@@ -185,7 +191,7 @@ func _start_scenario(scenario_id: String) -> void:
 	_accum = 0.0
 	_ui_accum = 0.0
 	_list_view.visible = false
-	_lab_view.visible = true
+	_lab_scroll.visible = true
 	SmaKit.clear_children(_lab_view)
 	_build_lab()
 	_update_ticker_prices()
@@ -269,7 +275,7 @@ func _build_lab() -> void:
 	_pack_values = [""]
 	_pack_filter.item_selected.connect(func(_index): _apply_ticker_filter())
 	left_box.add_child(_pack_filter)
-	var ticker_scroll := SmaKit.scroll()
+	var ticker_scroll := SmaKit.scroll(320)
 	_ticker_list = SmaKit.vbox(1)
 	ticker_scroll.add_child(_ticker_list)
 	left_box.add_child(ticker_scroll)
@@ -299,12 +305,25 @@ func _build_lab() -> void:
 	_chart_note = SmaKit.caption("")
 	chart_box.add_child(_chart_note)
 	center.add_child(chart_card)
+	var benchmark_card := SmaKit.card(10)
+	var benchmark_box := SmaKit.vbox(6)
+	benchmark_card.add_child(benchmark_box)
+	var benchmark_head := SmaKit.flow(6)
+	benchmark_head.add_child(SmaKit.label(I18n.t("history.benchmarkCurve"), 14))
+	_benchmark_meta = SmaKit.caption("")
+	benchmark_head.add_child(_benchmark_meta)
+	benchmark_head.add_child(SmaKit.button(I18n.t("history.exportPoster"), _open_history_poster))
+	benchmark_box.add_child(benchmark_head)
+	_benchmark_chart = SmaLineChart.new()
+	_benchmark_chart.custom_minimum_size = Vector2(320, 132)
+	benchmark_box.add_child(_benchmark_chart)
+	center.add_child(benchmark_card)
 
 	var events_card := SmaKit.card(10)
 	var events_box := SmaKit.vbox(5)
 	events_card.add_child(events_box)
 	events_box.add_child(SmaKit.label(I18n.t("history.eventsTitle"), 13))
-	var events_scroll := SmaKit.scroll(150)
+	var events_scroll := SmaKit.scroll(80)
 	_event_list = SmaKit.vbox(3)
 	events_scroll.add_child(_event_list)
 	events_box.add_child(events_scroll)
@@ -624,9 +643,41 @@ func _update_all() -> void:
 	_update_chart()
 	_update_positions()
 	_update_summary(summary)
+	_update_benchmark(summary)
 	_update_events(day)
 	_update_ticker_prices()
 	_update_ticket_estimate()
+
+
+func _update_benchmark(summary: Dictionary) -> void:
+	var curve := Game.history.benchmark_curve(_scenario_id, _dataset)
+	_benchmark_chart.set_series(curve["portfolio"], SmaUiTheme.ACCENT, "pct", curve["startDate"], curve["endDate"])
+	_benchmark_chart.set_overlay_series(curve["reference"], SmaUiTheme.GOLD, curve["symbol"])
+	_benchmark_chart.set_zero_line(true)
+	_benchmark_meta.text = I18n.t("history.benchmarkGrade", {
+		"alpha": SmaFormat.pct(float(summary["alphaPct"]), 2), "grade": summary["survivalGrade"],
+	})
+
+
+func _open_history_poster() -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main == null:
+		return
+	var summary := Game.history.summary(_scenario_id, _dataset)
+	var report := {
+		"scenarioId": _scenario_id,
+		"scenarioTitle": I18n.t(Game.history.scenario(_scenario_id)["titleKey"]),
+		"badge": I18n.t("history.badge.%s" % _scenario_id),
+		"playerName": String(Game.settings.get("playerName", "")),
+		"date": _date_label.text, "equity": summary["equity"], "netReturnPct": summary["returnPct"],
+		"maxDrawdownPct": summary["maxDrawdown"], "winRatePct": summary["winRate"],
+		"totalTrades": summary["trades"], "alphaPct": summary["alphaPct"],
+		"survivalGrade": summary["survivalGrade"],
+		"benchmarkCurve": Game.history.benchmark_curve(_scenario_id, _dataset),
+	}
+	var poster := SmaReportPoster.new()
+	main.add_child(poster)
+	poster.setup(Game, {}, report)
 
 
 func _update_quote(day: int, tick: int) -> void:

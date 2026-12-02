@@ -1213,6 +1213,7 @@ func _ready() -> void:
 	await _check_market_treemap(main, failures)
 	_check_risk_lab(main, failures)
 	await _check_trade_postmortem(main, failures)
+	await _check_scenario_drill(main, failures)
 	_check_beta23_close_save(failures)
 	_check_legacy_nav_mode(failures)
 
@@ -1228,6 +1229,38 @@ func _ready() -> void:
 		SmaSaveService.clear(Game.save_path)
 		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:
+	var equity := Game.get_equity()
+	var live_second := int(Game.exchange.state["second"])
+	main.navigate("drill")
+	await get_tree().process_frame
+	var screen: SmaDrillScreen = main._screens["drill"]
+	screen._start("iv_crush", 1)
+	screen._choose("heavy_call")
+	Game._advance_live_clock(4.0)
+	for index in range(6):
+		screen._next()
+	if not screen._run["done"] or SmaScenarioDrills.attempts(Game.academy, "iv_crush").is_empty():
+		failures.append("training drill did not finish and record its result")
+	if not is_equal_approx(Game.get_equity(), equity) or int(Game.exchange.state["second"]) != live_second:
+		failures.append("training drill changed career equity or advanced its trading clock")
+	main.navigate("history")
+	var lab: SmaHistoryScreen = main._screens["history"]
+	if lab._scenario_id.is_empty():
+		await lab._start_scenario("2008-crisis")
+	var benchmark := Game.history.benchmark_curve(lab._scenario_id, lab._dataset)
+	if benchmark["symbol"] != "QQQ" or benchmark["reference"].size() != benchmark["portfolio"].size():
+		failures.append("historical equity and QQQ curves did not align")
+	var png_path := "user://saves/integration_history_poster.png"
+	if not SmaReportPoster.write_headless_png({"netReturnPct": 0.0, "benchmarkCurve": benchmark}, png_path):
+		failures.append("historical report could not export a PNG")
+	else:
+		var poster := Image.load_from_file(png_path)
+		if poster == null or poster.get_size() != Vector2i(920, 540):
+			failures.append("historical report did not export a valid sized PNG")
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(png_path))
 
 
 func _check_trade_postmortem(main: SmaMain, failures: Array[String]) -> void:
