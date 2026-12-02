@@ -13,14 +13,26 @@ const DRILLS := {
 	"flash_liquidity": {"path": [96.0, 93.0, 96.5, 97.0, 98.0, 99.1, 99.3],
 		"choices": ["market_exit", "staged_limit", "buy_dip"],
 		"units": ["u4", "u19"]},
+	"value_trap": {"path": [100.0, 99.0, 94.0, 77.0, 71.0, 72.0, 70.0],
+		"choices": ["all_in_yield", "check_fcf_skip", "pair_hedge"], "units": ["u11", "u12"]},
+	"margin_cascade": {"path": [100.0, 92.0, 83.0, 64.0, 67.0, 73.0, 78.0],
+		"choices": ["hold_margin", "deleverage_half", "cut_and_wait"], "units": ["u18", "u20"]},
+	"merger_break": {"path": [95.0, 96.0, 97.0, 69.0, 62.0, 65.0, 63.0],
+		"choices": ["heavy_arb", "sized_arb_put", "skip_event"], "units": ["u15", "u25"]},
 }
 
 
 static func drill_for_unit(unit_id: String) -> String:
-	for id in DRILLS:
-		if unit_id in DRILLS[id].get("units", []):
-			return String(id)
-	return ""
+	var matches := drills_for_unit(unit_id)
+	return "" if matches.is_empty() else matches.front()
+
+
+static func drills_for_unit(unit_id: String) -> Array[String]:
+	var matches: Array[String] = []
+	for id: String in DRILLS:
+		if unit_id in DRILLS[id]["units"]:
+			matches.append(id)
+	return matches
 
 
 static func completed_count(academy: Dictionary) -> int:
@@ -42,8 +54,11 @@ static func create(id: String, attempt: int) -> Dictionary:
 	elif id == "flash_liquidity":
 		cash -= 8000.0
 		shares = 80
+	elif id == "margin_cascade":
+		shares = 200
+		cash -= shares * float(DRILLS[id]["path"][0])
 	var run := {"id": id, "attempt": clampi(attempt, 1, 2), "step": 0, "choice": "",
-		"cash": cash, "shares": shares, "option": {}, "cost": 0.0, "fills": [],
+		"cash": cash, "shares": shares, "defensiveShares": 0, "option": {}, "cost": 0.0, "fills": [],
 		"peak": INITIAL_EQUITY, "maxDrawdown": 0.0, "forced": false, "done": false,
 		"equityHistory": []}
 	_mark(run)
@@ -63,7 +78,7 @@ static func quote(run: Dictionary) -> Dictionary:
 		iv = 0.65
 		spread = 0.40
 		depth = 42
-	elif step < 2:
+	elif id == "flash_liquidity" and step < 2:
 		spread *= 8.0
 		depth = 15
 	return {"price": price, "spread": spread, "depth": depth, "iv": iv}
@@ -92,6 +107,25 @@ static func choose(run: Dictionary, choice: String) -> bool:
 			_trade_stock(run, "sell", int(run["shares"]))
 		"buy_dip":
 			_trade_stock(run, "buy", 12, 93.50)
+		"all_in_yield":
+			_trade_stock(run, "buy", 98)
+		"check_fcf_skip":
+			_trade_stock(run, "buy", 5)
+		"pair_hedge":
+			_trade_stock(run, "buy", 20)
+			var hedge_lot := 55
+			run["defensiveShares"] = hedge_lot
+			run["cash"] -= _defensive_price(run) * hedge_lot + 1.0
+			run["cost"] += 1.0
+		"deleverage_half":
+			_trade_stock(run, "sell", floori(int(run["shares"]) * 0.5))
+		"cut_and_wait":
+			_trade_stock(run, "sell", int(run["shares"]))
+		"heavy_arb":
+			_trade_stock(run, "buy", 100)
+		"sized_arb_put":
+			_trade_stock(run, "buy", 50)
+			_open_option(run, {"type": "put", "strike": 77.5, "qty": 1})
 	_mark(run)
 	return true
 
@@ -109,12 +143,24 @@ static func advance(run: Dictionary) -> bool:
 		if _equity(run) < required:
 			run["forced"] = true
 			_trade_stock(run, "buy", -int(run["shares"]))
+	if id == "margin_cascade" and int(run["shares"]) > 0 and float(run["cash"]) < 0.0:
+		var required := float(run["shares"]) * float(quote(run)["price"]) * SmaMargin.MAINTENANCE_LONG
+		if _equity(run) < required:
+			run["forced"] = true
+			_trade_stock(run, "sell", int(run["shares"]))
+	if id == "value_trap" and step == 4:
+		# The announced cut reduces the cash dividend payable on still-held shares.
+		run["cash"] += 0.25 * int(run["shares"])
 	if id == "flash_liquidity":
 		if choice == "staged_limit" and step >= 2:
 			_trade_stock(run, "sell", mini(20, int(run["shares"])), 96.40)
 		elif choice == "buy_dip" and step == 1:
 			_trade_stock(run, "buy", 12, 93.50)
 	if finish:
+		if int(run["defensiveShares"]) > 0:
+			run["cash"] += _defensive_price(run) * int(run["defensiveShares"]) - 1.0
+			run["cost"] += 1.0
+			run["defensiveShares"] = 0
 		var shares := int(run["shares"])
 		if shares != 0:
 			_trade_stock(run, "sell" if shares > 0 else "buy", absi(shares))
@@ -130,7 +176,7 @@ static func advance(run: Dictionary) -> bool:
 static func _option_mark(run: Dictionary, option: Dictionary) -> float:
 	var mark := quote(run)
 	var remaining := 0.0
-	if run["id"] == "iv_crush":
+	if run["id"] in ["iv_crush", "merger_break"]:
 		remaining = maxf(0.0, (6.0 - int(run["step"])) / 3.0)
 	else:
 		remaining = 30.0 - int(run["step"])
@@ -170,8 +216,13 @@ static func _trade_stock(run: Dictionary, side: String, quantity: int, limit: fl
 		run["fills"].append({"step": run["step"], "side": side, "qty": qty, "price": execution})
 
 
+static func _defensive_price(run: Dictionary) -> float:
+	return [100.0, 100.3, 100.6, 101.1, 102.0, 102.0, 102.4][int(run["step"])]
+
+
 static func _equity(run: Dictionary) -> float:
 	var equity := float(run["cash"]) + float(run["shares"]) * float(quote(run)["price"])
+	equity += float(run["defensiveShares"]) * _defensive_price(run)
 	var option: Dictionary = run["option"]
 	if not option.is_empty():
 		equity += _option_mark(run, option) * int(option["qty"]) * SmaOptions.CONTRACT_SIZE
@@ -193,7 +244,8 @@ static func _mark(run: Dictionary) -> void:
 static func summary(run: Dictionary) -> Dictionary:
 	return {"id": run["id"], "attempt": run["attempt"], "choice": run["choice"],
 		"equity": _equity(run), "maxDrawdown": float(run["maxDrawdown"]),
-		"cost": SmaFormat.round_to(float(run["cost"]), 2), "forced": bool(run["forced"])}
+		"cost": SmaFormat.round_to(float(run["cost"]), 2), "forced": bool(run["forced"]),
+		"equityHistory": run["equityHistory"].duplicate()}
 
 
 static func attempts(academy: Dictionary, id: String) -> Array:
@@ -220,3 +272,17 @@ static func record_attempt(academy: Dictionary, run: Dictionary) -> bool:
 	store[id] = records
 	milestones["scenarioDrills"] = store
 	return true
+
+
+static func attempt_curve(id: String, record: Dictionary) -> Array:
+	var saved: Variant = record.get("equityHistory", [])
+	if saved is Array and saved.size() >= 2 and saved.all(func(value):
+			return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))):
+		return saved
+	# Older completions recorded the decision but did not persist samples.
+	var replay := create(id, int(record.get("attempt", 1)))
+	if not choose(replay, String(record.get("choice", ""))):
+		return []
+	while advance(replay):
+		pass
+	return replay["equityHistory"]

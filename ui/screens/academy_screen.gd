@@ -298,9 +298,11 @@ func _open_drill(drill_id: String) -> void:
 
 
 func _render_unit_drill(entry: Dictionary) -> void:
-	var drill_id := SmaScenarioDrills.drill_for_unit(String(entry.get("id", "")))
-	if drill_id == "":
-		return
+	for drill_id in SmaScenarioDrills.drills_for_unit(String(entry.get("id", ""))):
+		_render_unit_drill_card(drill_id)
+
+
+func _render_unit_drill_card(drill_id: String) -> void:
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 12, false))

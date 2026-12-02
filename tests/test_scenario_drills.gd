@@ -44,3 +44,32 @@ func run() -> void:
 	eq(SmaScenarioDrills.completed_count(loaded), 1, "completed count tracks unique drills completed")
 	SmaScenarioDrills.record_attempt(loaded, hedge)
 	eq(SmaScenarioDrills.completed_count(loaded), 2, "completed count increments for a second distinct drill")
+
+	describe("six drills, isolated risk controls and attempt history")
+	eq(SmaScenarioDrills.DRILLS.size(), 6, "six independent drills")
+	var leveraged := _play("margin_cascade", "hold_margin")
+	var deleveraged := _play("margin_cascade", "deleverage_half", 2)
+	check(leveraged["forced"] and not deleveraged["forced"], "only the uncut leveraged position is forced out")
+	var heavy_merger := _play("merger_break", "heavy_arb")
+	var protected_merger := _play("merger_break", "sized_arb_put", 2)
+	check(float(protected_merger["maxDrawdown"]) < float(heavy_merger["maxDrawdown"]) * 0.65,
+		"small protected deal position has substantially lower drawdown")
+	var value_trap := _play("value_trap", "all_in_yield")
+	var value_caution := _play("value_trap", "check_fcf_skip", 2)
+	check(value_caution["cash"] > value_trap["cash"], "lighter exposure survives the dividend cut")
+	check("margin_cascade" in SmaScenarioDrills.drills_for_unit("u18"), "shared lesson links both drills")
+	for pair in [["u11", "value_trap"], ["u12", "value_trap"], ["u20", "margin_cascade"],
+			["u15", "merger_break"], ["u25", "merger_break"]]:
+		eq(SmaScenarioDrills.drill_for_unit(pair[0]), pair[1], "new drill links to assigned unit")
+	var six := SmaAcademy.create_state()
+	for id: String in SmaScenarioDrills.DRILLS:
+		var chosen: String = SmaScenarioDrills.DRILLS[id]["choices"][0]
+		var completed := _play(id, chosen)
+		SmaScenarioDrills.record_attempt(six, completed)
+	var six_restored := SmaAcademy.normalize_state(JSON.parse_string(JSON.stringify(six)))
+	eq(SmaScenarioDrills.completed_count(six_restored), 6, "all completed drills survive a save round trip")
+	var reinstated: Dictionary = SmaScenarioDrills.attempts(six_restored, "margin_cascade")[0]
+	eq(reinstated["equityHistory"], leveraged["equityHistory"], "attempt path survives a save round trip")
+	reinstated.erase("equityHistory")
+	eq(SmaScenarioDrills.attempt_curve("margin_cascade", reinstated),
+		leveraged["equityHistory"], "legacy attempts without a saved curve are replayed deterministically")

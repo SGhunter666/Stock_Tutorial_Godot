@@ -109,6 +109,7 @@ func _show_run() -> void:
 		for result: Dictionary in SmaScenarioDrills.attempts(game.academy, id):
 			if int(result["attempt"]) != int(_run["attempt"]):
 				panel.add_child(_result_label(result))
+		_add_attempt_comparison(panel, id)
 		choices.add_child(SmaKit.button(I18n.t("drill.retry"), _start.bind(id, 2)))
 	else:
 		choices.add_child(SmaKit.button(I18n.t("drill.next"), _next, true))
@@ -120,6 +121,27 @@ func _show_run() -> void:
 	if _mobile_layout:
 		SmaKit.set_touch_targets(self, true)
 		SmaKit.set_mobile_wrap(self, true)
+
+
+func _add_attempt_comparison(panel: VBoxContainer, id: String) -> void:
+	var records := SmaScenarioDrills.attempts(game.academy, id)
+	if records.size() < 2:
+		return
+	var first := SmaScenarioDrills.attempt_curve(id, records[0])
+	var second := SmaScenarioDrills.attempt_curve(id, records[1])
+	if first.is_empty() or second.is_empty():
+		return
+	panel.add_child(SmaKit.label(I18n.t("drill.compareTitle"), 15))
+	panel.add_child(SmaKit.caption(I18n.t("drill.firstLegend")))
+	var chart := SmaLineChart.new()
+	chart.custom_minimum_size.x = 240
+	chart.set_series(first, SmaUiTheme.ACCENT)
+	chart.set_overlay_series(second, SmaUiTheme.GOLD, I18n.t("drill.secondLegend"))
+	panel.add_child(chart)
+	panel.add_child(SmaKit.muted(I18n.t("drill.compareDelta", {
+		"equity": SmaFormat.signed_money(float(records[1]["equity"]) - float(records[0]["equity"])),
+		"drawdown": SmaFormat.pct(float(records[1]["maxDrawdown"]) - float(records[0]["maxDrawdown"]), 2),
+	})))
 
 
 func _result_label(result: Dictionary) -> Label:
