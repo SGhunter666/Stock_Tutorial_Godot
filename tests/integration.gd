@@ -15,12 +15,29 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 
+	if DisplayServer.get_name() == "headless":
+		await _check_mobile_launch(main, failures)
+
 	Game.new_game("integration-seed")
 	await get_tree().process_frame
 	if not Game.started:
 		failures.append("game did not start")
 	if Game.narrative == null or not Game.narrative.is_active():
 		failures.append("opening story did not start")
+	if DisplayServer.get_name() == "headless":
+		var launch_window := get_window()
+		var saved_size := launch_window.size
+		var saved_locale: String = I18n.locale
+		launch_window.size = Vector2i(390, 720)
+		for locale: String in ["zh_CN", "en"]:
+			I18n.set_locale(locale)
+			for frame in 3:
+				await get_tree().process_frame
+			_check_mobile_width(main._dialogue, main.size.x, locale + " opening dialogue", failures)
+			if not main._dialogue._continue.is_visible_in_tree() or main._dialogue._continue.size.y < 36.0:
+				failures.append("opening dialogue hides its mobile continue action")
+		launch_window.size = saved_size
+		I18n.set_locale(saved_locale)
 	var opening_second := int(Game.exchange.state["second"])
 	Game._advance_live_clock(2.0)
 	if int(Game.exchange.state["second"]) != opening_second:
@@ -1505,6 +1522,28 @@ func _check_bilingual_mobile_details(main: SmaMain, failures: Array[String]) -> 
 	get_window().size = original_size
 	get_window().content_scale_factor = original_scale
 	I18n.set_locale(prev_locale)
+
+
+func _check_mobile_launch(main: SmaMain, failures: Array[String]) -> void:
+	var window := get_window()
+	var original_size := window.size
+	var original_scale := window.content_scale_factor
+	var original_locale: String = I18n.locale
+	window.content_scale_factor = 1.0
+	window.size = Vector2i(390, 720)
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		for frame in 3:
+			await get_tree().process_frame
+		var overlay: Control = main._start_overlay
+		var play := overlay.find_child("StartNewCareer", true, false) as Button
+		if not overlay.is_visible_in_tree() or not main._start_overlay_mobile or play == null \
+				or not play.is_visible_in_tree() or play.get_global_rect().end.y > window.size.y:
+			failures.append("390 px %s startup does not expose the new career button" % locale)
+		_check_mobile_width(overlay, main.size.x, locale + " start menu", failures)
+	window.size = original_size
+	window.content_scale_factor = original_scale
+	I18n.set_locale(original_locale)
 
 
 func _check_mobile_width(screen: Control, viewport_width: float, label: String, failures: Array[String]) -> void:

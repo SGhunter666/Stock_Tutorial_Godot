@@ -106,6 +106,8 @@ var _speed_box: HBoxContainer
 var _speed_picker: OptionButton
 var _dialogue: SmaDialoguePanel
 var _start_overlay: Control
+var _start_overlay_mobile := false
+var _start_card: PanelContainer
 var _ff_overlay: Control
 var _ff_bar: ProgressBar
 var _ff_percent: Label
@@ -137,6 +139,7 @@ var _topbar_mobile_hidden: Array[Control] = []
 var _native_trade_scale := false
 var _previous_scale_mode: Window.ContentScaleMode
 var _previous_scale_size: Vector2i
+var _previous_web_scale_factor := 1.0
 
 
 class SmaCrtScanlines extends Control:
@@ -627,14 +630,23 @@ func _sync_compact_layout() -> void:
 		_previous_scale_mode = window.content_scale_mode
 		_previous_scale_size = window.content_scale_size
 		_native_trade_scale = true
-		if not SmaWebIo.is_web():
+		if SmaWebIo.is_web():
+			_previous_web_scale_factor = window.content_scale_factor
+		else:
 			window.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
 	elif not needs_native_scale and _native_trade_scale:
 		_native_trade_scale = false
 		window.content_scale_mode = _previous_scale_mode
 		window.content_scale_size = _previous_scale_size
-	if needs_native_scale and SmaWebIo.is_web() and display.x > 1 and window.content_scale_size != display:
-		window.content_scale_size = display
+		if SmaWebIo.is_web():
+			window.content_scale_factor = _previous_web_scale_factor
+	if needs_native_scale and SmaWebIo.is_web() and display.x > 1:
+		# The desktop magnification otherwise makes 390 CSS pixels narrower in Godot units.
+		if not is_equal_approx(window.content_scale_factor, 1.0):
+			_previous_web_scale_factor = window.content_scale_factor
+			window.content_scale_factor = 1.0
+		if window.content_scale_size != display:
+			window.content_scale_size = display
 	var compact := mobile or size.x < COMPACT_WIDTH
 	var use_speed_menu := compact or SmaUiTheme.font_scale >= 1.15
 	var in_scenario: bool = Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active
@@ -663,6 +675,14 @@ func _sync_compact_layout() -> void:
 	for screen in _screens.values():
 		if screen != null and screen.has_method("set_mobile_layout"):
 			screen.set_mobile_layout(mobile)
+
+	if _dialogue != null:
+		_dialogue.set_mobile_layout(mobile, display.x)
+	if is_instance_valid(_start_overlay) and _start_overlay.visible:
+		if _start_overlay_mobile != mobile:
+			_show_start_overlay()
+		elif mobile:
+			_start_card.custom_minimum_size.x = clampf(display.x - 40.0, 215.0, 560.0)
 
 
 func _build_sidebar() -> Control:
@@ -987,6 +1007,8 @@ func _refresh_nav() -> void:
 
 
 func _on_state_changed(reason: String) -> void:
+	if reason == "display":
+		_sync_compact_layout()
 	_update_topbar()
 	if reason == "nav_mode" and Game.settings.get("navMode") == "full":
 		for group in _group_open:
@@ -1321,9 +1343,14 @@ func _on_theme_changed() -> void:
 # ---------------------------------------------------------------------------
 
 func _show_start_overlay() -> void:
-	if _start_overlay != null:
-		_start_overlay.visible = true
-		return
+	var mobile := float(_layout_viewport().x) < MOBILE_WIDTH
+	if is_instance_valid(_start_overlay):
+		if _start_overlay_mobile == mobile:
+			_start_overlay.visible = true
+			return
+		remove_child(_start_overlay)
+		_start_overlay.queue_free()
+	_start_overlay_mobile = mobile
 	_start_overlay = Control.new()
 	_start_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_start_overlay.z_index = 40
@@ -1337,19 +1364,20 @@ func _show_start_overlay() -> void:
 		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		dim.color = Color(0.02, 0.04, 0.07, 0.9)
 		_start_overlay.add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_start_overlay.add_child(center)
+	var center := SmaKit.scroll_center(_start_overlay)
 	var panel := PanelContainer.new()
+	panel.name = "StartCard"
+	_start_card = panel
 	panel.add_theme_stylebox_override("panel", SmaUiTheme.panel_style(
-		SmaUiTheme.PANEL, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.BORDER, 24, true))
-	panel.custom_minimum_size = Vector2(760 if SmaUiTheme.is_pixel() else 620, 0)
+		SmaUiTheme.PANEL, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.BORDER, 12 if mobile else 24, true))
+	panel.custom_minimum_size.x = clampf(_layout_viewport().x - 40.0, 215.0, 560.0) \
+		if mobile else (760 if SmaUiTheme.is_pixel() else 620)
 	center.add_child(panel)
 
 	var outer := SmaKit.hbox(20)
 	panel.add_child(outer)
 
-	if SmaUiTheme.is_pixel() and ResourceLoader.exists("res://assets/portraits/pixel/lin_lan.png"):
+	if not mobile and SmaUiTheme.is_pixel() and ResourceLoader.exists("res://assets/portraits/pixel/lin_lan.png"):
 		var left_col := SmaKit.vbox(8)
 		left_col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		var p_frame := PanelContainer.new()
@@ -1368,19 +1396,22 @@ func _show_start_overlay() -> void:
 		left_col.add_child(welcome_badge)
 		outer.add_child(left_col)
 
-	var box := SmaKit.vbox(12)
+	var box := SmaKit.vbox(9 if mobile else 12)
 	outer.add_child(box)
 	var brand_row := SmaKit.hbox(8)
 	if SmaUiTheme.is_pixel():
 		brand_row.add_child(SmaKit.icon_rect("logo", Vector2(22, 22)))
-	brand_row.add_child(SmaKit.label("FARVIEW TRADING ACADEMY · [SMA]", 13,
-		SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT))
+	var brand := SmaKit.label(I18n.t("app.title") if mobile else "FARVIEW TRADING ACADEMY · [SMA]", 13,
+		SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT)
+	brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if mobile else TextServer.AUTOWRAP_OFF
+	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brand_row.add_child(brand)
 	box.add_child(brand_row)
-	box.add_child(SmaKit.title(I18n.t("start.title"), 34))
+	box.add_child(SmaKit.title(I18n.t("start.title"), 24 if mobile else 34))
 	box.add_child(SmaKit.muted(I18n.t("start.subtitle"), 13))
 	box.add_child(SmaKit.caption(I18n.t("app.tagline")))
 	box.add_child(SmaKit.separator())
-	var name_row := SmaKit.hbox(8)
+	var name_row := SmaKit.adaptive_stack(mobile, 4)
 	name_row.add_child(SmaKit.label(I18n.t("start.playerNameLabel"), 12, SmaUiTheme.MUTED))
 	var name_edit := LineEdit.new()
 	name_edit.name = "StartPlayerName"
@@ -1393,7 +1424,8 @@ func _show_start_overlay() -> void:
 	box.add_child(name_row)
 	var slot_box := SmaKit.vbox(4)
 	slot_box.add_child(SmaKit.caption(I18n.t("start.saveSlotTitle")))
-	var slot_row := SmaKit.hbox(6)
+	var slot_row := GridContainer.new()
+	slot_row.columns = 2 if mobile else 4
 	var slot_group := ButtonGroup.new()
 	var slot_info := SmaKit.caption("")
 	var refresh_slot_ui := func():
@@ -1426,12 +1458,14 @@ func _show_start_overlay() -> void:
 	slot_box.add_child(slot_info)
 	box.add_child(slot_box)
 
-	var cta_row := SmaKit.hbox(10)
-	var new_game := SmaKit.arcade_button("▶ " + I18n.t("start.new_game"), "buy", _start_new_game, 20)
+	var cta_row := SmaKit.adaptive_stack(mobile, 8)
+	var new_game := SmaKit.arcade_button("▶ " + I18n.t("start.new_game"), "buy", _start_new_game, 17 if mobile else 20)
+	new_game.name = "StartNewCareer"
 	new_game.custom_minimum_size.y = 46
 	new_game.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	cta_row.add_child(new_game)
-	_start_continue = SmaKit.arcade_button("⏵ " + I18n.t("start.continue"), "amber", _continue_game, 20)
+	_start_continue = SmaKit.arcade_button("⏵ " + I18n.t("start.continue"), "amber", _continue_game, 17 if mobile else 20)
+	_start_continue.name = "StartContinueCareer"
 	_start_continue.custom_minimum_size.y = 46
 	_start_continue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_start_continue.disabled = not Game.has_save()
@@ -1442,9 +1476,12 @@ func _show_start_overlay() -> void:
 	if not Game.has_save():
 		box.add_child(SmaKit.caption(I18n.t("start.no_save")))
 	box.add_child(SmaKit.separator())
-	var footer := SmaKit.hbox(8)
-	footer.add_child(SmaKit.caption(I18n.t("start.footer")))
-	footer.add_child(SmaKit.hspacer())
+	var footer := SmaKit.adaptive_row(mobile, 8)
+	if mobile:
+		box.add_child(SmaKit.caption(I18n.t("start.footer")))
+	else:
+		footer.add_child(SmaKit.caption(I18n.t("start.footer")))
+		footer.add_child(SmaKit.hspacer())
 	footer.add_child(SmaKit.caption(I18n.t("app.version", {
 		"version": String(ProjectSettings.get_setting("application/config/version", "beta-08")),
 	})))
@@ -1466,6 +1503,7 @@ func _show_start_overlay() -> void:
 	var disclaimer := SmaKit.caption(I18n.t("app.disclaimer"))
 	disclaimer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(disclaimer)
+	SmaKit.mobile_page(_start_overlay, mobile)
 
 
 func _start_new_game() -> void:

@@ -23,6 +23,11 @@ var _scene_story_id := ""
 var _scene_log: Array[Dictionary] = []
 var _last_node_id := ""
 var _type_tween: Tween
+var _mobile := false
+var _body: BoxContainer
+var _head: BoxContainer
+var _head_spacer: Control
+var _footer_spacer: Control
 
 
 func setup(game_ref: Node) -> void:
@@ -43,10 +48,7 @@ func _build() -> void:
 	_dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_dim)
 
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
+	var center := SmaKit.scroll_center(self)
 
 	_panel = PanelContainer.new()
 	_panel.custom_minimum_size = Vector2(900 if SmaUiTheme.is_pixel() else 820, 0)
@@ -61,14 +63,17 @@ func _build() -> void:
 	_mood_bar.custom_minimum_size.y = 4 if SmaUiTheme.is_pixel() else 3
 	_mood_bar.color = SmaUiTheme.ACCENT_DARK
 	root.add_child(_mood_bar)
-	var head := SmaKit.hbox(10)
+	var head := BoxContainer.new()
+	head.add_theme_constant_override("separation", 8)
+	_head = head
 	_title = SmaKit.label("", 12, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.DIM)
 	var speaker_pill := PanelContainer.new()
 	speaker_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(10, 4, SmaUiTheme.ACCENT))
 	_speaker = SmaKit.label("", 22 if SmaUiTheme.is_pixel() else 16, SmaUiTheme.ACCENT)
 	speaker_pill.add_child(_speaker)
 	head.add_child(_title)
-	head.add_child(SmaKit.hspacer())
+	_head_spacer = SmaKit.hspacer()
+	head.add_child(_head_spacer)
 	head.add_child(speaker_pill)
 	_backlog_btn = SmaKit.toggle(I18n.t("story.backlog"))
 	_backlog_btn.toggled.connect(func(on: bool):
@@ -88,7 +93,9 @@ func _build() -> void:
 	_backlog_panel.add_child(backlog_scroll)
 	root.add_child(_backlog_panel)
 
-	var body := SmaKit.hbox(18)
+	var body := BoxContainer.new()
+	body.add_theme_constant_override("separation", 12)
+	_body = body
 	root.add_child(body)
 	_portrait_frame = PanelContainer.new()
 	var pw := 192 if SmaUiTheme.is_pixel() else 164
@@ -130,11 +137,41 @@ func _build() -> void:
 	var footer := SmaKit.hbox(8)
 	_hint = SmaKit.caption("")
 	footer.add_child(_hint)
-	footer.add_child(SmaKit.hspacer())
+	_footer_spacer = SmaKit.hspacer()
+	footer.add_child(_footer_spacer)
 	_continue = SmaKit.button(I18n.t("story.continue"), _advance, true)
 	_continue.custom_minimum_size.x = 140
 	footer.add_child(_continue)
 	root.add_child(footer)
+
+
+func set_mobile_layout(enabled: bool, viewport_width: float) -> void:
+	_panel.custom_minimum_size.x = clampf(viewport_width - 40.0, 215.0, 560.0) \
+		if enabled else (900 if SmaUiTheme.is_pixel() else 820)
+	if _mobile == enabled:
+		return
+	_mobile = enabled
+	_head.vertical = enabled
+	_body.vertical = enabled
+	_head_spacer.visible = not enabled
+	_footer_spacer.visible = not enabled
+	_hint.visible = not enabled
+	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if enabled else TextServer.AUTOWRAP_OFF
+	var dimensions := Vector2(72, 96) if enabled else (Vector2(192, 256) if SmaUiTheme.is_pixel() else Vector2(164, 220))
+	_portrait.custom_minimum_size = dimensions
+	_portrait_frame.custom_minimum_size = dimensions + Vector2(8, 8)
+	_portrait_frame.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if enabled else Control.SIZE_FILL
+	SmaKit.set_small_font(_text, 14 if enabled else (22 if SmaUiTheme.is_pixel() else 15))
+	_apply_mobile_choices()
+
+
+func _apply_mobile_choices() -> void:
+	SmaKit.set_touch_targets(self, _mobile)
+	for choice: Button in _choices.get_children():
+		choice.clip_text = _mobile
+		if _mobile:
+			SmaKit.set_small_font(choice, 11)
+			choice.tooltip_text = choice.text
 
 
 func _apply_mood(story_id: String) -> void:
@@ -271,6 +308,7 @@ func refresh() -> void:
 			var first_choice: Button = _choices.get_child(0)
 			_focus_choice.call_deferred(first_choice)
 	_hint.text = I18n.t("story.choiceKeys") if _choices.visible else "Enter / Space"
+	_apply_mobile_choices()
 
 
 func _start_typewriter(body_text: String) -> void:

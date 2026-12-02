@@ -525,3 +525,20 @@ static func adaptive_stack(mobile: bool, gap: int = 8) -> BoxContainer:
 	if mobile:
 		return vbox(gap)
 	return hbox(gap)
+
+
+## Center a modal when it fits and keep its controls reachable on short displays.
+static func scroll_center(root: Control, margin: int = 12) -> CenterContainer:
+	var scroll_view := scroll()
+	scroll_view.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	scroll_view.offset_left = margin
+	scroll_view.offset_top = margin
+	scroll_view.offset_right = -margin
+	scroll_view.offset_bottom = -margin
+	scroll_view.follow_focus = true
+	root.add_child(scroll_view)
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll_view.add_child(center)
+	return center
