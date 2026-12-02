@@ -3,6 +3,10 @@
 class_name SmaMarketScreen
 extends SmaScreen
 
+var _mobile_layout := false
+var _outer_scroll: ScrollContainer
+var _table_scroll: ScrollContainer
+var _compact_columns: Array[Control] = []
 var _rows: Dictionary = {}
 var _search: LineEdit
 var _sector_filter: OptionButton
@@ -26,14 +30,42 @@ var _sort_desc := false
 var _sort_buttons: Dictionary = {}
 
 
+func set_mobile_layout(enabled: bool) -> void:
+	if _mobile_layout == enabled:
+		return
+	_mobile_layout = enabled
+	if _outer_scroll != null:
+		_apply_mobile_layout()
+
+
+func _apply_mobile_layout() -> void:
+	_outer_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _mobile_layout \
+		else ScrollContainer.SCROLL_MODE_DISABLED
+	_search.custom_minimum_size.x = 160 if _mobile_layout else 320
+	_sector_filter.custom_minimum_size.x = 125 if _mobile_layout else 180
+	_sector_filter.clip_text = _mobile_layout
+	_sector_filter.fit_to_longest_item = not _mobile_layout
+	_sector_grid.columns = 3 if _mobile_layout else 6
+	_treemap.custom_minimum_size = Vector2(240, 185) if _mobile_layout else Vector2(0, 360)
+	_table_scroll.custom_minimum_size.y = 268 if _mobile_layout else 0
+	for column in _compact_columns:
+		column.visible = not _mobile_layout
+	SmaKit.set_mobile_wrap(self, _mobile_layout)
+	SmaKit.set_touch_targets(self, _mobile_layout)
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_PASS
 
+	_outer_scroll = SmaKit.scroll()
+	_outer_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_outer_scroll)
 	var root := SmaKit.vbox(12)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(root)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_outer_scroll.add_child(root)
 
 	var heading := SmaKit.vbox(2)
 	heading.add_child(SmaKit.title(I18n.t("market.title"), 22))
@@ -49,7 +81,7 @@ func _build() -> void:
 	index_row.add_child(SmaKit.hspacer())
 	root.add_child(index_row)
 
-	var filters := SmaKit.hbox(10)
+	var filters := SmaKit.flow(8)
 	_search = LineEdit.new()
 	_search.placeholder_text = I18n.t("market.search")
 	_search.custom_minimum_size.x = 320
@@ -70,7 +102,6 @@ func _build() -> void:
 	_watch_only = SmaKit.toggle(I18n.t("market.watchOnly"))
 	_watch_only.toggled.connect(func(_pressed): _apply_filter())
 	filters.add_child(_watch_only)
-	filters.add_child(SmaKit.hspacer())
 	_count_label = SmaKit.muted("")
 	filters.add_child(_count_label)
 	root.add_child(filters)
@@ -130,10 +161,13 @@ func _build() -> void:
 			btn.pressed.connect(_toggle_sort.bind(sort_id))
 			_sort_buttons[sort_id] = {"button": btn, "labelKey": String(spec[0])}
 			header.add_child(btn)
+		if String(spec[0]) in ["market.sector", "market.trend", "market.bid", "market.ask", "market.volume"]:
+			_compact_columns.append(header.get_child(-1))
 	_sync_sort_labels()
 	table.add_child(header_wrap)
 
 	var scroll := SmaKit.scroll()
+	_table_scroll = scroll
 	_list = SmaKit.vbox(3)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_list)
@@ -146,6 +180,7 @@ func _build() -> void:
 	var etfs := SmaEtfs.instruments()
 	for ticker in etfs.keys():
 		_create_row(String(ticker), etfs[ticker], SmaEtfs.ETF_SECTOR, true)
+	_apply_mobile_layout()
 
 
 func _create_row(ticker: String, company: Dictionary, sector: String,
@@ -218,6 +253,9 @@ func _create_row(ticker: String, company: Dictionary, sector: String,
 	for key in ["name", "sector", "last", "change"]:
 		row.add_child(cells[key])
 	row.add_child(spark_wrap)
+	_compact_columns.append(spark_wrap)
+	for key in ["sector", "bid", "ask", "volume"]:
+		_compact_columns.append(cells[key])
 	for key in ["bid", "ask", "volume"]:
 		row.add_child(cells[key])
 	_list.add_child(panel)
@@ -297,9 +335,8 @@ func _build_heatmap() -> Control:
 	var card := SmaKit.card(10)
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
-	var header := SmaKit.hbox(8)
+	var header := SmaKit.flow(8)
 	header.add_child(SmaKit.label(I18n.t("market.heatmapTitle"), 14))
-	header.add_child(SmaKit.hspacer())
 	_sector_view_button = SmaKit.toggle(I18n.t("market.heatmapSectorView"))
 	_sector_view_button.pressed.connect(_choose_heatmap_view.bind(false))
 	header.add_child(_sector_view_button)

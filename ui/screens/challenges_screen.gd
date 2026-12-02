@@ -4,8 +4,16 @@ class_name SmaChallengesScreen
 extends SmaScreen
 
 var _body: VBoxContainer
+var _mobile_layout := false
 var _daily_code_edit: LineEdit
 var _pending_daily_code := ""
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if _mobile_layout != enabled:
+		_mobile_layout = enabled
+		if visible:
+			refresh("resize")
 
 
 func _build() -> void:
@@ -34,17 +42,20 @@ func refresh(_reason: String = "") -> void:
 	_render_active()
 	_render_grid()
 	_body.add_child(SmaKit.muted(I18n.t("challenges.note"), 10))
+	SmaKit.set_mobile_wrap(_body, _mobile_layout)
+	SmaKit.set_touch_targets(_body, _mobile_layout)
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header: BoxContainer = SmaKit.vbox(5) if _mobile_layout else SmaKit.hbox(10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("challenges.title"), 20))
 	var subtitle := SmaKit.muted(I18n.t("challenges.subtitle"), 12)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(subtitle)
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.button(I18n.t("drill.title"), func():
 		var main := get_tree().get_first_node_in_group("main")
 		if main != null:
@@ -66,10 +77,12 @@ func _render_daily_sprint() -> void:
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
 
-	var head := SmaKit.hbox(8)
-	head.add_child(SmaKit.icon_rect("challenges", Vector2(20, 20)))
+	var head: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(8)
+	if not _mobile_layout:
+		head.add_child(SmaKit.icon_rect("challenges", Vector2(20, 20)))
 	head.add_child(SmaKit.label(I18n.t("daily.title"), 16, SmaUiTheme.GOLD))
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	if game.daily_sprint_active:
 		head.add_child(SmaKit.badge(
 			I18n.t("daily.activeBadge", {"code": game.daily_sprint_code}),
@@ -87,7 +100,7 @@ func _render_daily_sprint() -> void:
 	if game.daily_sprint_active:
 		var st: Dictionary = game.daily_sprint_status()
 		var days_done := int(st.get("days", 0))
-		var stats := SmaKit.hbox(22)
+		var stats: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(22)
 		stats.add_child(_metric_custom(I18n.t("daily.colProgress"),
 			"%d / %d" % [days_done, SmaDailyChallenge.SPRINT_DAYS], SmaUiTheme.ACCENT))
 		stats.add_child(_metric_custom(I18n.t("daily.colScore"),
@@ -106,7 +119,7 @@ func _render_daily_sprint() -> void:
 		bar.custom_minimum_size.y = 8
 		box.add_child(bar)
 
-		var actions := SmaKit.hbox(8)
+		var actions: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(8)
 		actions.add_child(SmaKit.arcade_button(I18n.t("daily.goTrade"), "buy", _go_trade))
 		var step_btn := SmaKit.button(I18n.t("daily.stepDay"), func():
 			game.step_day()
@@ -114,11 +127,12 @@ func _render_daily_sprint() -> void:
 		step_btn.disabled = days_done >= SmaDailyChallenge.SPRINT_DAYS
 		actions.add_child(step_btn)
 		actions.add_child(SmaKit.arcade_button(I18n.t("daily.settlePoster"), "amber", _settle_and_open_poster))
-		actions.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			actions.add_child(SmaKit.hspacer())
 		actions.add_child(SmaKit.button(I18n.t("daily.exitBtn"), _exit_daily_sprint))
 		box.add_child(actions)
 	else:
-		var controls := SmaKit.hbox(8)
+		var controls: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(8)
 		controls.add_child(SmaKit.label(I18n.t("daily.codeLabel"), 12, SmaUiTheme.MUTED))
 		_daily_code_edit = LineEdit.new()
 		_daily_code_edit.text = _pending_daily_code
@@ -130,7 +144,8 @@ func _render_daily_sprint() -> void:
 				_daily_code_edit.text = _pending_daily_code
 			refresh()))
 		controls.add_child(SmaKit.arcade_button(I18n.t("daily.startBtn"), "buy", _start_daily_sprint))
-		controls.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			controls.add_child(SmaKit.hspacer())
 		controls.add_child(SmaKit.arcade_button(I18n.t("poster.openShort"), "amber", func():
 			var m := get_tree().get_first_node_in_group("main")
 			if m != null and m.has_method("open_poster"):
@@ -219,15 +234,16 @@ func _render_active() -> void:
 	var card := SmaKit.card(14)
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
-	var head := SmaKit.hbox(10)
+	var head: BoxContainer = SmaKit.vbox(3) if _mobile_layout else SmaKit.hbox(10)
 	head.add_child(SmaKit.label(I18n.t(String(definition["titleKey"])), 16))
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	head.add_child(SmaKit.label(I18n.t("challenges.daysLeft", {
 		"days": int(data["remaining"]),
 	}), 12, SmaUiTheme.WARNING))
 	box.add_child(head)
 
-	var stats := SmaKit.hbox(22)
+	var stats: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(22)
 	stats.add_child(_metric("challenges.metric.return",
 		SmaFormat.pct(float(values["return"]), 2), float(values["return"])))
 	stats.add_child(_metric("challenges.metric.drawdownMax",
@@ -251,7 +267,11 @@ func _render_active() -> void:
 			text += " · " + I18n.t("challenges.progressValue", {
 				"current": current_text, "target": target_text,
 			})
-		line.add_child(SmaKit.label(text, 12, SmaUiTheme.TEXT if done else SmaUiTheme.MUTED))
+		var label := SmaKit.label(text, 12, SmaUiTheme.TEXT if done else SmaUiTheme.MUTED)
+		if _mobile_layout:
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(label)
 		box.add_child(line)
 
 	var bar := ProgressBar.new()
@@ -261,7 +281,7 @@ func _render_active() -> void:
 	bar.custom_minimum_size.y = 6
 	box.add_child(bar)
 
-	var actions := SmaKit.hbox(8)
+	var actions: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(8)
 	actions.add_child(SmaKit.button(I18n.t("challenges.abandon"), _abandon))
 	actions.add_child(SmaKit.button(I18n.t("challenges.openPortfolio"), _go_portfolio))
 	box.add_child(actions)
@@ -295,7 +315,7 @@ func _format_value(kind: String, value: float) -> String:
 
 func _render_grid() -> void:
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if _mobile_layout else 2
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	for definition in SmaChallenges.DEFS:
@@ -315,14 +335,15 @@ func _challenge_card(definition: Dictionary) -> PanelContainer:
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
 
-	var head := SmaKit.hbox(8)
+	var head: BoxContainer = SmaKit.vbox(5) if _mobile_layout else SmaKit.hbox(8)
 	var titles := SmaKit.vbox(1)
 	titles.add_child(SmaKit.label(I18n.t(String(definition["titleKey"])), 14))
 	var description := SmaKit.muted(I18n.t(String(definition["descKey"])), 11)
 	description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(description)
 	head.add_child(titles)
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	head.add_child(SmaKit.label("+%d XP" % int(definition["xp"]), 11, SmaUiTheme.ACCENT))
 	box.add_child(head)
 
@@ -336,7 +357,7 @@ func _challenge_card(definition: Dictionary) -> PanelContainer:
 			})
 		box.add_child(SmaKit.muted("• " + label, 11))
 
-	var footer := SmaKit.hbox(8)
+	var footer: BoxContainer = SmaKit.vbox(5) if _mobile_layout else SmaKit.hbox(8)
 	if completed:
 		footer.add_child(SmaKit.label(I18n.t("challenges.completed"), 11, SmaUiTheme.POSITIVE))
 	elif active:
@@ -347,7 +368,8 @@ func _challenge_card(definition: Dictionary) -> PanelContainer:
 		footer.add_child(SmaKit.muted(I18n.t("challenges.days", {
 			"days": int(definition["days"]),
 		}), 11))
-	footer.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		footer.add_child(SmaKit.hspacer())
 	if not unlocked:
 		var auto_day := SmaChallenges.unlock_day_for(challenge_id)
 		var lock_txt := I18n.t("challenges.lockedDual", {

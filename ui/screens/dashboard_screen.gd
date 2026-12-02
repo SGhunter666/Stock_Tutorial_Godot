@@ -53,7 +53,7 @@ func refresh(reason: String = "") -> void:
 		_scroll.set_deferred("scroll_vertical", 0)
 	if not game.last_close_recap.is_empty():
 		_body.add_child(_render_close_recap())
-	var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"))
+	var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"), _mobile_layout)
 	if mkt_evt_card != null:
 		_body.add_child(mkt_evt_card)
 	if not show_intro and not show_next_chapter:
@@ -109,11 +109,14 @@ func _render_header() -> void:
 	var header: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(10)
 	var title_box := SmaKit.vbox(0)
 	title_box.add_child(SmaKit.caption(I18n.t("dashboard.eyebrow")))
-	title_box.add_child(SmaKit.label("%s · %s" % [
-		I18n.t(greeting_key), game.display_player_name()], 22))
+	var greeting := SmaKit.label("%s · %s" % [I18n.t(greeting_key), game.display_player_name()], 22)
+	title_box.add_child(greeting)
 	title_box.add_child(SmaKit.muted(SmaCalendar.iso_date(game.get_day()), 12))
-	header.add_child(title_box)
-	if not _mobile_layout:
+	if _mobile_layout:
+		greeting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body.add_child(title_box)
+	else:
+		header.add_child(title_box)
 		header.add_child(SmaKit.hspacer())
 	var bsum: Dictionary = game.quant_bots_summary()
 	if int(bsum.get("count", 0)) > 0:
@@ -148,7 +151,7 @@ func _render_close_recap() -> Control:
 	var border_col := SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT
 	card.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border_col, 10, false))
-	var row := SmaKit.hbox(12)
+	var row: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(12)
 	var body := SmaKit.vbox(5)
 	card.add_child(body)
 	body.add_child(row)
@@ -178,7 +181,8 @@ func _render_close_recap() -> Control:
 		row.add_child(SmaKit.label(I18n.t("recap.dividend", {
 			"amount": SmaFormat.money(divs),
 		}), 11, SmaUiTheme.POSITIVE))
-	row.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		row.add_child(SmaKit.hspacer())
 	var now_r := int(r.get("rank", 1))
 	var prev_r := int(r.get("prevRank", now_r))
 	var delta_txt := "▲" if now_r < prev_r else ("▼" if now_r > prev_r else "•")
@@ -198,11 +202,12 @@ func _render_objective() -> Control:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
-	var head := SmaKit.hbox(8)
+	var head: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(8)
 	head.add_child(SmaKit.label(I18n.t(String(obj.get("actKey", "objective.act1"))),
 		11, SmaUiTheme.ACCENT))
 	head.add_child(SmaKit.label(String(obj.get("title", "")), 15))
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	var target_screen := String(obj.get("target", "academy"))
 	var jump := SmaKit.button(String(obj.get("button", I18n.t("objective.goAcademy"))), func():
 		var main := get_tree().get_first_node_in_group("main") as SmaMain
@@ -246,10 +251,11 @@ func _render_rivals() -> Control:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
-	var head := SmaKit.hbox(8)
+	var head: BoxContainer = SmaKit.vbox(3) if _mobile_layout else SmaKit.hbox(8)
 	head.add_child(SmaKit.label(I18n.t("rivals.title"), 15, SmaUiTheme.ACCENT))
 	head.add_child(SmaKit.muted(I18n.t("rivals.subtitle"), 11))
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	head.add_child(SmaKit.label(_seat_next_unlock_text(game.get_day()), 11, SmaUiTheme.INFO))
 	box.add_child(head)
 
@@ -305,7 +311,7 @@ func _render_rivals() -> Control:
 			else I18n.t(String(entry.get("nameKey", "")))
 		var meta_box := SmaKit.vbox(1)
 		meta_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var name_row := SmaKit.hbox(6)
+		var name_row: BoxContainer = SmaKit.vbox(1) if _mobile_layout else SmaKit.hbox(6)
 		name_row.add_child(SmaKit.label(trader_name, 13, name_col))
 		name_row.add_child(SmaKit.muted("· %s" % I18n.t(String(entry.get("styleKey", ""))), 11))
 		var status_key := String(entry.get("statusKey", ""))
@@ -333,7 +339,7 @@ func _render_rivals() -> Control:
 		var ret_pct := float(entry.get("returnPct", 0.0))
 		var today_pct := float(entry.get("todayPct", 0.0))
 		var stats_box := SmaKit.vbox(1)
-		stats_box.custom_minimum_size.x = 150
+		stats_box.custom_minimum_size.x = 0 if _mobile_layout else 150
 		var eq_lbl := SmaKit.label(SmaFormat.money(float(entry.get("equity", 0.0))), 13)
 		eq_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		stats_box.add_child(eq_lbl)
@@ -502,7 +508,7 @@ func _render_intro() -> Control:
 				picker.item_selected.connect(func(index): game.set_intro_exit_outcome(outcomes[index]))
 				exit_row.add_child(picker)
 			box.add_child(exit_row)
-	var actions := SmaKit.hbox(8)
+	var actions := SmaKit.flow(8)
 	var next_action: Button
 	if receipt.is_empty():
 		next_action = SmaKit.button(I18n.t("intro.openTrade"), _open_intro_trade, true)
@@ -542,7 +548,7 @@ func _edit_intro_plan() -> void:
 	dialog.ok_button_text = I18n.t("intro.savePlan")
 	dialog.get_cancel_button().text = I18n.t("start.cancel")
 	var form := SmaKit.vbox(8)
-	form.custom_minimum_size.x = 470
+	form.custom_minimum_size.x = 260 if _mobile_layout else 470
 	dialog.add_child(form)
 	var reason := LineEdit.new()
 	reason.max_length = 180

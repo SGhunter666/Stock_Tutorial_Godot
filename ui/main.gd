@@ -614,7 +614,8 @@ func _sync_compact_layout() -> void:
 		display = window.content_scale_size
 	var mobile := float(display.x) < MOBILE_WIDTH if display.x > 1 else size.x < MOBILE_WIDTH
 	var needs_native_scale := mobile and _current_screen in [
-		"trade", "portfolio", "options", "futures", "quant", "drill", "academy", "dashboard"]
+		"trade", "portfolio", "options", "futures", "quant", "drill", "academy", "dashboard",
+		"market", "screener", "news", "challenges", "history", "macro"]
 	if needs_native_scale and not _native_trade_scale:
 		_previous_scale_mode = window.content_scale_mode
 		_previous_scale_size = window.content_scale_size

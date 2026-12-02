@@ -3,8 +3,16 @@
 class_name SmaNewsScreen
 extends SmaScreen
 
+var _mobile_layout := false
 var _body: VBoxContainer
 var _filter := "all"
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if _mobile_layout != enabled:
+		_mobile_layout = enabled
+		if visible:
+			refresh("resize")
 
 
 func _build() -> void:
@@ -26,7 +34,7 @@ func refresh(_reason: String = "") -> void:
 	if game == null or not game.started:
 		return
 	_render_header()
-	var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"))
+	var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"), _mobile_layout)
 	if mkt_evt_card != null:
 		_body.add_child(mkt_evt_card)
 	_render_filters()
@@ -35,11 +43,12 @@ func refresh(_reason: String = "") -> void:
 	var items := _filtered_items(game.news_items())
 	if items.is_empty():
 		_render_empty()
-		return
 	var start := maxi(0, items.size() - 40)
 	for index in range(items.size() - 1, start - 1, -1):
 		_body.add_child(_news_card(items[index]))
 	_body.add_child(SmaKit.muted(I18n.t("news.disclaimer"), 10))
+	SmaKit.set_mobile_wrap(_body, _mobile_layout)
+	SmaKit.set_touch_targets(_body, _mobile_layout)
 
 
 func _filtered_items(items: Array) -> Array:
@@ -65,12 +74,13 @@ func _filtered_items(items: Array) -> Array:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(10)
 	var title_box := SmaKit.vbox(0)
 	title_box.add_child(SmaKit.label(I18n.t("news.title"), 20))
 	title_box.add_child(SmaKit.muted(I18n.t("news.subtitle"), 12))
 	header.add_child(title_box)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	var market_button := SmaKit.button(I18n.t("nav.market"), _go_market)
 	header.add_child(market_button)
 	_body.add_child(header)
@@ -115,7 +125,7 @@ func _render_corporate() -> void:
 		}), 11)
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		line.add_child(text)
-		var actions := SmaKit.hbox(6)
+		var actions := SmaKit.flow(6)
 		actions.add_child(SmaKit.button(I18n.t("dashboard.subscribe"), func():
 			game.subscribe_rights(String(offering["id"]))
 			refresh(), true))
@@ -126,10 +136,11 @@ func _render_corporate() -> void:
 		box.add_child(line)
 	for action in actions_rows:
 		var kind := String(action.get("type", ""))
-		var line := SmaKit.hbox(6)
+		var line: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(6)
 		line.add_child(SmaKit.label(I18n.t("corporate.type.%s" % kind), 11, SmaUiTheme.ACCENT))
 		line.add_child(SmaKit.label(String(action.get("ticker", "")), 11))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		if action.has("ratio"):
 			line.add_child(SmaKit.muted("×" + SmaFormat.num(float(action["ratio"]), 2), 10))
 		if action.has("dps"):
@@ -201,13 +212,14 @@ func _news_card(item: Dictionary) -> PanelContainer:
 	var card := SmaKit.card(10)
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
-	var meta := SmaKit.hbox(8)
+	var meta: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(8)
 	var kind := String(item.get("kind", "company"))
 	var kind_color := SmaUiTheme.ACCENT if kind == "macro" \
 		else (SmaUiTheme.INFO if kind == "earnings" else SmaUiTheme.WARNING)
 	meta.add_child(SmaKit.label(I18n.t("news.kind.%s" % kind), 10, kind_color))
 	meta.add_child(SmaKit.caption(SmaCalendar.iso_date(int(item.get("day", 0)))))
-	meta.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		meta.add_child(SmaKit.hspacer())
 	var pct := float(item.get("pct", 0.0))
 	meta.add_child(SmaKit.label(SmaFormat.pct(pct, 1), 11, SmaKit.value_color(pct)))
 	box.add_child(meta)

@@ -20,3 +20,8 @@ func run() -> void:
 	eq(rows.size(), 11, "all sectors appear once")
 	eq(rows.front()["sector"], "financials", "financials benefit from the high rate fixture")
 	eq(rows.back()["sector"], "realestate", "rate-sensitive real estate trails in the high rate fixture")
+	var inversions := 0
+	for day in 240:
+		if SmaMacro.yield_curve_points(SmaMacro.world(day, "sim-exchange-v1"))["inverted"]:
+			inversions += 1
+	check(inversions > 0 and inversions < 240, "the standard career seed exhibits both curve regimes")

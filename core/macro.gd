@@ -66,7 +66,10 @@ static func world(day: int, seed: String) -> Dictionary:
 		+ _wave(day, 90.0, phase + 0.4) * 2.0)
 	var yield2 := _round2(float(data["policyRate"]) + 0.15
 		+ _wave(day, 120.0, phase) * 0.1)
-	var yield10 := _round2(float(data["policyRate"]) + 0.55
+	# Tight rates and slowing activity can pull long-term yields below short rates.
+	var term_discount := maxf(0.0, float(data["policyRate"]) - 3.1) * 0.34 \
+		+ maxf(0.0, 1.7 - float(data["growth"])) * 0.25
+	var yield10 := _round2(float(data["policyRate"]) + 0.55 - term_discount
 		+ float(data["growth"]) * 0.18 - float(data["inflation"]) * 0.08
 		+ _wave(day, 180.0, phase + 0.9) * 0.12)
 	var curve := _round2(yield10 - yield2)

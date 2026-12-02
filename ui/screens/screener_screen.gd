@@ -205,6 +205,8 @@ func _populate_results() -> void:
 			"shown": rows.size(), "total": SmaCompanyCatalog.load_companies().size()})
 	if rows.is_empty():
 		_results_box.add_child(SmaKit.muted(I18n.t("screener.empty"), 12))
+		SmaKit.set_touch_targets(_body, _mobile_layout)
+		SmaKit.set_mobile_wrap(_body, _mobile_layout)
 		return
 	if not _mobile_layout:
 		_results_box.add_child(SmaKit.header_row(

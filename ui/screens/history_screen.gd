@@ -8,6 +8,7 @@ const TIMEFRAMES := ["1d", "1w", "1mo", "1y"]
 
 var _mobile_layout := false
 var _show_dca := false
+var _lab_mobile_layout := false
 var _list_scroll: ScrollContainer
 var _list_view: VBoxContainer
 var _lab_view: VBoxContainer
@@ -55,8 +56,6 @@ func set_mobile_layout(enabled: bool) -> void:
 	_mobile_layout = enabled
 	if _list_view == null or not visible:
 		return
-	if _scenario_id != "" and not _dataset.is_empty():
-		_build_lab()
 	refresh("resize")
 
 
@@ -90,7 +89,7 @@ func refresh(_reason: String = "") -> void:
 		return
 	_list_scroll.visible = false
 	_lab_scroll.visible = true
-	if _lab_view.get_child_count() == 0:
+	if _lab_view.get_child_count() == 0 or _lab_mobile_layout != _mobile_layout:
 		_build_lab()
 	_update_all()
 
@@ -221,6 +220,8 @@ func _start_scenario(scenario_id: String) -> void:
 # ---------------------------------------------------------------------------
 
 func _build_lab() -> void:
+	var qty := _qty.value if is_instance_valid(_qty) else 10.0
+	_lab_mobile_layout = _mobile_layout
 	SmaKit.clear_children(_lab_view)
 	var scenario := Game.history.scenario(_scenario_id)
 	var top := SmaKit.card(10)
@@ -389,7 +390,7 @@ func _build_lab() -> void:
 	_qty.min_value = 1
 	_qty.max_value = 1000000
 	_qty.step = 1
-	_qty.value = 10
+	_qty.value = qty
 	_qty.custom_minimum_size.x = 120
 	_qty.value_changed.connect(func(_value): _update_ticket_estimate())
 	qty_row.add_child(_qty)

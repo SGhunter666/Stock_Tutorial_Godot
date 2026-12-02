@@ -1376,7 +1376,8 @@ func _check_mobile_trading_desk(main: SmaMain, failures: Array[String]) -> void:
 		await get_tree().process_frame
 	if trade._book_card.get_global_rect().end.x > main.size.x + 1.0:
 		failures.append("390 px clipped the mobile order book")
-	for mobile_id in ["portfolio", "options", "futures", "quant", "drill", "academy", "dashboard"]:
+	for mobile_id in ["trade", "portfolio", "options", "futures", "quant", "drill", "academy", "dashboard",
+			"market", "screener", "news", "challenges", "history", "macro"]:
 		main.navigate(mobile_id)
 		for frame in 2:
 			await get_tree().process_frame
@@ -1395,6 +1396,14 @@ func _check_mobile_trading_desk(main: SmaMain, failures: Array[String]) -> void:
 			var mobile_fut: SmaFuturesScreen = mscreen
 			if mobile_fut._submit_button != null and mobile_fut._submit_button.get_global_rect().end.x > main.size.x + 1.0:
 				failures.append("390 px clipped the futures order button")
+		_check_mobile_width(mscreen, main.size.x, mobile_id, failures)
+		if mobile_id == "history":
+			var history_screen := mscreen as SmaHistoryScreen
+			await history_screen._start_scenario("2008-crisis")
+			for frame in 3:
+				await get_tree().process_frame
+			_check_mobile_width(history_screen, main.size.x, "history trading lab", failures)
+			history_screen._back_to_list()
 	main.open_ticker("APLA")
 	window.size = Vector2i(1440, 900)
 	for frame in 3:
@@ -1404,6 +1413,21 @@ func _check_mobile_trading_desk(main: SmaMain, failures: Array[String]) -> void:
 		failures.append("wide layout did not restore both columns and retain the drafted order")
 	window.size = original_size
 	window.content_scale_factor = original_scale
+
+
+func _check_mobile_width(screen: Control, viewport_width: float, label: String, failures: Array[String]) -> void:
+	var widest: Control
+	var end := viewport_width + 1.0
+	for child: Control in screen.find_children("*", "Control", true, false):
+		if not child.is_visible_in_tree() or not (child is Container or child is BaseButton):
+			continue
+		var right := child.get_global_rect().end.x
+		if right > end:
+			end = right
+			widest = child
+	if widest != null:
+		failures.append("390 px overflow on %s: %s reaches x=%.1f, viewport ends at %.1f"
+			% [label, str(screen.get_path_to(widest)), end, viewport_width])
 
 
 func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:

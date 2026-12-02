@@ -25,6 +25,7 @@ var _drill_header_btn: Button
 var _retry_unit := ""
 var _mobile_layout := false
 var _body_split: BoxContainer
+var _subtitle: Label
 var _left_card: PanelContainer
 
 
@@ -37,9 +38,15 @@ func set_mobile_layout(enabled: bool) -> void:
 	if _left_card != null:
 		_left_card.custom_minimum_size = Vector2(0, 180) if enabled else Vector2(300, 0)
 		_left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_BEGIN
+	_sync_title_wrap()
 	if built:
 		SmaKit.set_touch_targets(self, enabled)
 		SmaKit.set_mobile_wrap(self, enabled)
+
+
+func _sync_title_wrap() -> void:
+	if _subtitle != null:
+		_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _mobile_layout else TextServer.AUTOWRAP_OFF
 
 
 func _build() -> void:
@@ -53,7 +60,9 @@ func _build() -> void:
 	var title_box := SmaKit.vbox(2)
 	title_box.add_child(SmaKit.caption(I18n.t("academy.courseEyebrow")))
 	title_box.add_child(SmaKit.title(I18n.t("academy.title"), 22))
-	title_box.add_child(SmaKit.muted(I18n.t("academy.subtitle"), 12))
+	_subtitle = SmaKit.muted(I18n.t("academy.subtitle"), 12)
+	title_box.add_child(_subtitle)
+	_sync_title_wrap()
 	header.add_child(title_box)
 	var level_box := SmaKit.vbox(1)
 	level_box.add_child(SmaKit.caption(I18n.t("academy.levelLabel")))
@@ -99,6 +108,8 @@ func refresh(_reason: String = "") -> void:
 	_refresh_header()
 	_refresh_unit_list()
 	_render_unit()
+	SmaKit.set_touch_targets(self, _mobile_layout)
+	SmaKit.set_mobile_wrap(self, _mobile_layout)
 
 
 func on_tick() -> void:
@@ -341,7 +352,7 @@ func _render_branch_banner(entry: Dictionary) -> void:
 	var card := SmaKit.card(10)
 	var box := SmaKit.vbox(3)
 	card.add_child(box)
-	var row := SmaKit.hbox(8)
+	var row: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(8)
 	row.add_child(SmaKit.label(I18n.t(String(branch["nameKey"])), 13, SmaUiTheme.ACCENT))
 	row.add_child(SmaKit.hspacer())
 	row.add_child(SmaKit.caption(I18n.t("branches.career")))

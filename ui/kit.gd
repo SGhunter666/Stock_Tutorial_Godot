@@ -356,7 +356,7 @@ static func format_candle_catalysts(state: Dictionary, ticker: String) -> Dictio
 
 ## Builds the interactive High-Stakes Market Event Decision Card (IPO,
 ## Earnings Call Q&A, FOMC Rate Night) shared by Dashboard and News screens.
-static func build_market_event_card(game_ref: Variant, on_resolved: Callable) -> Control:
+static func build_market_event_card(game_ref: Variant, on_resolved: Callable, mobile: bool = false) -> Control:
 	if game_ref == null or not game_ref.started:
 		return null
 	var evt: Dictionary = game_ref.active_market_event()
@@ -373,13 +373,17 @@ static func build_market_event_card(game_ref: Variant, on_resolved: Callable) ->
 	var box := vbox(7)
 	card.add_child(box)
 
-	var head := hbox(8)
+	var head: BoxContainer = vbox(3) if mobile else hbox(8)
 	head.add_child(label(I18n.t("events.kind.%s" % kind), 11, SmaUiTheme.GOLD))
-	head.add_child(label(I18n.t(String(evt.get("titleKey", "")), {
+	var title_label := label(I18n.t(String(evt.get("titleKey", "")), {
 		"ticker": String(evt.get("ticker", "")),
 		"issuer": String(evt.get("issuer", "")),
-	}), 15))
-	head.add_child(hspacer())
+	}), 15)
+	if mobile:
+		title_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(title_label)
+	if not mobile:
+		head.add_child(hspacer())
 	var status_txt := I18n.t("events.statusDone") if resolved else I18n.t("events.statusLive", {
 		"days": maxi(1, int(evt.get("expiresDay", 0)) - int(evt.get("day", 0)) + 1),
 	})

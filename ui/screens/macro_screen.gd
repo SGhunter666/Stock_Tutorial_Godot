@@ -180,7 +180,11 @@ func _render_sectors(world: Dictionary) -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("macroPage.sectorTitle"), 15))
 	box.add_child(SmaKit.muted(I18n.t("macroPage.sectorNote"), 11))
-	for row: Dictionary in SmaMacro.regime_sector_tilt(world):
+	var economy := world.duplicate()
+	var oil := SmaCommodities.definition("oil")
+	var oil_price := SmaCommodities.price(oil, game.get_day(), String(Game.exchange.state["seed"]), world)
+	economy["energy"] = (oil_price / float(oil["base"]) - 1.0) * 10.0
+	for row: Dictionary in SmaMacro.regime_sector_tilt(economy):
 		var sector: String = row["sector"]
 		var sign := SmaFormat.num(float(row["score"]), 2)
 		if float(row["score"]) > 0.0:
