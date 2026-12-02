@@ -456,3 +456,37 @@ static func next_for_ticker(ticker: String, day: int) -> Dictionary:
 				"periodLabel": SmaFundamentals.period_label(quarter),
 			}
 	return {}
+
+
+## Normalized ATM straddle cost for an expiry just after the report.
+static func implied_move_pct(company: Dictionary, days_to_report: int, day: int = 0,
+		seed_text: String = "sim-exchange-v1") -> Dictionary:
+	var days := maxi(0, days_to_report)
+	var symbol := String(company.get("ticker", company.get("symbol", ""))).to_upper()
+	var volatility := float(company.get("volatility", SmaOptions.annual_volatility(company)))
+	if not is_finite(volatility) or volatility <= 0.0:
+		volatility = SmaOptions.annual_volatility(company)
+	volatility = clampf(volatility if is_finite(volatility) else 0.30, 0.05, 2.0)
+	var ramp := pow(clampf((11.0 - days) / 10.0, 0.0, 1.0), 1.35)
+	var params := {"spot": 100.0, "strike": 100.0, "vol": volatility * (1.0 + 0.58 * ramp),
+		"years": (days + 1.0) / SmaOptions.TRADING_DAYS, "rate": 0.0, "type": "call"}
+	var move := float(SmaOptions.black_scholes(params)["price"])
+	params["type"] = "put"
+	move += float(SmaOptions.black_scholes(params)["price"])
+	var avg := 0.0
+	var count := 0
+	var last_quarter := SmaFundamentals.latest_quarter(day, symbol)
+	for offset in 4:
+		var event := historical_event(symbol, last_quarter - offset, seed_text)
+		if not event.is_empty():
+			avg += absf(float(event["pct"]))
+			count += 1
+	avg /= maxi(1, count)
+	var pricing := "fair"
+	if count > 0:
+		if move > avg * 1.2:
+			pricing = "rich"
+		elif move < avg * 0.8:
+			pricing = "cheap"
+	return {"impliedPct": move, "avgHistoricalMovePct": avg, "pricing": pricing,
+		"historicalCount": count}

@@ -277,3 +277,18 @@ func run() -> void:
 	check(bool(fl_res["ok"]), "settles flash trainer choice cleanly")
 	eq(int(fl_res["stats"]["played"]), 1, "increments played count")
 	check(int(fl_res["xp"]) >= 8, "awards Academy XP without modifying cash")
+
+	describe("real history blind chart")
+	var history_data := SmaHistoryService.new().load_dataset("2020-covid")
+	var historical := SmaFlashTrainer.generate_history_round(history_data, "2020-covid", "blind", 7)
+	check(historical.get("ok", false), "bundled data produces a real blind round")
+	eq(SmaFlashTrainer.generate_history_round(history_data, "2020-covid", "blind", 7),
+		historical, "same seed generates the same historical round")
+	eq(historical["source"], "history", "history rounds identify the source")
+	eq(historical["visibleBars"].size(), 40, "history round shows forty bars")
+	eq(historical["futureBars"].size(), 15, "history round conceals fifteen bars")
+	eq(historical["visibleBars"][0]["d"], "T-39", "start date is masked")
+	eq(historical["visibleBars"][-1]["d"], "T-00", "decision date is masked")
+	eq(historical["futureBars"][-1]["d"], "T+15", "final date is masked")
+	eq(historical["futureBars"][-1]["realDate"], historical["periodEnd"], "reveal retains source date")
+	eq(SmaFlashTrainer.settle(historical, "long", {})["stats"]["played"], 1, "standard scoring accepts history")

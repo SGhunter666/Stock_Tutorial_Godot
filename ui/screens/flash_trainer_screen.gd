@@ -17,6 +17,11 @@ var _reveal_detail: Label
 var _skip_btn: Button
 var _next_btn: Button
 var _jump_btn: Button
+var _history_jump: Button
+var _source_picker: OptionButton
+var _scenario_picker: OptionButton
+var _scenario_id := ""
+var _scenario_ids: Array[String] = []
 
 var _round: Dictionary = {}
 var _phase := "decide" # "decide" | "animating" | "done"
@@ -47,6 +52,25 @@ func _build() -> void:
 	stats_box.add_child(_stats_label)
 	head.add_child(stats_box)
 	root.add_child(head)
+	var modes := SmaKit.flow(8)
+	_source_picker = OptionButton.new()
+	_source_picker.add_item(I18n.t("flash.sourceSim"))
+	_source_picker.add_item(I18n.t("flash.sourceHistory"))
+	_scenario_picker = OptionButton.new()
+	for entry: Dictionary in game.history.scenarios():
+		_scenario_ids.append(entry["id"])
+		_scenario_picker.add_item(I18n.t(entry["titleKey"]))
+	_scenario_picker.hide()
+	_source_picker.item_selected.connect(func(index: int):
+		_scenario_picker.visible = index == 1
+		_scenario_id = _scenario_ids[_scenario_picker.selected] if index == 1 else ""
+		_start_new_round())
+	_scenario_picker.item_selected.connect(func(index: int):
+		_scenario_id = _scenario_ids[index]
+		_start_new_round())
+	modes.add_child(_source_picker)
+	modes.add_child(_scenario_picker)
+	root.add_child(modes)
 
 	var chart_card := SmaKit.card(10)
 	chart_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -74,6 +98,7 @@ func _build() -> void:
 	_chart = SmaCandleChart.new()
 	_chart.custom_minimum_size = Vector2(560, 380)
 	_chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_chart.allow_price_actions = false
 	_chart.subpane_mode = "macd"
 	_chart.show_ma = true
 	chart_wrap.add_child(_chart)
@@ -117,6 +142,13 @@ func _build() -> void:
 	nav_row.add_child(_skip_btn)
 	nav_row.add_child(_next_btn)
 	nav_row.add_child(_jump_btn)
+	_history_jump = SmaKit.button(I18n.t("flash.openHistory"), func():
+		var main := get_tree().get_first_node_in_group("main")
+		if main == null:
+			return
+		main.navigate("history")
+		main._screens["history"].open_scenario_ticker(_round["scenarioId"], _round["ticker"]))
+	nav_row.add_child(_history_jump)
 	nav_row.add_child(SmaKit.hspacer())
 	nav_row.add_child(SmaKit.caption(I18n.t("flash.keysHint")))
 	_reveal_box.add_child(nav_row)
@@ -193,12 +225,16 @@ func _update_stats_header() -> void:
 func _start_new_round() -> void:
 	if game == null or not game.started:
 		return
-	_round = game.flash_trainer_next_round()
+	_round = game.flash_trainer_next_round(0, _scenario_id)
 	_last_result = {}
 	_phase = "decide"
 	_reveal_idx = 0
 	_anim_accum = 0.0
 	if not bool(_round.get("ok", false)):
+		_round_title.text = I18n.t("flash.unavailable")
+		_action_box.hide()
+		_reveal_box.hide()
+		_chart.set_candles([], "1D")
 		return
 	_round_title.text = I18n.t("flash.maskedTitle", {
 		"code": String(_round["mysteryCode"]),
@@ -207,7 +243,7 @@ func _start_new_round() -> void:
 	_action_box.visible = true
 	_reveal_box.visible = false
 	_chart.set_rr_plan({})
-	_chart.set_price_lines([{"price": float(_round["entryPrice"]), "label": "ENTRY", "color": SmaUiTheme.GOLD}])
+	_chart.set_price_lines([{"price": float(_round["entryPrice"]), "label": I18n.t("flash.entry"), "color": SmaUiTheme.GOLD}])
 	_render_chart_slice(0)
 	_update_stats_header()
 
@@ -218,6 +254,10 @@ func _render_chart_slice(future_count: int) -> void:
 	var combined: Array = vis.duplicate()
 	for i in mini(future_count, fut.size()):
 		combined.append(fut[i])
+	if _phase == "done" and _round.get("source") == "history":
+		combined = combined.duplicate(true)
+		for bar: Dictionary in combined:
+			bar["d"] = bar["realDate"]
 	_chart.visible_count = maxi(44, combined.size())
 	var label := String(_round.get("mysteryCode", "MYSTERY"))
 	if _phase == "done":
@@ -229,7 +269,7 @@ func _render_chart_slice(future_count: int) -> void:
 
 
 func _choose(choice: String) -> void:
-	if _phase != "decide" or _round.is_empty():
+	if _phase != "decide" or not _round.get("ok", false):
 		return
 	_last_result = game.flash_trainer_submit(_round, choice)
 	_phase = "animating"
@@ -240,6 +280,7 @@ func _choose(choice: String) -> void:
 	_skip_btn.visible = true
 	_next_btn.visible = false
 	_jump_btn.visible = false
+	_history_jump.visible = false
 	_verdict_label.text = I18n.t("flash.revealing")
 	_verdict_label.add_theme_color_override("font_color", SmaUiTheme.ACCENT)
 	_reveal_detail.text = ""
@@ -257,7 +298,9 @@ func _finish_reveal_now() -> void:
 	_render_chart_slice(fut.size())
 	_skip_btn.visible = false
 	_next_btn.visible = true
-	_jump_btn.visible = true
+	var historical: bool = _round.get("source") == "history"
+	_jump_btn.visible = not historical or not SmaCompanyCatalog.get_company(_round["ticker"]).is_empty()
+	_history_jump.visible = historical
 	var tone := String(_last_result.get("tone", "neutral"))
 	var col := SmaUiTheme.POSITIVE if tone == "win" else (SmaUiTheme.NEGATIVE if tone == "loss" else SmaUiTheme.GOLD)
 	_verdict_label.text = "%s · %s (%+d pts · +%d XP)" % [
@@ -275,5 +318,10 @@ func _finish_reveal_now() -> void:
 		"maxUp": SmaFormat.pct(float(_round["maxUpPct"]), 1),
 		"maxDn": SmaFormat.pct(float(_round["maxDownPct"]), 1),
 	})
+	if historical:
+		var entry: Dictionary = game.history.scenario(_round["scenarioId"])
+		_reveal_detail.text += "\n" + I18n.t("flash.historyReveal", {
+			"ticker": _round["ticker"], "scenario": I18n.t(entry["titleKey"]),
+			"start": _round["periodStart"], "end": _round["periodEnd"]})
 	_round_title.text = "%s · %s" % [String(_round["ticker"]), String(_round["companyName"])]
 	_update_stats_header()

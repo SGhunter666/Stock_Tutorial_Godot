@@ -74,6 +74,47 @@ static func generate_round(companies: Dictionary, seed_text: String, round_index
 			"realDate": String(raw.get("d", "")),
 		})
 
+	var meta: Dictionary = comp.get("company", {})
+	if meta.is_empty():
+		meta = SmaCompanyCatalog.get_company(tk)
+	if meta.is_empty():
+		meta = comp
+	return _round_payload(visible, future, tk, meta, round_index, pick_idx)
+
+
+static func generate_history_round(dataset: Dictionary, scenario_id: String, seed_text: String,
+		round_index: int) -> Dictionary:
+	var candidates: Array = []
+	for ticker: Dictionary in dataset.get("tickers", []):
+		if ticker.get("bars", []).size() >= VISIBLE_BARS + FUTURE_BARS:
+			candidates.append(ticker)
+	if candidates.is_empty():
+		return {"ok": false}
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary): return String(a["symbol"]) < String(b["symbol"]))
+	var rng := SmaRng.new("%s|flash-history|%s|%d" % [seed_text, scenario_id, round_index])
+	var pick_idx := int(rng.next() * candidates.size()) % candidates.size()
+	var selected: Dictionary = candidates[pick_idx]
+	var bars: Array = selected["bars"]
+	var start := int(rng.next() * (bars.size() - VISIBLE_BARS - FUTURE_BARS + 1))
+	var visible: Array = []
+	var future: Array = []
+	for index in VISIBLE_BARS + FUTURE_BARS:
+		var raw: Array = bars[start + index]
+		var label := "T-%02d" % (VISIBLE_BARS - 1 - index) if index < VISIBLE_BARS else "T+%02d" % (index - VISIBLE_BARS + 1)
+		var bar := {"d": label, "realDate": String(raw[0]), "o": float(raw[1]), "h": float(raw[2]),
+			"l": float(raw[3]), "c": float(raw[4]), "v": int(raw[5])}
+		if index < VISIBLE_BARS:
+			visible.append(bar)
+		else:
+			future.append(bar)
+	var result := _round_payload(visible, future, selected["symbol"], selected, round_index, pick_idx)
+	result.merge({"source": "history", "scenarioId": scenario_id, "periodStart": result["startDate"],
+		"periodEnd": result["endDate"]})
+	return result
+
+
+static func _round_payload(visible: Array, future: Array, tk: String, meta: Dictionary,
+		round_index: int, pick_idx: int) -> Dictionary:
 	var entry_px := float(visible[visible.size() - 1]["c"])
 	var exit_px := float(future[future.size() - 1]["c"])
 	var raw_ret := ((exit_px - entry_px) / maxf(0.01, entry_px)) * 100.0
@@ -86,16 +127,13 @@ static func generate_round(companies: Dictionary, seed_text: String, round_index
 		max_dn = minf(max_dn, lo_pct)
 
 	var mystery_code := "MYSTERY #%04d" % ((round_index * 7919 + pick_idx * 131 + 1042) % 9000 + 1000)
-	var meta: Dictionary = comp.get("company", {})
-	if meta.is_empty():
-		meta = SmaCompanyCatalog.get_company(tk)
 	return {
 		"ok": true,
 		"roundIndex": round_index,
 		"mysteryCode": mystery_code,
 		"ticker": tk,
-		"companyName": String(meta.get("name", comp.get("name", tk))),
-		"sector": String(meta.get("sector", comp.get("sector", ""))),
+		"companyName": String(meta.get("name", tk)),
+		"sector": String(meta.get("sector", "")),
 		"startDate": String(visible[0]["realDate"]),
 		"decisionDate": String(visible[visible.size() - 1]["realDate"]),
 		"endDate": String(future[future.size() - 1]["realDate"]),

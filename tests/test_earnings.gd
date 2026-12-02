@@ -167,3 +167,14 @@ func run() -> void:
 	eq(String(r_turn["template"]), "earningsMiss", "headline EPS miss detected")
 	eq(String(r_turn["reactionReason"]), "badNewsPricedIn", "bad-news-priced-in attribution")
 	check(float(r_turn["impact"]) > 0.0, "stock rallies when turnaround guidance overrides EPS miss")
+
+	describe("ATM earnings straddle")
+	var estimate := SmaEarnings.implied_move_pct(SmaCompanyCatalog.get_company("APLA"), 3)
+	check(is_finite(estimate["impliedPct"]) and float(estimate["impliedPct"]) > 0.0,
+		"ATM straddle gives a positive finite implied move")
+	eq(estimate["historicalCount"], 4, "uses four released events")
+	check(estimate["pricing"] in ["rich", "cheap", "fair"], "pricing is classified")
+	var rich := SmaEarnings.implied_move_pct({"ticker": "APLA", "volatility": 2.0}, 4)
+	var cheap := SmaEarnings.implied_move_pct({"ticker": "APLA", "volatility": 0.05}, 0)
+	eq(rich["pricing"], "rich", "high straddle premium is rich")
+	eq(cheap["pricing"], "cheap", "low straddle premium is cheap")

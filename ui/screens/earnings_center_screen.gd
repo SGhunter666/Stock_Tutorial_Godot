@@ -141,6 +141,19 @@ func _render_research() -> void:
 	box.add_child(controls)
 	_research_quote = SmaKit.muted("")
 	box.add_child(_research_quote)
+	var day: int = game.get_day()
+	var next := SmaEarnings.next_for_ticker(_selected_ticker, day)
+	if not next.is_empty():
+		var estimate := SmaEarnings.implied_move_pct(companies[_selected_ticker], int(next["daysUntil"]),
+			day, String(game.exchange.state["seed"]))
+		var text := SmaKit.muted(I18n.t("earnings.impliedCompare", {
+			"implied": SmaFormat.pct_plain(estimate["impliedPct"], 1),
+			"actual": SmaFormat.pct_plain(estimate["avgHistoricalMovePct"], 1),
+			"pricing": I18n.t("earnings.implied." + String(estimate["pricing"])),
+		}), 11)
+		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(text)
+		box.add_child(SmaKit.button(I18n.t("earnings.practiceOptions"), _go_options))
 	var latest_ev := _latest_earnings_for(_selected_ticker)
 	if not latest_ev.is_empty():
 		var reason := String(latest_ev.get("reactionReason", "inlineDigest"))
@@ -353,3 +366,9 @@ func _go_trade() -> void:
 	var main := get_tree().get_first_node_in_group("main")
 	if main != null and main.has_method("open_ticker"):
 		main.open_ticker(_selected_ticker)
+
+
+func _go_options() -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main != null:
+		main.open_ticker(_selected_ticker, "options")

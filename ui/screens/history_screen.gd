@@ -185,6 +185,14 @@ func _scenario_card(entry: Dictionary) -> Control:
 	return card
 
 
+func open_scenario_ticker(scenario_id: String, ticker: String) -> void:
+	if _scenario_id != scenario_id:
+		await _start_scenario(scenario_id)
+	if _scenario_id == scenario_id and not SmaHistoryService.ticker_data(_dataset, ticker).is_empty():
+		_selected_symbol = ticker
+		_update_all()
+
+
 func _start_scenario(scenario_id: String) -> void:
 	if _loading_id != "":
 		return

@@ -1382,13 +1382,15 @@ func flash_trainer_stats() -> Dictionary:
 	return SmaFlashTrainer.normalize_stats(milestones.get("flashTrainer", {}))
 
 
-func flash_trainer_next_round(round_offset: int = 0) -> Dictionary:
+func flash_trainer_next_round(round_offset: int = 0, scenario_id: String = "") -> Dictionary:
 	if exchange == null:
 		return {"ok": false}
 	var stats := flash_trainer_stats()
 	var seed_txt := String(exchange.state.get("seed", "sma-seed"))
-	return SmaFlashTrainer.generate_round(exchange.state.get("companies", {}),
-		seed_txt, int(stats["roundIndex"]) + round_offset)
+	var index := int(stats["roundIndex"]) + round_offset
+	if not scenario_id.is_empty():
+		return SmaFlashTrainer.generate_history_round(history.load_dataset(scenario_id), scenario_id, seed_txt, index)
+	return SmaFlashTrainer.generate_round(exchange.state.get("companies", {}), seed_txt, index)
 
 
 func flash_trainer_submit(round_data: Dictionary, choice: String) -> Dictionary:
