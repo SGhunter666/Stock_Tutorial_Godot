@@ -214,3 +214,32 @@ func _short_and_dca() -> void:
 	approx(float(dca["dcaReturnPct"]), (0.8 + 1.6 + 1.0) / 3.0 * 100.0 - 100.0, 0.0001,
 		"equal cash installments buy more shares at the dip")
 	check(float(dca["dcaReturnPct"]) > float(curve["reference"].back()), "DCA wins in dip and recovery fixture")
+
+	# Short proceeds and 50% short collateral stay locked and cannot fund new longs.
+	var lock_service := SmaHistoryService.new()
+	var lock_run := lock_service.ensure_run(id, dataset)
+	var s0 := String(dataset["tickers"][0]["symbol"])
+	var s1 := String(dataset["tickers"][1]["symbol"])
+	var p0 := float(SmaHistoryService.quote_at_tick(dataset, s0, int(lock_run["dayIndex"]), int(lock_run["tick"]))["last"])
+	var p1 := float(SmaHistoryService.quote_at_tick(dataset, s1, int(lock_run["dayIndex"]), int(lock_run["tick"]))["last"])
+	var short_qty := int(floor(15000.0 / p0))
+	check(lock_service.trade(id, dataset, {"symbol": s0, "side": "short", "qty": short_qty})["ok"],
+		"large short within 50% margin opens")
+	check(lock_service.available_cash(id, dataset) < 3000.0,
+		"short proceeds and 50% collateral are locked out of available cash")
+	var overbuy_qty := int(ceil(5000.0 / p1))
+	eq(lock_service.trade(id, dataset, {"symbol": s1, "side": "buy", "qty": overbuy_qty})["error"],
+		"history.insufficientCash", "locked short proceeds cannot be spent to buy another ticker")
+	var small_buy := maxi(1, int(floor(1000.0 / p1)))
+	check(lock_service.trade(id, dataset, {"symbol": s1, "side": "buy", "qty": small_buy})["ok"],
+		"remaining free cash can still buy another ticker")
+
+	# Long exposure also consumes 50% margin when opening a short on another ticker.
+	var pair_service := SmaHistoryService.new()
+	pair_service.ensure_run(id, dataset)
+	var buy_qty := int(floor(9500.0 / p0))
+	check(pair_service.trade(id, dataset, {"symbol": s0, "side": "buy", "qty": buy_qty})["ok"],
+		"near-full cash long opens")
+	var oversize_short := int(ceil(15000.0 / p1))
+	eq(pair_service.trade(id, dataset, {"symbol": s1, "side": "short", "qty": oversize_short})["error"],
+		"history.shortMargin", "long margin requirement caps additional shorting")

@@ -15,6 +15,7 @@ signal order_cancel_requested(order_id: String)
 const MA_PERIODS := [5, 10, 20, 60]
 const VMA_PERIOD := 5
 const BOLL_PERIOD := 20
+const VWAP_COLOR := Color("#f3bb56")
 const MIN_VISIBLE := 20
 const MAX_VISIBLE := 250
 const DEFAULT_VISIBLE := 60
@@ -94,6 +95,7 @@ var _macd_dif: Array = []
 var _macd_dea: Array = []
 var _macd_hist: Array = []
 var _rsi_cache: Array = []
+var _vwap_cache: Array[float] = []
 
 
 func _init() -> void:
@@ -340,6 +342,7 @@ func _ensure_series_cache() -> void:
 	_macd_dea.clear()
 	_macd_hist.clear()
 	_rsi_cache.clear()
+	_vwap_cache.clear()
 	if candles.is_empty():
 		return
 	for period in MA_PERIODS:
@@ -354,6 +357,8 @@ func _ensure_series_cache() -> void:
 	_macd_dea = macd["dea"]
 	_macd_hist = macd["hist"]
 	_rsi_cache = SmaIndicators.rsi_series(closes, 14)
+	if timeframe in ["1m", "5m", "15m"]:
+		_vwap_cache = SmaIndicators.session_vwap(candles)
 
 
 func _compute_bollinger() -> void:
@@ -738,15 +743,15 @@ func _draw_user_hlines() -> void:
 
 
 func _draw_vwap() -> void:
-	var vwap := SmaIndicators.session_vwap(candles)
-	var tint := Color("#f3bb56")
+	if _vwap_cache.size() != candles.size():
+		return
 	for i in range(1, _visible.size()):
 		var index := _visible_start + i
-		if _visible[i]["d"] != _visible[i - 1]["d"] or is_nan(vwap[index]) or is_nan(vwap[index - 1]):
+		if _visible[i]["d"] != _visible[i - 1]["d"] or is_nan(_vwap_cache[index]) or is_nan(_vwap_cache[index - 1]):
 			continue
-		var left := Vector2(_left + (i - 0.5) * _slot, _price_y(vwap[index - 1]))
-		var right := Vector2(_left + (i + 0.5) * _slot, _price_y(vwap[index]))
-		_draw_clipped_price_segment(left, right, tint)
+		var left := Vector2(_left + (i - 0.5) * _slot, _price_y(_vwap_cache[index - 1]))
+		var right := Vector2(_left + (i + 0.5) * _slot, _price_y(_vwap_cache[index]))
+		_draw_clipped_price_segment(left, right, VWAP_COLOR)
 
 
 func _draw_trendlines() -> void:
@@ -1137,6 +1142,10 @@ func _draw_legend(start: int) -> void:
 func _draw_ma_legend(abs_index: int, y: float) -> void:
 	var colors := [SmaUiTheme.ACCENT, SmaUiTheme.WARNING, SmaUiTheme.INFO, Color("#a78bfa")]
 	var x := _left
+	if show_vwap and timeframe in ["1m", "5m", "15m"] and abs_index < _vwap_cache.size():
+		var vwap_value := _vwap_cache[abs_index]
+		if not is_nan(vwap_value):
+			x = _draw_metric(x, y, "VWAP ", SmaFormat.num(vwap_value, 2), VWAP_COLOR, 10)
 	if show_ma:
 		for index in MA_PERIODS.size():
 			var period: int = MA_PERIODS[index]

@@ -470,14 +470,16 @@ func trade(scenario_id: String, dataset: Dictionary, payload: Dictionary) -> Dic
 		if other.has(symbol):
 			return {"ok": false, "error": "history.oppositePosition"}
 		if is_short:
+			var long_margin := _book_value(account["positions"], dataset, int(run_data["dayIndex"]), tick) * 0.5
 			var collateral := _book_value(book, dataset, int(run_data["dayIndex"]), tick) * 0.5
-			if equity(scenario_id, dataset) - collateral + 1e-9 < gross * 0.5 + fee:
+			if equity(scenario_id, dataset) - long_margin - collateral + 1e-9 < gross * 0.5 + fee:
 				return {"ok": false, "error": "history.shortMargin"}
 			# Net proceeds per share include opening commissions, as long cost basis does.
 			position["avgPrice"] = (float(position.get("avgPrice", 0.0)) * held + gross - fee) / (held + qty)
 			cash_change = gross - fee
 		else:
-			if gross + fee > float(account["cash"]) + 1e-9:
+			var locked_short := _book_value(account["shorts"], dataset, int(run_data["dayIndex"]), tick) * 1.5
+			if gross + fee > float(account["cash"]) - locked_short + 1e-9:
 				return {"ok": false, "error": "history.insufficientCash"}
 			position["costBasis"] = float(position.get("costBasis", 0.0)) + gross + fee
 			cash_change = -gross - fee
@@ -525,6 +527,15 @@ func equity(scenario_id: String, dataset: Dictionary) -> float:
 	var value := float(account["cash"]) + _book_value(account["positions"], dataset, day, tick)
 	value -= _book_value(account["shorts"], dataset, day, tick)
 	return SmaFormat.round_to(value, 2)
+
+
+func available_cash(scenario_id: String, dataset: Dictionary) -> float:
+	var run_data := ensure_run(scenario_id, dataset)
+	var account: Dictionary = run_data["account"]
+	var day := int(run_data["dayIndex"])
+	var tick := int(run_data["tick"])
+	var locked_short := _book_value(account["shorts"], dataset, day, tick) * 1.5
+	return maxf(0.0, SmaFormat.round_to(float(account["cash"]) - locked_short, 2))
 
 
 func _book_value(book: Dictionary, dataset: Dictionary, day: int, tick: int) -> float:
@@ -577,6 +588,7 @@ func summary(scenario_id: String, dataset: Dictionary) -> Dictionary:
 				wins += 1
 	return {
 		"equity": current_equity, "cash": float(account["cash"]),
+		"availableCash": available_cash(scenario_id, dataset),
 		"initialCash": initial, "returnPct": return_pct,
 		"benchmarkPct": benchmark_pct, "maxDrawdown": max_drawdown,
 		"alphaPct": return_pct - benchmark_pct,

@@ -862,6 +862,15 @@ func _ready() -> void:
 	var saved_drawings := Game.chart_drawings_for("APLA").duplicate(true)
 	if saved_drawings.get("trendlines", []).size() != 1:
 		failures.append("two chart clicks did not produce one persisted trend line")
+	drawing_chart.set_vwap(true)
+	drawing_chart._ensure_series_cache()
+	if drawing_chart._vwap_cache.size() != drawing_chart.candles.size():
+		failures.append("intraday candle chart did not populate cached VWAP series")
+	var rate_chart := SmaLineChart.new()
+	rate_chart.set_series([3.5], SmaUiTheme.ACCENT, "rate", "2026-01-01", "2026-01-01")
+	if SmaLineChart._drawable_series(rate_chart.values).size() != 2 or rate_chart._format(3.5) != "3.5%":
+		failures.append("line chart single-point rate baseline formatting broke")
+	rate_chart.free()
 	main.navigate("dashboard")
 	var save_ok := Game.save_game(false)
 	if not save_ok:

@@ -64,9 +64,15 @@ func set_zero_line(enabled: bool) -> void:
 func _format(value: float) -> String:
 	if format_mode == "pct":
 		return SmaFormat.pct(value, 1)
+	if format_mode == "rate":
+		return SmaFormat.num(value, 1) + "%"
 	if format_mode == "number":
 		return SmaFormat.num(value, 2)
 	return SmaFormat.compact(value)
+
+
+static func _drawable_series(series: Array) -> Array:
+	return [series[0], series[0]] if series.size() == 1 else series
 
 
 func _format_axis(value: float, other: float) -> String:
@@ -95,29 +101,32 @@ func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), Color("#04070e"))
 	draw_rect(Rect2(2, 2, maxf(0.0, size.x - 4.0), maxf(0.0, size.y - 4.0)), Color("#2b456b"))
 	draw_rect(Rect2(4, 4, maxf(0.0, size.x - 8.0), maxf(0.0, size.y - 8.0)), SmaUiTheme.CRT_BG)
-	if values.size() < 2:
+	if values.is_empty():
 		return
+	var plot_values := _drawable_series(values)
+	var first_overlay := _drawable_series(overlay_values)
+	var second_overlay := _drawable_series(second_overlay_values)
 	var font := SmaUiTheme.pixel_font_10()
 	var axis_col := Color("#88a8cc")
 	var grid_col := Color("#233b5c")
 	var line_col := color.lightened(0.18) if SmaUiTheme.mode == "light" else color
 	var left := 68.0
 	var right := size.x - 16.0
-	var has_overlay := overlay_values.size() >= 2
+	var has_overlay := first_overlay.size() >= 2
 	var top := 14.0
 	if has_overlay and not overlay_label.is_empty():
 		top += 14.0
-	if second_overlay_values.size() >= 2 and not second_overlay_label.is_empty():
+	if second_overlay.size() >= 2 and not second_overlay_label.is_empty():
 		top += 14.0
 	var bottom := size.y - 26.0
 	if right <= left or bottom <= top:
 		return
 	var low := INF
 	var high := -INF
-	for value in values:
+	for value in plot_values:
 		low = minf(low, float(value))
 		high = maxf(high, float(value))
-	for value in overlay_values + second_overlay_values:
+	for value in first_overlay + second_overlay:
 		low = minf(low, float(value))
 		high = maxf(high, float(value))
 	if zero_line:
@@ -151,8 +160,8 @@ func _draw() -> void:
 	var cols := int(floor((right - left) / b_px))
 	for ci in cols:
 		var cx := left + float(ci) * b_px
-		var t_idx := clampf((cx - left) / maxf(1.0, right - left), 0.0, 1.0) * float(values.size() - 1)
-		var v := float(values[int(round(t_idx))])
+		var t_idx := clampf((cx - left) / maxf(1.0, right - left), 0.0, 1.0) * float(plot_values.size() - 1)
+		var v := float(plot_values[int(round(t_idx))])
 		var cy := roundf((bottom - (v - low) / (high - low) * (bottom - top)) / 2.0) * 2.0
 		if zero_line and v < 0.0:
 			draw_rect(Rect2(cx, origin, b_px, maxf(0.0, cy - origin)), Color("#69333e"))
@@ -169,9 +178,9 @@ func _draw() -> void:
 
 	# 2px stepped-pixel staircase curve
 	var points := PackedVector2Array()
-	for index in values.size():
-		var x := lerpf(left, right, float(index) / float(values.size() - 1))
-		var y := bottom - (float(values[index]) - low) / (high - low) * (bottom - top)
+	for index in plot_values.size():
+		var x := lerpf(left, right, float(index) / float(plot_values.size() - 1))
+		var y := bottom - (float(plot_values[index]) - low) / (high - low) * (bottom - top)
 		points.append(Vector2(x, y))
 	for i in range(points.size() - 1):
 		var x0 := roundf(points[i].x / 2.0) * 2.0
@@ -184,8 +193,8 @@ func _draw() -> void:
 		draw_rect(Rect2(mid_x, minf(y0, y1) - 1.0, 2.0, absf(y1 - y0) + 2.0), line_col)
 		if x1 > mid_x + 2.0:
 			draw_rect(Rect2(mid_x + 2.0, y1 - 1.0, x1 - (mid_x + 2.0), 2.0), line_col)
-	_draw_overlay(overlay_values, overlay_color, overlay_label, 14.0, left, right, top, bottom, low, high, font)
-	_draw_overlay(second_overlay_values, second_overlay_color, second_overlay_label,
+	_draw_overlay(first_overlay, overlay_color, overlay_label, 14.0, left, right, top, bottom, low, high, font)
+	_draw_overlay(second_overlay, second_overlay_color, second_overlay_label,
 		28.0 if has_overlay and not overlay_label.is_empty() else 14.0, left, right, top, bottom, low, high, font)
 
 	# Glowing 6x6 pixel endpoint block
@@ -202,7 +211,7 @@ func _draw() -> void:
 	if start_label != "":
 		draw_string(font, Vector2(left, size.y - 8), start_label,
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, axis_col)
-	if end_label != "":
+	if end_label != "" and end_label != start_label:
 		draw_string(font, Vector2(left, size.y - 8), end_label,
 			HORIZONTAL_ALIGNMENT_RIGHT, right - left, 10, axis_col)
 

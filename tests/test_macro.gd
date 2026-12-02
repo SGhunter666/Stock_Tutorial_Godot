@@ -16,6 +16,9 @@ func run() -> void:
 	for key in ["policyRates", "inflations", "yield10s"]:
 		eq(history[key].size(), 121, "inclusive day bounds")
 	eq(SmaMacro.macro_history_series(3, "cycle")["policyRates"].size(), 4, "early career clamps to day zero")
+	var day0 := SmaMacro.macro_history_series(0, "cycle")
+	eq(day0["policyRates"].size(), 1, "day zero history returns the opening macro point")
+	eq(day0["startDate"], day0["endDate"], "day zero start and end dates match")
 	var rows := SmaMacro.regime_sector_tilt({"policyRate": 6.0})
 	eq(rows.size(), 11, "all sectors appear once")
 	eq(rows.front()["sector"], "financials", "financials benefit from the high rate fixture")

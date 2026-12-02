@@ -165,10 +165,10 @@ func _render_curves(world: Dictionary) -> void:
 	cycle_card.add_child(cycle_box)
 	cycle_box.add_child(SmaKit.label(I18n.t("macroPage.cycleTitle"), 15))
 	cycle_box.add_child(SmaKit.caption(I18n.t("macroPage.cyclePolicyLegend")))
-	var history := SmaMacro.macro_history_series(int(game.get_day()), String(Game.exchange.state["seed"]))
+	var history := SmaMacro.macro_history_series(int(game.get_day()), String(game.exchange.state["seed"]))
 	var chart := SmaLineChart.new()
 	chart.custom_minimum_size.x = 240
-	chart.set_series(history["policyRates"], SmaUiTheme.ACCENT, "pct", history["startDate"], history["endDate"])
+	chart.set_series(history["policyRates"], SmaUiTheme.ACCENT, "rate", history["startDate"], history["endDate"])
 	chart.set_overlay_series(history["inflations"], SmaUiTheme.GOLD, I18n.t("macroPage.inflation"))
 	cycle_box.add_child(chart)
 	_body.add_child(cycle_card)
@@ -182,7 +182,7 @@ func _render_sectors(world: Dictionary) -> void:
 	box.add_child(SmaKit.muted(I18n.t("macroPage.sectorNote"), 11))
 	var economy := world.duplicate()
 	var oil := SmaCommodities.definition("oil")
-	var oil_price := SmaCommodities.price(oil, game.get_day(), String(Game.exchange.state["seed"]), world)
+	var oil_price := SmaCommodities.price(oil, game.get_day(), String(game.exchange.state["seed"]), world)
 	economy["energy"] = (oil_price / float(oil["base"]) - 1.0) * 10.0
 	for row: Dictionary in SmaMacro.regime_sector_tilt(economy):
 		var sector: String = row["sector"]
