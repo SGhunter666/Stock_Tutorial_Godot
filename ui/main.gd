@@ -608,19 +608,21 @@ func _cycle_font_scale() -> void:
 	show_toast("★ %s · %s" % [I18n.t("settings.fontScaleTitle"), I18n.t("settings.fontScale.%s" % next_preset)])
 
 
+func _layout_viewport() -> Vector2i:
+	var window := get_window()
+	var viewport := SmaWebIo.viewport_css_size(window.size)
+	if DisplayServer.get_name() == "headless" and viewport == Vector2i(64, 64):
+		return window.content_scale_size
+	return viewport
+
+
 func _sync_compact_layout() -> void:
 	if _sidebar == null or not is_inside_tree():
 		return
 	var window := get_window()
-	var display := SmaWebIo.viewport_css_size(window.size)
-	if DisplayServer.get_name() == "headless" and display == Vector2i(64, 64):
-		display = window.content_scale_size
+	var display := _layout_viewport()
 	var mobile := float(display.x) < MOBILE_WIDTH if display.x > 1 else size.x < MOBILE_WIDTH
-	var needs_native_scale := mobile and _current_screen in [
-		"trade", "portfolio", "options", "futures", "quant", "drill", "academy", "dashboard",
-		"market", "screener", "news", "challenges", "history", "macro",
-		"opening_gap", "black_friday", "story", "watchlist", "earnings", "statements",
-		"flash_trainer", "etf", "settings"]
+	var needs_native_scale := mobile
 	if needs_native_scale and not _native_trade_scale:
 		_previous_scale_mode = window.content_scale_mode
 		_previous_scale_size = window.content_scale_size
@@ -779,10 +781,12 @@ func _build_screens() -> void:
 	_screens["boundaries"] = SmaBoundariesScreen.new()
 	_screens["settings"] = SmaSettingsScreen.new()
 	_screens["story"] = SmaStoryScreen.new()
+	var mobile := float(_layout_viewport().x) < MOBILE_WIDTH
 	for id in _screens.keys():
 		var screen: SmaScreen = _screens[id]
 		screen.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		_screen_host.add_child(screen)
+		screen.set_mobile_layout(mobile)
 		screen.setup(Game)
 		screen.visible = false
 	navigate(_current_screen, false)

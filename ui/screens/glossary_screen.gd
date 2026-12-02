@@ -8,6 +8,19 @@ var _search: LineEdit
 var _grid: GridContainer
 var _empty: Label
 var _terms: Array = []
+var _toolbar: BoxContainer
+var _header: BoxContainer
+
+
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
 
 
 func _build() -> void:
@@ -18,7 +31,9 @@ func _build() -> void:
 	add_child(root)
 	_terms = SmaAcademy.catalog().get("glossary", [])
 	_render_header(root)
-	var toolbar := SmaKit.hbox(10)
+	var toolbar := BoxContainer.new()
+	_toolbar = toolbar
+	toolbar.add_theme_constant_override("separation", 10)
 	_search = LineEdit.new()
 	_search.placeholder_text = I18n.t("glossary.searchPlaceholder")
 	_search.custom_minimum_size.x = 360
@@ -43,12 +58,14 @@ func _build() -> void:
 
 
 func _render_header(root: VBoxContainer) -> void:
-	var header := SmaKit.hbox(10)
+	var header := BoxContainer.new()
+	_header = header
+	header.add_theme_constant_override("separation", 10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("glossary.title"), 20))
 	titles.add_child(SmaKit.muted(I18n.t("glossary.subtitle", {"count": _terms.size()}), 12))
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(SmaKit.button(I18n.t("nav.academy"), _go_academy))
 	root.add_child(header)
 
@@ -66,11 +83,12 @@ func _build_cards() -> void:
 		var box := SmaKit.vbox(4)
 		card.add_child(box)
 		var term_id := String(term["id"])
-		var head := SmaKit.hbox(8)
+		var head := SmaKit.adaptive_stack(_mobile_layout, 8)
 		var names := SmaKit.vbox(0)
 		names.add_child(SmaKit.label(I18n.t("glossary.terms.%s.name" % term_id), 14))
 		head.add_child(names)
-		head.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			head.add_child(SmaKit.hspacer())
 		head.add_child(SmaKit.button(I18n.t("glossary.open"),
 			_open_term.bind(term_id)))
 		box.add_child(head)
@@ -106,5 +124,17 @@ func _open_term(term_id: String) -> void:
 	dialog.closed.connect(func(): dialog.queue_free())
 
 
-func refresh(_reason: String = "") -> void:
-	pass
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(reason: String) -> void:
+	_toolbar.vertical = _mobile_layout
+	_header.vertical = _mobile_layout
+	_search.custom_minimum_size.x = 180 if _mobile_layout else 360
+	var columns := 1 if _mobile_layout else 2
+	if _grid.columns != columns or reason == "layout":
+		_grid.columns = columns
+		_build_cards()
+		_apply_filter()

@@ -1439,6 +1439,21 @@ func _check_bilingual_mobile_details(main: SmaMain, failures: Array[String]) -> 
 	get_window().size = Vector2i(390, 720)
 	for locale: String in ["zh_CN", "en"]:
 		I18n.set_locale(locale)
+		var visited := 0
+		for id: String in main._screens.keys():
+			if id in ["opening_gap", "black_friday"]:
+				continue
+			main.navigate(id)
+			for frame in 3:
+				await get_tree().process_frame
+			var page: SmaScreen = main._screens[id]
+			if not page._mobile_layout or not main._native_trade_scale or absf(main.size.x - 390.0) > 1.0:
+				failures.append("390 px native scaling did not reach %s %s" % [locale, id])
+			if page.is_visible_in_tree() and page.get_child_count() > 0:
+				visited += 1
+			_check_mobile_width(page, main.size.x, locale + " " + id, failures)
+		if visited != 30:
+			failures.append("390 px %s visited %d ordinary screens instead of 30" % [locale, visited])
 		main.navigate("trade")
 		var trade: SmaTradeScreen = main._screens["trade"]
 		for tab: String in ["chart", "order", "positions"]:
@@ -1457,17 +1472,46 @@ func _check_bilingual_mobile_details(main: SmaMain, failures: Array[String]) -> 
 			await get_tree().process_frame
 		_check_mobile_width(history, main.size.x, locale + " history order view", failures)
 		history._back_to_list()
+	Game.exit_sandbox()
+	var intro_before := Game.intro.duplicate(true)
+	var gap_before := Game.opening_gap.duplicate(true)
+	var crisis_before := Game.black_friday.duplicate(true)
+	var seen_before := Game.narrative.seen.duplicate(true)
+	var story_pause_before := Game._story_pause
+	Game.intro["complete"] = true
+	Game.narrative.seen["black_friday"] = true
+	Game._story_pause = false
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		for chapter: String in ["opening_gap", "black_friday"]:
+			main.navigate(chapter)
+			for frame in 3:
+				await get_tree().process_frame
+			var page: SmaScreen = main._screens[chapter]
+			var control: Control = page._focus
+			if main._current_screen != chapter or not page._mobile_layout or not is_instance_valid(control) \
+					or not control.is_visible_in_tree() or control.size.y < 36.0:
+				failures.append("390 px %s chapter %s has no visible touch action" % [locale, chapter])
+			_check_mobile_width(page, main.size.x, locale + " " + chapter, failures)
+		if failures.is_empty():
+			print("MOBILE 390x720 %s: 32/32 screens" % locale)
+	main.navigate("dashboard")
+	Game.intro = intro_before
+	Game.opening_gap = gap_before
+	Game.black_friday = crisis_before
+	Game.narrative.seen = seen_before
+	Game._story_pause = story_pause_before
+	Game.save_game(false)
 	get_window().size = original_size
 	get_window().content_scale_factor = original_scale
 	I18n.set_locale(prev_locale)
-	Game.exit_sandbox()
 
 
 func _check_mobile_width(screen: Control, viewport_width: float, label: String, failures: Array[String]) -> void:
 	var widest: Control
 	var end := viewport_width + 1.0
 	for child: Control in screen.find_children("*", "Control", true, false):
-		if not child.is_visible_in_tree() or not (child is Container or child is BaseButton):
+		if not child.is_visible_in_tree():
 			continue
 		var right := child.get_global_rect().end.x
 		if right > end:

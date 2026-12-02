@@ -9,6 +9,17 @@ var _active_tab := "promotion"
 var _drafts: Dictionary = {}
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -21,7 +32,12 @@ func _build() -> void:
 	_scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	var saved_scroll := _scroll.scroll_vertical if _scroll != null else 0
@@ -72,14 +88,15 @@ func _render_tabs() -> void:
 
 
 func _render_header(data: Dictionary) -> void:
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("career.title"), 20))
 	var subtitle := SmaKit.muted(I18n.t("career.subtitle"), 12)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(subtitle)
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.label(I18n.t(String(data["rank"]["titleKey"])), 12,
 		SmaUiTheme.ACCENT))
 	_body.add_child(header)
@@ -87,7 +104,7 @@ func _render_header(data: Dictionary) -> void:
 
 func _render_stats(data: Dictionary) -> void:
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if _mobile_layout else 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_child(_stat("career.currentRank", I18n.t(String(data["rank"]["titleKey"])),
 		I18n.t("career.rankLabel", {"number": int(data["rank"]["number"])})))
@@ -118,9 +135,10 @@ func _render_current(data: Dictionary) -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(7)
 	card.add_child(box)
-	var head := SmaKit.hbox(8)
+	var head := SmaKit.adaptive_stack(_mobile_layout, 8)
 	head.add_child(SmaKit.label(I18n.t("career.currentTitle"), 15))
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	var next: Dictionary = data["next"]
 	head.add_child(SmaKit.muted(I18n.t("career.nextRankLabel") + ": " + (
 		I18n.t(String(next["titleKey"])) if not next.is_empty()
@@ -135,13 +153,14 @@ func _render_current(data: Dictionary) -> void:
 		box.add_child(SmaKit.muted(I18n.t("career.maxRankText"), 11))
 	for requirement in requirements:
 		var row := SmaKit.vbox(2)
-		var line := SmaKit.hbox(8)
+		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		var done := bool(requirement["done"])
 		line.add_child(SmaKit.label("✓" if done else "○", 12,
 			SmaUiTheme.POSITIVE if done else SmaUiTheme.DIM))
 		line.add_child(SmaKit.label(_requirement_label(requirement), 12,
 			SmaUiTheme.TEXT if done else SmaUiTheme.MUTED))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		line.add_child(SmaKit.muted(_requirement_value(requirement), 11))
 		row.add_child(line)
 		var bar := ProgressBar.new()
@@ -155,18 +174,19 @@ func _render_current(data: Dictionary) -> void:
 	var live_track: Dictionary = data.get("liveTrack", {})
 	if bool(live_track.get("available", false)):
 		box.add_child(SmaKit.separator())
-		var lt_head := SmaKit.hbox(8)
+		var lt_head := SmaKit.adaptive_stack(_mobile_layout, 8)
 		var lt_done := bool(live_track.get("done", false))
 		lt_head.add_child(SmaKit.label(I18n.t("career.liveTrack.title"), 13,
 			SmaUiTheme.POSITIVE if lt_done else SmaUiTheme.GOLD))
-		lt_head.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			lt_head.add_child(SmaKit.hspacer())
 		lt_head.add_child(SmaKit.caption(I18n.t("career.liveTrack.badgeReady" if lt_done
 			else "career.liveTrack.badgeAlt")))
 		box.add_child(lt_head)
 		for check in live_track.get("checks", []):
 			var ck_kind := String(check.get("kind", ""))
 			var ck_done := bool(check.get("done", false))
-			var ck_line := SmaKit.hbox(8)
+			var ck_line := SmaKit.adaptive_stack(_mobile_layout, 8)
 			ck_line.add_child(SmaKit.label("✓" if ck_done else "○", 12,
 				SmaUiTheme.POSITIVE if ck_done else SmaUiTheme.DIM))
 			var ck_lbl := I18n.t("career.req.equity", {"value": SmaFormat.money(float(check["target"]))}) \
@@ -175,13 +195,14 @@ func _render_current(data: Dictionary) -> void:
 				})
 			ck_line.add_child(SmaKit.label(ck_lbl, 12,
 				SmaUiTheme.TEXT if ck_done else SmaUiTheme.MUTED))
-			ck_line.add_child(SmaKit.hspacer())
+			if not _mobile_layout:
+				ck_line.add_child(SmaKit.hspacer())
 			var ck_val := "%s / %s" % [SmaFormat.money(float(check["current"])), SmaFormat.money(float(check["target"]))] \
 				if ck_kind == "equity" else "%d / %d" % [int(check["current"]), int(check["target"])]
 			ck_line.add_child(SmaKit.muted(ck_val, 11))
 			box.add_child(ck_line)
 
-	var actions := SmaKit.hbox(8)
+	var actions := SmaKit.adaptive_row(_mobile_layout, 8)
 	if not next.is_empty():
 		var button := SmaKit.button(I18n.t("career.promote", {
 			"rank": I18n.t(String(next["titleKey"])),
@@ -256,14 +277,15 @@ func _task_entry(task: Dictionary) -> PanelContainer:
 	var card := SmaKit.card(9)
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
-	var head := SmaKit.hbox(8)
+	var head := SmaKit.adaptive_stack(_mobile_layout, 8)
 	var titles := SmaKit.vbox(1)
 	titles.add_child(SmaKit.label(I18n.t(String(task["titleKey"])), 13))
 	titles.add_child(SmaKit.muted(I18n.t(String(task["descKey"]), {
 		"ticker": String(task["ticker"]),
 	}), 11))
 	head.add_child(titles)
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	head.add_child(SmaKit.label(I18n.t("career.task.status.%s" % status), 11,
 		SmaUiTheme.MUTED))
 	box.add_child(head)
@@ -312,7 +334,7 @@ func _report_form(task: Dictionary) -> VBoxContainer:
 		}
 		_drafts[task_id] = draft
 
-	var row := SmaKit.hbox(10)
+	var row := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var thesis_box := SmaKit.vbox(1)
 	thesis_box.add_child(SmaKit.caption(I18n.t("career.report.thesis")))
 	var thesis := OptionButton.new()
@@ -351,7 +373,7 @@ func _report_form(task: Dictionary) -> VBoxContainer:
 	box.add_child(summary)
 	box.add_child(SmaKit.muted(I18n.t("career.report.summaryNote", {"min": 40}), 10))
 
-	var actions := SmaKit.hbox(8)
+	var actions := SmaKit.adaptive_row(_mobile_layout, 8)
 	var submit := SmaKit.button(I18n.t("career.report.submit"), Callable(), true)
 	submit.pressed.connect(func():
 		_drafts[task_id] = {
@@ -442,11 +464,12 @@ func _render_certificates(data: Dictionary) -> void:
 	box.add_child(SmaKit.muted(I18n.t("career.certsSubtitle"), 11))
 	for certificate in data["certificates"]:
 		var earned := bool(certificate["earned"])
-		var line := SmaKit.hbox(8)
+		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		line.add_child(SmaKit.label("✓" if earned else "○", 12,
 			SmaUiTheme.POSITIVE if earned else SmaUiTheme.DIM))
 		line.add_child(SmaKit.label(I18n.t(String(certificate["titleKey"])), 12))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		line.add_child(SmaKit.muted(
 			I18n.t("career.cert.earned") if earned else I18n.t("career.progressValue", {
 				"current": int(certificate["current"]), "target": int(certificate["target"]),
@@ -464,13 +487,14 @@ func _render_ladder(data: Dictionary) -> void:
 	var current := int(data["rank"]["number"])
 	for rank in SmaCareer.RANKS:
 		var number := int(rank["number"])
-		var line := SmaKit.hbox(8)
+		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		var color := SmaUiTheme.ACCENT if number == current else (
 			SmaUiTheme.POSITIVE if number < current else SmaUiTheme.DIM)
 		line.add_child(SmaKit.label("%d" % number, 12, color))
 		line.add_child(SmaKit.label(I18n.t(String(rank["titleKey"])), 12,
 			SmaUiTheme.TEXT if number <= current else SmaUiTheme.MUTED))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		line.add_child(SmaKit.muted(I18n.t("career.salaryValue", {
 			"amount": SmaFormat.money(float(rank["salary"])),
 			"days": SmaCareer.SALARY_INTERVAL,

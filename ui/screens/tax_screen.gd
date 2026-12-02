@@ -13,6 +13,17 @@ var _uk_check: CheckBox
 var _config: Dictionary = SmaTax.default_config()
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -25,7 +36,12 @@ func _build() -> void:
 	scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
@@ -43,14 +59,15 @@ func refresh(_reason: String = "") -> void:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("tax.title"), 20))
 	var subtitle := SmaKit.muted(I18n.t("tax.subtitle"), 12)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(subtitle)
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.label(I18n.t("tax.estimateBadge"), 11, SmaUiTheme.WARNING))
 	_body.add_child(header)
 
@@ -61,7 +78,7 @@ func _render_form() -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("tax.formTitle"), 15))
 	box.add_child(SmaKit.muted(I18n.t("tax.formSubtitle"), 11))
-	var row := SmaKit.hbox(14)
+	var row := SmaKit.adaptive_stack(_mobile_layout, 14)
 	row.add_child(_field_select("tax.accountType", ["gia", "isa"],
 		["tax.gia", "tax.isaOption"], "account"))
 	row.add_child(_field_select("tax.incomeBand", ["basic", "higher", "additional"],
@@ -173,7 +190,7 @@ func error_key(result: Dictionary) -> String:
 func _render_summary(result: Dictionary) -> void:
 	var summary: Dictionary = result["summary"]
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if _mobile_layout else 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_child(_stat("tax.cgt", _gbp(float(summary["cgt"])), "tax.cgtSub", SmaUiTheme.TEXT))
 	grid.add_child(_stat("tax.dividendTax", _gbp(float(summary["dividendTax"])),
@@ -228,10 +245,11 @@ func _render_cgt(result: Dictionary) -> void:
 	_body.add_child(card)
 
 
-func _kv(label_key: String, value: String) -> HBoxContainer:
-	var row := SmaKit.hbox(8)
+func _kv(label_key: String, value: String) -> BoxContainer:
+	var row := SmaKit.adaptive_stack(_mobile_layout, 8)
 	row.add_child(SmaKit.muted(I18n.t(label_key), 12))
-	row.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		row.add_child(SmaKit.hspacer())
 	row.add_child(SmaKit.label(value, 12))
 	return row
 
@@ -344,7 +362,7 @@ func _render_about() -> void:
 	box.add_child(SmaKit.muted(I18n.t("tax.disclaimer"), 11))
 	for limitation in SmaTax.LIMITATIONS:
 		box.add_child(SmaKit.muted("• " + I18n.t("tax.limitation.%s" % limitation), 11))
-	var links := SmaKit.hbox(12)
+	var links := SmaKit.adaptive_row(_mobile_layout, 12)
 	for source_id in SmaTax.SOURCE_IDS:
 		links.add_child(SmaKit.label(I18n.t("tax.source.%s" % source_id), 11, SmaUiTheme.ACCENT))
 	box.add_child(links)

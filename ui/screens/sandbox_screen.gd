@@ -6,6 +6,17 @@ extends SmaScreen
 var _body: VBoxContainer
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -18,7 +29,12 @@ func _build() -> void:
 	scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
@@ -33,14 +49,15 @@ func refresh(_reason: String = "") -> void:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("sandbox.title"), 20))
 	var subtitle := SmaKit.muted(I18n.t("sandbox.subtitle"), 12)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(subtitle)
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.label(I18n.t("sandbox.activePill" if game.sandbox_mode
 		else "sandbox.careerPill"), 11, SmaUiTheme.ACCENT))
 	_body.add_child(header)
@@ -99,12 +116,13 @@ func _render_current() -> void:
 		["sandbox.commission", SmaFormat.num(float(game.sandbox_config["commission"]), 1)],
 		["sandbox.equityLabel", SmaFormat.money(game.get_equity())],
 	]:
-		var row := SmaKit.hbox(8)
+		var row := SmaKit.adaptive_stack(_mobile_layout, 8)
 		row.add_child(SmaKit.muted(I18n.t(String(pair[0])), 11))
-		row.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			row.add_child(SmaKit.hspacer())
 		row.add_child(SmaKit.label(String(pair[1]), 11))
 		box.add_child(row)
-	var actions := SmaKit.hbox(8)
+	var actions := SmaKit.adaptive_row(_mobile_layout, 8)
 	actions.add_child(SmaKit.button(I18n.t("sandbox.restart"), _restart, true))
 	actions.add_child(SmaKit.button(I18n.t("sandbox.exit"), _exit))
 	box.add_child(actions)

@@ -9,6 +9,17 @@ var _playing := false
 var _accum := 0.0
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -39,7 +50,12 @@ func _process(delta: float) -> void:
 	refresh()
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
@@ -59,12 +75,13 @@ func refresh(_reason: String = "") -> void:
 
 
 func _render_header(maximum: int) -> void:
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("replay.title"), 20))
 	titles.add_child(SmaKit.muted(I18n.t("replay.subtitle"), 12))
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.label(I18n.t("replay.dayBadge", {
 		"day": SmaCalendar.iso_date(_selected_day),
 		"max": SmaCalendar.iso_date(maximum),
@@ -76,7 +93,7 @@ func _render_controls(maximum: int) -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
-	var row := SmaKit.hbox(8)
+	var row := SmaKit.adaptive_row(_mobile_layout, 8)
 	var previous := SmaKit.button(I18n.t("replay.prev"), _previous)
 	previous.disabled = _selected_day <= 0
 	row.add_child(previous)
@@ -88,7 +105,8 @@ func _render_controls(maximum: int) -> void:
 	var latest := SmaKit.button(I18n.t("replay.latest"), _latest)
 	latest.disabled = _selected_day >= maximum
 	row.add_child(latest)
-	row.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		row.add_child(SmaKit.hspacer())
 	row.add_child(SmaKit.muted(I18n.t("replay.dayLabel"), 11))
 	box.add_child(row)
 	var slider := HSlider.new()
@@ -134,7 +152,7 @@ func _toggle_play() -> void:
 
 func _render_stats(snapshot: Dictionary) -> void:
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if _mobile_layout else 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_child(_stat("replay.equity", SmaFormat.money(float(snapshot["equity"])),
 		float(snapshot["equity"])))
@@ -226,11 +244,12 @@ func _render_events(snapshot: Dictionary) -> void:
 		box.add_child(SmaKit.muted(I18n.t("replay.noEvents"), 11))
 	for event in events:
 		var kind := String(event.get("kind", ""))
-		var line := SmaKit.hbox(8)
+		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		line.add_child(SmaKit.label(I18n.t("replay.kind.%s" % kind), 11,
 			SmaUiTheme.ACCENT))
 		line.add_child(SmaKit.label(String(event.get("ticker", "")), 11))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		if event.has("qty"):
 			line.add_child(SmaKit.muted(SmaFormat.num(float(event["qty"]), 0), 10))
 		if event.has("side"):

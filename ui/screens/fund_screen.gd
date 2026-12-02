@@ -16,6 +16,17 @@ var _optimizer_max_weight := 25
 var _optimizer_cash := 10
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -28,7 +39,12 @@ func _build() -> void:
 	_scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	var saved_scroll := _scroll.scroll_vertical if _scroll != null else 0
@@ -98,14 +114,15 @@ func _render_tabs() -> void:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("fund.title"), 20))
 	var subtitle := SmaKit.muted(I18n.t("fund.subtitle"), 12)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(subtitle)
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	var status := String(game.fund.get("status", "none"))
 	if status == "active":
 		header.add_child(SmaKit.label(I18n.t("fund.status.active"), 11, SmaUiTheme.POSITIVE))
@@ -151,7 +168,7 @@ func _render_setup(reopening: bool) -> void:
 		else "fund.setupTitle"), 15))
 	box.add_child(SmaKit.muted(I18n.t("fund.setupSubtitle"), 11))
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 1 if _mobile_layout else 3
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)
@@ -269,7 +286,7 @@ func _render_metrics() -> void:
 	_body.add_child(chart_card)
 
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if _mobile_layout else 4
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	grid.add_child(_stat("fund.stats.aum", SmaFormat.compact(float(metrics["nav"])),
@@ -340,9 +357,10 @@ func _render_risk(metrics: Dictionary) -> void:
 			float(metrics["drawdown"]) >= SmaFund.MAX_DRAWDOWN],
 	]
 	for row in rows:
-		var line := SmaKit.hbox(8)
+		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		line.add_child(SmaKit.label(I18n.t(String(row[0])), 11))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		line.add_child(SmaKit.label(String(row[1]), 11))
 		line.add_child(SmaKit.muted(String(row[2]), 10))
 		line.add_child(SmaKit.label(I18n.t("fund.risk.breach" if bool(row[3])
@@ -367,7 +385,7 @@ func _render_trading() -> void:
 	box.add_child(SmaKit.muted(I18n.t("fund.trade.subtitle"), 11))
 	box.add_child(SmaKit.muted(I18n.t("fund.trade.cash", {
 		"value": SmaFormat.money(float(game.fund["account"]["cash"]))}), 11))
-	var row := SmaKit.hbox(8)
+	var row := SmaKit.adaptive_stack(_mobile_layout, 8)
 	var select := OptionButton.new()
 	for index in tickers.size():
 		select.add_item(String(tickers[index]))
@@ -434,7 +452,7 @@ func _render_plan() -> void:
 	box.add_child(SmaKit.label(I18n.t("fund.plan.title"), 14))
 	box.add_child(SmaKit.muted(I18n.t("fund.plan.subtitle"), 11))
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 1 if _mobile_layout else 3
 	grid.add_theme_constant_override("h_separation", 12)
 	box.add_child(grid)
 	var enabled := OptionButton.new()
@@ -480,7 +498,7 @@ func _render_plan() -> void:
 		input.value = float(params.get(String(parameter["id"]), parameter["default"]))
 		param_fields[String(parameter["id"])] = input
 		grid.add_child(_field(String(parameter["labelKey"]), input))
-	var actions := SmaKit.hbox(8)
+	var actions := SmaKit.adaptive_row(_mobile_layout, 8)
 	var store := SmaKit.button(I18n.t("fund.plan.generate"), Callable(), true)
 	store.pressed.connect(func():
 		var next_params := {}
@@ -577,7 +595,7 @@ func _render_optimizer() -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("fund.optimizer.title"), 14))
 	box.add_child(SmaKit.muted(I18n.t("fund.optimizer.subtitle"), 11))
-	var row := SmaKit.hbox(10)
+	var row := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var method := OptionButton.new()
 	for index in SmaFund.OPTIMIZER_METHODS.size():
 		var key := String(SmaFund.OPTIMIZER_METHODS[index])
@@ -681,10 +699,11 @@ func _render_clients() -> void:
 	for client in game.fund["clients"]:
 		var value := float(client["units"]) * float(metrics.get("navPerUnit", 1.0))
 		var request: Variant = client.get("request", null)
-		var line := SmaKit.hbox(8)
+		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		line.add_child(SmaKit.label(String(client["name"]), 11))
 		line.add_child(SmaKit.muted(I18n.t(String(client["typeKey"])), 10))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		line.add_child(SmaKit.muted(SmaFormat.money(value), 10))
 		line.add_child(SmaKit.muted(I18n.t("fund.clients.trust") + " " +
 			SmaFormat.num(float(client["trust"]), 0), 10))
@@ -702,11 +721,12 @@ func _render_clients() -> void:
 	if game.fund["candidates"].is_empty():
 		box.add_child(SmaKit.muted(I18n.t("fund.clients.noCandidates"), 11))
 	for candidate in game.fund["candidates"]:
-		var line := SmaKit.hbox(8)
+		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		line.add_child(SmaKit.label(String(candidate["name"]), 11))
 		line.add_child(SmaKit.muted(I18n.t("fund.clients.principal", {
 			"value": SmaFormat.money(float(candidate["principal"]))}), 10))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		line.add_child(SmaKit.button(I18n.t("fund.clients.accept"),
 			_accept_client.bind(String(candidate["id"]))))
 		box.add_child(line)
@@ -735,13 +755,14 @@ func _render_team() -> void:
 			if String(employee.get("role", "")) == String(role["id"]):
 				hired = employee
 				break
-		var line := SmaKit.hbox(8)
+		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		line.add_child(SmaKit.label(I18n.t(String(role["nameKey"])), 11))
 		line.add_child(SmaKit.muted(I18n.t("fund.team.salary", {
 			"value": SmaFormat.money(float(role["salary"]))}), 10))
 		line.add_child(SmaKit.muted(I18n.t("fund.team.skill", {
 			"value": int(role["skill"])}), 10))
-		line.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			line.add_child(SmaKit.hspacer())
 		if hired.is_empty():
 			line.add_child(SmaKit.button(I18n.t("fund.team.hire"),
 				_hire.bind(String(role["id"])), true))
@@ -792,10 +813,11 @@ func _withdraw() -> void:
 	refresh()
 
 
-func _kv(label_key: String, value: String) -> HBoxContainer:
-	var row := SmaKit.hbox(8)
+func _kv(label_key: String, value: String) -> BoxContainer:
+	var row := SmaKit.adaptive_stack(_mobile_layout, 8)
 	row.add_child(SmaKit.muted(I18n.t(label_key), 11))
-	row.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		row.add_child(SmaKit.hspacer())
 	row.add_child(SmaKit.label(value, 11))
 	return row
 

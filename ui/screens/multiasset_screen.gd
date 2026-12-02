@@ -20,6 +20,17 @@ var _quote_rows: Dictionary = {}
 var _position_rows: Dictionary = {}
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -32,7 +43,12 @@ func _build() -> void:
 	_scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	var saved_scroll := _scroll.scroll_vertical if _scroll != null else 0
@@ -115,7 +131,7 @@ func _go_to_u13() -> void:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var title_box := SmaKit.vbox(0)
 	title_box.add_child(SmaKit.label(I18n.t("multiasset.title"), 20))
 	var subtitle := SmaKit.muted(I18n.t("multiasset.subtitle"), 12)
@@ -123,7 +139,8 @@ func _render_header() -> void:
 	subtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_box.add_child(subtitle)
 	header.add_child(title_box)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	var macro: Dictionary = game.macro_snapshot()
 	header.add_child(SmaKit.label(I18n.t(SmaMacro.regime_key(
 		String(macro.get("regime", "neutral")))), 12, SmaUiTheme.ACCENT))
@@ -132,7 +149,7 @@ func _render_header() -> void:
 
 func _render_summary() -> void:
 	var grid := GridContainer.new()
-	grid.columns = 5
+	grid.columns = 2 if _mobile_layout else 5
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_child(_stat_card("bonds", "multiasset.bondValue"))
 	grid.add_child(_stat_card("fx", "multiasset.fxValue"))
@@ -248,9 +265,9 @@ func _render_bonds() -> void:
 			[2.2, 0.7, 0.8, 0.9, 1.0], [0, 1, 2, 3, 4])
 		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
-	var buy_row := SmaKit.hbox(6)
+	var buy_row := SmaKit.adaptive_row(_mobile_layout, 6)
 	var select := OptionButton.new()
-	select.custom_minimum_size.x = 240
+	select.custom_minimum_size.x = 170 if _mobile_layout else 240
 	for index in quotes.size():
 		var row: Dictionary = quotes[index]
 		select.add_item("%s · %s" % [I18n.t(String(row["nameKey"])),
@@ -341,9 +358,9 @@ func _render_fx() -> void:
 				SmaKit.value_color(float(row.get("changePct", 0.0)))])
 		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
-	var buy_row := SmaKit.hbox(6)
+	var buy_row := SmaKit.adaptive_row(_mobile_layout, 6)
 	var select := OptionButton.new()
-	select.custom_minimum_size.x = 240
+	select.custom_minimum_size.x = 170 if _mobile_layout else 240
 	for index in quotes.size():
 		var row: Dictionary = quotes[index]
 		select.add_item("%s · %s" % [String(row["id"]), I18n.t(String(row["nameKey"]))])
@@ -432,9 +449,9 @@ func _render_commodities() -> void:
 				SmaKit.value_color(float(row.get("changePct", 0.0)))])
 		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
-	var buy_row := SmaKit.hbox(6)
+	var buy_row := SmaKit.adaptive_row(_mobile_layout, 6)
 	var select := OptionButton.new()
-	select.custom_minimum_size.x = 240
+	select.custom_minimum_size.x = 170 if _mobile_layout else 240
 	for index in quotes.size():
 		var row: Dictionary = quotes[index]
 		select.add_item("%s · %s" % [I18n.t(String(row["nameKey"])),
@@ -525,9 +542,9 @@ func _render_crypto() -> void:
 				SmaKit.value_color(float(row.get("changePct", 0.0)))])
 		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
-	var buy_row := SmaKit.hbox(6)
+	var buy_row := SmaKit.adaptive_row(_mobile_layout, 6)
 	var select := OptionButton.new()
-	select.custom_minimum_size.x = 240
+	select.custom_minimum_size.x = 170 if _mobile_layout else 240
 	for index in quotes.size():
 		var row: Dictionary = quotes[index]
 		select.add_item("%s · %s" % [String(row["id"]),
