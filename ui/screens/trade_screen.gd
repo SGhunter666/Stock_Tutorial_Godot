@@ -44,6 +44,7 @@ var _last_label: Label
 var _change_label: Label
 var _stat_labels: Dictionary = {}
 var _chart: SmaCandleChart
+var _compare_toggle: Button
 var _start_chart: Button
 var _ma_toggle: Button
 var _boll_toggle: Button
@@ -266,6 +267,12 @@ func _build() -> void:
 	SmaKit.set_small_font(_boll_toggle, 11)
 	_boll_toggle.toggled.connect(func(_v): _sync_chart_overlays())
 	range_row.add_child(_boll_toggle)
+	_compare_toggle = SmaKit.toggle(I18n.t("chart.compareMkt"))
+	SmaKit.set_small_font(_compare_toggle, 11)
+	_compare_toggle.toggled.connect(func(_enabled: bool):
+		if game.started and game.exchange != null:
+			_update_chart(game.selected_ticker))
+	range_row.add_child(_compare_toggle)
 	_px_step_toggle = SmaKit.toggle(I18n.t("chart.pixelStep"))
 	_px_step_toggle.button_pressed = bool(game.settings.get("chartPixelStepped", true)) \
 		if game != null else true
@@ -1214,6 +1221,10 @@ func _update_chart(ticker: String) -> void:
 		title += " · " + I18n.t("chart.referenceQuote")
 		title += " · " + I18n.t("chart.nextMinute", {"seconds": 60 - second})
 	_chart.set_candles(candles, _timeframe, title)
+	_compare_toggle.disabled = ticker == "MKT"
+	var compare: Array = game.exchange.get_candles("MKT", _timeframe) \
+		if ticker != "MKT" and _compare_toggle.button_pressed else []
+	_chart.set_compare_series(compare, "MKT")
 	var cat_key := "%s|%d|%d|%d" % [
 		ticker,
 		int(game.exchange.state.get("dayIndex", 0)),

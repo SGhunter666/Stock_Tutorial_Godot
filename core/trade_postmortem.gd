@@ -1,0 +1,127 @@
+class_name SmaTradePostmortem
+extends RefCounted
+
+const TRADE_ACTIONS := {"buy": "openLong", "sell": "closeLong",
+	"short": "openShort", "cover": "closeShort"}
+
+
+## The ledger is chronological. Split events are applied from session open,
+## before any fills on that day, so both sides match in the same share units.
+static func build_round_trips(trades: Array, corporate_actions: Array = []) -> Array:
+	var splits := corporate_actions.filter(func(event):
+		return event.get("type") == "split" and float(event.get("ratio", 0.0)) > 0.0)
+	splits.sort_custom(func(a, b): return int(a["day"]) < int(b["day"]))
+	var split_index := 0
+	var books := {}
+	var result: Array = []
+	for index in trades.size():
+		var fill: Dictionary = trades[index]
+		var day := int(fill.get("day", 0))
+		while split_index < splits.size() and int(splits[split_index]["day"]) <= day:
+			_apply_split(books, splits[split_index])
+			split_index += 1
+		var ticker := String(fill.get("ticker", ""))
+		var action := String(fill.get("action", TRADE_ACTIONS.get(fill.get("side", ""), "")))
+		var quantity := int(fill.get("qty", 0))
+		var price := float(fill.get("price", 0.0))
+		if ticker.is_empty() or quantity <= 0 or price <= 0.0 \
+				or action not in ["openLong", "closeLong", "openShort", "closeShort"]:
+			continue
+		var direction := "short" if action.ends_with("Short") else "long"
+		var key := "%s|%s" % [ticker, direction]
+		var queue: Array = books.get_or_add(key, [])
+		var unit_fee := float(fill.get("fee", 0.0)) / quantity
+		if action.begins_with("open"):
+			queue.append({"index": index, "day": day, "price": price, "quantity": quantity, "unitFee": unit_fee})
+			continue
+		var remaining := quantity
+		while remaining > 0 and not queue.is_empty():
+			var lot: Dictionary = queue.front()
+			var matched := mini(remaining, int(lot["quantity"]))
+			if matched <= 0:
+				queue.pop_front()
+				continue
+			var gross := (price - float(lot["price"])) * matched * (-1.0 if direction == "short" else 1.0)
+			var net := gross - (float(lot["unitFee"]) + unit_fee) * matched
+			result.append({"ticker": ticker, "direction": direction, "entryIndex": lot["index"],
+				"exitIndex": index, "entryDay": lot["day"], "exitDay": day,
+				"entryPrice": lot["price"], "exitPrice": price, "qty": matched,
+				"netPnl": SmaFormat.round_to(net, 2), "holdingDays": day - int(lot["day"])})
+			remaining -= matched
+			lot["quantity"] -= matched
+			if lot["quantity"] == 0:
+				queue.pop_front()
+	return result
+
+
+static func _apply_split(books: Dictionary, split: Dictionary) -> void:
+	var ratio := float(split["ratio"])
+	for direction in ["long", "short"]:
+		for lot: Dictionary in books.get("%s|%s" % [split["ticker"], direction], []):
+			lot["quantity"] = int(roundf(float(lot["quantity"]) * ratio))
+			lot["price"] /= ratio
+			lot["unitFee"] /= ratio
+
+
+static func analyze(state: Dictionary, round_trip: Dictionary, pad_before: int = 10, pad_after: int = 10) -> Dictionary:
+	var ticker := String(round_trip["ticker"])
+	var stock: Dictionary = state.get("companies", {}).get(ticker, {})
+	var entry_day := int(round_trip["entryDay"])
+	var exit_day := int(round_trip["exitDay"])
+	var current_day := int(state.get("dayIndex", exit_day))
+	var entry_date := SmaCalendar.iso_date(entry_day)
+	var exit_date := SmaCalendar.iso_date(exit_day)
+	var current_date := SmaCalendar.iso_date(current_day)
+	var first := SmaCalendar.iso_date(entry_day - maxi(0, pad_before))
+	var last := SmaCalendar.iso_date(mini(current_day, exit_day + maxi(0, pad_after)))
+	var adjusted_by := 1.0
+	for event: Dictionary in state.get("corporateActions", []):
+		if event.get("type") == "split" and event.get("ticker") == ticker and int(event["day"]) > exit_day:
+			adjusted_by *= maxf(0.00001, float(event["ratio"]))
+	var entry := float(round_trip["entryPrice"]) / adjusted_by
+	var exit := float(round_trip["exitPrice"]) / adjusted_by
+	var direction := -1.0 if round_trip["direction"] == "short" else 1.0
+	var exit_move := (exit / entry - 1.0) * direction * 100.0
+	var favorable := maxf(0.0, exit_move)
+	var adverse := minf(0.0, exit_move)
+	var session_count := 0
+	var after_5: Variant = null
+	var after_10: Variant = null
+	var bars: Array = []
+	var daily := SmaMinuteSeries.candles(stock.get("series", {}), "1D", current_date,
+		int(state.get("second", 0)), float(stock.get("open", exit))) if not stock.is_empty() else []
+	for bar: Dictionary in daily:
+		var date := String(bar["d"])
+		if date < first or date > current_date:
+			continue
+		if date <= last:
+			bars.append(bar)
+		# Entry and exit sessions can contain moves outside the holding period.
+		# Only include their actual fills plus complete intervening sessions.
+		if date > entry_date and date < exit_date:
+			var upper := (float(bar["h"]) / entry - 1.0) * direction * 100.0
+			var lower := (float(bar["l"]) / entry - 1.0) * direction * 100.0
+			favorable = maxf(favorable, maxf(upper, lower))
+			adverse = minf(adverse, minf(upper, lower))
+		if date > exit_date and not bool(bar.get("partial", false)):
+			session_count += 1
+			if session_count == 5:
+				after_5 = (float(bar["c"]) / exit - 1.0) * 100.0
+			if session_count == 10:
+				after_10 = (float(bar["c"]) / exit - 1.0) * 100.0
+				break
+	var follow_through: Variant = after_10 if after_10 != null else after_5
+	var verdict := "pending"
+	if follow_through != null:
+		var signed_follow := float(follow_through) * direction
+		if signed_follow >= 3.0:
+			verdict = "soldTooEarly"
+		elif exit_move < 0.0 and signed_follow <= -3.0:
+			verdict = "goodStop"
+		elif adverse <= -5.0 and exit_move < 0.0:
+			verdict = "heldThroughDrawdown"
+		else:
+			verdict = "cleanExit"
+	return {"candles": bars, "entryPrice": entry, "exitPrice": exit, "entryDate": entry_date,
+		"exitDate": exit_date, "mfePct": favorable, "maePct": adverse,
+		"after5Pct": after_5, "after10Pct": after_10, "diagnosis": verdict}

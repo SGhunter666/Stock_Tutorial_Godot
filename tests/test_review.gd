@@ -2,7 +2,53 @@
 extends "res://tests/test_base.gd"
 
 
+func _check_postmortem() -> void:
+	describe("trade-postmortem FIFO")
+	var fills := [
+		{"ticker": "APLA", "side": "buy", "qty": 5, "price": 100.0, "fee": 1.0, "day": 0},
+		{"ticker": "APLA", "side": "buy", "qty": 2, "price": 105.0, "fee": 0.4, "day": 1},
+		{"ticker": "APLA", "side": "sell", "qty": 6, "price": 110.0, "fee": 1.2, "day": 2},
+		{"ticker": "NVDO", "side": "short", "qty": 2, "price": 100.0, "day": 0},
+		{"ticker": "NVDO", "side": "cover", "qty": 2, "price": 95.0, "day": 2},
+	]
+	var trips := SmaTradePostmortem.build_round_trips(fills)
+	eq(trips.size(), 3, "one close can span several opening fills")
+	eq(trips[0]["entryIndex"], 0, "first lot matches in original fill order")
+	eq(trips[0]["qty"], 5, "first lot uses all five shares")
+	approx(trips[0]["netPnl"], 48.0, 0.001, "FIFO P&L includes proportional fees on both sides")
+	approx(trips[1]["netPnl"], 4.6, 0.001, "second lot has its own entry basis")
+	approx(trips[2]["netPnl"], 10.0, 0.001, "covering below the entry benefits a short")
+	var split_trades := SmaTradePostmortem.build_round_trips([fills[0],
+		{"ticker": "APLA", "side": "sell", "qty": 10, "price": 56.0, "day": 2}],
+		[{"type": "split", "ticker": "APLA", "ratio": 2.0, "day": 1}])
+	eq(split_trades[0]["qty"], 10, "a split expands eligible lots before matching closes")
+	approx(split_trades[0]["netPnl"], 59.0, 0.001, "splits preserve the entry cost and entry commission")
+
+	describe("trade-postmortem window")
+	var bars: Array = []
+	for day in range(13):
+		var close := 125.0 if day > 2 else 100.0
+		bars.append({"d": SmaCalendar.iso_date(day), "o": close, "c": close,
+			"h": 115.0 if day == 1 else close, "l": 90.0 if day == 1 else close})
+	var state := {"dayIndex": 12, "companies": {
+		"APLA": {"series": {"daily": bars}}, "NVDO": {"series": {"daily": bars}},
+	}}
+	var long := SmaTradePostmortem.analyze(state, trips[0])
+	approx(long["mfePct"], 15.0, 0.001, "long maximum favorable move uses the highest held mark")
+	approx(long["maePct"], -10.0, 0.001, "long maximum adverse move uses the lowest held mark")
+	eq(long["diagnosis"], "soldTooEarly", "sustained favorable continuation is identified")
+	var short := SmaTradePostmortem.analyze(state, trips[2], 1, 2)
+	approx(short["mfePct"], 10.0, 0.001, "short benefits from the low")
+	approx(short["maePct"], -15.0, 0.001, "short is exposed to the high")
+	eq(short["candles"].size(), 5, "visible window clips at both the available bars and requested padding")
+	state["dayIndex"] = 3
+	var early := SmaTradePostmortem.analyze(state, trips[0])
+	check(early["after5Pct"] == null and early["after10Pct"] == null and early["diagnosis"] == "pending",
+		"future candles cannot leak into analysis before the relevant sessions finish")
+
+
 func run() -> void:
+	_check_postmortem()
 	describe("review-summary")
 	var account := {
 		"initialCash": 100000.0,

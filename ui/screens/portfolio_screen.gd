@@ -715,7 +715,7 @@ func _update_other_assets() -> void:
 func _update_fills() -> void:
 	var fills: Array = game.exchange.state["account"]["trades"]
 	var jmap: Dictionary = game.journal_entries()
-	var sig := "%d|%d" % [fills.size(), jmap.hash()]
+	var sig := "%d|%d|%d" % [fills.size(), hash(fills.back()) if not fills.is_empty() else 0, jmap.hash()]
 	if sig == _fills_sig:
 		return
 	_fills_sig = sig
@@ -724,6 +724,10 @@ func _update_fills() -> void:
 	if fills.is_empty():
 		_fills_box.add_child(SmaKit.muted(I18n.t("portfolio.no_trades")))
 		return
+	var trip_lookup := {}
+	for trip: Dictionary in SmaTradePostmortem.build_round_trips(fills, game.exchange.state.get("corporateActions", [])):
+		var lots: Array = trip_lookup.get_or_add(trip["exitIndex"], [])
+		lots.append(trip)
 	var start := maxi(0, fills.size() - 12)
 	for index in range(fills.size() - 1, start - 1, -1):
 		var fill: Dictionary = fills[index]
@@ -789,8 +793,20 @@ func _update_fills() -> void:
 				_update_journal_summary())
 		jbox.add_child(tag_sel)
 		jbox.add_child(note_edit)
+		if trip_lookup.has(index):
+			var review_button := SmaKit.button(I18n.t("journal.postmortem.button"), _open_postmortem.bind(trip_lookup[index]))
+			review_button.name = "TradePostmortem"
+			jbox.add_child(review_button)
 		row.add_child(jbox)
 		_fills_box.add_child(row)
+
+
+func _open_postmortem(trips: Array) -> void:
+	var dialog := SmaPostmortemDialog.new()
+	dialog.name = "TradePostmortemDialog"
+	add_child(dialog)
+	dialog.setup(game.exchange.state, trips)
+	dialog.popup_centered_clamped(Vector2i(780, 510), 0.92)
 
 
 func _update_journal_summary() -> void:

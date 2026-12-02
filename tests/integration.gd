@@ -1212,6 +1212,7 @@ func _ready() -> void:
 	_check_chart_order_actions(main, failures)
 	await _check_market_treemap(main, failures)
 	_check_risk_lab(main, failures)
+	await _check_trade_postmortem(main, failures)
 	_check_beta23_close_save(failures)
 	_check_legacy_nav_mode(failures)
 
@@ -1227,6 +1228,41 @@ func _ready() -> void:
 		SmaSaveService.clear(Game.save_path)
 		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_trade_postmortem(main: SmaMain, failures: Array[String]) -> void:
+	if not Game.start_sandbox(100000.0, "integration-postmortem", "normal").get("ok", false):
+		failures.append("could not start sandbox for trade review")
+		return
+	Game.set_paused(true)
+	Game.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 2})
+	Game.submit_order({"ticker": "APLA", "side": "sell", "type": "market", "qty": 2})
+	main.navigate("portfolio")
+	await get_tree().process_frame
+	var screen: SmaPortfolioScreen = main._screens["portfolio"]
+	var review: Button = screen._fills_box.find_child("TradePostmortem", true, false)
+	if review == null:
+		failures.append("closed trade has no review button")
+	else:
+		review.pressed.emit()
+		var dialog: SmaPostmortemDialog = screen.get_node_or_null("TradePostmortemDialog")
+		if dialog == null or not dialog.visible or dialog._chart.trade_markers.size() != 2:
+			failures.append("trade review did not show the opening and closing markers")
+		if dialog != null:
+			dialog.hide()
+			dialog.queue_free()
+	main.open_ticker("APLA")
+	var trade: SmaTradeScreen = main._screens["trade"]
+	trade._on_timeframe("1D")
+	trade._compare_toggle.button_pressed = true
+	trade._chart._visible = trade._chart.candles.slice(-30)
+	var comparison := trade._chart._comparison_points()
+	if int(comparison["matched"]) < 2 or trade._compare_toggle.disabled:
+		failures.append("trading desk did not align the comparison series with the stock candles")
+	main.open_ticker("MKT")
+	if not trade._compare_toggle.disabled or not trade._chart.comparison_closes.is_empty():
+		failures.append("trading desk compared MKT with itself")
+	Game.exit_sandbox()
 
 
 func _check_risk_lab(main: SmaMain, failures: Array[String]) -> void:

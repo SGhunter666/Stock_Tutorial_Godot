@@ -32,6 +32,9 @@ var tool_mode := "pan"
 var user_hlines: Array = []
 var trade_markers: Array = []
 var price_lines: Array = []
+var comparison_label := ""
+var comparison_closes := {}
+var allow_price_actions := true
 var candle_notes: Dictionary = {}
 var long_cost := 0.0
 var short_cost := 0.0
@@ -115,6 +118,44 @@ func set_visible_count(count: int) -> void:
 	_clamp_pan()
 	visible_count_changed.emit(visible_count)
 	queue_redraw()
+
+
+func set_compare_series(next_candles: Array, label: String = "") -> void:
+	comparison_closes.clear()
+	for bar: Dictionary in next_candles:
+		var close := float(bar.get("c", 0.0))
+		if close > 0.0 and is_finite(close):
+			comparison_closes[_candle_key(bar)] = close
+	comparison_label = label
+	queue_redraw()
+
+
+func _candle_key(bar: Dictionary) -> String:
+	return "%s|%s" % [bar.get("d", ""), bar.get("time", "")]
+
+
+func _comparison_points() -> Dictionary:
+	var values: Array[float] = []
+	if comparison_closes.is_empty():
+		return {"values": values, "strength": 0.0, "matched": 0}
+	var main_base := 0.0
+	var compare_base := 0.0
+	var relative := 0.0
+	var matched := 0
+	for bar: Dictionary in _visible:
+		var main_close := float(bar["c"])
+		var compared := float(comparison_closes.get(_candle_key(bar), 0.0))
+		if compared <= 0.0 or main_close <= 0.0:
+			values.append(NAN)
+			continue
+		if compare_base <= 0.0:
+			compare_base = compared
+			main_base = main_close
+		var ratio := compared / compare_base
+		values.append(ratio * main_base)
+		relative = (main_close / main_base - ratio) * 100.0
+		matched += 1
+	return {"values": values, "strength": relative, "matched": matched}
 
 
 func set_indicators(ma_enabled: bool, boll_enabled: bool) -> void:
@@ -347,6 +388,16 @@ func _draw() -> void:
 		if rr_t > 0.0:
 			_low = minf(_low, rr_t)
 			_high = maxf(_high, rr_t)
+	var comparison := _comparison_points()
+	if int(comparison["matched"]) >= 2:
+		for value: float in comparison["values"]:
+			if not is_nan(value):
+				_low = minf(_low, value)
+				_high = maxf(_high, value)
+	for line: Dictionary in price_lines:
+		if bool(line.get("fitRange", false)) and float(line.get("price", 0.0)) > 0.0:
+			_low = minf(_low, float(line["price"]))
+			_high = maxf(_high, float(line["price"]))
 	if _high - _low < 0.0001:
 		_high += 0.5
 		_low -= 0.5
@@ -384,6 +435,7 @@ func _draw() -> void:
 	if show_boll:
 		_draw_bollinger(start)
 	_draw_candles(body_width)
+	_draw_comparison(comparison)
 	if show_ma:
 		_draw_ma_lines(start)
 	_draw_cost_lines()
@@ -397,6 +449,24 @@ func _draw() -> void:
 	_draw_time_axis()
 	if _hover_index >= 0 and _hover_index < _visible.size():
 		_draw_crosshair()
+
+
+func _draw_comparison(data: Dictionary) -> void:
+	if int(data["matched"]) < 2:
+		return
+	var values: Array[float] = data["values"]
+	var ink := Color("#fbbf24")
+	for index in range(1, values.size()):
+		if is_nan(values[index - 1]) or is_nan(values[index]):
+			continue
+		var left_x := _left + _slot * (index - 0.5)
+		draw_line(Vector2(left_x, _price_y(values[index - 1])),
+			Vector2(left_x + _slot, _price_y(values[index])), ink, 1.25)
+	var legend := I18n.t("chart.compareStrength", {"label": comparison_label,
+		"strength": SmaFormat.pct(float(data["strength"]), 1)})
+	var width := _font.get_string_size(legend, HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size).x
+	if width < _right - _left:
+		draw_string(_font, Vector2(_right - width, 20), legend, HORIZONTAL_ALIGNMENT_LEFT, -1, _font_size, ink)
 
 
 func _moving_average(period: int, field: String) -> Array:
@@ -1291,6 +1361,8 @@ func _update_order_preview(point: Vector2) -> void:
 
 
 func _open_context_menu(price: float, order_id: String = "") -> void:
+	if not allow_price_actions:
+		return
 	_ctx_price = SmaFormat.round_to(maxf(0.01, price), 2)
 	_ctx_order_id = order_id
 	if _ctx_menu == null or not is_instance_valid(_ctx_menu):
