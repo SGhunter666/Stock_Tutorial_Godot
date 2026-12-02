@@ -229,7 +229,7 @@ static func _base_report(ticker: String, quarter: int) -> Dictionary:
 			"grossMargin": gross_margin,
 			"operatingMargin": operating_margin,
 			"netMargin": net_income / revenue if revenue > 0.0 else 0.0,
-			"roe": net_income / equity if equity > 0.0 else 0.0,
+			"roe": _round2(net_income) / _round2(equity) if _round2(equity) > 0.0 else 0.0,
 			"debtToEquity": debt / equity if equity > 0.0 else 0.0,
 			"bookValuePerShare": equity / shares,
 			"annualDividendPerShare": annual_dividend,
@@ -428,3 +428,58 @@ static func live_valuation(ticker: String, live_price: float, day: int = 0,
 		"marketCap": _round2(adj_shares * live_price),
 		"splitFactor": safe_split,
 	}
+
+
+static func dupont_breakdown(filing: Dictionary) -> Dictionary:
+	var income: Dictionary = filing.get("income", {})
+	var balance: Dictionary = filing.get("balance", {})
+	var revenue := float(income.get("revenue", 0.0))
+	var profit := float(income.get("netIncome", 0.0))
+	var assets := float(balance.get("totalAssets", 0.0))
+	var equity := float(balance.get("equity", 0.0))
+	var margin := profit / revenue if revenue > 0.0 else 0.0
+	var turnover := revenue / assets if assets > 0.0 else 0.0
+	var multiplier := assets / equity if equity > 0.0 else 0.0
+	var driver := "margin"
+	if profit <= 0.0 or equity <= 0.0:
+		driver = "loss"
+	elif multiplier >= 3.0:
+		driver = "leverage"
+	elif turnover / 0.25 > margin / 0.10:
+		driver = "turnover"
+	return {"netMargin": margin, "assetTurnover": turnover, "equityMultiplier": multiplier,
+		"roe": margin * turnover * multiplier, "driver": driver}
+
+
+static func sector_peer_medians(ticker: String, day: int = 0) -> Dictionary:
+	var symbol := ticker.to_upper()
+	var company := SmaCompanyCatalog.get_company(symbol)
+	if company.is_empty():
+		return {}
+	var metrics := ["grossMargin", "netMargin", "roe", "debtToEquity"]
+	var result := {"peerCount": 0, "median": {}, "company": {}, "rank": {}}
+	var samples := {}
+	for key in metrics:
+		samples[key] = []
+	for peer: String in SmaCompanyCatalog.load_companies():
+		if SmaCompanyCatalog.get_company(peer)["sector"] != company["sector"]:
+			continue
+		var ratios: Dictionary = report(peer, latest_quarter(day, peer))["ratios"]
+		if peer == symbol:
+			for key in metrics:
+				result["company"][key] = ratios[key]
+		for key in metrics:
+			samples[key].append(float(ratios[key]))
+		result["peerCount"] += 1
+	var count := int(result["peerCount"])
+	for key in metrics:
+		var values: Array = samples[key]
+		values.sort()
+		result["median"][key] = (float(values[(count - 1) >> 1]) + float(values[count >> 1])) * 0.5
+		var own := float(result["company"][key])
+		var rank := 1
+		for value: float in values:
+			if (key == "debtToEquity" and value < own) or (key != "debtToEquity" and value > own):
+				rank += 1
+		result["rank"][key] = rank
+	return result

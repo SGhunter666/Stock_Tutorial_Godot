@@ -41,6 +41,8 @@ func refresh(_reason: String = "") -> void:
 	var report: Dictionary = history[_quarter_index]
 	_render_header(tickers, history, report)
 	_render_summary(report)
+	_render_financial_chart(history)
+	_render_dupont(report)
 	_render_sections(report)
 
 
@@ -126,6 +128,59 @@ func _metric(label_key: String, value: String) -> VBoxContainer:
 	box.add_child(SmaKit.caption(I18n.t(label_key)))
 	box.add_child(SmaKit.label(value, 12))
 	return box
+
+
+func _render_financial_chart(history: Array) -> void:
+	var card := SmaKit.card(12)
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	box.add_child(SmaKit.label(I18n.t("statements.trend"), 15))
+	var legend := SmaKit.flow(8)
+	for spec in [["exchange.statement.revenue", SmaFinancialChart.SERIES[0]],
+			["exchange.statement.netIncome", SmaFinancialChart.SERIES[1]],
+			["exchange.statement.freeCashFlow", SmaFinancialChart.SERIES[2]],
+			["exchange.statement.netMargin", SmaFinancialChart.MARGIN]]:
+		legend.add_child(SmaKit.label(I18n.t(spec[0]), 11, spec[1]))
+	box.add_child(legend)
+	var chronological := history.duplicate()
+	chronological.reverse()
+	var chart := SmaFinancialChart.new()
+	chart.set_history(chronological, history.size() - 1 - _quarter_index)
+	box.add_child(chart)
+	_body.add_child(card)
+
+
+func _render_dupont(report: Dictionary) -> void:
+	var card := SmaKit.card(12)
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	var breakdown := SmaFundamentals.dupont_breakdown(report)
+	box.add_child(SmaKit.label(I18n.t("statements.dupont"), 15))
+	var formula := SmaKit.muted(I18n.t("statements.dupontFormula"), 11)
+	formula.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(formula)
+	var factors := SmaKit.flow(12)
+	factors.add_child(_metric("exchange.statement.roe", SmaFormat.pct_plain(breakdown["roe"] * 100.0, 2)))
+	factors.add_child(_metric("exchange.statement.netMargin", SmaFormat.pct_plain(breakdown["netMargin"] * 100.0, 2)))
+	factors.add_child(_metric("statements.turnover", "%.2f×" % breakdown["assetTurnover"]))
+	factors.add_child(_metric("statements.multiplier", "%.2f×" % breakdown["equityMultiplier"]))
+	box.add_child(factors)
+	var driver := SmaKit.muted(I18n.t("statements.driver." + String(breakdown["driver"])), 11)
+	driver.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(driver)
+	var peers := SmaFundamentals.sector_peer_medians(_ticker, game.get_day())
+	if not peers.is_empty():
+		var columns := [1.15, 0.75, 0.9, 0.75]
+		box.add_child(SmaKit.header_row(["statements.peerMetric", "statements.peerCompany",
+			"statements.peerMedian", "statements.peerRank"], columns))
+		for key in ["grossMargin", "netMargin", "roe", "debtToEquity"]:
+			var company := float(peers["company"][key])
+			var median := float(peers["median"][key])
+			box.add_child(SmaKit.data_row([I18n.t("exchange.statement." + key),
+				"%.2f×" % company if key == "debtToEquity" else SmaFormat.pct_plain(company * 100.0, 1),
+				"%.2f×" % median if key == "debtToEquity" else SmaFormat.pct_plain(median * 100.0, 1),
+				"%d / %d" % [peers["rank"][key], peers["peerCount"]]], columns))
+	_body.add_child(card)
 
 
 func _render_sections(report: Dictionary) -> void:

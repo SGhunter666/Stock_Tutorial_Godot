@@ -94,3 +94,23 @@ func run() -> void:
 		"doubling live stock price doubles live TTM P/E")
 	approx(float(val_split["pe"]), float(val_base["pe"]), 0.3,
 		"4-for-1 split at quartered price preserves identical live TTM P/E")
+
+	describe("DuPont and industry medians")
+	var filing := SmaFundamentals.report("APLA", SmaFundamentals.latest_quarter(70, "APLA"))
+	var dupont := SmaFundamentals.dupont_breakdown(filing)
+	approx(float(dupont["netMargin"]) * float(dupont["assetTurnover"]) * float(dupont["equityMultiplier"]),
+		float(filing["ratios"]["roe"]), 1e-12, "quarterly DuPont factors reconcile to reported ROE")
+	var boundary := SmaFundamentals.dupont_breakdown({"income": {"revenue": 0, "netIncome": -1},
+		"balance": {"totalAssets": 0, "equity": -1}})
+	eq(boundary["driver"], "loss", "negative equity and loss are flagged")
+	for key in ["roe", "netMargin", "assetTurnover", "equityMultiplier"]:
+		check(is_finite(float(boundary[key])), "invalid denominators produce finite values")
+	var peer_result := SmaFundamentals.sector_peer_medians("APLA", 70)
+	var industry: String = SmaCompanyCatalog.get_company("APLA")["sector"]
+	var count := 0
+	for peer: Dictionary in SmaCompanyCatalog.load_companies().values():
+		if peer["sector"] == industry:
+			count += 1
+	eq(peer_result["peerCount"], count, "industry comparison includes all companies in the sector")
+	eq(SmaFundamentals.sector_peer_medians("APLA", 70), peer_result, "industry statistics are deterministic")
+	approx(float(peer_result["company"]["roe"]), float(filing["ratios"]["roe"]), 1e-12, "own ratios use the released filing")
