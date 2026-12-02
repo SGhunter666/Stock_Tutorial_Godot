@@ -14,6 +14,13 @@ var _index_label: Label
 var _index_change: Label
 var _heat_tiles: Dictionary = {}
 var _heat_buckets: Dictionary = {}
+var _sector_grid: GridContainer
+var _treemap: SmaMarketTreemap
+var _heat_hint: Label
+var _sector_view_button: Button
+var _tree_view_button: Button
+var _heat_view_choice := -1
+var _next_treemap_update := 0
 var _sort_key := "ticker"
 var _sort_desc := false
 var _sort_buttons: Dictionary = {}
@@ -68,6 +75,8 @@ func _build() -> void:
 	filters.add_child(_count_label)
 	root.add_child(filters)
 	root.add_child(_build_heatmap())
+	resized.connect(_sync_heatmap_view)
+	_sync_heatmap_view()
 
 	var table_card := SmaKit.card(4 if SmaUiTheme.is_pixel() else 0)
 	table_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -291,9 +300,22 @@ func _build_heatmap() -> Control:
 	var header := SmaKit.hbox(8)
 	header.add_child(SmaKit.label(I18n.t("market.heatmapTitle"), 14))
 	header.add_child(SmaKit.hspacer())
-	header.add_child(SmaKit.muted(I18n.t("market.heatmapHint"), 10))
+	_sector_view_button = SmaKit.toggle(I18n.t("market.heatmapSectorView"))
+	_sector_view_button.pressed.connect(_choose_heatmap_view.bind(false))
+	header.add_child(_sector_view_button)
+	_tree_view_button = SmaKit.toggle(I18n.t("market.heatmapTreeView"))
+	_tree_view_button.pressed.connect(_choose_heatmap_view.bind(true))
+	header.add_child(_tree_view_button)
 	box.add_child(header)
+	_heat_hint = SmaKit.muted("", 10)
+	_heat_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_heat_hint)
+	_treemap = SmaMarketTreemap.new()
+	_treemap.ticker_selected.connect(_open_market_ticker)
+	_treemap.sector_selected.connect(_on_heatmap_sector)
+	box.add_child(_treemap)
 	var grid := GridContainer.new()
+	_sector_grid = grid
 	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 6)
 	grid.add_theme_constant_override("v_separation", 6)
@@ -319,8 +341,34 @@ func _build_heatmap() -> Control:
 	return card
 
 
+func _choose_heatmap_view(tree_view: bool) -> void:
+	_heat_view_choice = int(tree_view)
+	_sync_heatmap_view()
+	_update_heatmap()
+
+
+func _sync_heatmap_view() -> void:
+	if not is_inside_tree():
+		return
+	var viewport_size := get_viewport_rect().size
+	var compact := viewport_size.x < 960.0 or viewport_size.y < 760.0
+	var show_tree := not compact if _heat_view_choice < 0 else _heat_view_choice == 1
+	_treemap.visible = show_tree
+	_sector_grid.visible = not show_tree
+	_sector_view_button.set_pressed_no_signal(not show_tree)
+	_tree_view_button.set_pressed_no_signal(show_tree)
+	_heat_hint.text = I18n.t("market.heatmapTreeHint" if show_tree else "market.heatmapHint")
+	_next_treemap_update = 0
+
+
 func _update_heatmap() -> void:
 	if _heat_tiles.is_empty() or game == null or game.exchange == null:
+		return
+	if _treemap.visible:
+		var now := Time.get_ticks_msec()
+		if now >= _next_treemap_update:
+			_treemap.set_market_state(game.exchange.state)
+			_next_treemap_update = now + 1000
 		return
 	var totals: Dictionary = {}
 	var counts: Dictionary = {}
@@ -383,6 +431,7 @@ func _on_heatmap_sector(sector: String) -> void:
 
 
 func refresh(_reason: String = "") -> void:
+	_next_treemap_update = 0
 	_update_rows()
 	_apply_filter()
 	_apply_sort()
@@ -509,24 +558,28 @@ func _on_watch_pressed(ticker: String) -> void:
 
 func _on_row_input(event: InputEvent, ticker: String) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var lock: Dictionary = game.market_lock_info(ticker)
-		if bool(lock.get("locked", false)):
-			var account: Dictionary = game.exchange.state["account"]
-			var held := int(account.get("positions", {}).get(ticker, {}).get("qty", 0)) \
-				+ int(account.get("shorts", {}).get(ticker, {}).get("qty", 0))
-			if held <= 0:
-				game.toast(I18n.t("market.lockedToast", {
-					"ticker": ticker,
-					"unit": I18n.t(String(lock.get("unitTitleKey", ""))),
-				}))
-				return
-		game.select_ticker(ticker)
-		var main := get_tree().get_first_node_in_group("main")
-		if main != null and main.has_method("navigate"):
-			if SmaEtfs.is_etf(ticker):
-				main.navigate("etf")
-				if main._screens.has("etf"):
-					main._screens["etf"]._selected = ticker
-					main._screens["etf"].refresh()
-			else:
-				main.navigate("trade")
+		_open_market_ticker(ticker)
+
+
+func _open_market_ticker(ticker: String) -> void:
+	var lock: Dictionary = game.market_lock_info(ticker)
+	if bool(lock.get("locked", false)):
+		var account: Dictionary = game.exchange.state["account"]
+		var held := int(account.get("positions", {}).get(ticker, {}).get("qty", 0)) \
+			+ int(account.get("shorts", {}).get(ticker, {}).get("qty", 0))
+		if held <= 0:
+			game.toast(I18n.t("market.lockedToast", {
+				"ticker": ticker,
+				"unit": I18n.t(String(lock.get("unitTitleKey", ""))),
+			}))
+			return
+	game.select_ticker(ticker)
+	var main := get_tree().get_first_node_in_group("main")
+	if main != null and main.has_method("navigate"):
+		if SmaEtfs.is_etf(ticker):
+			main.navigate("etf")
+			if main._screens.has("etf"):
+				main._screens["etf"]._selected = ticker
+				main._screens["etf"].refresh()
+		else:
+			main.navigate("trade")

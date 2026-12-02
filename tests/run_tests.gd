@@ -35,6 +35,7 @@ const SUITES := [
 	"res://tests/test_history.gd",
 	"res://tests/test_indicators.gd",
 	"res://tests/test_industry.gd",
+	"res://tests/test_treemap.gd",
 	"res://tests/test_display.gd",
 	"res://tests/test_stress.gd",
 	"res://tests/test_i18n.gd",

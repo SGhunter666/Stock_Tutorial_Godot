@@ -1210,6 +1210,7 @@ func _ready() -> void:
 	_check_beta23_orders(main, failures)
 	_check_intraday_bot_stop(main, failures)
 	_check_chart_order_actions(main, failures)
+	await _check_market_treemap(main, failures)
 	_check_beta23_close_save(failures)
 	_check_legacy_nav_mode(failures)
 
@@ -1225,6 +1226,44 @@ func _ready() -> void:
 		SmaSaveService.clear(Game.save_path)
 		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_market_treemap(main: SmaMain, failures: Array[String]) -> void:
+	Game.set_paused(true)
+	main.navigate("market")
+	var screen: SmaMarketScreen = main._screens["market"]
+	screen._sector_view_button.pressed.emit()
+	if screen._treemap.visible or not screen._sector_grid.visible:
+		failures.append("market did not switch to the sector overview")
+	screen._tree_view_button.pressed.emit()
+	await get_tree().process_frame
+	var tree := screen._treemap
+	var company: Dictionary = Game.exchange.state["companies"]["APLA"]
+	var original := float(company["last"])
+	company["last"] = original * 1.02
+	screen._next_treemap_update = 0
+	Game.tick.emit()
+	var rows: Array = tree._tree.get("stocks", [])
+	var apple := {}
+	for row: Dictionary in rows:
+		if row["ticker"] == "APLA":
+			apple = row
+	company["last"] = original
+	if not tree.visible or screen._sector_grid.visible or tree != screen._treemap \
+			or rows.size() != 100 or not is_equal_approx(float(apple.get("last", 0.0)), original * 1.02):
+		failures.append("market treemap did not refresh 100 stock tiles in place")
+		return
+	var click := InputEventMouseButton.new()
+	click.pressed = true
+	click.position = Rect2(apple["rect"]).get_center()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	tree._gui_input(click)
+	if screen._sector_values[screen._sector_filter.selected] != apple["sector"]:
+		failures.append("right clicking a stock tile did not filter its sector")
+	click.button_index = MOUSE_BUTTON_LEFT
+	tree._gui_input(click)
+	if main._current_screen != "trade" or Game.selected_ticker != "APLA":
+		failures.append("stock tile did not open its trading desk")
 
 
 func _check_guided_nav(main: SmaMain, failures: Array[String]) -> void:
