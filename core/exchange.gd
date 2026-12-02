@@ -70,6 +70,7 @@ func _init(seed_value: String = "sim-exchange-v1", cash: float = START_CASH,
 		"news": [],
 		"newsSeq": 1,
 		"corporateActions": [],
+		"catalystEffects": {},
 		"rightsOfferings": [],
 		"account": {
 			"cash": cash,
@@ -297,8 +298,9 @@ func liquidity_stress(cs: Dictionary) -> Dictionary:
 			and float(state.get("marketFactor", 0.0)) < -0.0022:
 		spread_mult *= 1.55
 		depth_mult *= 0.65
-	spread_mult = clampf(spread_mult, 1.0, 5.5)
-	depth_mult = clampf(depth_mult, 0.32, 1.0)
+	var effect := SmaMarketCatalysts.effect_for(state, String(company.get("ticker", "")))
+	spread_mult = clampf(spread_mult * float(effect.get("spreadMult", 1.0)), 1.0, 5.5 if effect.is_empty() else 8.0)
+	depth_mult = clampf(depth_mult * float(effect.get("depthMult", 1.0)), 0.32, 1.0)
 	return {"spreadMult": spread_mult, "depthMult": depth_mult}
 
 
@@ -316,6 +318,56 @@ func refresh_liquidity(ticker: String) -> void:
 	var half := maxf(0.01, mid * float(company["spread"]) * spread_mult / 20000.0)
 	var eff_size := maxf(10.0, roundf(float(cs["mmSize"]) * depth_mult))
 	cs["book"].set_market_maker(maxf(0.01, mid - half), mid + half, eff_size)
+	var effect := SmaMarketCatalysts.effect_for(state, ticker)
+	var ask_multiplier := float(effect.get("askDepthMult", 1.0))
+	if ask_multiplier < 1.0:
+		for level: Dictionary in cs["book"].mm_asks:
+			level["size"] = maxi(1, int(roundf(int(level["size"]) * ask_multiplier)))
+
+
+func apply_market_catalyst(update: Dictionary) -> Dictionary:
+	var day := int(state["dayIndex"])
+	var second := int(state["second"])
+	var primary := String(update["ticker"])
+	var applied: Array = []
+	var primary_pct := 0.0
+	var effects: Dictionary = state["catalystEffects"]
+	for move: Dictionary in update["moves"]:
+		var ticker := String(move["ticker"])
+		var cs: Dictionary = state["companies"].get(ticker, {})
+		if cs.is_empty() or is_trading_halted(ticker):
+			continue
+		var previous := maxf(0.01, float(cs["last"]))
+		var next := previous * (1.0 + float(move["pct"]) / 100.0)
+		if move.has("target"):
+			next = float(move["target"]) * float(move.get("splitFactor", 1.0)) / float(cs["splitFactor"])
+		next = maxf(0.01, SmaFormat.round_to(next, 4))
+		var change := (next / previous - 1.0) * 100.0
+		cs["last"] = next
+		cs["fairValue"] = next
+		if second == 0:
+			cs["open"] = next
+			cs["high"] = next
+			cs["low"] = next
+		else:
+			cs["high"] = maxf(float(cs["high"]), next)
+			cs["low"] = minf(float(cs["low"]), next)
+		SmaMinuteSeries.apply_quote(cs["series"], _date_text(), second, next, previous)
+		effects[ticker] = move
+		refresh_liquidity(ticker)
+		_resting_dirty[ticker] = true
+		applied.append({"ticker": ticker, "pct": SmaFormat.round_to(change, 2)})
+		if ticker == primary:
+			primary_pct = change
+	var story := {"id": int(state["newsSeq"]), "kind": "catalyst", "ticker": primary,
+		"day": day, "template": update["headline"], "pct": SmaFormat.round_to(primary_pct, 2),
+		"offer": float(update.get("offer", 0.0)), "moves": applied, "settled": bool(update.get("settled", false))}
+	state["newsSeq"] += 1
+	state["news"].append(story)
+	if state["news"].size() > 160:
+		state["news"].pop_front()
+	state.get_or_add("newsToday", []).append(story)
+	return story
 
 
 func _record_trade(ticker: String, price: float, qty: int, meta: Dictionary = {}) -> void:
@@ -1475,6 +1527,10 @@ func _close_session(rng: SmaRng) -> void:
 		cs["inventory"] = 0.0
 	state["dayIndex"] = int(state["dayIndex"]) + 1
 	state["second"] = 0
+	var effects: Dictionary = state["catalystEffects"]
+	for ticker in effects.keys():
+		if SmaMarketCatalysts.effect_for(state, ticker).is_empty():
+			effects.erase(ticker)
 	state["corporateEvents"] = SmaCorporate.apply_session_open(state)
 	state["newsToday"] = SmaEarnings.maybe_emit(state, int(state["dayIndex"])) \
 		+ SmaNews.maybe_emit(state, rng)
@@ -2283,6 +2339,7 @@ func to_dict() -> Dictionary:
 		"news": state.get("news", []),
 		"newsSeq": int(state.get("newsSeq", 1)),
 		"corporateActions": state.get("corporateActions", []),
+		"catalystEffects": state.get("catalystEffects", {}),
 		"rightsOfferings": state.get("rightsOfferings", []),
 		"account": state["account"],
 		"stats": state["stats"],
@@ -2379,6 +2436,18 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 	engine.state["news"] = data.get("news", []).duplicate(true)
 	engine.state["newsSeq"] = int(data.get("newsSeq", 1))
 	engine.state["corporateActions"] = data.get("corporateActions", []).duplicate(true)
+	var raw_effects: Variant = data.get("catalystEffects", {})
+	if raw_effects is Dictionary:
+		for ticker in raw_effects:
+			var effect: Variant = raw_effects[ticker]
+			if effect is Dictionary and engine.state["companies"].has(ticker):
+				engine.state["catalystEffects"][ticker] = {
+					"untilDay": int(effect.get("untilDay", -1)),
+					"spreadMult": clampf(float(effect.get("spreadMult", 1.0)), 1.0, 8.0),
+					"depthMult": clampf(float(effect.get("depthMult", 1.0)), 0.1, 1.0),
+					"askDepthMult": clampf(float(effect.get("askDepthMult", 1.0)), 0.1, 1.0),
+					"borrowAdd": clampf(float(effect.get("borrowAdd", 0.0)), 0.0, 1.0),
+				}
 	engine.state["rightsOfferings"] = data.get("rightsOfferings", []).duplicate(true)
 	var saved_account: Dictionary = account_data.duplicate(true)
 	var defaults: Dictionary = engine.state["account"]

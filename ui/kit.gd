@@ -289,6 +289,8 @@ static func format_attribution(state: Dictionary, ticker: String) -> String:
 			"company": comp_name,
 			"pct": SmaFormat.num(chg, 1) + "%",
 		})
+	elif key == "attr.catalyst":
+		params["headline"] = I18n.t("news.template.%s" % params.get("template", ""), params)
 	elif params.has("sector"):
 		params["sector"] = sector_label(String(params["sector"]))
 	var body := I18n.t(key, params) if I18n.has_key(key) else I18n.t("attr.orderFlowSell")
@@ -317,6 +319,8 @@ static func format_candle_catalysts(state: Dictionary, ticker: String) -> Dictio
 			})
 		elif k == "news":
 			out[date_key] = I18n.t("attr.candle.news")
+		elif k == "catalyst":
+			out[date_key] = I18n.t("news.kind.catalyst")
 		elif k == "macro":
 			out[date_key] = I18n.t("attr.candle.macro")
 	return out
@@ -331,6 +335,8 @@ static func build_market_event_card(game_ref: Variant, on_resolved: Callable) ->
 	if evt.is_empty():
 		return null
 	var kind := String(evt.get("kind", "ipo"))
+	var catalyst := SmaMarketCatalysts.is_live_kind(kind)
+	var ticker := String(evt.get("ticker", ""))
 	var resolved := bool(evt.get("resolved", false))
 	var card := PanelContainer.new()
 	var border_col := SmaUiTheme.POSITIVE if resolved else SmaUiTheme.GOLD
@@ -368,6 +374,16 @@ static func build_market_event_card(game_ref: Variant, on_resolved: Callable) ->
 	var clue := muted(clue_txt, 12)
 	clue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(clue)
+	if catalyst:
+		var research := flow(6)
+		var offer := float(evt.get("offer", 0.0))
+		if offer > 0.0:
+			box.add_child(caption(I18n.t("events.offer", {"price": SmaFormat.money(offer)})))
+		research.add_child(button(I18n.t("events.tradeTicker"), func():
+			_open_catalyst_research(game_ref, ticker, false)))
+		research.add_child(button(I18n.t("events.researchTicker"), func():
+			_open_catalyst_research(game_ref, ticker, true)))
+		box.add_child(research)
 
 	if not resolved:
 		var actions := flow(8)
@@ -380,10 +396,18 @@ static func build_market_event_card(game_ref: Variant, on_resolved: Callable) ->
 			var primary := cid in ["light", "drop", "rally", "hedge"]
 			var btn := button(btn_lbl, func():
 				var res: Dictionary = game_ref.resolve_market_event(cid)
-				if bool(res.get("ok", false)) and on_resolved.is_valid():
-					on_resolved.call(), primary)
+				if bool(res.get("ok", false)):
+					if on_resolved.is_valid():
+						on_resolved.call()
+					if catalyst and cid in ["long", "short"]:
+						_open_catalyst_research(game_ref, ticker, false, cid), primary)
 			actions.add_child(btn)
 		box.add_child(actions)
+	elif catalyst:
+		box.add_child(label(I18n.t("events.catalystIntent"), 12, SmaUiTheme.INFO))
+		var explanation := muted(I18n.t("events.%s.explain" % kind), 11)
+		explanation.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(explanation)
 	else:
 		var res: Dictionary = evt.get("resolution", {})
 		var delta := float(res.get("cashDelta", 0.0))
@@ -404,6 +428,21 @@ static func build_market_event_card(game_ref: Variant, on_resolved: Callable) ->
 		exp_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(exp_lbl)
 	return card
+
+
+static func _open_catalyst_research(game_ref: Node, ticker: String, financials: bool,
+		direction: String = "") -> void:
+	var main := game_ref.get_tree().get_first_node_in_group("main")
+	if main == null:
+		return
+	if financials:
+		var dialog := SmaFinancialsDialog.new()
+		main.add_child(dialog)
+		dialog.setup(game_ref, ticker)
+	else:
+		main.open_ticker(ticker)
+		if not direction.is_empty() and main._current_screen == "trade":
+			main._screens["trade"]._on_side("short" if direction == "short" else "buy")
 
 
 ## UI sounds are optional: the autoload is absent in headless logic tests, so

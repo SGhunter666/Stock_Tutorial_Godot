@@ -1580,7 +1580,7 @@ func _update_available() -> void:
 	if _short_info_label != null:
 		var has_short := int(game.exchange.state["account"]["shorts"].get(ticker, {}).get("qty", 0)) > 0
 		if _side in ["short", "cover"] or has_short:
-			var borrow_rate := SmaMargin.borrow_fee_rate(company) * 100.0
+			var borrow_rate := SmaMargin.current_borrow_fee(game.exchange.state, ticker) * 100.0
 			var m_rate := SmaMargin.live_margin_rate(game.exchange.state) * 100.0
 			var si_pct := SmaMargin.short_interest_pct(company, game.get_day(),
 				String(game.exchange.state.get("seed", "sim-exchange-v1")))

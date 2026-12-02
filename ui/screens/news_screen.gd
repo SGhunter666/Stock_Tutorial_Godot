@@ -84,6 +84,7 @@ func _render_filters() -> void:
 		["earnings", "news.kind.earnings"],
 		["macro", "news.kind.macro"],
 		["company", "news.kind.company"],
+		["catalyst", "news.kind.catalyst"],
 	]:
 		var id := String(spec[0])
 		var btn := SmaKit.toggle(I18n.t(String(spec[1])))
@@ -222,10 +223,16 @@ func _news_card(item: Dictionary) -> PanelContainer:
 		"eps": SmaFormat.num(float(item.get("eps", 0.0)), 2),
 		"expected": SmaFormat.num(float(item.get("expectedEps", 0.0)), 2),
 		"surprise": SmaFormat.pct(float(item.get("surprisePct", 0.0)), 1),
+		"offer": SmaFormat.money(float(item.get("offer", 0.0))),
 	})
 	var headline_label := SmaKit.label(headline, 13)
 	headline_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(headline_label)
+	if kind == "catalyst" and item.get("moves", []).size() > 1:
+		var effects: Array[String] = []
+		for move: Dictionary in item["moves"]:
+			effects.append("%s %s" % [move["ticker"], SmaFormat.pct(float(move["pct"]), 1)])
+		box.add_child(SmaKit.muted(" · ".join(effects), 11))
 	if kind == "earnings":
 		box.add_child(SmaKit.muted(I18n.t("news.earningsDetail", {
 			"eps": SmaFormat.num(float(item.get("eps", 0.0)), 2),

@@ -227,10 +227,13 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 	var call_before := _current_call_id()
 	var track_intro_risk: bool = has_intro_task() and intro["review"].is_empty()
 	for index in steps:
-		if int(exchange.state["second"]) == SmaExchange.SESSION_SECONDS - 1:
+		var opens_next_session := int(exchange.state["second"]) == SmaExchange.SESSION_SECONDS - 1
+		if opens_next_session:
 			_record_intro_close()
 			_capture_session_recap_pre_close()
 		exchange.advance_second(sample_quotes)
+		if opens_next_session and not sandbox_mode:
+			_apply_market_catalysts()
 		_check_price_alerts()
 		if not exchange.last_player_fills.is_empty():
 			for fill in exchange.last_player_fills:
@@ -1218,6 +1221,22 @@ func has_pending_market_event() -> bool:
 	return SmaMarketEvents.has_pending_event(exchange.state, academy)
 
 
+func _apply_market_catalysts() -> void:
+	var updates := SmaMarketEvents.tick_active_catalysts(exchange.state, academy)
+	if updates.is_empty():
+		return
+	var recap_rows: Array = []
+	for update: Dictionary in updates:
+		var story := exchange.apply_market_catalyst(update)
+		recap_rows.append(story)
+		toast_requested.emit(I18n.t("news.template.%s" % story["template"], {
+			"company": story["ticker"], "offer": SmaFormat.money(story["offer"]),
+		}))
+	if not _pending_recap.is_empty():
+		_pending_recap["catalysts"] = recap_rows
+	exchange.record_equity_snapshot()
+
+
 func resolve_market_event(choice_id: String) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
@@ -1231,11 +1250,14 @@ func resolve_market_event(choice_id: String) -> Dictionary:
 	var delta := float(res.get("cashDelta", 0.0))
 	if not is_zero_approx(delta):
 		exchange.apply_cash_adjustment(delta, String(res.get("eventId", "mkt_event")))
-	toast_requested.emit(I18n.t("events.resolvedToast", {
-		"verdict": I18n.t(String(res.get("verdictKey", "events.verdict.neutral"))),
-		"pnl": SmaFormat.signed_money(delta),
-		"xp": int(res.get("xp", 0)),
-	}))
+	if SmaMarketCatalysts.is_live_kind(String(result["event"]["kind"])):
+		toast_requested.emit(I18n.t("events.catalystIntent"))
+	else:
+		toast_requested.emit(I18n.t("events.resolvedToast", {
+			"verdict": I18n.t(String(res.get("verdictKey", "events.verdict.neutral"))),
+			"pnl": SmaFormat.signed_money(delta),
+			"xp": int(res.get("xp", 0)),
+		}))
 	save_game(false)
 	academy_changed.emit()
 	state_changed.emit("market_event")

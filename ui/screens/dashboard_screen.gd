@@ -125,7 +125,9 @@ func _render_close_recap() -> Control:
 	card.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border_col, 10, false))
 	var row := SmaKit.hbox(12)
-	card.add_child(row)
+	var body := SmaKit.vbox(5)
+	card.add_child(body)
+	body.add_child(row)
 	var pnl := float(r.get("pnl", 0.0))
 	var pct := float(r.get("pnlPct", 0.0))
 	row.add_child(SmaKit.label(I18n.t("recap.title", {
@@ -159,6 +161,11 @@ func _render_close_recap() -> Control:
 	row.add_child(SmaKit.label(I18n.t("recap.rankBadge", {
 		"rank": now_r, "delta": delta_txt,
 	}), 12, SmaUiTheme.ACCENT))
+	for story: Dictionary in r.get("catalysts", []):
+		var description := I18n.t("news.template.%s" % story["template"], {
+			"company": story["ticker"], "offer": SmaFormat.money(float(story.get("offer", 0.0))),
+		})
+		body.add_child(SmaKit.muted(description, 11))
 	return card
 
 

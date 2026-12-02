@@ -1,6 +1,77 @@
 extends "res://tests/test_base.gd"
 
 
+func _check_market_catalysts() -> void:
+	describe("live market catalysts")
+	var specs := [[10, 2, "short_report"], [16, 3, "ma_arb"], [22, 2, "short_squeeze"], [28, 2, "supply_shock"]]
+	var exchange := SmaExchange.new("catalyst-tests")
+	var twin := SmaExchange.new("catalyst-tests")
+	var academy := SmaAcademy.create_state()
+	var twin_academy := SmaAcademy.create_state()
+	var original := exchange.to_dict()
+	original.erase("catalystEffects")
+	var legacy := SmaExchange.from_dict(original)
+	check(legacy != null and legacy.state["catalystEffects"].is_empty(), "old save defaults to no catalyst effects")
+	for spec in specs:
+		var start: int = spec[0]
+		var duration: int = spec[1]
+		var kind: String = spec[2]
+		exchange.state["dayIndex"] = start
+		twin.state["dayIndex"] = start
+		var updates := SmaMarketEvents.tick_active_catalysts(exchange.state, academy)
+		var repeated := SmaMarketEvents.tick_active_catalysts(twin.state, twin_academy)
+		eq(updates, repeated, "%s is reproducible for the same seed and slot" % kind)
+		if updates.size() != 1:
+			check(false, "%s issues exactly one opening catalyst" % kind)
+			continue
+		var update: Dictionary = updates[0]
+		eq(update["kind"], kind, "catalyst is scheduled in the active market slot")
+		var ticker: String = update["ticker"]
+		var stock: Dictionary = exchange.state["companies"][ticker]
+		var initial := float(stock["last"])
+		var spread := float(exchange.liquidity_stress(stock)["spreadMult"])
+		var borrow := SmaMargin.current_borrow_fee(exchange.state, ticker)
+		var downstream := float(exchange.state["companies"]["APLA"]["last"])
+		var substitutes := float(exchange.state["companies"]["INTL"]["last"])
+		var story := exchange.apply_market_catalyst(update)
+		twin.apply_market_catalyst(repeated[0])
+		var positive := kind in ["ma_arb", "short_squeeze"]
+		check(float(stock["last"]) > initial if positive else float(stock["last"]) < initial,
+			"%s affects the exchange immediately" % kind)
+		check(float(exchange.liquidity_stress(stock)["spreadMult"]) > spread, "%s widens the book" % kind)
+		var book: SmaOrderBook = stock["book"]
+		check(book.mm_bids[0]["price"] > 0 and book.mm_asks[0]["size"] > 0, "ladder remains executable")
+		check(exchange.news_items().back() == story, "the catalyst creates a market news report")
+		eq(SmaMarketEvents.active_event(exchange.state, academy)["kind"], kind, "research card follows the catalyst")
+		check(SmaMarketEvents.tick_active_catalysts(exchange.state, academy).is_empty(), "duplicate dispatch is idempotent")
+		if kind == "short_squeeze":
+			check(SmaMargin.current_borrow_fee(exchange.state, ticker) > borrow
+				and book.mm_asks[0]["size"] < book.mm_bids[0]["size"], "squeeze raises borrow rates and shrinks asks")
+			var saved := SmaExchange.from_dict(exchange.to_dict())
+			approx(SmaMargin.current_borrow_fee(saved.state, ticker), borrow + 0.18, 0.0001, "mid-catalyst loan rates survive a save")
+		elif kind == "supply_shock":
+			check(float(exchange.state["companies"]["APLA"]["last"]) < downstream
+				and float(exchange.state["companies"]["INTL"]["last"]) > substitutes,
+				"supply chain shock moves downstream and substitutes in opposite directions")
+			check(SmaAttribution.explain_today(exchange.state, "APLA")["kind"] == "catalyst",
+				"downstream marks have catalyst attribution")
+		for day in range(start + 1, start + duration + 1):
+			exchange.state["dayIndex"] = day
+			twin.state["dayIndex"] = day
+			updates = SmaMarketEvents.tick_active_catalysts(exchange.state, academy)
+			repeated = SmaMarketEvents.tick_active_catalysts(twin.state, twin_academy)
+			eq(updates, repeated, "%s has reproducible follow-through" % kind)
+			for phase: Dictionary in updates:
+				exchange.apply_market_catalyst(phase)
+			for phase: Dictionary in repeated:
+				twin.apply_market_catalyst(phase)
+		check(updates.size() == 1 and updates[0]["settled"], "%s settles after its stated interval" % kind)
+		approx(exchange.quote(ticker)["last"], twin.quote(ticker)["last"], 0.0001, "resulting market prices are deterministic")
+		if kind == "short_squeeze":
+			exchange.state["dayIndex"] = start + duration + 1
+			approx(SmaMargin.current_borrow_fee(exchange.state, ticker), borrow, 0.0001, "temporary borrow increase expires")
+
+
 func _news_state() -> Dictionary:
 	var companies := {}
 	for ticker in ["APLA", "NVDO", "ZENX"]:
@@ -17,6 +88,7 @@ func _news_state() -> Dictionary:
 
 
 func run() -> void:
+	_check_market_catalysts()
 	describe("macro-calendar")
 	var calendar := SmaMacro.calendar(100, "intel-seed")
 	check(calendar.size() >= 6, "calendar returns recent and upcoming events")

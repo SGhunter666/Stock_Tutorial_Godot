@@ -78,6 +78,11 @@ static func explain_today(state: Dictionary, ticker: String) -> Dictionary:
 		var item: Dictionary = news_list[idx]
 		if int(item.get("day", -999)) < day:
 			break
+		if item.get("kind") == "catalyst" and int(item.get("day", -1)) == day \
+				and _catalyst_affected(item, symbol):
+			return {"key": "attr.catalyst", "params": {"template": item["template"],
+				"company": item["ticker"], "offer": SmaFormat.money(float(item.get("offer", 0.0)))},
+				"changePct": change_pct, "kind": "catalyst"}
 		if int(item.get("day", -999)) == day and String(item.get("ticker", "")) == symbol \
 				and String(item.get("kind", "")) == "company":
 			return {
@@ -281,9 +286,15 @@ static func candle_catalyst_map(state: Dictionary, ticker: String) -> Dictionary
 				"kind": "news",
 				"template": String(item.get("template", "")),
 			}
+		elif i_kind == "catalyst" and _catalyst_affected(item, symbol):
+			notes[d_iso] = {"kind": "catalyst"}
 		elif i_kind == "macro" and not notes.has(d_iso):
 			notes[d_iso] = {
 				"kind": "macro",
 				"template": String(item.get("template", "")),
 			}
 	return notes
+
+
+static func _catalyst_affected(item: Dictionary, ticker: String) -> bool:
+	return item.get("moves", []).any(func(move): return move.get("ticker") == ticker)

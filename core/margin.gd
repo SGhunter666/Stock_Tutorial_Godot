@@ -48,6 +48,12 @@ static func borrow_fee_rate(company: Dictionary) -> float:
 	return 0.022
 
 
+static func current_borrow_fee(state: Dictionary, ticker: String) -> float:
+	var company: Dictionary = state.get("companies", {}).get(ticker, {}).get("company", SmaCompanyCatalog.get_company(ticker))
+	var effect := SmaMarketCatalysts.effect_for(state, ticker)
+	return borrow_fee_rate(company) + float(effect.get("borrowAdd", 0.0))
+
+
 ## Estimated market-wide short interest (% of float) for squeeze-risk education.
 static func short_interest_pct(company: Dictionary, day: int = 0,
 		seed_str: String = "sim-exchange-v1") -> float:
@@ -238,9 +244,8 @@ static func accrue_margin_charges(state: Dictionary, days: int = 1) -> Dictionar
 		if qty <= 0:
 			continue
 		var cs: Dictionary = companies.get(ticker, {})
-		var company: Dictionary = cs.get("company", SmaCompanyCatalog.get_company(String(ticker)))
 		var price := float(cs.get("last", short.get("avgPrice", 0.0)))
-		var rate := borrow_fee_rate(company)
+		var rate := current_borrow_fee(state, String(ticker))
 		raw_borrow_fee += float(qty) * price * rate * float(elapsed) / ACCRUAL_DAYS
 	var borrow_fee := _round2(raw_borrow_fee)
 	var total := _round2(interest + borrow_fee)

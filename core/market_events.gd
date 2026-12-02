@@ -98,12 +98,38 @@ static func slot_for_day(day: int) -> int:
 	return int((day - 1) / SLOT_INTERVAL)
 
 
+static func _template_for_slot(state: Dictionary, slot: int) -> Dictionary:
+	if slot >= 3 and slot % 2 == 1:
+		var rotation := int((slot - 3) / 2.0) % SmaMarketCatalysts.TEMPLATES.size()
+		var template: Dictionary = SmaMarketCatalysts.TEMPLATES[rotation].duplicate()
+		if template["kind"] == "short_report":
+			var rng := SmaRng.new("%s|short-report|%d" % [state.get("seed", "sim"), slot])
+			template["ticker"] = "QVAL" if rng.next() < 0.5 else "CONB"
+		return template
+	return TEMPLATES[slot % TEMPLATES.size()]
+
+
+static func tick_active_catalysts(state: Dictionary, academy: Dictionary) -> Array:
+	var day := int(state.get("dayIndex", 0))
+	var slot := slot_for_day(day)
+	if slot < 0:
+		return []
+	var store := _event_store(academy)
+	var active: Dictionary = store.get("catalysts", {})
+	var updates := SmaMarketCatalysts.phase_updates(state, active, _template_for_slot(state, slot),
+		slot, slot * SLOT_INTERVAL + 1)
+	if not updates.is_empty():
+		store["catalysts"] = active
+		_save_event_store(academy, store)
+	return updates
+
+
 static func active_event(state: Dictionary, academy: Dictionary) -> Dictionary:
 	var day := int(state.get("dayIndex", 0))
 	var slot := slot_for_day(day)
 	if slot < 0:
 		return {}
-	var tmpl: Dictionary = TEMPLATES[slot % TEMPLATES.size()]
+	var tmpl := _template_for_slot(state, slot)
 	var code := String(tmpl["code"])
 	var event_id := "mkt-evt-%d-%s" % [slot, code]
 	var store := _event_store(academy)
@@ -111,13 +137,21 @@ static func active_event(state: Dictionary, academy: Dictionary) -> Dictionary:
 	var resolved_entry: Dictionary = resolved_map.get(event_id, {})
 
 	var kind := String(tmpl["kind"])
+	if SmaMarketCatalysts.is_live_kind(kind) and not store.get("catalysts", {}).has("%d:%s" % [slot, code]):
+		return {}
 	var macro: Dictionary = state.get("macro", {})
 	var policy_rate := float(macro.get("policyRate", 3.5))
 	var inflation := float(macro.get("inflation", 2.4))
 	var regime := String(macro.get("regime", "expansion"))
 
 	var choices: Array = []
-	if kind == "ipo":
+	if SmaMarketCatalysts.is_live_kind(kind):
+		choices = [
+			{"id": "short", "labelKey": "events.choice.catalystShort"},
+			{"id": "long", "labelKey": "events.choice.catalystLong"},
+			{"id": "observe", "labelKey": "events.choice.catalystObserve"},
+		]
+	elif kind == "ipo":
 		choices = [
 			{"id": "heavy", "labelKey": "events.choice.ipoHeavy", "stake": 8000.0},
 			{"id": "light", "labelKey": "events.choice.ipoLight", "stake": 2500.0},
@@ -145,6 +179,7 @@ static func active_event(state: Dictionary, academy: Dictionary) -> Dictionary:
 		"kind": kind,
 		"ticker": String(tmpl.get("ticker", "MKT")),
 		"issuer": String(tmpl.get("issuer", "")),
+		"offer": float(store.get("catalysts", {}).get("%d:%s" % [slot, code], {}).get("offer", 0.0)),
 		"titleKey": "events.%s.title" % code,
 		"clueKey": "events.%s.clue" % code,
 		"metrics": {
@@ -193,7 +228,7 @@ static func resolve(state: Dictionary, academy: Dictionary, choice_id: String,
 	var slot := int(evt["slot"])
 	var seed_str := "%s|mkt-event|%d|%s" % [String(state.get("seed", "sim")), slot, code]
 	var rng := SmaRng.new(seed_str)
-	var tmpl: Dictionary = TEMPLATES[slot % TEMPLATES.size()]
+	var tmpl := _template_for_slot(state, slot)
 	var macro: Dictionary = state.get("macro", {})
 	var policy_rate := float(macro.get("policyRate", 3.5))
 	var inflation := float(macro.get("inflation", 2.4))
@@ -205,7 +240,10 @@ static func resolve(state: Dictionary, academy: Dictionary, choice_id: String,
 	var metric_text := ""
 	var verdict_key := "events.verdict.neutral"
 
-	if kind == "ipo":
+	if SmaMarketCatalysts.is_live_kind(kind):
+		verdict_key = "events.catalystIntent"
+		xp_gain = 10
+	elif kind == "ipo":
 		var base_pop := float(tmpl.get("basePop", 0.0))
 		var rate_drag := -0.14 if (bool(tmpl.get("rateSensitive", false)) and policy_rate >= 4.75) else 0.0
 		var noise := rng.range_float(-0.07, 0.08)
