@@ -488,3 +488,40 @@ static func _play_click() -> void:
 	var audio := tree.root.get_node_or_null("Sfx")
 	if audio != null and audio.has_method("play_click"):
 		audio.play_click()
+
+
+## Apply control sizing after a compact page renders, including rebuilt rows.
+static func mobile_page(root: Control, enabled: bool) -> void:
+	set_touch_targets(root, enabled)
+	set_mobile_wrap(root, enabled)
+	for picker: OptionButton in root.find_children("*", "OptionButton", true, false):
+		if enabled and not picker.has_meta("wide_options"):
+			picker.set_meta("wide_options", Vector2i(int(picker.clip_text), int(picker.fit_to_longest_item)))
+			picker.clip_text = true
+			picker.fit_to_longest_item = false
+		elif not enabled and picker.has_meta("wide_options"):
+			var options: Vector2i = picker.get_meta("wide_options")
+			picker.clip_text = bool(options.x)
+			picker.fit_to_longest_item = bool(options.y)
+			picker.remove_meta("wide_options")
+	for chart: Control in root.find_children("*", "Control", true, false):
+		if not (chart is SmaLineChart or chart is SmaCandleChart or chart is SmaFinancialChart 				or chart is SmaSparkline or chart is SmaRadarChart):
+			continue
+		if enabled and chart.custom_minimum_size.x > 240.0:
+			chart.set_meta("wide_plot_width", chart.custom_minimum_size.x)
+			chart.custom_minimum_size.x = 240.0
+		elif not enabled and chart.has_meta("wide_plot_width"):
+			chart.custom_minimum_size.x = float(chart.get_meta("wide_plot_width"))
+			chart.remove_meta("wide_plot_width")
+
+
+static func adaptive_row(mobile: bool, gap: int = 8) -> Container:
+	if mobile:
+		return flow(gap)
+	return hbox(gap)
+
+
+static func adaptive_stack(mobile: bool, gap: int = 8) -> BoxContainer:
+	if mobile:
+		return vbox(gap)
+	return hbox(gap)

@@ -27,6 +27,20 @@ var _characters_box: VBoxContainer
 var _notes_box: VBoxContainer
 var _report_box: VBoxContainer
 var _history_box: VBoxContainer
+var _story_columns: BoxContainer
+
+
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if is_instance_valid(_story_columns):
+		_story_columns.vertical = enabled
+	if built and visible:
+		refresh("layout")
 
 
 func _build() -> void:
@@ -59,7 +73,10 @@ func _build() -> void:
 	rivals_card.add_child(_rivals_box)
 	root.add_child(rivals_card)
 
-	var columns := SmaKit.hbox(12)
+	var columns := BoxContainer.new()
+	columns.add_theme_constant_override("separation", 12)
+	_story_columns = columns
+	columns.vertical = _mobile_layout
 	root.add_child(columns)
 
 	var catalog_card := SmaKit.card(12)
@@ -120,7 +137,12 @@ func _build() -> void:
 	root.add_child(report_card)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if game == null or not game.started or game.narrative == null:
 		return
 	_update_active()
@@ -137,11 +159,12 @@ func refresh(_reason: String = "") -> void:
 func _update_objective() -> void:
 	SmaKit.clear_children(_objective_box)
 	var obj: Dictionary = game.current_objective()
-	var head := SmaKit.hbox(8)
+	var head := SmaKit.adaptive_stack(_mobile_layout, 8)
 	head.add_child(SmaKit.label(I18n.t(String(obj.get("actKey", "objective.act1"))),
 		11, SmaUiTheme.ACCENT))
 	head.add_child(SmaKit.label(String(obj.get("title", "")), 14))
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	var target := String(obj.get("target", "academy"))
 	var jump := SmaKit.button(String(obj.get("button", "")), func():
 		var main := get_tree().get_first_node_in_group("main") as SmaMain
@@ -156,7 +179,7 @@ func _update_objective() -> void:
 
 func _update_rivals() -> void:
 	SmaKit.clear_children(_rivals_box)
-	var head := SmaKit.hbox(8)
+	var head := SmaKit.adaptive_stack(_mobile_layout, 8)
 	head.add_child(SmaKit.label(I18n.t("rivals.title"), 14, SmaUiTheme.ACCENT))
 	head.add_child(SmaKit.muted(I18n.t("rivals.storySubtitle"), 11))
 	_rivals_box.add_child(head)
@@ -206,7 +229,7 @@ func _update_report_card() -> void:
 	_report_box.add_child(SmaKit.label(status_text, 13,
 		SmaUiTheme.POSITIVE if bool(r["graduated"]) else SmaUiTheme.ACCENT))
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if _mobile_layout else 4
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 6)
 	for metric in [
@@ -225,7 +248,7 @@ func _update_report_card() -> void:
 		cell.add_child(SmaKit.muted(String(metric[2]), 10))
 		grid.add_child(cell)
 	_report_box.add_child(grid)
-	var export_row := SmaKit.hbox(8)
+	var export_row := SmaKit.adaptive_row(_mobile_layout, 8)
 	var export_path := "user://saves/farview_report_slot_%d.json" % int(game.active_slot)
 	export_row.add_child(SmaKit.arcade_button(I18n.t("poster.openButton"), "amber", func():
 		var m := get_tree().get_first_node_in_group("main")
@@ -245,10 +268,11 @@ func _update_active() -> void:
 	SmaKit.clear_children(_active_box)
 	if game.narrative.is_active():
 		var view: Dictionary = game.narrative.current_view()
-		var head := SmaKit.hbox(10)
+		var head := SmaKit.adaptive_stack(_mobile_layout, 10)
 		head.add_child(SmaKit.label(I18n.t("story.active"), 13, SmaUiTheme.ACCENT))
 		head.add_child(SmaKit.label(String(view.get("title", "")), 15))
-		head.add_child(SmaKit.hspacer())
+		if not _mobile_layout:
+			head.add_child(SmaKit.hspacer())
 		var open := SmaKit.button(I18n.t("story.continue"), func(): _advance(), true)
 		head.add_child(open)
 		_active_box.add_child(head)
@@ -281,7 +305,7 @@ func _update_catalog() -> void:
 		var story_id := String(ordered[index])
 		var story: Dictionary = game.narrative.stories[story_id]
 		var seen := bool(game.narrative.seen.get(story_id, false))
-		var row := SmaKit.hbox(8)
+		var row := SmaKit.adaptive_stack(_mobile_layout, 8)
 		var title := I18n.t("story.lockedChapter", {"num": index + 1})
 		if seen and story.has("title"):
 			title = "%02d · %s" % [index + 1, game.localize(story["title"])]
@@ -321,7 +345,7 @@ func _update_flags() -> void:
 func _update_characters() -> void:
 	SmaKit.clear_children(_characters_box)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if _mobile_layout else 2
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 8)
 	for char_id in CHARACTER_ORDER:

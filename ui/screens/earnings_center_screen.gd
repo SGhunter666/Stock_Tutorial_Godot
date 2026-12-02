@@ -12,6 +12,17 @@ var _research_chart: SmaCandleChart
 var _research_quote: Label
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -24,7 +35,12 @@ func _build() -> void:
 	scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
@@ -55,12 +71,13 @@ func _ensure_ticker() -> void:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var title_box := SmaKit.vbox(2)
 	title_box.add_child(SmaKit.label(I18n.t("earnings.title"), 22))
 	title_box.add_child(SmaKit.muted(I18n.t("earnings.subtitle"), 12))
 	header.add_child(title_box)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.button(I18n.t("earnings.openNews"), _go_news))
 	header.add_child(SmaKit.button(I18n.t("earnings.openStatements"), _go_statements))
 	_body.add_child(header)
@@ -140,6 +157,7 @@ func _render_research() -> void:
 	controls.add_child(SmaKit.button(I18n.t("earnings.tradeSelected"), _go_trade, true))
 	box.add_child(controls)
 	_research_quote = SmaKit.muted("")
+	_research_quote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(_research_quote)
 	var day: int = game.get_day()
 	var next := SmaEarnings.next_for_ticker(_selected_ticker, day)
@@ -263,7 +281,7 @@ func _recent_row(item: Dictionary) -> Control:
 	var surprise := float(item.get("surprisePct", 0.0))
 	var impact := float(item.get("pct", 0.0))
 	var reason := String(item.get("reactionReason", "inlineDigest"))
-	var row := SmaKit.hbox(6)
+	var row := SmaKit.adaptive_row(_mobile_layout, 6)
 	row.add_child(SmaKit.cell(SmaCalendar.iso_date(int(item.get("day", 0))),
 		0.85, HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.MUTED))
 	var ticker_btn := SmaKit.button("%s · %s" % [ticker,
@@ -297,7 +315,7 @@ func _render_history() -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
-	var header := SmaKit.hbox(8)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 8)
 	header.add_child(SmaKit.label(I18n.t("earnings.historyTitle"), 15))
 	header.add_child(SmaKit.muted(_selected_ticker))
 	box.add_child(header)
@@ -325,7 +343,7 @@ func _history_row(report: Dictionary) -> Control:
 	var income: Dictionary = report.get("income", {})
 	var ratios: Dictionary = report.get("ratios", {})
 	var cash_flow: Dictionary = report.get("cashFlow", {})
-	var row := SmaKit.hbox(8)
+	var row := SmaKit.adaptive_row(_mobile_layout, 8)
 	row.add_child(SmaKit.cell(String(report.get("periodLabel", "")), 1.0))
 	row.add_child(SmaKit.cell(String(report.get("reportDate", "")), 0.9,
 		HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.MUTED))

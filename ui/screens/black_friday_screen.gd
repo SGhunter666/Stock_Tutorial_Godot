@@ -18,6 +18,17 @@ var _index := 0
 var _stage := Stage.BRIEFING
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	_scroll = SmaKit.scroll()
 	_scroll.follow_focus = true
@@ -28,7 +39,12 @@ func _build() -> void:
 	resized.connect(_update_columns)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	_render(capture_draft())
 
 
@@ -95,6 +111,7 @@ func _render(draft: Dictionary) -> void:
 		_add_result(results, attempts[0], I18n.t("bf.firstAttempt"))
 		if comparing:
 			_add_result(results, attempt, I18n.t("bf.secondAttempt"))
+	SmaKit.mobile_page(self, _mobile_layout)
 	_focus_current.call_deferred()
 
 
@@ -105,7 +122,12 @@ func _focus_current() -> void:
 
 func _add_header(state: Dictionary, snap: Dictionary) -> void:
 	var header := SmaKit.flow(12)
-	header.add_child(SmaKit.title(I18n.t("bf.title"), 24))
+	var title := SmaKit.title(I18n.t("bf.title"), 24)
+	if _mobile_layout:
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body.add_child(title)
+	else:
+		header.add_child(title)
 	_button(header, I18n.t("bf.back"), _back_to_dashboard)
 	_button(header, "中 / EN", _toggle_language)
 	_body.add_child(header)
@@ -318,7 +340,7 @@ func _card(parent: Control) -> VBoxContainer:
 
 func _columns(parent: Control) -> BoxContainer:
 	var box := BoxContainer.new()
-	box.vertical = size.x > 0.0 and size.x < STACK_WIDTH
+	box.vertical = _mobile_layout or (size.x > 0.0 and size.x < STACK_WIDTH)
 	box.add_theme_constant_override("separation", 12)
 	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	parent.add_child(box)
@@ -327,7 +349,7 @@ func _columns(parent: Control) -> BoxContainer:
 
 
 func _update_columns() -> void:
-	var stacked := size.x > 0.0 and size.x < STACK_WIDTH
+	var stacked := _mobile_layout or (size.x > 0.0 and size.x < STACK_WIDTH)
 	for box in _splits:
 		if is_instance_valid(box):
 			box.vertical = stacked

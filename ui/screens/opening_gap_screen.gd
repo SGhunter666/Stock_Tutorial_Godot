@@ -19,6 +19,17 @@ var _index := 0
 var _stage := Stage.BRIEFING
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	_scroll = SmaKit.scroll()
 	_scroll.follow_focus = true
@@ -29,7 +40,12 @@ func _build() -> void:
 	resized.connect(_update_columns)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	_render(capture_draft())
 
 
@@ -96,6 +112,7 @@ func _render(draft: Dictionary) -> void:
 		_add_result(results, attempts[0], I18n.t("gap.firstAttempt"), state["exitRule"])
 		if comparing:
 			_add_result(results, attempt, I18n.t("gap.secondAttempt"), state["exitRule"])
+	SmaKit.mobile_page(self, _mobile_layout)
 	_focus_current.call_deferred()
 
 
@@ -106,7 +123,12 @@ func _focus_current() -> void:
 
 func _add_header(account: Dictionary) -> void:
 	var header := SmaKit.flow(12)
-	header.add_child(SmaKit.title(I18n.t("gap.title"), 24))
+	var title := SmaKit.title(I18n.t("gap.title"), 24)
+	if _mobile_layout:
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_body.add_child(title)
+	else:
+		header.add_child(title)
 	_button(header, I18n.t("gap.back"), _back_to_dashboard)
 	_button(header, "中 / EN", _toggle_language)
 	_body.add_child(header)
@@ -276,7 +298,7 @@ func _add_exit_rule(parent: Control, rule: String) -> void:
 
 func _columns(parent: Control) -> BoxContainer:
 	var container := BoxContainer.new()
-	container.vertical = size.x < STACK_WIDTH
+	container.vertical = _mobile_layout or size.x < STACK_WIDTH
 	container.add_theme_constant_override("separation", 12)
 	container.size_flags_horizontal = SIZE_EXPAND_FILL
 	parent.add_child(container)
@@ -286,7 +308,7 @@ func _columns(parent: Control) -> BoxContainer:
 
 func _update_columns() -> void:
 	for container in _splits:
-		container.vertical = size.x < STACK_WIDTH
+		container.vertical = _mobile_layout or size.x < STACK_WIDTH
 
 
 func _card(parent: Control) -> VBoxContainer:

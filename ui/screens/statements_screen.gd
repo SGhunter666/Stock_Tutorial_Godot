@@ -8,6 +8,17 @@ var _ticker := "APLA"
 var _quarter_index := 0
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -20,7 +31,12 @@ func _build() -> void:
 	scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
@@ -47,7 +63,7 @@ func refresh(_reason: String = "") -> void:
 
 
 func _render_header(tickers: Array, history: Array, _report: Dictionary) -> void:
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("statements.title"), 20))
 	titles.add_child(SmaKit.muted(I18n.t("statements.subtitle"), 12))
@@ -58,7 +74,8 @@ func _render_header(tickers: Array, history: Array, _report: Dictionary) -> void
 		"released": int(cov.get("releasedFilings", 700)),
 	}), 11, SmaUiTheme.GOLD))
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	var ticker_select := OptionButton.new()
 	for index in tickers.size():
 		ticker_select.add_item(String(tickers[index]))
@@ -189,7 +206,7 @@ func _render_sections(report: Dictionary) -> void:
 	var cash_flow: Dictionary = report["cashFlow"]
 	var ratios: Dictionary = report["ratios"]
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if _mobile_layout else 2
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	grid.add_child(_section("exchange.incomeStatement", [
@@ -249,7 +266,11 @@ func _section(title_key: String, rows: Array) -> PanelContainer:
 	box.add_child(SmaKit.label(I18n.t(title_key), 14))
 	for row in rows:
 		var line := SmaKit.hbox(8)
-		line.add_child(SmaKit.muted(I18n.t(String(row[0])), 11))
+		var label := SmaKit.muted(I18n.t(String(row[0])), 11)
+		if _mobile_layout:
+			label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		line.add_child(label)
 		line.add_child(SmaKit.hspacer())
 		line.add_child(SmaKit.label(String(row[1]), 11))
 		box.add_child(line)

@@ -10,7 +10,9 @@ var _combo_label: Label
 var _round_title: Label
 var _chart: SmaCandleChart
 var _subpane_buttons: Dictionary = {}
-var _action_box: HBoxContainer
+var _action_box: HFlowContainer
+var _heading: BoxContainer
+var _keyboard_help: Label
 var _reveal_box: VBoxContainer
 var _verdict_label: Label
 var _reveal_detail: Label
@@ -30,19 +32,36 @@ var _anim_accum := 0.0
 var _last_result: Dictionary = {}
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var root := SmaKit.vbox(10)
-	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(root)
+	var scroll := SmaKit.scroll()
+	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(scroll)
+	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.add_child(root)
 
-	var head := SmaKit.hbox(10)
+	var head := BoxContainer.new()
+	head.add_theme_constant_override("separation", 10)
+	_heading = head
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.title(I18n.t("flash.title"), 22))
 	titles.add_child(SmaKit.muted(I18n.t("flash.subtitle"), 12))
 	head.add_child(titles)
-	head.add_child(SmaKit.hspacer())
+	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var stats_box := SmaKit.vbox(2)
 	_combo_label = SmaKit.label("", 15, SmaUiTheme.GOLD)
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -78,10 +97,10 @@ func _build() -> void:
 	chart_wrap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	chart_card.add_child(chart_wrap)
 
-	var bar := SmaKit.hbox(8)
-	_round_title = SmaKit.label("MYSTERY #----", 14, SmaUiTheme.ACCENT)
-	bar.add_child(_round_title)
-	bar.add_child(SmaKit.hspacer())
+	var bar := SmaKit.flow(8)
+	_round_title = SmaKit.label("", 14, SmaUiTheme.ACCENT)
+	_round_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chart_wrap.add_child(_round_title)
 	var sp_grp := ButtonGroup.new()
 	for sp in [["volume", "VOL"], ["macd", "MACD"], ["rsi", "RSI"]]:
 		var sid := String(sp[0])
@@ -108,7 +127,7 @@ func _build() -> void:
 	var ctrl_wrap := SmaKit.vbox(8)
 	control_card.add_child(ctrl_wrap)
 
-	_action_box = SmaKit.hbox(12)
+	_action_box = SmaKit.flow(12)
 	var long_btn := SmaKit.arcade_button(I18n.t("flash.btnLong"), "buy", _choose.bind("long"))
 	long_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	long_btn.custom_minimum_size.y = 44
@@ -131,7 +150,7 @@ func _build() -> void:
 	_reveal_detail = SmaKit.muted("", 12)
 	_reveal_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reveal_box.add_child(_reveal_detail)
-	var nav_row := SmaKit.hbox(8)
+	var nav_row := SmaKit.flow(8)
 	_skip_btn = SmaKit.button(I18n.t("flash.btnSkip"), _finish_reveal_now)
 	_next_btn = SmaKit.arcade_button(I18n.t("flash.btnNext"), "buy", _start_new_round)
 	_jump_btn = SmaKit.button(I18n.t("flash.btnInspect"), func():
@@ -149,14 +168,23 @@ func _build() -> void:
 		main.navigate("history")
 		main._screens["history"].open_scenario_ticker(_round["scenarioId"], _round["ticker"]))
 	nav_row.add_child(_history_jump)
-	nav_row.add_child(SmaKit.hspacer())
-	nav_row.add_child(SmaKit.caption(I18n.t("flash.keysHint")))
+	_keyboard_help = SmaKit.caption(I18n.t("flash.keysHint"))
+	_reveal_box.add_child(_keyboard_help)
 	_reveal_box.add_child(nav_row)
 	ctrl_wrap.add_child(_reveal_box)
 	root.add_child(control_card)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_heading.vertical = _mobile_layout
+	_keyboard_help.visible = not _mobile_layout
+	_chart.custom_minimum_size = Vector2(240, 255) if _mobile_layout else Vector2(560, 380)
+	_scenario_picker.custom_minimum_size.x = 230 if _mobile_layout else 0
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built or game == null or not game.started:
 		return
 	_update_stats_header()
@@ -259,7 +287,7 @@ func _render_chart_slice(future_count: int) -> void:
 		for bar: Dictionary in combined:
 			bar["d"] = bar["realDate"]
 	_chart.visible_count = maxi(44, combined.size())
-	var label := String(_round.get("mysteryCode", "MYSTERY"))
+	var label := String(_round.get("mysteryCode", ""))
 	if _phase == "done":
 		label = "%s · %s (%s → %s)" % [
 			String(_round["ticker"]), String(_round["companyName"]),

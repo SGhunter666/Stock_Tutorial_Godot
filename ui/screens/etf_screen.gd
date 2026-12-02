@@ -18,6 +18,17 @@ var _holding_rows: Dictionary = {}
 var _position_rows: Dictionary = {}
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -30,7 +41,12 @@ func _build() -> void:
 	scroll.add_child(_body)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
@@ -141,7 +157,7 @@ func _select_practice_shock(shock: String) -> void:
 
 func _render_summary() -> void:
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if _mobile_layout else 4
 	grid.add_theme_constant_override("h_separation", 8)
 	for key: String in ["count", "premium", "holdings", "cash"]:
 		var card := SmaKit.card(10)
@@ -205,17 +221,18 @@ func _render_detail() -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(7)
 	card.add_child(box)
-	var head := SmaKit.hbox(10)
+	var head := SmaKit.adaptive_stack(_mobile_layout, 10)
 	var titles := SmaKit.vbox(1)
 	titles.add_child(SmaKit.label("%s · %s" % [_selected, String(definition["name"])], 16))
 	titles.add_child(SmaKit.muted(I18n.t("etf.detailSubtitle"), 11))
 	head.add_child(titles)
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	_detail_values["premium"] = SmaKit.label("", 15)
 	head.add_child(_detail_values["premium"])
 	box.add_child(head)
 
-	var metrics := SmaKit.hbox(18)
+	var metrics := SmaKit.adaptive_row(_mobile_layout, 18)
 	for key: String in ["price", "nav", "bid", "ask"]:
 		var metric := _metric("etf." + key, "")
 		_detail_values[key] = metric.get_child(1)
@@ -242,7 +259,7 @@ func _render_detail() -> void:
 		box.add_child(line)
 
 	box.add_child(SmaKit.separator())
-	var trade := SmaKit.hbox(8)
+	var trade := SmaKit.adaptive_row(_mobile_layout, 8)
 	trade.add_child(SmaKit.label(I18n.t("etf.qty"), 12))
 	_qty = SpinBox.new()
 	_qty.min_value = 1
@@ -254,8 +271,8 @@ func _render_detail() -> void:
 	trade.add_child(SmaKit.button(I18n.t("etf.buy"), _buy, true))
 	trade.add_child(SmaKit.button(I18n.t("etf.sell"), _sell))
 	_feedback = SmaKit.muted("", 11)
-	trade.add_child(_feedback)
 	box.add_child(trade)
+	box.add_child(_feedback)
 	_body.add_child(card)
 
 

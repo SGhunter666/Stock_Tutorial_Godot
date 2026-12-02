@@ -9,6 +9,17 @@ var _export_dialog: FileDialog
 var _import_dialog: FileDialog
 
 
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built and visible:
+		refresh("layout")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -31,7 +42,12 @@ func restore_draft(draft: Dictionary) -> void:
 		_scroll.set_deferred("scroll_vertical", target_y)
 
 
-func refresh(_reason: String = "") -> void:
+func refresh(reason: String = "") -> void:
+	_refresh_page(reason)
+	SmaKit.mobile_page(self, _mobile_layout)
+
+
+func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
@@ -63,7 +79,7 @@ func _render_language() -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("settings.languageTitle"), 14))
 	box.add_child(SmaKit.muted(I18n.t("settings.languageSubtitle"), 11))
-	var row := SmaKit.hbox(8)
+	var row := SmaKit.adaptive_row(_mobile_layout, 8)
 	for entry in [["zh_CN", "简体中文", "settings.languageZhNote"],
 			["en", "English", "settings.languageEnNote"]]:
 		var button := SmaKit.button(String(entry[1]), Callable(),
@@ -85,7 +101,7 @@ func _render_simulation() -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("settings.simulationTitle"), 14))
 	box.add_child(SmaKit.muted(I18n.t("settings.simulationSubtitle"), 11))
-	var name_row := SmaKit.hbox(6)
+	var name_row := SmaKit.adaptive_stack(_mobile_layout, 6)
 	name_row.add_child(SmaKit.label(I18n.t("settings.playerName"), 11))
 	var name_edit := LineEdit.new()
 	name_edit.text = String(game.settings.get("playerName", ""))
@@ -97,7 +113,7 @@ func _render_simulation() -> void:
 		game.set_player_name(name_edit.text)
 		game.toast(I18n.t("toast.saved"))))
 	box.add_child(name_row)
-	var row := SmaKit.hbox(6)
+	var row := SmaKit.adaptive_row(_mobile_layout, 6)
 	row.add_child(SmaKit.label(I18n.t("settings.speed"), 11))
 	for speed in [1, 5, 10, 30, 60]:
 		var button := SmaKit.toggle("%d×" % int(speed))
@@ -108,7 +124,7 @@ func _render_simulation() -> void:
 			refresh())
 		row.add_child(button)
 	box.add_child(row)
-	var layout_row := SmaKit.hbox(6)
+	var layout_row := SmaKit.adaptive_stack(_mobile_layout, 6)
 	layout_row.add_child(SmaKit.label(I18n.t("settings.layoutTitle"), 11))
 	var layout_select := OptionButton.new()
 	layout_select.add_item(I18n.t("settings.beginner"))
@@ -121,7 +137,7 @@ func _render_simulation() -> void:
 	layout_row.add_child(layout_select)
 	box.add_child(layout_row)
 	box.add_child(SmaKit.muted(I18n.t("settings.layoutHint"), 10))
-	var nav_row := SmaKit.hbox(6)
+	var nav_row := SmaKit.adaptive_row(_mobile_layout, 6)
 	nav_row.add_child(SmaKit.label(I18n.t("settings.navMode"), 11))
 	var nav_select := OptionButton.new()
 	nav_select.add_item(I18n.t("settings.navModeGuided"))
@@ -131,7 +147,7 @@ func _render_simulation() -> void:
 		game.set_nav_mode("full" if index == 1 else "guided"))
 	nav_row.add_child(nav_select)
 	box.add_child(nav_row)
-	var theme_row := SmaKit.hbox(6)
+	var theme_row := SmaKit.adaptive_stack(_mobile_layout, 6)
 	theme_row.add_child(SmaKit.label(I18n.t("settings.themeTitle"), 11))
 	var theme_select := OptionButton.new()
 	var theme_modes := ["pixel", "dark", "light"]
@@ -146,7 +162,7 @@ func _render_simulation() -> void:
 	theme_row.add_child(theme_select)
 	box.add_child(theme_row)
 	box.add_child(SmaKit.muted(I18n.t("settings.themeHint"), 10))
-	var scheme_row := SmaKit.hbox(6)
+	var scheme_row := SmaKit.adaptive_stack(_mobile_layout, 6)
 	scheme_row.add_child(SmaKit.label(I18n.t("settings.colorSchemeTitle"), 11))
 	var scheme_select := OptionButton.new()
 	var schemes := [["intl", "settings.colorSchemeIntl"], ["cn", "settings.colorSchemeCn"],
@@ -184,7 +200,7 @@ func _render_audio() -> void:
 			["musicVolume", "settings.musicVolume"],
 			["sfxVolume", "settings.sfxVolume"]]:
 		var key := String(spec[0])
-		var row := SmaKit.hbox(8)
+		var row := SmaKit.adaptive_row(_mobile_layout, 8)
 		row.add_child(SmaKit.label(I18n.t(String(spec[1])), 11))
 		var slider := HSlider.new()
 		slider.min_value = 0.0
@@ -213,9 +229,10 @@ func _render_shortcuts() -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
-	var head := SmaKit.hbox(8)
+	var head := SmaKit.adaptive_stack(_mobile_layout, 8)
 	head.add_child(SmaKit.label(I18n.t("shortcuts.title"), 14))
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	head.add_child(SmaKit.caption(I18n.t("shortcuts.openHint")))
 	box.add_child(head)
 	for key in ["shortcuts.pause", "shortcuts.day", "shortcuts.minute",
@@ -231,7 +248,7 @@ func _render_display() -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("settings.displayTitle"), 14))
 	box.add_child(SmaKit.muted(I18n.t("settings.displaySubtitle"), 11))
-	var mode_row := SmaKit.hbox(6)
+	var mode_row := SmaKit.adaptive_stack(_mobile_layout, 6)
 	mode_row.add_child(SmaKit.label(I18n.t("settings.displayMode"), 11))
 	var mode_select := OptionButton.new()
 	mode_select.add_item(I18n.t("settings.displayWindowed"))
@@ -243,7 +260,7 @@ func _render_display() -> void:
 		game.set_display_mode("fullscreen" if index == 1 else "windowed"))
 	mode_row.add_child(mode_select)
 	box.add_child(mode_row)
-	var preset_row := SmaKit.hbox(6)
+	var preset_row := SmaKit.adaptive_stack(_mobile_layout, 6)
 	preset_row.add_child(SmaKit.label(I18n.t("settings.displayResolution"), 11))
 	var preset_select := OptionButton.new()
 	for preset in SmaDisplay.PRESETS:
@@ -259,7 +276,7 @@ func _render_display() -> void:
 		game.set_window_preset(String(preset_select.get_item_metadata(index))))
 	preset_row.add_child(preset_select)
 	box.add_child(preset_row)
-	var scale_row := SmaKit.hbox(6)
+	var scale_row := SmaKit.adaptive_stack(_mobile_layout, 6)
 	scale_row.add_child(SmaKit.label(I18n.t("settings.uiScale"), 11))
 	var scale_select := OptionButton.new()
 	for value in SmaDisplay.UI_SCALES:
@@ -312,7 +329,7 @@ func _render_data() -> void:
 	var slots_box := SmaKit.vbox(4)
 	for s in game.save_slots():
 		var slot_num := int(s["slot"])
-		var s_row := SmaKit.hbox(8)
+		var s_row := SmaKit.adaptive_row(_mobile_layout, 8)
 		var is_active: bool = slot_num == int(game.active_slot)
 		var desc := I18n.t("start.slotEmpty", {"slot": slot_num})
 		if bool(s.get("exists", false)):
@@ -343,7 +360,7 @@ func _render_data() -> void:
 			s_row.add_child(load_btn)
 		slots_box.add_child(s_row)
 	box.add_child(slots_box)
-	var actions := SmaKit.hbox(8)
+	var actions := SmaKit.adaptive_row(_mobile_layout, 8)
 	actions.add_child(SmaKit.button(I18n.t("settings.saveNow"), _save_now, true))
 	actions.add_child(SmaKit.button(I18n.t("settings.exportSave"), _export))
 	actions.add_child(SmaKit.button(I18n.t("settings.importSave"), _import))
@@ -415,7 +432,7 @@ func _render_scope() -> void:
 	var scope_text := SmaKit.muted(I18n.t("settings.scopeText"), 10)
 	scope_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(scope_text)
-	var columns := SmaKit.hbox(18)
+	var columns := SmaKit.adaptive_stack(_mobile_layout, 18)
 	var included := SmaKit.vbox(2)
 	included.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	included.add_child(SmaKit.caption(I18n.t("settings.scopeIncluded")))
@@ -428,8 +445,8 @@ func _render_scope() -> void:
 		included.add_child(item)
 	columns.add_child(included)
 	var planned := SmaKit.vbox(2)
-	planned.custom_minimum_size.x = 300
-	planned.size_flags_horizontal = Control.SIZE_SHRINK_END
+	planned.custom_minimum_size.x = 0 if _mobile_layout else 300
+	planned.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
 	planned.add_child(SmaKit.caption(I18n.t("settings.scopePlanned")))
 	for key in ["settings.scope.future.a", "settings.scope.future.b",
 			"settings.scope.future.c"]:
