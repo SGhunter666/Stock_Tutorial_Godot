@@ -4,6 +4,17 @@ class_name SmaKit
 extends RefCounted
 
 
+static func set_touch_targets(root: Control, enabled: bool) -> void:
+	for button: Control in root.find_children("*", "BaseButton", true, false):
+		if enabled:
+			if not button.has_meta("desktop_min_height"):
+				button.set_meta("desktop_min_height", button.custom_minimum_size.y)
+			button.custom_minimum_size.y = maxf(36.0, float(button.get_meta("desktop_min_height")))
+		elif button.has_meta("desktop_min_height"):
+			button.custom_minimum_size.y = float(button.get_meta("desktop_min_height"))
+			button.remove_meta("desktop_min_height")
+
+
 static func label(text: String, size: int = 13,
 		color: Color = Color(0, 0, 0, 0)) -> Label:
 	var node := Label.new()

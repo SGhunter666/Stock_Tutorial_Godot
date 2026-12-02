@@ -57,10 +57,105 @@ func _check_backtest_bot_params() -> void:
 	eq(old["params"], {}, "old bot retains default signal parameters")
 	eq(old["intradayStop"], false, "old bot has no intraday stop by default")
 	eq(old["stopOrderId"], "", "old bot has no stop order reference by default")
+	eq(old["direction"], "long", "legacy bot remains long-only")
+	eq(old["shortQty"], 0, "legacy bot owns no short shares")
+	eq(old["pairTicker"], "", "legacy bot has no paired ticker")
+
+
+func _set_bot_quote(exchange: SmaExchange, ticker: String, price: float) -> void:
+	var company: Dictionary = exchange.state["companies"][ticker]
+	company["last"] = price
+	company["fairValue"] = price
+	company["prevClose"] = price
+	exchange.refresh_liquidity(ticker)
+
+
+func _check_directional_bots() -> void:
+	describe("quant-bot short ownership and actual fills")
+	var exchange := SmaExchange.new("directional-bot")
+	var symbol := "APLA"
+	var company: Dictionary = exchange.state["companies"][symbol]
+	var bars: Array = company["series"]["daily"]
+	_set_bot_quote(exchange, symbol, 100.0)
+	for index in range(30):
+		bars[-30 + index]["c"] = 160.0 - 2.0 * index
+	var deployed := SmaQuantBots.deploy({}, symbol, "ma_cross", 5000.0, 6.0, 1, 0, {}, false, "short")
+	var opened := SmaQuantBots.run_step(deployed["store"], exchange, 0)
+	var bot: Dictionary = opened["store"]["bots"][0]
+	var qty := int(bot["shortQty"])
+	check(qty > 0 and int(bot["holdingQty"]) == 0, "short-only bot takes the bearish signal")
+	if qty <= 0:
+		return
+	eq(SmaQuantBots.assigned_shares(opened["store"], symbol, true), qty, "bot owns the short lot")
+	_set_bot_quote(exchange, symbol, 80.0)
+	for index in range(30):
+		bars[-30 + index]["c"] = 50.0 + index
+	var closed := SmaQuantBots.run_step(opened["store"], exchange, 1)
+	check(closed["events"].size() == 1, "the bullish signal covers the position")
+	if closed["events"].is_empty():
+		return
+	var exit_fill: Dictionary = closed["events"][0]
+	var opening: Dictionary = opened["events"][0]
+	eq(exit_fill["action"], "cover", "the short closes with a cover")
+	approx(exit_fill["pnl"], (float(opening["price"]) - float(exit_fill["price"])) * qty \
+		- float(opening["fee"]) - float(exit_fill["fee"]), 0.01, "covered P&L uses real fills and both fees")
+	eq(closed["store"]["bots"][0]["shortQty"], 0, "cover releases assigned shares")
+
+
+func _check_pair_bots() -> void:
+	describe("quant-bot paired entries, exits and rollback")
+	var exchange := SmaExchange.new("pair-bot")
+	var primary: Dictionary = exchange.state["companies"]["APLA"]
+	var peer: Dictionary = exchange.state["companies"]["MSFY"]
+	var primary_bars: Array = primary["series"]["daily"]
+	var peer_bars: Array = peer["series"]["daily"]
+	for index in range(20):
+		primary_bars[-20 + index]["c"] = 99.0 if index % 2 == 0 else 101.0
+		peer_bars[-20 + index]["c"] = 100.0
+	approx(SmaQuantBots.pair_z_score(primary_bars, peer_bars, 103.0, 100.0), 3.0,
+		0.00001, "pair compares the live ratio with the last 20 aligned closes")
+	check(is_nan(SmaQuantBots.pair_z_score(primary_bars.slice(-19), peer_bars, 100.0, 100.0)),
+		"warmup requires 20 matching dates")
+	var same_ticker := SmaQuantBots.deploy({}, "APLA", "pairs_spread", 10000.0, 15.0, 1, 0, {}, false, "both", "APLA")
+	eq(same_ticker["error"], "bots.errorPair", "pairing a stock with itself is rejected")
+	var deployed := SmaQuantBots.deploy({}, "APLA", "pairs_spread", 10000.0, 15.0, 1, 0, {}, false, "both", "MSFY")
+	_set_bot_quote(exchange, "APLA", 103.0)
+	_set_bot_quote(exchange, "MSFY", 100.0)
+	var opened := SmaQuantBots.run_step(deployed["store"], exchange, 0)
+	var bot: Dictionary = opened["store"]["bots"][0]
+	check(opened["events"].size() == 2 and int(bot["shortQty"]) > 0 and int(bot["pairHoldingQty"]) > 0,
+		"the high ratio shorts the primary and buys the peer in one evaluation")
+	_set_bot_quote(exchange, "APLA", 100.0)
+	var closed := SmaQuantBots.run_step(opened["store"], exchange, 1)
+	var flat: Dictionary = closed["store"]["bots"][0]
+	check(closed["events"].size() == 2 and SmaQuantBotLegs.units(flat) == 0,
+		"mean reversion closes both legs in the same evaluation")
+
+	_set_bot_quote(exchange, "APLA", 97.0)
+	var inverse := SmaQuantBots.run_step(closed["store"], exchange, 2)
+	var opposite: Dictionary = inverse["store"]["bots"][0]
+	check(inverse["events"].size() == 2 and int(opposite["holdingQty"]) > 0 and int(opposite["pairShortQty"]) > 0,
+		"the low ratio buys the primary and shorts the peer")
+	_set_bot_quote(exchange, "APLA", 100.0)
+	var finished := SmaQuantBots.run_step(inverse["store"], exchange, 3)
+	_set_bot_quote(exchange, "APLA", 103.0)
+	var reject_short := func(order: Dictionary) -> Dictionary:
+		if order["side"] in ["short", "sell"]:
+			return {"ok": false, "error": "order.noLiquidity"}
+		order["excludeSelf"] = true
+		return exchange.submit_order(order)
+	var partial := SmaQuantBots.run_step(finished["store"], exchange, 4, -1, false, reject_short)
+	var exposed: Dictionary = partial["store"]["bots"][0]
+	check(bool(exposed["pairClosing"]) and int(exposed["pairHoldingQty"]) > 0,
+		"a rejected second leg retains any exposure the rollback could not close")
+	var retried := SmaQuantBots.run_step(partial["store"], exchange, 5)
+	check(SmaQuantBotLegs.units(retried["store"]["bots"][0]) == 0, "the next evaluation retries the unwind before opening again")
 
 
 func run() -> void:
 	_check_backtest_bot_params()
+	_check_directional_bots()
+	_check_pair_bots()
 	describe("quant-backtest")
 	var candles := _candles()
 	var buy_hold := SmaQuant.run_backtest(candles, "buyHold", {}, 100000.0, 1.0)

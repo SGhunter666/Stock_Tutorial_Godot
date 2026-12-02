@@ -855,6 +855,8 @@ func _execute_stock_order(params: Dictionary, bot_trade: bool = false) -> Dictio
 		String(params.get("side", "")), String(params.get("action", "")))
 	if action == "closeLong" and not bot_trade and int(params.get("qty", 0)) > manual_available_shares(ticker):
 		return _reject_order("order.insufficientShares")
+	if action == "closeShort" and not bot_trade and int(params.get("qty", 0)) > manual_available_short_shares(ticker):
+		return _reject_order("order.insufficientShortShares")
 	var order := params
 	if bot_trade:
 		order = params.duplicate()
@@ -1329,6 +1331,14 @@ func manual_available_shares(ticker: String) -> int:
 		- SmaQuantBots.assigned_shares(_stored_quant_bots(), symbol))
 
 
+func manual_available_short_shares(ticker: String) -> int:
+	if exchange == null:
+		return 0
+	var symbol := ticker.to_upper()
+	return maxi(0, exchange.available_short_shares(symbol, true)
+		- SmaQuantBots.assigned_shares(_stored_quant_bots(), symbol, true))
+
+
 func quant_bots_summary() -> Dictionary:
 	var store := _quant_bots_store()
 	var companies: Dictionary = exchange.state.get("companies", {}) if exchange != null else {}
@@ -1338,18 +1348,30 @@ func quant_bots_summary() -> Dictionary:
 
 
 func deploy_quant_bot(ticker: String, strategy: String, budget: float,
-		stop_loss_pct: float, params: Dictionary = {}, intraday_stop: bool = false) -> Dictionary:
+		stop_loss_pct: float, params: Dictionary = {}, intraday_stop: bool = false,
+		direction: String = "long", pair_ticker: String = "") -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
-	if not exchange.state["companies"].has(ticker.strip_edges().to_upper()):
+	var symbol := ticker.strip_edges().to_upper()
+	var companies: Dictionary = exchange.state["companies"]
+	if not companies.has(symbol):
 		toast_requested.emit(I18n.t("bots.errorTicker"))
 		return {"ok": false, "error": "bots.errorTicker"}
+	var pair := pair_ticker.strip_edges().to_upper()
+	var is_pair := strategy == "pairs_spread"
+	if is_pair and (pair == symbol or not companies.has(pair) or bool(companies[pair].get("isEtf", false))
+			or bool(companies[symbol].get("isEtf", false))):
+		toast_requested.emit(I18n.t("bots.errorPair"))
+		return {"ok": false, "error": "bots.errorPair"}
+	if (is_pair or direction in ["short", "both"]) and not academy_is_tool_unlocked("trade.short"):
+		return _tool_lock_error("order.shortLocked")
+	intraday_stop = intraday_stop and not is_pair and direction != "short"
 	var store := _quant_bots_store()
 	var max_slots := int(office_perks().get("botSlots", 1))
 	if intraday_stop and not academy_is_tool_unlocked("order.stop"):
 		return _tool_lock_error("order.stopLocked")
 	var res := SmaQuantBots.deploy(store, ticker, strategy, budget, stop_loss_pct,
-		max_slots, int(exchange.state["dayIndex"]), params, intraday_stop)
+		max_slots, int(exchange.state["dayIndex"]), params, intraday_stop, direction, pair)
 	if not bool(res.get("ok", false)):
 		last_error = String(res.get("error", "bots.errorSlots"))
 		order_rejected.emit(last_error)
@@ -1394,17 +1416,18 @@ func remove_quant_bot(bot_id: int, liquidate: bool = true) -> bool:
 		if int(bot["id"]) != bot_id:
 			continue
 		var fill_start := exchange.last_player_fills.size()
-		if liquidate and int(bot["holdingQty"]) > 0:
+		if liquidate and SmaQuantBotLegs.units(bot) > 0:
 			bot["paused"] = true
-			SmaQuantBots.close_holding(bot, exchange, _execute_stock_order.bind(true),
-				int(exchange.state["dayIndex"]), "sell", "retired", academy_is_tool_unlocked("order.stop"))
+			SmaQuantBots.close_all(bot, exchange, _execute_stock_order.bind(true),
+				int(exchange.state["dayIndex"]), "retired", academy_is_tool_unlocked("order.stop"))
 		else:
 			SmaQuantBots.cancel_stop(bot, exchange)
-		var removed := not liquidate or int(bot["holdingQty"]) == 0
+		var remaining := SmaQuantBotLegs.units(bot)
+		var removed := not liquidate or remaining == 0
 		if removed:
 			bots.remove_at(index)
 		else:
-			toast_requested.emit(I18n.t("bots.closePending", {"qty": int(bot["holdingQty"])}))
+			toast_requested.emit(I18n.t("bots.closePending", {"qty": remaining}))
 		_save_quant_bots_store(store)
 		_finish_stock_orders(fill_start, "quant_bots", true)
 		return removed
@@ -1424,14 +1447,14 @@ func run_quant_bots_step(target_bot_id: int = -1, force_same_day: bool = false) 
 	var evts: Array = result["events"]
 	for ev in evts:
 		var act := String(ev.get("action", "buy"))
-		if act == "buy":
-			toast_requested.emit(I18n.t("bots.buyToast", {
+		if act in ["buy", "short"]:
+			toast_requested.emit(I18n.t("bots.shortToast" if act == "short" else "bots.buyToast", {
 				"ticker": String(ev["ticker"]),
 				"qty": int(ev["qty"]),
 				"price": SmaFormat.money(float(ev["price"])),
 			}))
 		else:
-			toast_requested.emit(I18n.t("bots.sellToast", {
+			toast_requested.emit(I18n.t("bots.coverToast" if act == "cover" else "bots.sellToast", {
 				"ticker": String(ev["ticker"]),
 				"qty": int(ev["qty"]),
 				"pnl": SmaFormat.signed_money(float(ev["pnl"])),
@@ -1743,6 +1766,8 @@ func submit_oco(params: Dictionary) -> Dictionary:
 	if params.get("action", "closeLong") == "closeLong" \
 			and int(params.get("qty", 0)) > manual_available_shares(ticker):
 		return _reject_order("order.insufficientShares")
+	if params.get("action") == "closeShort" and int(params.get("qty", 0)) > manual_available_short_shares(ticker):
+		return _reject_order("order.insufficientShortShares")
 	var fill_start := exchange.last_player_fills.size()
 	var result := exchange.submit_oco(params)
 	if not bool(result.get("ok", false)):

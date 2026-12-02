@@ -80,6 +80,7 @@ const CORE_NAV := ["dashboard", "market", "watchlist", "trade", "portfolio", "ac
 	"story", "settings"]
 const NAV_TOGGLE_ID := 1000
 const COMPACT_WIDTH := 1360.0
+const MOBILE_WIDTH := 960.0
 const COMPACT_HEIGHT := 740.0
 
 var _screens: Dictionary = {}
@@ -129,6 +130,12 @@ var _brand_label: Label
 var _font_quick_btn: Button
 var _palette_btn: Button
 var _top_metrics: Dictionary = {}
+var _top_metric_pills: Dictionary = {}
+var _topbar_groups: Array[Control] = []
+var _topbar_mobile_hidden: Array[Control] = []
+var _native_trade_scale := false
+var _previous_scale_mode: Window.ContentScaleMode
+var _previous_scale_size: Vector2i
 
 
 class SmaCrtScanlines extends Control:
@@ -321,6 +328,7 @@ func _ready() -> void:
 	Game.game_started.connect(func(): _play_sound("story"))
 	Game.game_loaded.connect(func(): _play_sound("story"))
 	resized.connect(_sync_compact_layout)
+	get_window().size_changed.connect(_sync_compact_layout)
 	_build_ui()
 	if not Game.started:
 		_show_start_overlay()
@@ -359,6 +367,9 @@ func _build_ui() -> void:
 	_speed_buttons.clear()
 	_step_buttons.clear()
 	_top_metrics.clear()
+	_top_metric_pills.clear()
+	_topbar_groups.clear()
+	_topbar_mobile_hidden.clear()
 	SmaKit.clear_children(self)
 	var background := SmaPixelWorkspaceBg.new()
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -442,8 +453,10 @@ func _build_topbar() -> Control:
 	bar.add_child(margin)
 	var toolbar := SmaKit.flow(12)
 	margin.add_child(toolbar)
-	var row := SmaKit.hbox(10)
+	var row := SmaKit.flow(10)
+	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toolbar.add_child(row)
+	_topbar_groups.append(row)
 
 	_nav_menu = MenuButton.new()
 	_nav_menu.text = I18n.t("nav.menu")
@@ -459,6 +472,7 @@ func _build_topbar() -> Control:
 		var logo := SmaKit.icon_rect("logo", Vector2(26, 26))
 		logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(logo)
+		_topbar_mobile_hidden.append(logo)
 
 	var brand := VBoxContainer.new()
 	brand.add_theme_constant_override("separation", 1)
@@ -470,7 +484,10 @@ func _build_topbar() -> Control:
 	brand.add_child(SmaKit.caption(version if SmaUiTheme.is_pixel() else
 		"%s · %s" % [I18n.t("app.title"), version]))
 	row.add_child(brand)
-	row.add_child(_vertical_divider())
+	_topbar_mobile_hidden.append(brand)
+	var divider := _vertical_divider()
+	row.add_child(divider)
+	_topbar_mobile_hidden.append(divider)
 
 	var clock_pill := PanelContainer.new()
 	clock_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(8, 4))
@@ -513,14 +530,16 @@ func _build_topbar() -> Control:
 		var value := SmaKit.label("—", 14, val_col)
 		box.add_child(value)
 		_top_metrics[String(spec[0])] = value
+		_top_metric_pills[String(spec[0])] = metric_pill
 		m_row.add_child(box)
 		row.add_child(metric_pill)
 	_cash_label = _top_metrics["cash"]
 	_equity_label = _top_metrics["equity"]
 	_pnl_label = _top_metrics["pnl"]
 
-	var actions := SmaKit.hbox(6)
+	var actions := SmaKit.flow(6)
 	toolbar.add_child(actions)
+	_topbar_groups.append(actions)
 	_speed_box = HBoxContainer.new()
 	_speed_box.add_theme_constant_override("separation", 3)
 	var group := ButtonGroup.new()
@@ -567,6 +586,7 @@ func _build_topbar() -> Control:
 	_palette_btn = SmaKit.button("⌘K", open_command_palette)
 	_palette_btn.tooltip_text = I18n.t("palette.title")
 	actions.add_child(_palette_btn)
+	_topbar_mobile_hidden.append(_palette_btn)
 
 	_font_quick_btn = SmaKit.button("A+", _cycle_font_scale)
 	_font_quick_btn.tooltip_text = I18n.t("settings.fontScaleTitle")
@@ -586,9 +606,27 @@ func _cycle_font_scale() -> void:
 
 
 func _sync_compact_layout() -> void:
-	if _sidebar == null:
+	if _sidebar == null or not is_inside_tree():
 		return
-	var compact := size.x < COMPACT_WIDTH
+	var window := get_window()
+	var display := SmaWebIo.viewport_css_size(window.size)
+	if DisplayServer.get_name() == "headless" and display == Vector2i(64, 64):
+		display = window.content_scale_size
+	var mobile := float(display.x) < MOBILE_WIDTH if display.x > 1 else size.x < MOBILE_WIDTH
+	var needs_native_scale := mobile and _current_screen == "trade"
+	if needs_native_scale and not _native_trade_scale:
+		_previous_scale_mode = window.content_scale_mode
+		_previous_scale_size = window.content_scale_size
+		_native_trade_scale = true
+		if not SmaWebIo.is_web():
+			window.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	elif not needs_native_scale and _native_trade_scale:
+		_native_trade_scale = false
+		window.content_scale_mode = _previous_scale_mode
+		window.content_scale_size = _previous_scale_size
+	if needs_native_scale and SmaWebIo.is_web() and display.x > 1 and window.content_scale_size != display:
+		window.content_scale_size = display
+	var compact := mobile or size.x < COMPACT_WIDTH
 	var use_speed_menu := compact or SmaUiTheme.font_scale >= 1.15
 	var in_scenario: bool = Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active
 	_topbar.visible = not in_scenario
@@ -596,6 +634,15 @@ func _sync_compact_layout() -> void:
 	_nav_menu.visible = compact
 	_speed_box.visible = not use_speed_menu
 	_speed_picker.visible = use_speed_menu
+	for key in ["cash", "pnl"]:
+		_top_metric_pills[key].visible = not mobile
+	for group in _topbar_groups:
+		group.custom_minimum_size.x = maxf(0.0, size.x - 28.0) if needs_native_scale else 0.0
+	for control in _topbar_mobile_hidden:
+		control.visible = not mobile
+	if _office_toggle != null:
+		_office_toggle.visible = not mobile
+	SmaKit.set_touch_targets(_topbar, mobile)
 	if _font_quick_btn != null:
 		_font_quick_btn.visible = not compact
 	if _brand_label != null and SmaUiTheme.is_pixel():
@@ -603,7 +650,10 @@ func _sync_compact_layout() -> void:
 	if _office_banner != null:
 		var want_office := bool(Game.settings.get("showPixelOffice", true))
 		var tall_enough := size.y >= COMPACT_HEIGHT or size.y <= 10.0
-		_office_banner.visible = Game.started and want_office and tall_enough and not in_scenario
+		_office_banner.visible = Game.started and want_office and tall_enough and not in_scenario and not mobile
+	var trade: SmaTradeScreen = _screens.get("trade")
+	if trade != null:
+		trade.set_mobile_layout(mobile)
 
 
 func _build_sidebar() -> Control:

@@ -10,6 +10,7 @@ const STRATEGIES := [
 	{"id": "rsi_rebound", "labelKey": "bots.strategy.rsi_rebound", "descKey": "bots.strategyDesc.rsi_rebound"},
 	{"id": "boll_revert", "labelKey": "bots.strategy.boll_revert", "descKey": "bots.strategyDesc.boll_revert"},
 	{"id": "momentum_break", "labelKey": "bots.strategy.momentum_break", "descKey": "bots.strategyDesc.momentum_break"},
+	{"id": "pairs_spread", "labelKey": "bots.strategy.pairs_spread", "descKey": "bots.strategyDesc.pairs_spread"},
 ]
 
 const BUDGET_PRESETS := [5000.0, 10000.0, 20000.0, 30000.0]
@@ -104,7 +105,7 @@ static func normalize_store(saved: Variant) -> Dictionary:
 			# Legacy saves tracked estimates against the whole account. Leave
 			# those shares in the manual position rather than assuming ownership.
 			var migrated := legacy and held > 0
-			clean.append({
+			clean.append(SmaQuantBotLegs.normalize({
 				"id": id,
 				"ticker": tid,
 				"strategy": strat,
@@ -127,14 +128,14 @@ static func normalize_store(saved: Variant) -> Dictionary:
 				"lastAction": String(entry.get("lastAction", "idle")),
 				"lastError": String(entry.get("lastError", "")),
 				"logs": logs,
-			})
+			}, entry, legacy))
 	store["bots"] = clean
 	return store
 
 
 static func deploy(store: Dictionary, ticker: String, strategy: String, budget: float,
 		stop_loss_pct: float, max_slots: int, day: int, params: Dictionary = {},
-		intraday_stop: bool = false) -> Dictionary:
+		intraday_stop: bool = false, direction: String = "long", pair_ticker: String = "") -> Dictionary:
 	var norm := normalize_store(store)
 	var bots: Array = norm["bots"]
 	if bots.size() >= maxi(1, max_slots):
@@ -143,6 +144,9 @@ static func deploy(store: Dictionary, ticker: String, strategy: String, budget: 
 	if tk == "":
 		return {"ok": false, "error": "bots.errorTicker", "store": norm}
 	var strat := strategy if strategy_ids().has(strategy) else "ma_cross"
+	var pair := pair_ticker.strip_edges().to_upper()
+	if strat == "pairs_spread" and (pair.is_empty() or pair == tk):
+		return {"ok": false, "error": "bots.errorPair", "store": norm}
 	var bot_id := int(norm["nextId"])
 	norm["nextId"] = bot_id + 1
 	var bot := {
@@ -150,7 +154,7 @@ static func deploy(store: Dictionary, ticker: String, strategy: String, budget: 
 		"ticker": tk,
 		"strategy": strat,
 		"params": _normalize_params(strat, params),
-		"intradayStop": intraday_stop,
+		"intradayStop": intraday_stop and direction != "short",
 		"stopOrderId": "",
 		"budget": clampf(budget, 1000.0, 250000.0),
 		"stopLossPct": clampf(stop_loss_pct, 1.0, 35.0),
@@ -169,6 +173,7 @@ static func deploy(store: Dictionary, ticker: String, strategy: String, budget: 
 		"lastError": "",
 		"logs": [{"day": day, "action": "deployed", "price": 0.0, "qty": 0, "pnl": 0.0}],
 	}
+	SmaQuantBotLegs.normalize(bot, {"direction": direction, "pairTicker": pair if strat == "pairs_spread" else ""})
 	bots.append(bot)
 	norm["bots"] = bots
 	return {"ok": true, "bot": bot, "store": norm}
@@ -276,9 +281,8 @@ static func _append_log(bot: Dictionary, entry: Dictionary) -> void:
 ## The account is the source of truth after splits, assignments and forced sales.
 static func reconcile_positions(store: Dictionary, exchange: SmaExchange,
 		stop_submit: Callable = Callable()) -> void:
-	var positions: Dictionary = exchange.state["account"]["positions"]
-	var companies: Dictionary = exchange.state["companies"]
-	var assigned := {}
+	var longs := {}
+	var shorts := {}
 	for bot: Dictionary in store["bots"]:
 		var ticker := String(bot["ticker"])
 		var stop_id := String(bot.get("stopOrderId", ""))
@@ -291,21 +295,15 @@ static func reconcile_positions(store: Dictionary, exchange: SmaExchange,
 						"stop_loss", "stop_loss")
 					trigger = stop.get("triggeredAt", {})
 			bot["stopOrderId"] = ""
-		var factor := float(companies.get(ticker, {}).get("splitFactor", 1.0))
-		var ratio := factor / float(bot["splitFactor"])
-		bot["splitFactor"] = factor
-		var held := int(roundf(float(bot["holdingQty"]) * ratio))
-		var available := maxi(0, int(positions.get(ticker, {}).get("qty", 0))
-			- int(assigned.get(ticker, 0)))
-		var remaining := mini(held, available)
-		bot["holdingQty"] = remaining
-		bot["entryPrice"] = float(bot["entryPrice"]) / ratio if remaining > 0 else 0.0
-		bot["entryFees"] = SmaFormat.round_to(float(bot["entryFees"]) * remaining / held, 2) \
-			if held > 0 else 0.0
-		if remaining != held:
+		var adjusted := false
+		for leg in SmaQuantBotLegs.ALL:
+			if SmaQuantBotLegs.reconcile(bot, exchange, leg, shorts if leg["short"] else longs):
+				adjusted = true
+		if adjusted:
 			bot["lastError"] = "bots.positionAdjusted"
-		assigned[ticker] = int(assigned.get(ticker, 0)) + remaining
-
+			if bot["strategy"] == "pairs_spread":
+				bot["pairClosing"] = true
+		var remaining := int(bot["holdingQty"])
 		if exchange.is_live_order(stop) and (remaining == 0 or int(stop["remaining"]) != remaining):
 			cancel_stop(bot, exchange)
 		if stop_submit.is_valid():
@@ -344,11 +342,10 @@ static func _arm_stop(bot: Dictionary, exchange: SmaExchange, submit: Callable,
 		bot["lastError"] = "error.%s" % String(result.get("error", "order.invalid"))
 
 
-static func assigned_shares(store: Dictionary, ticker: String) -> int:
+static func assigned_shares(store: Dictionary, ticker: String, short: bool = false) -> int:
 	var total := 0
 	for bot: Dictionary in store.get("bots", []):
-		if bot["ticker"] == ticker:
-			total += int(bot["holdingQty"])
+		total += SmaQuantBotLegs.assigned(bot, ticker, short)
 	return total
 
 
@@ -371,38 +368,127 @@ static func close_holding(bot: Dictionary, exchange: SmaExchange, submit: Callab
 
 static func _record_execution(bot: Dictionary, result: Dictionary, day: int,
 		action: String, reason: String) -> Dictionary:
-	var order: Dictionary = result.get("order", {})
-	var qty := int(order.get("filledQty", 0))
-	if action != "buy":
-		qty = mini(qty, int(bot["holdingQty"]))
-	if qty <= 0:
-		bot["lastError"] = "error.%s" % String(result.get("error", "order.noLiquidity"))
-		return {}
-	var price := float(order["avgPrice"])
-	var fee := float(order.get("fees", 0.0))
-	var pnl := 0.0
-	if action == "buy":
-		bot["holdingQty"] = qty
-		bot["entryPrice"] = price
-		bot["entryFees"] = fee
-		bot["migratedHolding"] = false
-	else:
-		var held := int(bot["holdingQty"])
-		var entry_fees := SmaFormat.round_to(float(bot["entryFees"]) * qty / held, 2)
-		pnl = SmaFormat.round_to((price - float(bot["entryPrice"])) * qty - entry_fees - fee, 2)
-		bot["holdingQty"] = held - qty
-		bot["entryFees"] = SmaFormat.round_to(float(bot["entryFees"]) - entry_fees, 2)
-		if int(bot["holdingQty"]) == 0:
-			bot["entryPrice"] = 0.0
-		bot["trades"] = int(bot["trades"]) + 1
-		bot["wins"] = int(bot["wins"]) + (1 if pnl > 0.0 else 0)
-		bot["realizedPnl"] = SmaFormat.round_to(float(bot["realizedPnl"]) + pnl, 2)
-	bot["lastError"] = ""
-	bot["lastAction"] = action
-	var event := {"botId": int(bot["id"]), "ticker": String(bot["ticker"]), "day": day,
-		"action": action, "reason": reason, "price": price, "qty": qty, "fee": fee, "pnl": pnl}
-	_append_log(bot, event)
+	var event := SmaQuantBotLegs.record(bot, SmaQuantBotLegs.LONG, result, day, action, reason, action == "buy")
+	if not event.is_empty():
+		_append_log(bot, event)
 	return event
+
+
+static func pair_z_score(primary: Array, peer: Array, primary_spot: float, peer_spot: float) -> float:
+	if primary_spot <= 0.0 or peer_spot <= 0.0:
+		return NAN
+	var peer_closes := {}
+	for candle: Dictionary in peer:
+		peer_closes[candle.get("d", "")] = float(candle.get("c", 0.0))
+	var ratios: Array[float] = []
+	for index in range(primary.size() - 1, -1, -1):
+		var close := float(primary[index].get("c", 0.0))
+		var other := float(peer_closes.get(primary[index].get("d", ""), 0.0))
+		if close > 0.0 and other > 0.0:
+			ratios.append(close / other)
+			if ratios.size() == 20:
+				break
+	if ratios.size() < 20:
+		return NAN
+	var mean := 0.0
+	for ratio in ratios:
+		mean += ratio / ratios.size()
+	var variance := 0.0
+	for ratio in ratios:
+		variance += pow(ratio - mean, 2.0) / ratios.size()
+	if variance < 1e-12:
+		return NAN
+	return (primary_spot / peer_spot - mean) / sqrt(variance)
+
+
+static func close_all(bot: Dictionary, exchange: SmaExchange, submit: Callable, day: int,
+		reason: String, keep_long_stop: bool = false) -> Array:
+	var events: Array = []
+	if int(bot["holdingQty"]) > 0:
+		var signal_id := "stop_loss" if reason == "stop_loss" else "sell"
+		var closed := close_holding(bot, exchange, submit, day, signal_id, reason, keep_long_stop)
+		if not closed.is_empty():
+			events.append(closed)
+	else:
+		cancel_stop(bot, exchange)
+	for leg in [SmaQuantBotLegs.SHORT, SmaQuantBotLegs.PAIR_LONG, SmaQuantBotLegs.PAIR_SHORT]:
+		var closed := _close_leg(bot, exchange, submit, day, leg, reason)
+		if not closed.is_empty():
+			events.append(closed)
+	return events
+
+
+static func _close_leg(bot: Dictionary, exchange: SmaExchange, submit: Callable,
+		day: int, leg: Dictionary, reason: String) -> Dictionary:
+	var owned := int(bot[leg["qty"]])
+	if owned <= 0:
+		return {}
+	var ticker := String(bot[leg["symbol"]])
+	var short: bool = leg["short"]
+	var available := exchange.available_short_shares(ticker) if short else exchange.available_shares(ticker)
+	if available <= 0:
+		bot["lastError"] = "error.order.insufficientShortShares" if short else "error.order.insufficientShares"
+		return {}
+	var side := "cover" if short else "sell"
+	return _execute_leg(bot, submit, day, leg, mini(owned, available), side, reason, false)
+
+
+static func _execute_leg(bot: Dictionary, submit: Callable, day: int, leg: Dictionary,
+		qty: int, side: String, reason: String, opening: bool) -> Dictionary:
+	var result: Dictionary = submit.call({"ticker": bot[leg["symbol"]], "side": side,
+		"type": "market", "qty": qty, "botId": bot["id"]})
+	var event := SmaQuantBotLegs.record(bot, leg, result, day, side, reason, opening)
+	if not event.is_empty():
+		_append_log(bot, event)
+	return event
+
+
+static func _pair_step(bot: Dictionary, exchange: SmaExchange, submit: Callable, day: int) -> Array:
+	var companies: Dictionary = exchange.state["companies"]
+	var a: Dictionary = companies.get(bot["ticker"], {})
+	var b: Dictionary = companies.get(bot["pairTicker"], {})
+	var owned := SmaQuantBotLegs.units(bot)
+	var z := NAN
+	if not a.is_empty() and not b.is_empty():
+		z = pair_z_score(a["series"]["daily"], b["series"]["daily"], float(a["last"]), float(b["last"]))
+	if owned > 0:
+		var stop := SmaQuantBotLegs.unrealized(bot, companies) <= -float(bot["budget"]) * float(bot["stopLossPct"]) / 100.0
+		if bool(bot["pairClosing"]) or stop or (is_finite(z) and absf(z) <= 0.3):
+			var closed := close_all(bot, exchange, submit, day, "stop_loss" if stop else "pair_exit")
+			bot["pairClosing"] = SmaQuantBotLegs.units(bot) > 0
+			if bot["pairClosing"]:
+				bot["lastError"] = "bots.pairClosing"
+			return closed
+		return []
+	bot["pairClosing"] = false
+	if not is_finite(z) or absf(z) < 2.0:
+		bot["lastAction"] = "hold"
+		bot["lastError"] = ""
+		return []
+	var long_leg := SmaQuantBotLegs.PAIR_LONG if z >= 2.0 else SmaQuantBotLegs.LONG
+	var short_leg := SmaQuantBotLegs.SHORT if z >= 2.0 else SmaQuantBotLegs.PAIR_SHORT
+	var budget := maxf(0.0, minf(float(bot["budget"]), exchange.available_cash())) * 0.5
+	var buy_qty := SmaQuantBotLegs.quantity_for_budget(exchange, bot[long_leg["symbol"]], false, budget)
+	var short_qty := SmaQuantBotLegs.quantity_for_budget(exchange, bot[short_leg["symbol"]], true, budget)
+	if buy_qty <= 0 or short_qty <= 0:
+		bot["lastError"] = "bots.pairUnavailable"
+		return []
+	var buy := _execute_leg(bot, submit, day, long_leg, buy_qty, "buy", "pair_entry", true)
+	var events: Array = []
+	if not buy.is_empty():
+		events.append(buy)
+	var sell := {}
+	if int(buy.get("qty", 0)) == buy_qty:
+		sell = _execute_leg(bot, submit, day, short_leg, short_qty, "short", "pair_entry", true)
+		if not sell.is_empty():
+			events.append(sell)
+	# A rejected or partial leg leaves directional exposure. Unwind what actually
+	# filled and retain any remainder for the next evaluation.
+	if int(buy.get("qty", 0)) != buy_qty or int(sell.get("qty", 0)) != short_qty:
+		events.append_array(close_all(bot, exchange, submit, day, "pair_unwind"))
+		bot["pairClosing"] = SmaQuantBotLegs.units(bot) > 0
+		bot["lastError"] = "bots.pairClosing" if bot["pairClosing"] else "bots.pairUnavailable"
+	return events
 
 
 ## Run the daily signals through the game's normal order checks. Only the
@@ -426,6 +512,10 @@ static func run_step(store: Dictionary, exchange: SmaExchange, day: int,
 			continue
 		if bool(bot["paused"]) or (not force_same_day and int(bot["lastSignalDay"]) == day):
 			continue
+		bot["lastSignalDay"] = day
+		if bot["strategy"] == "pairs_spread":
+			events.append_array(_pair_step(bot, exchange, execute, day))
+			continue
 		var ticker := String(bot["ticker"])
 		var company: Dictionary = companies.get(ticker, {})
 		if company.is_empty():
@@ -433,10 +523,39 @@ static func run_step(store: Dictionary, exchange: SmaExchange, day: int,
 		var closes: Array[float] = []
 		for bar in company["series"]["daily"]:
 			closes.append(float(bar.get("c", 0.0)))
+		var direction := String(bot["direction"])
+		var price := float(company["last"])
+		var held_short := int(bot["shortQty"])
+		if held_short > 0 or (int(bot["holdingQty"]) <= 0 and direction != "long"):
+			var short_signal := evaluate_signal(String(bot["strategy"]), closes, price,
+				0 if held_short > 0 else 1, 0.0, float(bot["stopLossPct"]), bot["params"], company["series"]["daily"])
+			var reason := String(short_signal["reason"])
+			var short_event: Dictionary = {}
+			if held_short > 0:
+				var stopped := price >= float(bot["shortEntryPrice"]) * (1.0 + float(bot["stopLossPct"]) / 100.0)
+				if stopped or short_signal["signal"] == "buy":
+					short_event = _close_leg(bot, exchange, execute, day, SmaQuantBotLegs.SHORT,
+						"stop_loss" if stopped else reason)
+				else:
+					bot["lastAction"] = "hold"
+					bot["lastError"] = ""
+			elif short_signal["signal"] == "sell":
+				var budget := minf(float(bot["budget"]), exchange.available_cash())
+				var qty := SmaQuantBotLegs.quantity_for_budget(exchange, ticker, true, budget)
+				if qty > 0:
+					short_event = _execute_leg(bot, execute, day, SmaQuantBotLegs.SHORT, qty, "short", reason, true)
+				else:
+					bot["lastError"] = "bots.noAffordableLiquidity"
+			elif direction == "short":
+				bot["lastAction"] = "hold"
+				bot["lastError"] = ""
+			if not short_event.is_empty():
+				events.append(short_event)
+			if held_short > 0 or direction == "short" or short_signal["signal"] == "sell":
+				continue
 		var eval := evaluate_signal(String(bot["strategy"]), closes, float(company["last"]),
 			int(bot["holdingQty"]), float(bot["entryPrice"]), float(bot["stopLossPct"]),
 			bot["params"], company["series"]["daily"])
-		bot["lastSignalDay"] = day
 		var signal_id := String(eval["signal"])
 		var reason := String(eval["reason"])
 		var event: Dictionary = {}
@@ -472,11 +591,7 @@ static func summary(store: Dictionary, companies: Dictionary) -> Dictionary:
 	for bot in bots:
 		var tk := String(bot["ticker"])
 		var last := float(companies.get(tk, {}).get("last", 0.0))
-		var hold := int(bot["holdingQty"])
-		var entry_px := float(bot["entryPrice"])
-		var unreal := 0.0
-		if hold > 0 and last > 0.0 and entry_px > 0.0:
-			unreal = SmaFormat.round_to((last - entry_px) * hold - float(bot["entryFees"]), 2)
+		var unreal := SmaQuantBotLegs.unrealized(bot, companies)
 		var real_pnl := float(bot["realizedPnl"])
 		var net := SmaFormat.round_to(real_pnl + unreal, 2)
 		if not bool(bot["paused"]):

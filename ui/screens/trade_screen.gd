@@ -88,6 +88,19 @@ var _orders_box: VBoxContainer
 var _orders_key := ""
 var _order_buttons: Dictionary = {}
 var _right_scroll: ScrollContainer
+var _body_scroll: ScrollContainer
+var _mobile_tabs: HFlowContainer
+var _mobile_left: VBoxContainer
+var _quote_identity: VBoxContainer
+var _quote_head: HFlowContainer
+var _quote_actions: HFlowContainer
+var _quote_secondary: VBoxContainer
+var _quote_stats: Array[Control] = []
+var _mobile_order: VBoxContainer
+var _mobile_book: VBoxContainer
+var _book_card: PanelContainer
+var _mobile_tab := "chart"
+var _mobile_layout := false
 var _rr_active := false
 var _rr_risk_pct := 1.0
 var _rr_ticker := ""
@@ -142,7 +155,9 @@ func _build() -> void:
 
 	var quote_card := SmaKit.card(12)
 	var quote_head := SmaKit.flow(14)
+	_quote_head = quote_head
 	var identity := SmaKit.vbox(2)
+	_quote_identity = identity
 	var id_head := SmaKit.hbox(8)
 	if SmaUiTheme.is_pixel():
 		_ticker_badge = TextureRect.new()
@@ -164,7 +179,8 @@ func _build() -> void:
 	_sensitivity_label = SmaKit.caption("")
 	identity.add_child(_sensitivity_label)
 	quote_head.add_child(identity)
-	var quote_actions := SmaKit.hbox(8)
+	var quote_actions := SmaKit.flow(8)
+	_quote_actions = quote_actions
 	_watch_button = SmaKit.button(I18n.t("trade.watchAdd"), _toggle_watch)
 	_watch_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_watch_button.custom_minimum_size.x = 100
@@ -191,19 +207,22 @@ func _build() -> void:
 		stat.add_child(value)
 		_stat_labels[key] = value
 		quote_head.add_child(stat)
+		_quote_stats.append(stat)
 	quote_head.add_child(quote_actions)
 	var quote_vbox := SmaKit.vbox(5)
 	quote_vbox.add_child(quote_head)
+	_quote_secondary = SmaKit.vbox(5)
+	quote_vbox.add_child(_quote_secondary)
 	_reason_label = SmaKit.label("", 11, SmaUiTheme.GOLD)
 	_reason_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quote_vbox.add_child(_reason_label)
+	_quote_secondary.add_child(_reason_label)
 	_earnings_badge_label = SmaKit.label("", 11, SmaUiTheme.INFO)
 	_earnings_badge_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	quote_vbox.add_child(_earnings_badge_label)
+	_quote_secondary.add_child(_earnings_badge_label)
 	_desk_sentiment_label = SmaKit.label("", 11, SmaUiTheme.ACCENT)
 	_desk_sentiment_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_desk_sentiment_label.visible = false
-	quote_vbox.add_child(_desk_sentiment_label)
+	_quote_secondary.add_child(_desk_sentiment_label)
 	quote_card.add_child(quote_vbox)
 	root.add_child(quote_card)
 
@@ -222,7 +241,19 @@ func _build() -> void:
 	_lock_card.visible = false
 	root.add_child(_lock_card)
 
+	_mobile_tabs = SmaKit.flow(6)
+	_mobile_tabs.visible = false
+	var tab_group := ButtonGroup.new()
+	for tab in ["chart", "order", "positions"]:
+		var button := SmaKit.toggle(I18n.t("trade.mobile.%s" % tab), tab_group)
+		button.name = tab
+		button.custom_minimum_size.y = 36.0
+		button.set_pressed_no_signal(tab == _mobile_tab)
+		button.pressed.connect(_select_mobile_tab.bind(tab))
+		_mobile_tabs.add_child(button)
+	root.add_child(_mobile_tabs)
 	var body_scroll := SmaKit.scroll()
+	_body_scroll = body_scroll
 	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(body_scroll)
 	var body := SmaKit.hbox(12)
@@ -231,15 +262,15 @@ func _build() -> void:
 	body_scroll.add_child(body)
 
 	var left := SmaKit.vbox(12)
+	_mobile_left = left
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(left)
 
 	var chart_card := SmaKit.card(10)
 	var chart_box := SmaKit.vbox(8)
 	chart_card.add_child(chart_box)
-	var chart_head := SmaKit.hbox(6)
+	var chart_head := SmaKit.flow(6)
 	chart_head.add_child(SmaKit.label(I18n.t("trade.chart"), 14))
-	chart_head.add_child(SmaKit.hspacer())
 	for timeframe in SmaMinuteSeries.CHART_TIMEFRAMES:
 		var button := SmaKit.toggle(timeframe, _timeframe_group)
 		button.custom_minimum_size.x = 40
@@ -347,6 +378,7 @@ func _build() -> void:
 	left.add_child(_indicators_card)
 
 	var book_card := SmaKit.card(10)
+	_book_card = book_card
 	var book_box := SmaKit.vbox(4)
 	book_card.add_child(book_box)
 	var book_top := SmaKit.hbox(10)
@@ -386,6 +418,10 @@ func _build() -> void:
 	var right := SmaKit.vbox(12)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_right_scroll.add_child(right)
+	_mobile_order = SmaKit.vbox(12)
+	right.add_child(_mobile_order)
+	_mobile_book = SmaKit.vbox(12)
+	right.add_child(_mobile_book)
 
 	var ticket_card := SmaKit.card(12)
 	var ticket := SmaKit.vbox(8)
@@ -394,7 +430,7 @@ func _build() -> void:
 	_intro_review = SmaKit.button(I18n.t("intro.openReview"), _open_intro_review, true)
 	_intro_review.visible = false
 	ticket.add_child(_intro_review)
-	var side_row := SmaKit.hbox(4)
+	var side_row := SmaKit.flow(4)
 	for entry in [["buy", "trade.buy"], ["sell", "trade.sell"], ["short", "trade.short"], ["cover", "trade.cover"]]:
 		var side_id := String(entry[0])
 		var button := SmaKit.toggle(I18n.t(String(entry[1])), _side_group)
@@ -409,7 +445,7 @@ func _build() -> void:
 		_side_buttons[side_id] = button
 		side_row.add_child(button)
 	ticket.add_child(side_row)
-	var type_row := SmaKit.hbox(4)
+	var type_row := SmaKit.flow(4)
 	for entry in [["market", "trade.market"], ["limit", "trade.limit"],
 			["stop", "trade.stop"], ["trailing", "trade.trailing"]]:
 		var button := SmaKit.toggle(I18n.t(String(entry[1])), _type_group)
@@ -517,7 +553,7 @@ func _build() -> void:
 	_feedback = SmaKit.muted("")
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ticket.add_child(_feedback)
-	right.add_child(ticket_card)
+	_mobile_order.add_child(ticket_card)
 
 	var rr_card := SmaKit.card(10)
 	var rr_wrap := SmaKit.vbox(6)
@@ -569,7 +605,7 @@ func _build() -> void:
 	_rr_bracket_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rr_actions.add_child(_rr_bracket_btn)
 	_rr_body.add_child(rr_actions)
-	right.add_child(rr_card)
+	_mobile_order.add_child(rr_card)
 
 	_oco_card = SmaKit.card(12)
 	var oco_box := SmaKit.vbox(6)
@@ -587,7 +623,7 @@ func _build() -> void:
 	_oco_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	oco_box.add_child(_oco_feedback)
 	_oco_card.visible = false
-	right.add_child(_oco_card)
+	_mobile_order.add_child(_oco_card)
 
 	var position_card := SmaKit.card(10)
 	var position_box := SmaKit.vbox(5)
@@ -599,7 +635,7 @@ func _build() -> void:
 			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
 	_position_box = SmaKit.vbox(4)
 	position_box.add_child(_position_box)
-	right.add_child(position_card)
+	_mobile_book.add_child(position_card)
 
 	var orders_card := SmaKit.card(10)
 	var orders_box := SmaKit.vbox(5)
@@ -609,7 +645,7 @@ func _build() -> void:
 	_orders_box = SmaKit.vbox(3)
 	order_scroll.add_child(_orders_box)
 	orders_box.add_child(order_scroll)
-	right.add_child(orders_card)
+	_mobile_book.add_child(orders_card)
 
 	var news_card := SmaKit.card(10)
 	var news_wrap := SmaKit.vbox(5)
@@ -626,10 +662,53 @@ func _build() -> void:
 	news_wrap.add_child(news_head)
 	_ticker_news_box = SmaKit.vbox(4)
 	news_wrap.add_child(_ticker_news_box)
-	right.add_child(news_card)
+	_mobile_book.add_child(news_card)
 
 	_select_defaults()
 	refresh()
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if _mobile_tabs == null or enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	_mobile_tabs.visible = enabled
+	_book_card.reparent(_mobile_book if enabled else _mobile_left, false)
+	_quote_actions.reparent(_mobile_book if enabled else _quote_head, false)
+	if enabled:
+		_mobile_book.move_child(_book_card, 0)
+		_mobile_book.move_child(_quote_actions, 0)
+	for stat in _quote_stats:
+		stat.visible = not enabled
+	_quote_secondary.reparent(_mobile_book if enabled else _quote_head.get_parent(), false)
+	_meta_label.visible = not enabled
+	_profile_label.visible = not enabled
+	_sensitivity_label.visible = not enabled
+	_right_scroll.custom_minimum_size.x = 0.0 if enabled else 360.0
+	_right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_END
+	_right_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if enabled else ScrollContainer.SCROLL_MODE_AUTO
+	_chart.custom_minimum_size.x = 260.0 if enabled else 320.0
+	_quote_identity.custom_minimum_size.x = 175.0 if enabled else 0.0
+	for label: Label in [_name_label, _meta_label, _profile_label, _sensitivity_label]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if enabled else TextServer.AUTOWRAP_OFF
+	SmaKit.set_touch_targets(self, enabled)
+	_apply_mobile_tab()
+
+
+func _select_mobile_tab(tab: String) -> void:
+	if not _mobile_layout:
+		return
+	_mobile_tab = tab
+	_mobile_tabs.get_node(tab).set_pressed_no_signal(true)
+	_apply_mobile_tab()
+	_body_scroll.scroll_vertical = 0
+
+
+func _apply_mobile_tab() -> void:
+	_mobile_left.visible = not _mobile_layout or _mobile_tab == "chart"
+	_right_scroll.visible = not _mobile_layout or _mobile_tab != "chart"
+	_mobile_order.visible = not _mobile_layout or _mobile_tab == "order"
+	_mobile_book.visible = not _mobile_layout or _mobile_tab == "positions"
 
 
 func _create_book_row(accent: Color) -> Dictionary:
@@ -706,7 +785,7 @@ func _apply_quick_ratio(ratio: float) -> void:
 		var held: int = game.manual_available_shares(ticker)
 		qty = maxi(1, int(floor(float(held) * ratio))) if held > 0 else 1
 	elif _side == "cover":
-		var short_held: int = game.exchange.available_short_shares(ticker)
+		var short_held: int = game.manual_available_short_shares(ticker)
 		qty = maxi(1, int(floor(float(short_held) * ratio))) if short_held > 0 else 1
 	else:
 		var price := _current_price()
@@ -826,6 +905,7 @@ func refresh(reason: String = "") -> void:
 	var show_intro_review: bool = game.has_intro_task() and not game.intro["receipt"].is_empty()
 	if show_intro_review and not _intro_review.visible:
 		_right_scroll.set_deferred("scroll_vertical", 0)
+		_select_mobile_tab("order")
 	_intro_review.visible = show_intro_review
 	if show_intro_review:
 		_intro_review.text = I18n.t("intro.openReview" if game.intro["review"].is_empty() \
@@ -1353,6 +1433,7 @@ func _on_chart_price_action(price: float, action: String) -> void:
 		_on_side("buy" if action == "limit_buy" else "sell")
 		_on_type("limit")
 		_limit.value = p
+		_select_mobile_tab("order")
 		_update_estimate()
 		_feedback.text = I18n.t("chart.prefilledOrder", {
 			"side": I18n.t("trade.%s" % ("buy" if action == "limit_buy" else "sell")),
@@ -1368,6 +1449,7 @@ func _on_chart_price_action(price: float, action: String) -> void:
 		_on_side("sell")
 		_on_type("stop")
 		_stop_price.value = p
+		_select_mobile_tab("order")
 		_update_estimate()
 		_feedback.text = I18n.t("chart.prefilledOrder", {
 			"side": I18n.t("trade.sell"),
@@ -1429,11 +1511,12 @@ func _update_position(ticker: String) -> void:
 	var long_position: Dictionary = game.exchange.state["account"]["positions"].get(ticker, {})
 	var short_position: Dictionary = game.exchange.state["account"]["shorts"].get(ticker, {})
 	var manual_qty: int = game.manual_available_shares(ticker)
-	var key := "%s|%d|%.4f|%d|%.4f|%d" % [
+	var manual_short: int = game.manual_available_short_shares(ticker)
+	var key := "%s|%d|%.4f|%d|%.4f|%d|%d" % [
 		ticker,
 		int(long_position.get("qty", 0)), float(long_position.get("avgCost", 0.0)),
 		int(short_position.get("qty", 0)), float(short_position.get("avgPrice", 0.0)),
-		manual_qty,
+		manual_qty, manual_short,
 	]
 	var quote: Dictionary = game.exchange.quote(ticker)
 	var last := float(quote.get("last", 0.0))
@@ -1484,15 +1567,18 @@ func _update_position(ticker: String) -> void:
 		_position_box.add_child(row)
 		var actions := SmaKit.hbox(6)
 		actions.add_child(SmaKit.hspacer())
-		if qty >= 2:
+		if manual_short >= 2:
 			var half_btn := SmaKit.button(I18n.t("trade.closeHalf"),
-				_quick_close.bind("cover", int(floor(qty / 2.0))))
+				_quick_close.bind("cover", int(floor(manual_short / 2.0))))
 			SmaKit.set_small_font(half_btn, 11)
 			actions.add_child(half_btn)
-		var close_btn := SmaKit.button(I18n.t("trade.closeAll"), _quick_close.bind("cover", qty))
+		var close_btn := SmaKit.button(I18n.t("trade.closeAll"), _quick_close.bind("cover", manual_short))
+		close_btn.disabled = manual_short <= 0
 		SmaKit.set_small_font(close_btn, 11)
 		actions.add_child(close_btn)
 		_position_box.add_child(actions)
+	if _mobile_layout:
+		SmaKit.set_touch_targets(_position_box, true)
 
 
 func _update_position_pnl_live(ticker: String, last: float) -> void:
@@ -1562,6 +1648,8 @@ func _update_orders() -> void:
 		SmaKit.set_small_font(cancel, 11)
 		row.add_child(cancel)
 		_orders_box.add_child(row)
+	if _mobile_layout:
+		SmaKit.set_touch_targets(_orders_box, true)
 
 
 func _update_available() -> void:
@@ -1633,7 +1721,7 @@ func _update_oco(ticker: String, last: float) -> void:
 	var short_qty := int(account["shorts"].get(ticker, {}).get("qty", 0))
 	var action := "closeLong" if long_qty > 0 else "closeShort"
 	var available: int = game.manual_available_shares(ticker) if long_qty > 0 \
-		else game.exchange.available_short_shares(ticker)
+		else game.manual_available_short_shares(ticker)
 	_oco_card.visible = available > 0
 	if not _oco_card.visible:
 		_oco_key = ""

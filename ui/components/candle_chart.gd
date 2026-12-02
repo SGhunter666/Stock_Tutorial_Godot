@@ -63,6 +63,13 @@ var _drag_order_origin := Vector2.ZERO
 var _drag_order_axis := Vector2.ZERO
 var _drag_order_original_price := 0.0
 var _drag_order_preview := 0.0
+var _touch_points := {}
+var _touch_start := Vector2.ZERO
+var _touch_pan := 0
+var _touch_epoch := 0
+var _touch_moved := false
+var _pinch_start := 0.0
+var _pinch_bars := 0
 var _plot := Rect2()
 var _left := 0.0
 var _right := 0.0
@@ -94,6 +101,9 @@ func _init() -> void:
 	mouse_default_cursor_shape = Control.CURSOR_CROSS
 	focus_mode = Control.FOCUS_NONE
 	mouse_exited.connect(_on_mouse_exited)
+	visibility_changed.connect(func():
+		if not is_visible_in_tree():
+			_reset_touch())
 
 
 func set_candles(next_candles: Array, next_timeframe: String = "1m",
@@ -1253,6 +1263,20 @@ func _bar_title(bar: Dictionary) -> String:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventScreenTouch:
+		_screen_touch(event)
+		accept_event()
+		return
+	if event is InputEventScreenDrag:
+		_screen_drag(event)
+		accept_event()
+		return
+	if event is InputEventMagnifyGesture and event.factor > 0.0:
+		set_visible_count(roundi(float(visible_count) / event.factor))
+		accept_event()
+		return
+	if event.device == InputEvent.DEVICE_ID_EMULATION:
+		return
 	if event is InputEventMouseMotion:
 		if _drag_order_id != "":
 			_update_order_preview(event.position)
@@ -1325,6 +1349,74 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 
+func _screen_touch(event: InputEventScreenTouch) -> void:
+	_touch_epoch += 1
+	if not event.pressed:
+		if _touch_points.size() == 1 and _touch_points.has(event.index) and not _touch_moved:
+			_update_hover(event.position)
+			if tool_mode == "hline" and _in_price_plot(event.position):
+				add_user_hline(_price_from_y(event.position.y))
+		_touch_points.erase(event.index)
+		_pinch_start = 0.0
+		if _touch_points.size() == 1:
+			_touch_start = _touch_points.values()[0]
+			_touch_pan = pan_offset
+			_touch_moved = true
+		return
+	_touch_points[event.index] = event.position
+	if _touch_points.size() == 2:
+		_pinch_start = _touch_gap()
+		_pinch_bars = visible_count
+		_touch_moved = true
+		return
+	if _touch_points.size() != 1:
+		return
+	_touch_start = event.position
+	_touch_pan = pan_offset
+	_touch_moved = false
+	if allow_price_actions and _in_price_plot(event.position):
+		var epoch := _touch_epoch
+		var pressed_price := _price_from_y(event.position.y)
+		var pressed_order := String(_order_line_at(event.position).get("orderId", ""))
+		get_tree().create_timer(0.45).timeout.connect(func():
+			if epoch == _touch_epoch and not _touch_moved and _touch_points.size() == 1 and is_visible_in_tree():
+				var point := _touch_start
+				_reset_touch()
+				_open_context_menu(pressed_price, pressed_order, get_global_transform() * point))
+
+
+func _screen_drag(event: InputEventScreenDrag) -> void:
+	if not _touch_points.has(event.index):
+		return
+	_touch_points[event.index] = event.position
+	if _touch_points.size() == 2 and _pinch_start > 8.0:
+		var gap := _touch_gap()
+		if gap > 8.0:
+			set_visible_count(roundi(_pinch_bars * _pinch_start / gap))
+		return
+	if _touch_points.size() == 1 and (_touch_moved or _touch_start.distance_to(event.position) >= 8.0):
+		_touch_moved = true
+		if _slot > 0.0:
+			_set_pan(_touch_pan + roundi((event.position.x - _touch_start.x) / _slot))
+		_update_hover(event.position)
+
+
+func _touch_gap() -> float:
+	var points := _touch_points.values()
+	return Vector2(points[0]).distance_to(points[1])
+
+
+func _reset_touch() -> void:
+	_touch_epoch += 1
+	_touch_points.clear()
+	_pinch_start = 0.0
+
+
+func _in_price_plot(point: Vector2) -> bool:
+	return point.x >= _left and point.x <= _right and point.y >= _top and point.y <= _price_bottom \
+		and _right > _left and _price_bottom > _top
+
+
 func _order_line_at(point: Vector2, draggable_only: bool = false) -> Dictionary:
 	if _font == null or not _plot.has_point(point):
 		return {}
@@ -1360,7 +1452,7 @@ func _update_order_preview(point: Vector2) -> void:
 	queue_redraw()
 
 
-func _open_context_menu(price: float, order_id: String = "") -> void:
+func _open_context_menu(price: float, order_id: String = "", position_override: Vector2 = Vector2.INF) -> void:
 	if not allow_price_actions:
 		return
 	_ctx_price = SmaFormat.round_to(maxf(0.01, price), 2)
@@ -1381,7 +1473,7 @@ func _open_context_menu(price: float, order_id: String = "") -> void:
 	_ctx_menu.add_item(I18n.t("chart.ctx.drawHline", {"price": p_txt}), 3)
 	if not user_hlines.is_empty():
 		_ctx_menu.add_item(I18n.t("chart.ctx.clearHlines"), 4)
-	_ctx_menu.position = Vector2i(get_global_mouse_position())
+	_ctx_menu.position = Vector2i(position_override if position_override.is_finite() else get_global_mouse_position())
 	_ctx_menu.popup()
 
 

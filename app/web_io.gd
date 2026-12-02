@@ -11,6 +11,17 @@ static func is_web() -> bool:
 	return OS.has_feature("web")
 
 
+static func viewport_css_size(fallback: Vector2i) -> Vector2i:
+	if not is_web():
+		return fallback
+	var browser := JavaScriptBridge.get_interface("window")
+	if browser == null:
+		return fallback
+	var width := int(browser.innerWidth)
+	var height := int(browser.innerHeight)
+	return Vector2i(width, height) if width > 1 and height > 1 else fallback
+
+
 static func flush_idb() -> void:
 	if not is_web():
 		return

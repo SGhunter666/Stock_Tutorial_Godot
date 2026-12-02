@@ -641,13 +641,15 @@ func _update_short() -> void:
 		var row_btn := _clickable_row(line, _open_ticker.bind(ticker))
 		row_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		outer.add_child(row_btn)
-		if qty >= 2:
+		var manual_qty: int = game.manual_available_short_shares(ticker)
+		if manual_qty >= 2:
 			var half_b := SmaKit.button(I18n.t("trade.closeHalf"),
-				_quick_portfolio_close.bind(ticker, "cover", int(floor(qty / 2.0))))
+				_quick_portfolio_close.bind(ticker, "cover", int(floor(manual_qty / 2.0))))
 			SmaKit.set_small_font(half_b, 10)
 			outer.add_child(half_b)
 		var all_b := SmaKit.button(I18n.t("trade.closeAll"),
-			_quick_portfolio_close.bind(ticker, "cover", qty))
+			_quick_portfolio_close.bind(ticker, "cover", manual_qty))
+		all_b.disabled = manual_qty <= 0
 		SmaKit.set_small_font(all_b, 10)
 		outer.add_child(all_b)
 		_short_box.add_child(outer)

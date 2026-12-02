@@ -1209,6 +1209,8 @@ func _ready() -> void:
 	await _check_pixel_beta12(main, failures)
 	_check_beta23_orders(main, failures)
 	_check_intraday_bot_stop(main, failures)
+	_check_manual_short_isolation(failures)
+	await _check_mobile_trading_desk(main, failures)
 	_check_chart_order_actions(main, failures)
 	await _check_market_treemap(main, failures)
 	_check_risk_lab(main, failures)
@@ -1229,6 +1231,126 @@ func _ready() -> void:
 		SmaSaveService.clear(Game.save_path)
 		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_manual_short_isolation(failures: Array[String]) -> void:
+	if not Game.start_sandbox(100000.0, "short-bot-ownership", "normal").get("ok", false):
+		failures.append("could not start short ownership test sandbox")
+		return
+	Game.set_paused(true)
+	var symbol := "APLA"
+	var manual := Game.submit_order({"ticker": symbol, "side": "short", "type": "market", "qty": 3})
+	var company: Dictionary = Game.exchange.state["companies"][symbol]
+	var price := float(company["last"])
+	var bars: Array = company["series"]["daily"]
+	for index in range(30):
+		bars[-30 + index]["c"] = price * (1.6 - 0.02 * index)
+	var deployed := Game.deploy_quant_bot(symbol, "ma_cross", 5000.0, 6.0, {}, false, "both")
+	if not manual.get("ok", false) or not deployed.get("ok", false):
+		failures.append("could not seed manual and bot short ownership")
+		Game.exit_sandbox()
+		return
+	var bot_id := int(deployed["bot"]["id"])
+	Game.run_quant_bots_step(bot_id, true)
+	var bot: Dictionary = Game.quant_bots_summary()["bots"][0]
+	var qty := int(bot["shortQty"])
+	if qty <= 0 or Game.manual_available_short_shares(symbol) != 3:
+		failures.append("bot short shares leaked into the manual cover quantity")
+	else:
+		var denied := Game.submit_order({"ticker": symbol, "side": "cover", "type": "market", "qty": 4})
+		if denied.get("error") != "order.insufficientShortShares":
+			failures.append("a manual market order could cover bot-owned shares")
+		var denied_oco := Game.submit_oco({"ticker": symbol, "action": "closeShort", "qty": 4,
+			"takeProfit": price * 0.9, "stopLoss": price * 1.1})
+		if denied_oco.get("error") != "order.insufficientShortShares":
+			failures.append("a manual OCO could reserve bot-owned shares")
+		var cover := Game.submit_order({"ticker": symbol, "side": "cover", "type": "market", "qty": 3})
+		if not cover.get("ok", false) or Game.exchange.available_short_shares(symbol) != qty:
+			failures.append("a manual cover changed the bot-owned lot")
+		if not Game.remove_quant_bot(bot_id, true) or Game.exchange.available_short_shares(symbol) != 0:
+			failures.append("Stop & Close did not cover the remaining bot shares")
+	Game.exit_sandbox()
+
+
+func _check_mobile_trading_desk(main: SmaMain, failures: Array[String]) -> void:
+	if DisplayServer.get_name() != "headless":
+		return
+	var window := get_window()
+	var original_size := window.size
+	var original_scale := window.content_scale_factor
+	Game.set_paused(true)
+	main.open_ticker("APLA")
+	window.content_scale_factor = 1.0
+	window.size = Vector2i(900, 720)
+	for frame in 3:
+		await get_tree().process_frame
+	var trade: SmaTradeScreen = main._screens["trade"]
+	trade._select_mobile_tab("order")
+	if not trade._mobile_tabs.visible or not trade._mobile_order.visible or trade._mobile_left.visible:
+		failures.append("900 px did not reveal the mobile order tab")
+	var ticket := trade._qty
+	ticket.value = 7
+	trade._select_mobile_tab("positions")
+	if not trade._mobile_book.visible or trade._book_card.get_parent() != trade._mobile_book:
+		failures.append("book and positions did not share the mobile tab")
+	trade._select_mobile_tab("chart")
+	if trade._right_scroll.visible or not trade._mobile_left.visible:
+		failures.append("mobile chart tab left the order column visible")
+	var chart := trade._chart
+	chart.set_visible_count(60)
+	var magnify := InputEventMagnifyGesture.new()
+	magnify.factor = 1.5
+	chart._gui_input(magnify)
+	if chart.visible_count != 40:
+		failures.append("magnification did not zoom into the candle chart")
+	chart._left = 12.0
+	chart._right = 300.0
+	chart._top = 50.0
+	chart._price_bottom = 250.0
+	chart._low = 90.0
+	chart._high = 110.0
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	touch.position = Vector2(100, 150)
+	chart._gui_input(touch)
+	await get_tree().create_timer(0.50).timeout
+	if chart._ctx_menu == null or not is_equal_approx(chart._ctx_price, 100.0):
+		failures.append("holding a touch did not open the correct chart price actions")
+	if chart._ctx_menu != null:
+		chart._ctx_menu.hide()
+	chart._ctx_price = 0.0
+	chart._gui_input(touch)
+	var drag := InputEventScreenDrag.new()
+	drag.position = touch.position + Vector2(12, 0)
+	chart._gui_input(drag)
+	await get_tree().create_timer(0.50).timeout
+	if chart._ctx_price != 0.0:
+		failures.append("dragging the chart was mistaken for a long press")
+	touch.pressed = false
+	chart._gui_input(touch)
+	window.size = Vector2i(390, 720)
+	trade._select_mobile_tab("order")
+	for frame in 3:
+		await get_tree().process_frame
+	if trade._submit_button.get_global_rect().end.x > main.size.x + 1.0:
+		failures.append("390 px clipped the mobile order button")
+	if trade._submit_button.custom_minimum_size.y < 36.0:
+		failures.append("mobile order buttons have small touch targets")
+	if trade._body_scroll.size.y < 200.0:
+		failures.append("the phone header left too little room for the trading controls")
+	trade._select_mobile_tab("positions")
+	for frame in 2:
+		await get_tree().process_frame
+	if trade._book_card.get_global_rect().end.x > main.size.x + 1.0:
+		failures.append("390 px clipped the mobile order book")
+	window.size = Vector2i(1440, 900)
+	for frame in 3:
+		await get_tree().process_frame
+	if trade._mobile_tabs.visible or not trade._mobile_left.visible or not trade._mobile_order.visible \
+			or trade._book_card.get_parent() != trade._mobile_left or trade._qty != ticket or ticket.value != 7:
+		failures.append("wide layout did not restore both columns and retain the drafted order")
+	window.size = original_size
+	window.content_scale_factor = original_scale
 
 
 func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:

@@ -474,9 +474,9 @@ func available_shares(ticker: String, exclude_bot_orders: bool = false) -> int:
 	return maxi(0, held - _reserved_quantity(ticker, "closeLong", exclude_bot_orders))
 
 
-func available_short_shares(ticker: String) -> int:
+func available_short_shares(ticker: String, exclude_bot_orders: bool = false) -> int:
 	var held := int(state["account"]["shorts"].get(ticker, {}).get("qty", 0))
-	return maxi(0, held - _reserved_quantity(ticker, "closeShort"))
+	return maxi(0, held - _reserved_quantity(ticker, "closeShort", exclude_bot_orders))
 
 
 func player_executable_price(ticker: String, book_side: String) -> Variant:

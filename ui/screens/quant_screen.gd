@@ -18,6 +18,8 @@ var _bot_budget := 10000.0
 var _bot_stop := 6.0
 var _bot_params: Dictionary = {}
 var _bot_intraday_stop := false
+var _bot_direction := "long"
+var _bot_pair_ticker := ""
 
 
 func _build() -> void:
@@ -428,6 +430,7 @@ func _prefill_bot(preset: Dictionary) -> void:
 	_bot_ticker = String(preset["ticker"])
 	_bot_strategy = String(preset["strategy"])
 	_bot_params = preset["params"].duplicate(true)
+	_bot_direction = "long"
 	refresh("bot_prefill")
 	_body.get_parent().set_deferred("scroll_vertical", 0)
 
@@ -788,14 +791,18 @@ func _render_live_bots() -> void:
 		if tickers[i] == _bot_ticker:
 			tk_sel.selected = i
 	tk_sel.item_selected.connect(func(idx: int):
-		_bot_ticker = tk_sel.get_item_text(idx))
+		_bot_ticker = tk_sel.get_item_text(idx)
+		if _bot_strategy == "pairs_spread":
+			refresh("bot_ticker"))
 	form.add_child(_field_box("bots.fieldTicker", tk_sel))
 
 	var strat_sel := OptionButton.new()
 	strat_sel.custom_minimum_size.x = 175
+	var short_unlocked: bool = game.academy_is_tool_unlocked("trade.short")
 	for i in SmaQuantBots.STRATEGIES.size():
 		var spec: Dictionary = SmaQuantBots.STRATEGIES[i]
 		strat_sel.add_item(I18n.t(String(spec["labelKey"])))
+		strat_sel.set_item_disabled(i, spec["id"] == "pairs_spread" and not short_unlocked)
 		if String(spec["id"]) == _bot_strategy:
 			strat_sel.selected = i
 	strat_sel.item_selected.connect(func(idx: int):
@@ -803,6 +810,38 @@ func _render_live_bots() -> void:
 		_bot_params.clear()
 		refresh("bot_strategy"))
 	form.add_child(_field_box("bots.fieldStrategy", strat_sel))
+
+	var paired := _bot_strategy == "pairs_spread"
+	if paired:
+		var peer_sel := OptionButton.new()
+		peer_sel.custom_minimum_size.x = 100
+		peer_sel.add_item(I18n.t("bots.choosePair"))
+		for ticker in tickers:
+			if ticker != _bot_ticker and not SmaEtfs.is_etf(ticker):
+				peer_sel.add_item(ticker)
+				peer_sel.set_item_metadata(peer_sel.item_count - 1, ticker)
+				if ticker == _bot_pair_ticker:
+					peer_sel.selected = peer_sel.item_count - 1
+		if peer_sel.selected <= 0:
+			_bot_pair_ticker = ""
+		peer_sel.item_selected.connect(func(index: int):
+			_bot_pair_ticker = String(peer_sel.get_item_metadata(index)) if index > 0 else ""
+			refresh("bot_pair"))
+		form.add_child(_field_box("bots.fieldPair", peer_sel))
+	else:
+		var directions := ["long", "short", "both"]
+		var direction_sel := OptionButton.new()
+		for index in directions.size():
+			direction_sel.add_item(I18n.t("bots.direction.%s" % directions[index]))
+			direction_sel.set_item_disabled(index, index > 0 and not short_unlocked)
+		if not short_unlocked:
+			_bot_direction = "long"
+			direction_sel.tooltip_text = I18n.t("error.order.shortLocked")
+		direction_sel.selected = directions.find(_bot_direction)
+		direction_sel.item_selected.connect(func(index: int):
+			_bot_direction = directions[index]
+			refresh("bot_direction"))
+		form.add_child(_field_box("bots.fieldDirection", direction_sel))
 
 	var bud_sel := OptionButton.new()
 	bud_sel.custom_minimum_size.x = 120
@@ -828,17 +867,20 @@ func _render_live_bots() -> void:
 
 	var intraday := CheckBox.new()
 	intraday.text = I18n.t("bots.intradayStop")
-	intraday.disabled = not game.academy_is_tool_unlocked("order.stop")
+	var long_stop := not paired and _bot_direction != "short"
+	intraday.disabled = not long_stop or not game.academy_is_tool_unlocked("order.stop")
 	intraday.button_pressed = _bot_intraday_stop and not intraday.disabled
-	intraday.tooltip_text = I18n.t("error.order.stopLocked") if intraday.disabled else ""
+	intraday.tooltip_text = I18n.t("bots.stopLongOnly") if not long_stop \
+		else (I18n.t("error.order.stopLocked") if intraday.disabled else "")
 	intraday.toggled.connect(func(checked: bool): _bot_intraday_stop = checked)
 	form.add_child(intraday)
 	var deploy_btn := SmaKit.arcade_button(I18n.t("bots.deploy"), "buy", func():
 		var res: Dictionary = game.deploy_quant_bot(_bot_ticker, _bot_strategy, _bot_budget,
-			_bot_stop, _bot_params, intraday.button_pressed)
+			_bot_stop, _bot_params, intraday.button_pressed, _bot_direction, _bot_pair_ticker)
 		if bool(res.get("ok", false)):
 			refresh("bot_deploy"))
-	deploy_btn.disabled = bots.size() >= max_slots
+	deploy_btn.disabled = bots.size() >= max_slots or (paired and (_bot_pair_ticker.is_empty()
+		or not short_unlocked or SmaEtfs.is_etf(_bot_ticker)))
 	deploy_btn.size_flags_vertical = Control.SIZE_SHRINK_END
 	form.add_child(deploy_btn)
 	box.add_child(form)
@@ -881,6 +923,17 @@ func _render_live_bots() -> void:
 				"winRate": SmaFormat.pct_plain(float(bot.get("winRatePct", 0.0)), 0),
 			})
 			info.add_child(SmaKit.caption(meta_txt))
+			if bot["direction"] != "long":
+				info.add_child(SmaKit.caption(I18n.t("bots.direction.%s" % bot["direction"])))
+				for leg in SmaQuantBotLegs.ALL:
+					if int(bot[leg["qty"]]) > 0:
+						info.add_child(SmaKit.caption(I18n.t("bots.legPosition", {
+							"ticker": bot[leg["symbol"]], "qty": bot[leg["qty"]],
+							"side": I18n.t("bots.direction.short" if leg["short"] else "bots.direction.long"),
+							"price": SmaFormat.money(float(bot[leg["price"]])),
+						})))
+			if not String(bot["pairTicker"]).is_empty():
+				info.add_child(SmaKit.caption(I18n.t("bots.rowPair", {"ticker": bot["pairTicker"]})))
 			if not params.is_empty():
 				info.add_child(SmaKit.caption(_describe_bot_params(params)))
 			if bool(bot["intradayStop"]):
