@@ -1141,14 +1141,18 @@ func _update_tool_gates() -> void:
 	if not limit_ok and _order_type == "limit":
 		_order_type = "market"
 		_limit_row.visible = false
+		for key in _type_buttons:
+			_type_buttons[key].set_pressed_no_signal(key == _order_type)
 	if not stop_ok and (_order_type == "stop" or _order_type == "trailing"):
 		_order_type = "market"
 		_stop_row.visible = false
 		_trail_row.visible = false
+		for key in _type_buttons:
+			_type_buttons[key].set_pressed_no_signal(key == _order_type)
 	if not short_ok and _side == "short":
 		_side = "buy"
-		if _side_buttons.has("buy"):
-			_side_buttons["buy"].set_pressed_no_signal(true)
+		for key in _side_buttons:
+			_side_buttons[key].set_pressed_no_signal(key == _side)
 
 
 func on_tick() -> void:
@@ -1798,6 +1802,8 @@ func _on_side(side: String) -> void:
 	if game != null and side in ["short", "cover"] and not game.academy_is_tool_unlocked("trade.short"):
 		return
 	_side = side
+	for key in _side_buttons:
+		_side_buttons[key].set_pressed_no_signal(key == _side)
 	if _submit_button != null:
 		SmaUiTheme.apply_arcade_button(_submit_button,
 			"buy" if _side in ["buy", "cover"] else "sell", 8)
@@ -1816,6 +1822,8 @@ func _on_type(order_type: String) -> void:
 		if order_type in ["stop", "trailing"] and not game.academy_is_tool_unlocked("order.stop"):
 			return
 	_order_type = order_type
+	for key in _type_buttons:
+		_type_buttons[key].set_pressed_no_signal(key == _order_type)
 	_limit_row.visible = order_type == "limit"
 	_stop_row.visible = order_type == "stop"
 	_trail_row.visible = order_type == "trailing"

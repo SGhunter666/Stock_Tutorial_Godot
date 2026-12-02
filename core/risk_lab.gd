@@ -189,15 +189,17 @@ static func stress_test(state: Dictionary, shock: Dictionary) -> Dictionary:
 		assets[bucket] = SmaFormat.round_to(float(assets[bucket]), 2)
 		pnl += float(assets[bucket])
 	var equity := SmaExchange.marked_equity(state)
-	var snapshot := SmaMargin.margin_snapshot({"account": account, "companies": shocked_companies,
+	var shocked_account := account.duplicate()
+	shocked_account["cash"] = float(account.get("cash", 0.0)) + float(assets["futures"])
+	var snapshot := SmaMargin.margin_snapshot({"account": shocked_account, "companies": shocked_companies,
 		"dayIndex": day, "seed": state["seed"]})
 	var projected := SmaFormat.round_to(equity + pnl, 2)
 	var cushion := float(snapshot["maintenanceExcess"])
-	var triggers := String(snapshot["status"]) != "ok"
+	var triggers := String(snapshot["status"]) != "ok" or projected <= 0.0
 	var guidance := "portfolio.stressMatched"
 	if triggers:
 		guidance = "portfolio.stressReduce"
-	elif float(assets["stocks"]) + float(assets["etfs"]) < -maxf(0.0, equity) * 0.05:
+	elif pnl < -maxf(0.0, equity) * 0.05 and float(assets["stocks"]) + float(assets["etfs"]) < -maxf(0.0, equity) * 0.05:
 		guidance = "portfolio.stressHedge"
 	return {"projectedEquity": projected, "pnl": SmaFormat.round_to(pnl, 2),
 		"assetPnl": assets, "sectorPnl": sectors, "maintenanceExcess": cushion,

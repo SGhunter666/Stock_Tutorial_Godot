@@ -75,8 +75,6 @@ func _compact_digits(value: float, digits: int) -> String:
 		return SmaFormat.num(value / 1_000_000_000.0, digits) + "B"
 	if absolute >= 1_000_000.0:
 		return SmaFormat.num(value / 1_000_000.0, digits) + "M"
-	if absolute >= 1_000_000.0:
-		return SmaFormat.num(value / 1_000_000.0, digits) + "M"
 	if absolute >= 1_000.0:
 		return SmaFormat.num(value / 1_000.0, digits) + "K"
 	return SmaFormat.num(value, digits)

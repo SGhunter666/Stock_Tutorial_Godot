@@ -841,6 +841,9 @@ func navigate(screen_id: String, force: bool = false) -> void:
 
 func open_ticker(ticker: String, screen_id: String = "trade") -> void:
 	Game.select_ticker(ticker)
+	var target: SmaScreen = _screens.get(screen_id)
+	if target != null and target.has_method("select_ticker"):
+		target.select_ticker(ticker)
 	navigate(screen_id)
 
 

@@ -93,8 +93,28 @@ func _go_to_u29() -> void:
 		main._screens["academy"]._select_unit("u29")
 
 
+func select_ticker(ticker: String) -> void:
+	var symbol := ticker.strip_edges().to_upper()
+	if symbol == "":
+		return
+	_ticker = symbol
+
+
+func _available_underlyings() -> Dictionary:
+	var result := {}
+	if game != null and game.exchange != null:
+		for ticker in game.exchange.state.get("companies", {}).keys():
+			var stock: Dictionary = game.exchange.state["companies"][ticker]
+			if bool(stock.get("delisted", false)):
+				continue
+			result[String(ticker)] = stock.get("company", {})
+	if result.is_empty():
+		return SmaCompanyCatalog.load_companies()
+	return result
+
+
 func _ensure_ticker() -> void:
-	var companies := SmaCompanyCatalog.load_companies()
+	var companies := _available_underlyings()
 	if companies.has(_ticker):
 		return
 	var preferred := String(game.selected_ticker) if game.selected_ticker != null else ""
@@ -113,7 +133,7 @@ func _render_header() -> void:
 	title_box.add_child(SmaKit.muted(I18n.t("futures.subtitle"), 12))
 	header.add_child(title_box)
 	header.add_child(SmaKit.hspacer())
-	var companies := SmaCompanyCatalog.load_companies()
+	var companies := _available_underlyings()
 	var tickers := companies.keys()
 	tickers.sort()
 	var option := OptionButton.new()

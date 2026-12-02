@@ -881,6 +881,12 @@ func _render_live_bots() -> void:
 			refresh("bot_deploy"))
 	deploy_btn.disabled = bots.size() >= max_slots or (paired and (_bot_pair_ticker.is_empty()
 		or not short_unlocked or SmaEtfs.is_etf(_bot_ticker)))
+	if bots.size() >= max_slots:
+		deploy_btn.tooltip_text = I18n.t("bots.errorSlots")
+	elif paired and not short_unlocked:
+		deploy_btn.tooltip_text = I18n.t("error.order.shortLocked")
+	elif paired and (_bot_pair_ticker.is_empty() or SmaEtfs.is_etf(_bot_ticker)):
+		deploy_btn.tooltip_text = I18n.t("bots.errorPair")
 	deploy_btn.size_flags_vertical = Control.SIZE_SHRINK_END
 	form.add_child(deploy_btn)
 	box.add_child(form)
@@ -913,12 +919,20 @@ func _render_live_bots() -> void:
 				SmaUiTheme.WARNING if paused else SmaUiTheme.POSITIVE))
 			info.add_child(title_row)
 
-			var hold := int(bot.get("holdingQty", 0))
+			var hold := SmaQuantBotLegs.units(bot)
+			var active_legs: Array = []
+			for leg in SmaQuantBotLegs.ALL:
+				if int(bot.get(leg["qty"], 0)) > 0:
+					active_legs.append(leg)
+			var entry_text := "—"
+			if active_legs.size() == 1:
+				var only_leg: Dictionary = active_legs[0]
+				entry_text = SmaFormat.money(float(bot.get(only_leg["price"], 0.0)))
 			var meta_txt := I18n.t("bots.rowMeta", {
 				"budget": SmaFormat.money(float(bot["budget"])),
 				"sl": "-%d%%" % int(round(float(bot["stopLossPct"]))),
 				"hold": hold,
-				"entry": SmaFormat.money(float(bot.get("entryPrice", 0.0))) if hold > 0 else "—",
+				"entry": entry_text,
 				"trades": int(bot.get("trades", 0)),
 				"winRate": SmaFormat.pct_plain(float(bot.get("winRatePct", 0.0)), 0),
 			})

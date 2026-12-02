@@ -1213,7 +1213,7 @@ func _ready() -> void:
 	await _check_mobile_trading_desk(main, failures)
 	_check_chart_order_actions(main, failures)
 	await _check_market_treemap(main, failures)
-	_check_risk_lab(main, failures)
+	await _check_risk_lab(main, failures)
 	await _check_trade_postmortem(main, failures)
 	await _check_scenario_drill(main, failures)
 	_check_beta23_close_save(failures)
@@ -1408,6 +1408,15 @@ func _check_trade_postmortem(main: SmaMain, failures: Array[String]) -> void:
 			dialog.queue_free()
 	main.open_ticker("APLA")
 	var trade: SmaTradeScreen = main._screens["trade"]
+	trade._on_chart_price_action(105.0, "limit_sell")
+	if trade._side != "sell" or trade._order_type != "limit" \
+			or not trade._side_buttons["sell"].button_pressed \
+			or trade._side_buttons["buy"].button_pressed \
+			or not trade._type_buttons["limit"].button_pressed \
+			or trade._type_buttons["market"].button_pressed:
+		failures.append("chart price action did not sync trade side/type toggle buttons")
+	trade._on_side("buy")
+	trade._on_type("market")
 	trade._on_timeframe("1D")
 	trade._compare_toggle.button_pressed = true
 	trade._chart._visible = trade._chart.candles.slice(-30)
@@ -1440,6 +1449,19 @@ func _check_risk_lab(main: SmaMain, failures: Array[String]) -> void:
 				failures.append("stress preset did not apply its shocks: %s" % preset)
 	if screen._stress_result.text.is_empty() or not is_equal_approx(Game.get_equity(), equity):
 		failures.append("stress test omitted the estimate or changed the live account")
+	screen._open_hedge_desk("options")
+	await get_tree().process_frame
+	var options_screen: SmaOptionsScreen = main._screens["options"]
+	if main._current_screen != "options" or options_screen._ticker != "MKT" \
+			or options_screen._chain.get("ticker", "") != "MKT":
+		failures.append("portfolio options hedge shortcut did not select MKT")
+	screen._open_hedge_desk("futures")
+	await get_tree().process_frame
+	var futures_screen: SmaFuturesScreen = main._screens["futures"]
+	if main._current_screen != "futures" or futures_screen._ticker != "MKT" \
+			or futures_screen._chain.get("ticker", "") != "MKT":
+		failures.append("portfolio futures hedge shortcut did not select MKT")
+	main.navigate("portfolio")
 
 
 func _check_market_treemap(main: SmaMain, failures: Array[String]) -> void:

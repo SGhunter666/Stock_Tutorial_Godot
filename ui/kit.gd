@@ -453,7 +453,9 @@ static func _open_catalyst_research(game_ref: Node, ticker: String, financials: 
 	else:
 		main.open_ticker(ticker)
 		if not direction.is_empty() and main._current_screen == "trade":
-			main._screens["trade"]._on_side("short" if direction == "short" else "buy")
+			var trade_screen = main._screens["trade"]
+			trade_screen._on_side("short" if direction == "short" else "buy")
+			trade_screen._select_mobile_tab("order")
 
 
 ## UI sounds are optional: the autoload is absent in headless logic tests, so

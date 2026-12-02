@@ -142,7 +142,6 @@ func _advance_live_clock(delta: float) -> void:
 # ---------------------------------------------------------------------------
 
 func new_game(seed_value: String = DEFAULT_SEED) -> void:
-	scenario_drill_active = false
 	if not started and SmaSaveService.exists(save_path + ".bak"):
 		_keep_save_backup = _decode_save(SmaSaveService.read(save_path)).is_empty()
 	sandbox_mode = false
@@ -164,6 +163,7 @@ func new_game(seed_value: String = DEFAULT_SEED) -> void:
 	opening_gap_active = false
 	black_friday = {}
 	black_friday_active = false
+	scenario_drill_active = false
 	narrative = SmaStoryService.new()
 	narrative.setup(self)
 	narrative.load_content()
@@ -684,7 +684,7 @@ func record_scenario_drill(run: Dictionary) -> bool:
 
 
 func step_minute() -> void:
-	if not started or opening_gap_active or scenario_drill_active or _story_pause or exchange == null or _fast_forward_active:
+	if not started or opening_gap_active or black_friday_active or scenario_drill_active or _story_pause or exchange == null or _fast_forward_active:
 		return
 	paused = true
 	_advance_steps(60)
@@ -693,7 +693,7 @@ func step_minute() -> void:
 
 
 func step_day() -> void:
-	if not started or opening_gap_active or scenario_drill_active or _story_pause or exchange == null or _fast_forward_active:
+	if not started or opening_gap_active or black_friday_active or scenario_drill_active or _story_pause or exchange == null or _fast_forward_active:
 		return
 	paused = true
 	_fast_forward_total = maxi(1, SmaExchange.SESSION_SECONDS - int(exchange.state["second"]))
@@ -2980,6 +2980,7 @@ func start_sandbox(cash: float, seed_value: String, difficulty: String) -> Dicti
 	opening_gap_active = false
 	black_friday = {}
 	black_friday_active = false
+	scenario_drill_active = false
 	exchange = SmaExchange.new(safe_seed, safe_cash, commission)
 	academy = SmaAcademy.create_state()
 	history = SmaHistoryService.new()
@@ -3243,6 +3244,7 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	opening_gap_active = false
 	black_friday = loaded.get("blackFriday", {})
 	black_friday_active = false
+	scenario_drill_active = false
 	history = loaded["history"]
 	narrative = loaded["narrative"]
 	_connect_narrative()

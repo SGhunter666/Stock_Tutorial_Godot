@@ -95,7 +95,7 @@ func create_run(scenario_id: String, start_cash: float = -1.0,
 		"dailyMode": daily_mode,
 		"selectedTicker": "",
 		"account": _create_account(cash),
-		"equityHistory": [{"day": warmup, "equity": cash}],
+		"equityHistory": [{"day": warmup, "tick": first_tick, "equity": cash}],
 	}
 
 
@@ -581,16 +581,22 @@ func benchmark_curve(scenario_id: String, dataset: Dictionary) -> Dictionary:
 	var symbol := String(dataset.get("benchmark", "QQQ"))
 	var bars := bars_for(dataset, symbol)
 	var initial := maxf(0.01, float(run_data["account"]["initialCash"]))
+	var start_tick := int(run_data["startTick"])
 	var has_benchmark := start >= 0 and last_day < bars.size()
 	var reference: Array = []
 	var portfolio: Array = [0.0]
 	var base := 0.0
 	if has_benchmark:
-		base = float(intraday_bar(bars[start], symbol, int(run_data["startTick"]))["c"])
-		reference.append(0.0)
+		base = float(intraday_bar(bars[start], symbol, start_tick)["c"])
+		if base > 0.0:
+			reference.append(0.0)
+		else:
+			has_benchmark = false
 	for point: Dictionary in run_data.get("equityHistory", []):
 		var day := int(point.get("day", start))
 		if day < start or day >= last_day:
+			continue
+		if day == start and (not point.has("tick") or int(point["tick"]) <= start_tick):
 			continue
 		portfolio.append((float(point["equity"]) / initial - 1.0) * 100.0)
 		if has_benchmark:

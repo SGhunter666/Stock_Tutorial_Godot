@@ -137,6 +137,28 @@ func run() -> void:
 	ge(float(summary["maxDrawdown"]), 0.0, "drawdown is non-negative")
 	ge(float(summary["trades"]), 2.0, "summary counts trades")
 
+	describe("history-benchmark-curve")
+	var curve_service := SmaHistoryService.new()
+	var curve_dataset := curve_service.load_dataset("2008-crisis")
+	curve_service.advance_day("2008-crisis", curve_dataset, false)
+	var one_day := curve_service.benchmark_curve("2008-crisis", curve_dataset)
+	eq(one_day["portfolio"].size(), 2, "advance_day does not duplicate the starting observation")
+	eq(one_day["reference"].size(), 2, "benchmark curve matches portfolio length without a start-day step")
+	approx(float(one_day["portfolio"][0]), 0.0, 0.0001, "portfolio curve starts at zero")
+	approx(float(one_day["reference"][0]), 0.0, 0.0001, "benchmark curve starts at zero")
+	# Legacy save without tick on the start-day point should also skip the duplicate.
+	var legacy_run := curve_service.run("2008-crisis")
+	legacy_run["equityHistory"][0].erase("tick")
+	var legacy_curve := curve_service.benchmark_curve("2008-crisis", curve_dataset)
+	eq(legacy_curve["portfolio"].size(), 2, "legacy start-day entry without tick is not duplicated")
+	# Stepping intraday through the first day preserves the closing observation.
+	var intraday_service := SmaHistoryService.new()
+	for _t in 8:
+		intraday_service.advance_tick("2008-crisis", curve_dataset)
+	var intraday_curve := intraday_service.benchmark_curve("2008-crisis", curve_dataset)
+	eq(intraday_curve["portfolio"].size(), 3, "intraday close on start day is retained before day two")
+	eq(intraday_curve["reference"].size(), 3, "intraday benchmark aligns with each portfolio point")
+
 	describe("history-persistence")
 	var saved := service.to_dict()
 	var restored := SmaHistoryService.new()

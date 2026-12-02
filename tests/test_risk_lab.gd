@@ -48,3 +48,27 @@ func run() -> void:
 		"a crash crosses the exchange maintenance threshold on a leveraged account")
 	approx(stock["last"], 100.0, 0.0, "stress testing never changes the live market")
 	check(account["options"].size() == 1 and account["cash"] == -7000.0, "stress testing preserves holdings and cash")
+
+	describe("risk-lab futures variation margin and wipeout triggers")
+	var mkt_spot := float(state["companies"]["MKT"]["last"])
+	var fut_price := SmaFutures.futures_price(mkt_spot, 30)
+	account["futures"].append({"ticker": "MKT", "side": "short", "signed": -1, "qty": 2,
+		"expiryDay": 30, "entryPrice": fut_price, "settlementPrice": fut_price,
+		"marginPerContract": 1500.0})
+	var futures_hedged := SmaRiskLab.stress_test(state, crash)
+	check(float(futures_hedged["assetPnl"]["futures"]) > 0.0, "short index futures profit in a crash")
+	check(float(futures_hedged["maintenanceExcess"]) > float(stressed["maintenanceExcess"]) + 1000.0,
+		"futures cash variation margin improves projected stock margin cushion")
+	check(not bool(futures_hedged["triggersMarginCall"]),
+		"sufficient short futures variation margin prevents the projected margin call")
+	eq(String(futures_hedged["guidanceKey"]), "portfolio.stressMatched",
+		"a hedged portfolio with neutral stress P&L does not get unhedged warning")
+	account["futures"].clear()
+	account["positions"].clear()
+	account["options"].clear()
+	account["cash"] = 1000.0
+	account["options"].append({"ticker": "APLA", "type": "put", "strike": 100.0, "qty": -2,
+		"expiryDay": 30, "vol": 0.3})
+	var short_put_wipeout := SmaRiskLab.stress_test(state, crash)
+	check(float(short_put_wipeout["projectedEquity"]) <= 0.0 and bool(short_put_wipeout["triggersMarginCall"]),
+		"derivative wipeout pushing projected equity non-positive triggers margin warning")
