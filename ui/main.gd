@@ -93,6 +93,7 @@ var _group_boxes: Dictionary = {}
 var _group_headers: Dictionary = {}
 var _screen_group: Dictionary = {}
 var _current_screen := "market"
+var _daily_invite_shown := false
 var _screen_host: Control
 var _office_banner: SmaPixelOfficeBanner
 var _office_toggle: Button
@@ -332,6 +333,8 @@ func _ready() -> void:
 	_build_ui()
 	if not Game.started:
 		_show_start_overlay()
+	else:
+		_offer_shared_daily.call_deferred()
 
 
 func _notification(what: int) -> void:
@@ -1006,6 +1009,8 @@ func _on_story_changed() -> void:
 		_dialogue.refresh()
 	if _screens.has(_current_screen):
 		_screens[_current_screen].refresh("story")
+	if not Game.shared_daily_code.is_empty():
+		_offer_shared_daily.call_deferred()
 
 
 func _current_xp() -> int:
@@ -1029,6 +1034,7 @@ func _on_game_started() -> void:
 		_start_overlay.visible = false
 	_sync_compact_layout()
 	navigate("dashboard" if Game.has_intro_task() else "market")
+	_offer_shared_daily.call_deferred()
 
 
 func _on_game_loaded() -> void:
@@ -1038,6 +1044,18 @@ func _on_game_loaded() -> void:
 	# A save carries its own theme and layout, so rebuild before showing it.
 	_build_ui()
 	navigate("dashboard" if Game.has_intro_task() or Game.opening_gap_unlocked() else "market")
+	_offer_shared_daily.call_deferred()
+
+
+func _offer_shared_daily() -> void:
+	if _daily_invite_shown or not Game.started or Game.shared_daily_code.is_empty() \
+			or Game.daily_sprint_active or Game.is_story_paused():
+		return
+	_daily_invite_shown = true
+	navigate("challenges")
+	var challenges: SmaChallengesScreen = _screens["challenges"]
+	challenges.prefill_daily_code(Game.shared_daily_code)
+	show_toast(I18n.t("daily.sharedInvite", {"code": Game.shared_daily_code}))
 
 
 func _on_office_hotspot(kind: String, payload: Dictionary) -> void:

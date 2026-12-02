@@ -117,3 +117,21 @@ static func record_result(records: Array, entry: Dictionary) -> Array:
 	if not replaced:
 		list.append(entry.duplicate(true))
 	return normalize_records(list)
+
+
+## Shared links require an exact Gregorian date. Manual custom codes still use sanitize_code.
+static func shared_date(raw: String) -> String:
+	if raw.length() != 10 or raw[4] != "-" or raw[7] != "-":
+		return ""
+	for index in [0, 1, 2, 3, 5, 6, 8, 9]:
+		if raw.unicode_at(index) < 48 or raw.unicode_at(index) > 57:
+			return ""
+	var year := int(raw.substr(0, 4))
+	var month := int(raw.substr(5, 2))
+	var day := int(raw.substr(8, 2))
+	if year < 1 or month < 1 or month > 12 or day < 1:
+		return ""
+	var max_day: int = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
+	if month == 2 and year % 4 == 0 and (year % 100 != 0 or year % 400 == 0):
+		max_day = 29
+	return raw if day <= max_day else ""

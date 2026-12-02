@@ -2023,6 +2023,16 @@ func _check_pixel_beta12(main: SmaMain, failures: Array[String]) -> void:
 	var prev_daily_records := Game.daily_records.duplicate(true)
 	var career_eq := Game.get_equity()
 	var career_rank := Game.get_career_rank()
+	var career_exchange := Game.exchange
+	Game.shared_daily_code = "2026-11-26"
+	main._offer_shared_daily()
+	var challenge_screen: SmaChallengesScreen = main._screens["challenges"]
+	if main._current_screen != "challenges" or challenge_screen._daily_code_edit == null \
+			or challenge_screen._daily_code_edit.text != "2026-11-26":
+		failures.append("shared daily date did not open the challenge with a prefilled code")
+	if Game.exchange != career_exchange or Game.daily_sprint_active:
+		failures.append("opening a share invite replaced the active career")
+	Game.shared_daily_code = ""
 	var sprint := Game.start_daily_sprint("2026-11-26")
 	await get_tree().process_frame
 	if not bool(sprint.get("ok", false)) or not Game.daily_sprint_active \

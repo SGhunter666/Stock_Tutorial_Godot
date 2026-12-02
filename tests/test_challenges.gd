@@ -104,6 +104,20 @@ func run() -> void:
 		"same-expiry call and put count as a volatility position")
 
 
+	describe("daily sprint invite")
+	eq(SmaDailyChallenge.shared_date("2028-02-29"), "2028-02-29", "leap days can be shared")
+	for bad in ["", "2026-02-29", "1900-02-29", "2026-12-32", "2026-00-12", "2026-1-01", "today", "2026-12-02/x"]:
+		eq(SmaDailyChallenge.shared_date(bad), "", "invalid URL code is ignored")
+	eq(SmaDailyChallenge.seed_for_code("  My+Code_25 "), "daily-mycode_25", "manual seed codes retain existing sanitization")
+	var code := SmaWebIo.query_value("?locale=en&daily=2026%2D12%2D02&ignored=1", "daily")
+	eq(code, "2026-12-02", "date query is decoded without reading adjacent parameters")
+	eq(SmaWebIo.query_value("?notdaily=2026-12-02", "daily"), "", "only exact query names match")
+	eq(SmaWebIo.share_url_for("https://game.example/sma/?locale=en#main", "daily", code),
+		"https://game.example/sma/?daily=2026-12-02", "invite uses just the page path and encoded date")
+	eq(SmaWebIo.share_url_for("https://game.example/sma", "custom key", "one&two"),
+		"https://game.example/sma?custom%20key=one%26two", "query names and values are encoded")
+
+
 func exchange_academy() -> Dictionary:
 	return _academy_with(["u3", "u5", "u7", "u13", "u15", "u17", "u21", "u26",
 		"u28", "u29", "u30", "u32"])

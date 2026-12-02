@@ -69,7 +69,8 @@ func _render_header() -> void:
 
 func _render_daily_sprint() -> void:
 	if _pending_daily_code.strip_edges() == "":
-		_pending_daily_code = SmaDailyChallenge.today_code()
+		var shared: String = game.shared_daily_code
+		_pending_daily_code = shared if not shared.is_empty() else SmaDailyChallenge.today_code()
 
 	var card := PanelContainer.new()
 	card.add_theme_stylebox_override("panel",
@@ -129,6 +130,7 @@ func _render_daily_sprint() -> void:
 		actions.add_child(SmaKit.arcade_button(I18n.t("daily.settlePoster"), "amber", _settle_and_open_poster))
 		if not _mobile_layout:
 			actions.add_child(SmaKit.hspacer())
+		actions.add_child(SmaKit.button(I18n.t("daily.share"), _copy_daily_invite))
 		actions.add_child(SmaKit.button(I18n.t("daily.exitBtn"), _exit_daily_sprint))
 		box.add_child(actions)
 	else:
@@ -144,6 +146,7 @@ func _render_daily_sprint() -> void:
 				_daily_code_edit.text = _pending_daily_code
 			refresh()))
 		controls.add_child(SmaKit.arcade_button(I18n.t("daily.startBtn"), "buy", _start_daily_sprint))
+		controls.add_child(SmaKit.button(I18n.t("daily.share"), _copy_daily_invite))
 		if not _mobile_layout:
 			controls.add_child(SmaKit.hspacer())
 		controls.add_child(SmaKit.arcade_button(I18n.t("poster.openShort"), "amber", func():
@@ -178,6 +181,24 @@ func _render_daily_sprint() -> void:
 					HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]
 			))
 	_body.add_child(card)
+
+
+func prefill_daily_code(code: String) -> void:
+	_pending_daily_code = code
+	if is_instance_valid(_daily_code_edit):
+		_daily_code_edit.text = code
+	if built:
+		refresh("share")
+
+
+func _copy_daily_invite() -> void:
+	var entered := _daily_code_edit.text if _daily_code_edit != null else String(game.daily_sprint_code)
+	var code := SmaDailyChallenge.sanitize_code(entered)
+	var as_link := SmaWebIo.is_web() and not SmaDailyChallenge.shared_date(code).is_empty()
+	if SmaWebIo.copy_share_url("daily" if as_link else "", code):
+		game.toast(I18n.t("daily.linkCopied" if as_link else "daily.codeCopied", {"code": code}))
+	else:
+		game.toast(I18n.t("daily.copyFailed", {"code": code}))
 
 
 func _start_daily_sprint() -> void:

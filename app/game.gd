@@ -51,6 +51,7 @@ var scenario_drill_active := false
 var _pending_recap: Dictionary = {}
 var daily_sprint_active := false
 var daily_sprint_code := ""
+var shared_daily_code := ""
 var daily_records: Array = []
 var intro: Dictionary = {}
 var opening_gap: Dictionary = {}
@@ -100,6 +101,7 @@ func _ready() -> void:
 		apply_display()
 	academy = SmaAcademy.create_state()
 	history = SmaHistoryService.new()
+	shared_daily_code = SmaDailyChallenge.shared_date(SmaWebIo.query_param("daily"))
 	var saved_daily := SmaSaveService.read(DAILY_RECORDS_PATH)
 	daily_records = SmaDailyChallenge.normalize_records(saved_daily.get("records", []))
 
@@ -926,7 +928,7 @@ func available_covered_shares(ticker: String) -> int:
 	if exchange == null:
 		return 0
 	return maxi(0, exchange.available_covered_shares(ticker)
-		- SmaQuantBots.assigned_shares(_stored_quant_bots(), ticker.to_upper()))
+		- SmaQuantBots.assigned_shares(SmaBotController.stored(self), ticker.to_upper()))
 
 
 func buy_option(ticker: String, option_type: String, strike: float, expiry_day: int,
@@ -1302,168 +1304,47 @@ func claim_office_interaction(kind: String) -> Dictionary:
 	return {"ok": true, "alreadyClaimed": false, "xp": gained}
 
 
-func _stored_quant_bots() -> Dictionary:
-	var stored: Variant = academy.get("milestones", {}).get("quantBots", {})
-	return stored if stored is Dictionary else {}
-
-
 func _quant_bots_store() -> Dictionary:
-	return SmaQuantBots.normalize_store(_stored_quant_bots())
+	return SmaBotController.store_for(self)
 
 
 func _save_quant_bots_store(store: Dictionary) -> void:
-	var milestones: Dictionary = academy.get("milestones", {})
-	milestones["quantBots"] = store
-	academy["milestones"] = milestones
+	SmaBotController.save_store(self, store)
 
 
 func _reconcile_quant_bots() -> void:
-	if exchange != null and not _stored_quant_bots().is_empty():
-		var store := _quant_bots_store()
-		var submit := _execute_stock_order.bind(true) if academy_is_tool_unlocked("order.stop") else Callable()
-		SmaQuantBots.reconcile_positions(store, exchange, submit)
-		_save_quant_bots_store(store)
+	SmaBotController.reconcile(self)
 
 
 func manual_available_shares(ticker: String) -> int:
-	if exchange == null:
-		return 0
-	var symbol := ticker.to_upper()
-	return maxi(0, exchange.available_shares(symbol, true)
-		- SmaQuantBots.assigned_shares(_stored_quant_bots(), symbol))
+	return SmaBotController.manual_available_shares(self, ticker)
 
 
 func manual_available_short_shares(ticker: String) -> int:
-	if exchange == null:
-		return 0
-	var symbol := ticker.to_upper()
-	return maxi(0, exchange.available_short_shares(symbol, true)
-		- SmaQuantBots.assigned_shares(_stored_quant_bots(), symbol, true))
+	return SmaBotController.manual_available_short_shares(self, ticker)
 
 
 func quant_bots_summary() -> Dictionary:
-	var store := _quant_bots_store()
-	var companies: Dictionary = exchange.state.get("companies", {}) if exchange != null else {}
-	var summary := SmaQuantBots.summary(store, companies)
-	summary["maxSlots"] = int(office_perks().get("botSlots", 1))
-	return summary
+	return SmaBotController.summary(self)
 
 
 func deploy_quant_bot(ticker: String, strategy: String, budget: float,
 		stop_loss_pct: float, params: Dictionary = {}, intraday_stop: bool = false,
 		direction: String = "long", pair_ticker: String = "") -> Dictionary:
-	if not started or exchange == null:
-		return {"ok": false, "error": "game.notStarted"}
-	var symbol := ticker.strip_edges().to_upper()
-	var companies: Dictionary = exchange.state["companies"]
-	if not companies.has(symbol):
-		toast_requested.emit(I18n.t("bots.errorTicker"))
-		return {"ok": false, "error": "bots.errorTicker"}
-	var pair := pair_ticker.strip_edges().to_upper()
-	var is_pair := strategy == "pairs_spread"
-	if is_pair and (pair == symbol or not companies.has(pair) or bool(companies[pair].get("isEtf", false))
-			or bool(companies[symbol].get("isEtf", false))):
-		toast_requested.emit(I18n.t("bots.errorPair"))
-		return {"ok": false, "error": "bots.errorPair"}
-	if (is_pair or direction in ["short", "both"]) and not academy_is_tool_unlocked("trade.short"):
-		return _tool_lock_error("order.shortLocked")
-	intraday_stop = intraday_stop and not is_pair and direction != "short"
-	var store := _quant_bots_store()
-	var max_slots := int(office_perks().get("botSlots", 1))
-	if intraday_stop and not academy_is_tool_unlocked("order.stop"):
-		return _tool_lock_error("order.stopLocked")
-	var res := SmaQuantBots.deploy(store, ticker, strategy, budget, stop_loss_pct,
-		max_slots, int(exchange.state["dayIndex"]), params, intraday_stop, direction, pair)
-	if not bool(res.get("ok", false)):
-		last_error = String(res.get("error", "bots.errorSlots"))
-		order_rejected.emit(last_error)
-		return res
-	_save_quant_bots_store(res["store"])
-	save_game(false)
-	var applied: Dictionary = res["bot"]["params"]
-	var strategy_key := String(SmaQuant.strategy(String(applied["sourceStrategy"]))["nameKey"]) \
-		if not applied.is_empty() else "bots.strategy.%s" % String(res["bot"]["strategy"])
-	toast_requested.emit(I18n.t("bots.deployedToast", {
-		"ticker": String(res["bot"]["ticker"]),
-		"strategy": I18n.t(strategy_key),
-	}))
-	state_changed.emit("quant_bots")
-	return res
+	return SmaBotController.deploy(self, ticker, strategy, budget, stop_loss_pct,
+		params, intraday_stop, direction, pair_ticker)
 
 
 func toggle_quant_bot(bot_id: int) -> bool:
-	if not started:
-		return false
-	var store := _quant_bots_store()
-	var bots: Array = store["bots"]
-	for i in bots.size():
-		if int(bots[i]["id"]) == bot_id:
-			bots[i]["paused"] = not bool(bots[i]["paused"])
-			store["bots"] = bots
-			_save_quant_bots_store(store)
-			save_game(false)
-			state_changed.emit("quant_bots")
-			return true
-	return false
+	return SmaBotController.toggle(self, bot_id)
 
 
 func remove_quant_bot(bot_id: int, liquidate: bool = true) -> bool:
-	if not started or exchange == null:
-		return false
-	var store := _quant_bots_store()
-	SmaQuantBots.reconcile_positions(store, exchange)
-	var bots: Array = store["bots"]
-	for index in bots.size():
-		var bot: Dictionary = bots[index]
-		if int(bot["id"]) != bot_id:
-			continue
-		var fill_start := exchange.last_player_fills.size()
-		if liquidate and SmaQuantBotLegs.units(bot) > 0:
-			bot["paused"] = true
-			SmaQuantBots.close_all(bot, exchange, _execute_stock_order.bind(true),
-				int(exchange.state["dayIndex"]), "retired", academy_is_tool_unlocked("order.stop"))
-		else:
-			SmaQuantBots.cancel_stop(bot, exchange)
-		var remaining := SmaQuantBotLegs.units(bot)
-		var removed := not liquidate or remaining == 0
-		if removed:
-			bots.remove_at(index)
-		else:
-			toast_requested.emit(I18n.t("bots.closePending", {"qty": remaining}))
-		_save_quant_bots_store(store)
-		_finish_stock_orders(fill_start, "quant_bots", true)
-		return removed
-	return false
+	return SmaBotController.remove(self, bot_id, liquidate)
 
 
 func run_quant_bots_step(target_bot_id: int = -1, force_same_day: bool = false) -> Array:
-	if not started or exchange == null:
-		return []
-	var store := _quant_bots_store()
-	if (store["bots"] as Array).is_empty():
-		return []
-	var fill_start := exchange.last_player_fills.size()
-	var result := SmaQuantBots.run_step(store, exchange, int(exchange.state["dayIndex"]),
-		target_bot_id, force_same_day, _execute_stock_order.bind(true), academy_is_tool_unlocked("order.stop"))
-	_save_quant_bots_store(result["store"])
-	var evts: Array = result["events"]
-	for ev in evts:
-		var act := String(ev.get("action", "buy"))
-		if act in ["buy", "short"]:
-			toast_requested.emit(I18n.t("bots.shortToast" if act == "short" else "bots.buyToast", {
-				"ticker": String(ev["ticker"]),
-				"qty": int(ev["qty"]),
-				"price": SmaFormat.money(float(ev["price"])),
-			}))
-		else:
-			toast_requested.emit(I18n.t("bots.coverToast" if act == "cover" else "bots.sellToast", {
-				"ticker": String(ev["ticker"]),
-				"qty": int(ev["qty"]),
-				"pnl": SmaFormat.signed_money(float(ev["pnl"])),
-			}))
-	if not evts.is_empty() or target_bot_id > 0:
-		_finish_stock_orders(fill_start, "quant_bots", true)
-	return evts
+	return SmaBotController.step(self, target_bot_id, force_same_day)
 
 
 func journal_entries() -> Dictionary:
@@ -1840,13 +1721,7 @@ func cancel_order(order_id: String) -> Dictionary:
 		return order_result
 	var order: Dictionary = order_result["order"]
 	if int(order.get("botId", 0)) > 0:
-		var store := _quant_bots_store()
-		for bot: Dictionary in store["bots"]:
-			if String(bot["stopOrderId"]) == order_id:
-				bot["intradayStop"] = false
-				bot["stopOrderId"] = ""
-				break
-		_save_quant_bots_store(store)
+		SmaBotController.disable_cancelled_stop(self, order_id)
 	academy_sync_practice()
 	save_game(false)
 	state_changed.emit("order")
