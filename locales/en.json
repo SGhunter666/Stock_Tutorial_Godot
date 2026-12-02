@@ -644,6 +644,7 @@
   "chart.toolHline": "Line",
   "chart.toolRuler": "Ruler",
   "chart.toolTrend": "Trend line",
+  "chart.touchHint": "Drag to pan · Pinch to zoom · Hold for order tools",
   "chart.trendHint": "Choose two candles to anchor a trend line.",
   "chart.vwapHint": "Session VWAP on 1m, 5m and 15m candles.",
   "clock.day": "Trading day {day}",

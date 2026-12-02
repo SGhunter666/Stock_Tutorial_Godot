@@ -1244,6 +1244,7 @@ func _ready() -> void:
 	_check_intraday_bot_stop(main, failures)
 	_check_manual_short_isolation(failures)
 	await _check_mobile_trading_desk(main, failures)
+	await _check_bilingual_mobile_details(main, failures)
 	_check_chart_order_actions(main, failures)
 	await _check_market_treemap(main, failures)
 	await _check_risk_lab(main, failures)
@@ -1413,6 +1414,44 @@ func _check_mobile_trading_desk(main: SmaMain, failures: Array[String]) -> void:
 		failures.append("wide layout did not restore both columns and retain the drafted order")
 	window.size = original_size
 	window.content_scale_factor = original_scale
+
+
+func _check_bilingual_mobile_details(main: SmaMain, failures: Array[String]) -> void:
+	if DisplayServer.get_name() != "headless":
+		return
+	if not Game.start_sandbox(100000.0, "mobile-bilingual", "normal").get("ok", false):
+		failures.append("could not start bilingual mobile sandbox")
+		return
+	Game.set_paused(true)
+	var prev_locale: String = I18n.locale
+	var original_size := get_window().size
+	var original_scale := get_window().content_scale_factor
+	get_window().content_scale_factor = 1.0
+	get_window().size = Vector2i(390, 720)
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		main.navigate("trade")
+		var trade: SmaTradeScreen = main._screens["trade"]
+		for tab: String in ["chart", "order", "positions"]:
+			trade._select_mobile_tab(tab)
+			for frame in 3:
+				await get_tree().process_frame
+			_check_mobile_width(trade, main.size.x, locale + " trade " + tab, failures)
+		main.navigate("quant")
+		for frame in 3:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["quant"], main.size.x, locale + " unlocked quant", failures)
+		main.navigate("history")
+		var history: SmaHistoryScreen = main._screens["history"]
+		await history._start_scenario("2008-crisis")
+		for frame in 3:
+			await get_tree().process_frame
+		_check_mobile_width(history, main.size.x, locale + " history order view", failures)
+		history._back_to_list()
+	get_window().size = original_size
+	get_window().content_scale_factor = original_scale
+	I18n.set_locale(prev_locale)
+	Game.exit_sandbox()
 
 
 func _check_mobile_width(screen: Control, viewport_width: float, label: String, failures: Array[String]) -> void:

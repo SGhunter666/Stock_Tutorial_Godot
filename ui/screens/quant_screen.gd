@@ -771,12 +771,13 @@ func _render_live_bots() -> void:
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
 
-	var head := SmaKit.hbox(8)
+	var head: BoxContainer = SmaKit.vbox(3) if _mobile_layout else SmaKit.hbox(8)
 	head.add_child(SmaKit.label(I18n.t("bots.title"), 15, SmaUiTheme.GOLD))
 	head.add_child(SmaKit.caption(I18n.t("bots.slotsBadge", {
 		"used": bots.size(), "max": max_slots,
 	})))
-	head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
 	if bots.size() > 0:
 		head.add_child(SmaKit.label(I18n.t("bots.totalPnl", {
 			"pnl": SmaFormat.signed_money(total_pnl),

@@ -44,6 +44,7 @@ var _last_label: Label
 var _change_label: Label
 var _stat_labels: Dictionary = {}
 var _chart: SmaCandleChart
+var _chart_hint_label: Label
 var _compare_toggle: Button
 var _start_chart: Button
 var _ma_toggle: Button
@@ -345,8 +346,10 @@ func _build() -> void:
 	SmaKit.set_small_font(_reset_pan_button, 11)
 	_reset_pan_button.visible = false
 	range_row.add_child(_reset_pan_button)
-	range_row.add_child(SmaKit.caption(I18n.t("chart.hintPro")))
 	chart_box.add_child(range_row)
+	_chart_hint_label = SmaKit.caption(I18n.t("chart.hintPro"))
+	_chart_hint_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	chart_box.add_child(_chart_hint_label)
 	_start_chart = SmaKit.button(I18n.t("header.play"), game.toggle_pause)
 	_start_chart.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	chart_box.add_child(_start_chart)
@@ -389,11 +392,10 @@ func _build() -> void:
 	_book_card = book_card
 	var book_box := SmaKit.vbox(4)
 	book_card.add_child(book_box)
-	var book_top := SmaKit.hbox(10)
+	var book_top := SmaKit.flow(6)
 	book_top.add_child(SmaKit.label(I18n.t("trade.book"), 13))
 	_book_meta = SmaKit.caption("")
 	book_top.add_child(_book_meta)
-	book_top.add_child(SmaKit.hspacer())
 	book_top.add_child(SmaKit.caption(I18n.t("trade.bookClickHint")))
 	book_box.add_child(book_top)
 	var book_header := SmaKit.hbox(8)
@@ -696,6 +698,7 @@ func set_mobile_layout(enabled: bool) -> void:
 	_right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_END
 	_right_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if enabled else ScrollContainer.SCROLL_MODE_AUTO
 	_chart.custom_minimum_size.x = 260.0 if enabled else 320.0
+	_chart_hint_label.text = I18n.t("chart.touchHint" if enabled else "chart.hintPro")
 	_quote_identity.custom_minimum_size.x = 175.0 if enabled else 0.0
 	for label: Label in [_name_label, _meta_label, _profile_label, _sensitivity_label]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if enabled else TextServer.AUTOWRAP_OFF

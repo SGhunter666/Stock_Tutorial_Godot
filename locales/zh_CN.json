@@ -644,6 +644,7 @@
   "chart.toolHline": "画线",
   "chart.toolRuler": "测距",
   "chart.toolTrend": "趋势线",
+  "chart.touchHint": "拖动画面 · 双指缩放 · 长按打开下单工具",
   "chart.trendHint": "点选两根 K 线，固定趋势线的两个端点。",
   "chart.vwapHint": "1、5、15 分钟 K 线的当日成交量加权均价。",
   "clock.day": "第 {day} 个交易日",

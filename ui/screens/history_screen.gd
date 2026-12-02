@@ -334,7 +334,7 @@ func _build_lab() -> void:
 	var benchmark_head := SmaKit.flow(6)
 	benchmark_head.add_child(SmaKit.label(I18n.t("history.benchmarkCurve"), 14))
 	_benchmark_meta = SmaKit.caption("")
-	benchmark_head.add_child(_benchmark_meta)
+	_benchmark_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var dca := SmaKit.toggle(I18n.t("history.showDca"))
 	dca.button_pressed = _show_dca
 	dca.toggled.connect(func(enabled: bool):
@@ -343,6 +343,7 @@ func _build_lab() -> void:
 	benchmark_head.add_child(dca)
 	benchmark_head.add_child(SmaKit.button(I18n.t("history.exportPoster"), _open_history_poster))
 	benchmark_box.add_child(benchmark_head)
+	benchmark_box.add_child(_benchmark_meta)
 	_benchmark_chart = SmaLineChart.new()
 	_benchmark_chart.custom_minimum_size = Vector2(240 if _mobile_layout else 320, 132)
 	benchmark_box.add_child(_benchmark_chart)
@@ -797,7 +798,9 @@ func _update_events(day: int) -> void:
 	var date := SmaHistoryService.current_date(_dataset, day)
 	var events: Array = Game.history.events_up_to(_scenario_id, date)
 	if events.is_empty():
-		_event_list.add_child(SmaKit.muted(I18n.t("history.eventsEmpty")))
+		var empty := SmaKit.muted(I18n.t("history.eventsEmpty"))
+		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_event_list.add_child(empty)
 		return
 	var start := maxi(0, events.size() - 4)
 	for index in range(events.size() - 1, start - 1, -1):
@@ -810,8 +813,10 @@ func _update_events(day: int) -> void:
 			tone_color = SmaUiTheme.NEGATIVE
 		elif String(event.get("tone", "")) == "up":
 			tone_color = SmaUiTheme.POSITIVE
-		box.add_child(SmaKit.label("%s · %s" % [String(event.get("date", "")),
-			I18n.t(String(event.get("titleKey", "")))], 12, tone_color))
+		var headline := SmaKit.label("%s · %s" % [String(event.get("date", "")),
+			I18n.t(String(event.get("titleKey", "")))], 12, tone_color)
+		headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(headline)
 		var text := SmaKit.muted(I18n.t(String(event.get("textKey", ""))), 11)
 		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(text)
