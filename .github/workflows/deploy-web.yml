@@ -83,6 +83,7 @@ jobs:
           mkdir -p build/web
           touch build/.gdignore
           ~/.local/bin/godot --headless --path . --export-release "Web" build/web/index.html
+          python3 tools/finalize_web_pwa.py build/web
           touch build/web/.nojekyll
           test -s build/web/index.html
           test -s build/web/index.wasm

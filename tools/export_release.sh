@@ -33,6 +33,7 @@ test -s "$work/${prefix}_macos_universal.zip"
 test -s "$work/web/index.html"
 test -s "$work/web/index.wasm"
 test -s "$work/web/index.pck"
+python3 tools/finalize_web_pwa.py "$work/web"
 touch "$work/web/.nojekyll"
 (cd "$work/web" && zip -q -r "$work/${prefix}_web_html5.zip" .)
 
