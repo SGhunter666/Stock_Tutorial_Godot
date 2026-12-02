@@ -6,6 +6,9 @@ extends SmaScreen
 
 const TIMEFRAMES := ["1d", "1w", "1mo", "1y"]
 
+var _mobile_layout := false
+var _show_dca := false
+var _list_scroll: ScrollContainer
 var _list_view: VBoxContainer
 var _lab_view: VBoxContainer
 var _lab_scroll: ScrollContainer
@@ -46,6 +49,17 @@ var _ticket_feedback: Label
 var _estimate_label: Label
 
 
+func set_mobile_layout(enabled: bool) -> void:
+	if _mobile_layout == enabled:
+		return
+	_mobile_layout = enabled
+	if _list_view == null or not visible:
+		return
+	if _scenario_id != "" and not _dataset.is_empty():
+		_build_lab()
+	refresh("resize")
+
+
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -57,7 +71,10 @@ func _build() -> void:
 	_lab_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lab_scroll = SmaKit.scroll()
 	_lab_scroll.visible = false
-	root.add_child(_list_view)
+	_list_scroll = SmaKit.scroll()
+	_list_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list_scroll.add_child(_list_view)
+	root.add_child(_list_scroll)
 	root.add_child(_lab_scroll)
 	_lab_scroll.add_child(_lab_view)
 	visibility_changed.connect(func(): if not visible: _playing = false)
@@ -67,11 +84,11 @@ func refresh(_reason: String = "") -> void:
 	if game == null or not game.started:
 		return
 	if _scenario_id == "":
-		_list_view.visible = true
+		_list_scroll.visible = true
 		_lab_scroll.visible = false
 		_rebuild_scenarios()
 		return
-	_list_view.visible = false
+	_list_scroll.visible = false
 	_lab_scroll.visible = true
 	if _lab_view.get_child_count() == 0:
 		_build_lab()
@@ -118,7 +135,7 @@ func _rebuild_scenarios() -> void:
 			15, SmaUiTheme.ACCENT))
 		return
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if _mobile_layout else 2
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 12)
 	_list_view.add_child(grid)
@@ -130,6 +147,7 @@ func _rebuild_scenarios() -> void:
 	var source_note := SmaKit.caption(I18n.t("history.sourceNote"))
 	source_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_list_view.add_child(source_note)
+	SmaKit.set_mobile_wrap(_list_view, _mobile_layout)
 
 
 func _scenario_card(entry: Dictionary) -> Control:
@@ -144,7 +162,7 @@ func _scenario_card(entry: Dictionary) -> Control:
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.y = 34
 	box.add_child(desc)
-	var meta := SmaKit.hbox(10)
+	var meta := SmaKit.flow(10)
 	meta.custom_minimum_size.y = 18
 	meta.add_child(SmaKit.caption(I18n.t(String(entry["periodKey"]))))
 	meta.add_child(SmaKit.caption(I18n.t(String(entry["difficultyKey"]))))
@@ -190,7 +208,7 @@ func _start_scenario(scenario_id: String) -> void:
 	_playing = false
 	_accum = 0.0
 	_ui_accum = 0.0
-	_list_view.visible = false
+	_list_scroll.visible = false
 	_lab_scroll.visible = true
 	SmaKit.clear_children(_lab_view)
 	_build_lab()
@@ -208,7 +226,7 @@ func _build_lab() -> void:
 	var top := SmaKit.card(10)
 	var top_box := SmaKit.vbox(4)
 	top.add_child(top_box)
-	var top_row := SmaKit.hbox(12)
+	var top_row: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(12)
 	top_box.add_child(top_row)
 	top_row.add_child(SmaKit.button(I18n.t("history.backToList"), _back_to_list))
 	var title_box := SmaKit.vbox(1)
@@ -220,7 +238,8 @@ func _build_lab() -> void:
 	meta_row.add_child(_tick_label)
 	title_box.add_child(meta_row)
 	top_row.add_child(title_box)
-	top_row.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		top_row.add_child(SmaKit.hspacer())
 	var stats := SmaKit.vbox(1)
 	stats.add_child(SmaKit.caption(I18n.t("history.statEquity")))
 	_equity_label = SmaKit.label("—", 15)
@@ -247,7 +266,7 @@ func _build_lab() -> void:
 	top_row.add_child(SmaKit.button(I18n.t("history.nextDay"), _advance_day))
 	top_row.add_child(SmaKit.button(I18n.t("history.nextEvent"), _next_event))
 	top_row.add_child(SmaKit.button(I18n.t("history.resetShort"), _reset))
-	var mode_row := SmaKit.hbox(8)
+	var mode_row: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(8)
 	_daily_check = CheckBox.new()
 	_daily_check.text = I18n.t("history.dailyMode")
 	_daily_check.button_pressed = _daily_mode
@@ -257,12 +276,12 @@ func _build_lab() -> void:
 	top_box.add_child(mode_row)
 	_lab_view.add_child(top)
 
-	var body := SmaKit.hbox(12)
+	var body: BoxContainer = SmaKit.vbox(10) if _mobile_layout else SmaKit.hbox(12)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_lab_view.add_child(body)
 
 	var left := SmaKit.card(10)
-	left.custom_minimum_size.x = 290
+	left.custom_minimum_size.x = 0 if _mobile_layout else 290
 	var left_box := SmaKit.vbox(6)
 	left.add_child(left_box)
 	left_box.add_child(SmaKit.label(I18n.t("history.universeTitle"), 13))
@@ -271,11 +290,13 @@ func _build_lab() -> void:
 	_ticker_search.text_changed.connect(func(_text): _apply_ticker_filter())
 	left_box.add_child(_ticker_search)
 	_pack_filter = OptionButton.new()
+	_pack_filter.clip_text = _mobile_layout
+	_pack_filter.fit_to_longest_item = not _mobile_layout
 	_pack_filter.add_item(I18n.t("history.allGroups"))
 	_pack_values = [""]
 	_pack_filter.item_selected.connect(func(_index): _apply_ticker_filter())
 	left_box.add_child(_pack_filter)
-	var ticker_scroll := SmaKit.scroll(320)
+	var ticker_scroll := SmaKit.scroll(156 if _mobile_layout else 320)
 	_ticker_list = SmaKit.vbox(1)
 	ticker_scroll.add_child(_ticker_list)
 	left_box.add_child(ticker_scroll)
@@ -287,9 +308,10 @@ func _build_lab() -> void:
 	var chart_card := SmaKit.card(10)
 	var chart_box := SmaKit.vbox(6)
 	chart_card.add_child(chart_box)
-	var chart_head := SmaKit.hbox(6)
+	var chart_head: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(6)
 	chart_head.add_child(SmaKit.label(I18n.t("history.chartTitle"), 14))
-	chart_head.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		chart_head.add_child(SmaKit.hspacer())
 	var timeframe_group := ButtonGroup.new()
 	for timeframe in TIMEFRAMES:
 		var button := SmaKit.toggle(I18n.t("history.tf.%s" % timeframe), timeframe_group)
@@ -300,7 +322,7 @@ func _build_lab() -> void:
 		chart_head.add_child(button)
 	chart_box.add_child(chart_head)
 	_chart = SmaCandleChart.new()
-	_chart.custom_minimum_size.y = 300
+	_chart.custom_minimum_size = Vector2(240, 240) if _mobile_layout else Vector2(270, 300)
 	chart_box.add_child(_chart)
 	_chart_note = SmaKit.caption("")
 	chart_box.add_child(_chart_note)
@@ -312,10 +334,16 @@ func _build_lab() -> void:
 	benchmark_head.add_child(SmaKit.label(I18n.t("history.benchmarkCurve"), 14))
 	_benchmark_meta = SmaKit.caption("")
 	benchmark_head.add_child(_benchmark_meta)
+	var dca := SmaKit.toggle(I18n.t("history.showDca"))
+	dca.button_pressed = _show_dca
+	dca.toggled.connect(func(enabled: bool):
+		_show_dca = enabled
+		_update_benchmark(Game.history.summary(_scenario_id, _dataset)))
+	benchmark_head.add_child(dca)
 	benchmark_head.add_child(SmaKit.button(I18n.t("history.exportPoster"), _open_history_poster))
 	benchmark_box.add_child(benchmark_head)
 	_benchmark_chart = SmaLineChart.new()
-	_benchmark_chart.custom_minimum_size = Vector2(320, 132)
+	_benchmark_chart.custom_minimum_size = Vector2(240 if _mobile_layout else 320, 132)
 	benchmark_box.add_child(_benchmark_chart)
 	center.add_child(benchmark_card)
 
@@ -330,8 +358,8 @@ func _build_lab() -> void:
 	center.add_child(events_card)
 
 	var right := SmaKit.vbox(10)
-	right.custom_minimum_size.x = 330
-	right.size_flags_horizontal = Control.SIZE_SHRINK_END
+	right.custom_minimum_size.x = 0 if _mobile_layout else 330
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
 	body.add_child(right)
 
 	var quote_card := SmaKit.card(10)
@@ -372,13 +400,12 @@ func _build_lab() -> void:
 	_estimate_label = SmaKit.label("—", 12)
 	estimate_row.add_child(_estimate_label)
 	ticket.add_child(estimate_row)
-	var buttons := SmaKit.hbox(8)
-	var buy := SmaKit.button(I18n.t("trade.buy"), _trade.bind("buy"), true)
-	buy.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buttons.add_child(buy)
-	var sell := SmaKit.button(I18n.t("trade.sell"), _trade.bind("sell"))
-	sell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	buttons.add_child(sell)
+	var buttons := GridContainer.new()
+	buttons.columns = 2
+	for side in ["buy", "sell", "short", "cover"]:
+		var button := SmaKit.button(I18n.t("trade." + side), _trade.bind(side), side == "buy")
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		buttons.add_child(button)
 	ticket.add_child(buttons)
 	_ticket_feedback = SmaKit.muted("")
 	_ticket_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -415,6 +442,8 @@ func _build_lab() -> void:
 	right.add_child(summary_card)
 
 	_build_ticker_list()
+	SmaKit.set_touch_targets(_lab_view, _mobile_layout)
+	SmaKit.set_mobile_wrap(_lab_view, _mobile_layout)
 
 
 func _build_ticker_list() -> void:
@@ -610,11 +639,9 @@ func _trade(side: String) -> void:
 		game.toast(I18n.t(String(result.get("error", "history.invalidOrder"))))
 		return
 	var price := float(result.get("price", 0.0))
-	game.toast(I18n.t("history.buyToast" if side == "buy" else "history.sellToast", {
-		"qty": int(_qty.value), "symbol": _selected_symbol, "price": SmaFormat.money(price),
-	}))
-	_ticket_feedback.text = "%s %s @ %s" % [I18n.t("trade.buy" if side == "buy" else "trade.sell"),
-		SmaFormat.quantity(float(_qty.value)), SmaFormat.money(price)]
+	_ticket_feedback.text = "%s %s %s @ %s" % [I18n.t("trade." + side),
+		SmaFormat.quantity(float(_qty.value)), _selected_symbol, SmaFormat.money(price)]
+	game.toast(_ticket_feedback.text)
 	Game.history_commit()
 	_update_all()
 
@@ -654,9 +681,17 @@ func _update_benchmark(summary: Dictionary) -> void:
 	_benchmark_chart.set_series(curve["portfolio"], SmaUiTheme.ACCENT, "pct", curve["startDate"], curve["endDate"])
 	_benchmark_chart.set_overlay_series(curve["reference"], SmaUiTheme.GOLD, curve["symbol"])
 	_benchmark_chart.set_zero_line(true)
+	var dca := Game.history.dca_benchmark_curve(_scenario_id, _dataset, 12, curve) if _show_dca else {}
+	_benchmark_chart.set_second_overlay_series(dca.get("dcaPct", []), Color("#f0a1df"), I18n.t("history.dcaLegend"))
 	_benchmark_meta.text = I18n.t("history.benchmarkGrade", {
 		"alpha": SmaFormat.pct(float(summary["alphaPct"]), 2), "grade": summary["survivalGrade"],
 	})
+
+	if not dca.get("dcaPct", []).is_empty():
+		_benchmark_meta.text += " · " + I18n.t("history.dcaAlpha", {
+			"return": SmaFormat.pct(float(dca["dcaReturnPct"]), 2),
+			"alpha": SmaFormat.pct(float(summary["returnPct"]) - float(dca["dcaReturnPct"]), 2),
+		})
 
 
 func _open_history_poster() -> void:
@@ -728,10 +763,11 @@ func _update_positions() -> void:
 		return
 	for row in rows:
 		_position_box.add_child(SmaKit.data_row([
-			String(row["symbol"]), SmaFormat.quantity(float(row["qty"])),
+			"%s %s" % [row["symbol"], I18n.t("history.direction." + String(row["side"]))],
+			SmaFormat.quantity(float(row["qty"])),
 			SmaFormat.num(float(row["avgCost"]), 2), SmaFormat.num(float(row["last"]), 2),
 			SmaFormat.signed_money(float(row["unrealized"])),
-		], [0.8, 0.7, 0.9, 0.9, 1.1], [SmaUiTheme.ACCENT, SmaUiTheme.TEXT,
+		], [1.2, 0.7, 0.9, 0.9, 1.1], [SmaUiTheme.ACCENT, SmaUiTheme.TEXT,
 			SmaUiTheme.MUTED, SmaUiTheme.TEXT, SmaKit.value_color(float(row["unrealized"]))],
 			[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))

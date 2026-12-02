@@ -1,4 +1,12 @@
 {
+  "history.dcaAlpha": "DCA {return} · vs DCA {alpha}",
+  "history.dcaLegend": "QQQ DCA (up to 12 buys)",
+  "history.direction.long": "Long",
+  "history.direction.short": "Short",
+  "history.insufficientShort": "There are too few shares in this short position.",
+  "history.oppositePosition": "Close the opposite position first.",
+  "history.shortMargin": "Available equity is too low for the 50% initial margin.",
+  "history.showDca": "Show DCA",
   "academy.achievementsSubtitle": "Unlocked by real learning records, never by a manual checkbox.",
   "academy.achievementsTitle": "Learning achievements",
   "academy.checkPractice": "Practice",

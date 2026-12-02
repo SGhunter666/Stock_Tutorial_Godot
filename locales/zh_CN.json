@@ -1,4 +1,12 @@
 {
+  "history.dcaAlpha": "定投 {return} · 超额 {alpha}",
+  "history.dcaLegend": "QQQ 定投（最多 12 期）",
+  "history.direction.long": "多头",
+  "history.direction.short": "空头",
+  "history.insufficientShort": "该空头持仓股数不足。",
+  "history.oppositePosition": "请先平掉该标的的反向持仓。",
+  "history.shortMargin": "可用权益不足以支付 50% 的初始保证金。",
+  "history.showDca": "叠加定投",
   "academy.achievementsSubtitle": "由真实学习记录自动解锁，不能手动勾选。",
   "academy.achievementsTitle": "学习成就",
   "academy.checkPractice": "实战",

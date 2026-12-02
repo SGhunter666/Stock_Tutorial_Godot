@@ -19,6 +19,9 @@ var end_label := ""
 var overlay_values: Array = []
 var overlay_color := Color("#fbbf24")
 var overlay_label := ""
+var second_overlay_values: Array = []
+var second_overlay_color := Color("#f0a1df")
+var second_overlay_label := ""
 var zero_line := false
 
 
@@ -43,6 +46,13 @@ func set_overlay_series(next_values: Array, next_color: Color, label: String = "
 	overlay_values = next_values
 	overlay_color = next_color
 	overlay_label = label
+	queue_redraw()
+
+
+func set_second_overlay_series(next_values: Array, next_color: Color, label: String = "") -> void:
+	second_overlay_values = next_values
+	second_overlay_color = next_color
+	second_overlay_label = label
 	queue_redraw()
 
 
@@ -94,7 +104,11 @@ func _draw() -> void:
 	var left := 68.0
 	var right := size.x - 16.0
 	var has_overlay := overlay_values.size() >= 2
-	var top := 28.0 if has_overlay and not overlay_label.is_empty() else 14.0
+	var top := 14.0
+	if has_overlay and not overlay_label.is_empty():
+		top += 14.0
+	if second_overlay_values.size() >= 2 and not second_overlay_label.is_empty():
+		top += 14.0
 	var bottom := size.y - 26.0
 	if right <= left or bottom <= top:
 		return
@@ -103,7 +117,7 @@ func _draw() -> void:
 	for value in values:
 		low = minf(low, float(value))
 		high = maxf(high, float(value))
-	for value in overlay_values:
+	for value in overlay_values + second_overlay_values:
 		low = minf(low, float(value))
 		high = maxf(high, float(value))
 	if zero_line:
@@ -170,23 +184,9 @@ func _draw() -> void:
 		draw_rect(Rect2(mid_x, minf(y0, y1) - 1.0, 2.0, absf(y1 - y0) + 2.0), line_col)
 		if x1 > mid_x + 2.0:
 			draw_rect(Rect2(mid_x + 2.0, y1 - 1.0, x1 - (mid_x + 2.0), 2.0), line_col)
-	if has_overlay:
-		var previous := Vector2(left, bottom - (float(overlay_values[0]) - low) / (high - low) * (bottom - top))
-		for index in range(1, overlay_values.size()):
-			var x := lerpf(left, right, float(index) / float(overlay_values.size() - 1))
-			var y := bottom - (float(overlay_values[index]) - low) / (high - low) * (bottom - top)
-			var point := Vector2(x, y)
-			# Dense samples need a continuous stroke with periodic gaps.
-			if (index % 4 != 0 and overlay_values.size() > 30) or overlay_values.size() <= 30:
-				if overlay_values.size() > 30:
-					draw_line(previous, point, overlay_color, 1.0)
-				else:
-					draw_dashed_line(previous, point, overlay_color, 1.0, 4.0)
-			previous = point
-		if not overlay_label.is_empty():
-			draw_dashed_line(Vector2(left, 14), Vector2(left + 22, 14), overlay_color, 1.0, 4.0)
-			draw_string(font, Vector2(left + 27, 17), overlay_label,
-				HORIZONTAL_ALIGNMENT_LEFT, right - left - 27, 10, overlay_color)
+	_draw_overlay(overlay_values, overlay_color, overlay_label, 14.0, left, right, top, bottom, low, high, font)
+	_draw_overlay(second_overlay_values, second_overlay_color, second_overlay_label,
+		28.0 if has_overlay and not overlay_label.is_empty() else 14.0, left, right, top, bottom, low, high, font)
 
 	# Glowing 6x6 pixel endpoint block
 	var last_pt := points[-1]
@@ -205,3 +205,23 @@ func _draw() -> void:
 	if end_label != "":
 		draw_string(font, Vector2(left, size.y - 8), end_label,
 			HORIZONTAL_ALIGNMENT_RIGHT, right - left, 10, axis_col)
+
+
+func _draw_overlay(series: Array, tint: Color, legend: String, legend_y: float, left: float, right: float,
+		top: float, bottom: float, low: float, high: float, font: Font) -> void:
+	if series.size() < 2:
+		return
+	var previous := Vector2(left, bottom - (float(series[0]) - low) / (high - low) * (bottom - top))
+	for index in range(1, series.size()):
+		var x := lerpf(left, right, float(index) / float(series.size() - 1))
+		var y := bottom - (float(series[index]) - low) / (high - low) * (bottom - top)
+		var point := Vector2(x, y)
+		if series.size() <= 30:
+			draw_dashed_line(previous, point, tint, 1.0, 4.0)
+		elif index % 4 != 0:
+			draw_line(previous, point, tint, 1.0)
+		previous = point
+	if not legend.is_empty():
+		draw_dashed_line(Vector2(left, legend_y), Vector2(left + 22, legend_y), tint, 1.0, 4.0)
+		draw_string(font, Vector2(left + 27, legend_y + 3), legend,
+			HORIZONTAL_ALIGNMENT_LEFT, right - left - 27, 10, tint)

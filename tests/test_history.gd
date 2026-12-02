@@ -168,3 +168,49 @@ func run() -> void:
 		int(service.run("2008-crisis")["dayIndex"]), "history day survives JSON")
 	eq(int(restored.run("2008-crisis")["account"]["positions"][symbol]["qty"]), 6,
 		"history position survives JSON")
+
+	_short_and_dca()
+
+
+func _short_and_dca() -> void:
+	describe("history-short-and-dca")
+	var service := SmaHistoryService.new()
+	var id := "2008-crisis"
+	var dataset := service.load_dataset(id)
+	var run_data := service.ensure_run(id, dataset)
+	var symbol := String(dataset["tickers"][0]["symbol"])
+	var opened := service.trade(id, dataset, {"symbol": symbol, "side": "short", "qty": 10})
+	check(bool(opened["ok"]), "short opens in historical sandbox")
+	approx(service.equity(id, dataset), 9999.0, 0.01, "short cash is offset by its marked liability")
+	check(not service.trade(id, dataset, {"symbol": symbol, "side": "buy", "qty": 1})["ok"],
+		"cannot go long while short the same ticker")
+	eq(service.trade(id, dataset, {"symbol": symbol, "side": "short", "qty": 1000000})["error"],
+		"history.shortMargin", "short initial margin is checked")
+	service.advance_day(id, dataset, true)
+	var covered := service.trade(id, dataset, {"symbol": symbol, "side": "cover", "qty": 10})
+	check(covered["ok"], "short can be covered")
+	var snapshot := service.summary(id, dataset)
+	approx(float(snapshot["realizedPnl"]), (float(opened["price"]) - float(covered["price"])) * 10.0 - 2.0,
+		0.01, "short realized P&L includes both fees")
+	eq(snapshot["closedTrades"], 1, "cover counts as a closed trade")
+	run_data["account"].erase("shorts")
+	var restored := SmaHistoryService.new()
+	restored.from_dict(service.to_dict())
+	eq(restored.run(id)["account"]["shorts"], {}, "old history account loads with an empty short book")
+
+	var synthetic := {"benchmark": "QQQ", "tickers": [{"symbol": "QQQ", "bars": [
+		["2020-01-01", 100.0, 100.0, 100.0, 100.0, 1],
+		["2020-01-02", 50.0, 50.0, 50.0, 50.0, 1],
+		["2020-01-03", 80.0, 80.0, 80.0, 80.0, 1],
+	]}]}
+	run_data["startIndex"] = 0
+	run_data["startTick"] = 0
+	run_data["dayIndex"] = 2
+	run_data["tick"] = 7
+	run_data["equityHistory"] = [{"day": 1, "tick": 7, "equity": 10000.0}]
+	var curve := service.benchmark_curve(id, synthetic)
+	var dca := service.dca_benchmark_curve(id, synthetic)
+	eq(dca["dcaPct"].size(), curve["reference"].size(), "DCA and lump sum share chart observations")
+	approx(float(dca["dcaReturnPct"]), (0.8 + 1.6 + 1.0) / 3.0 * 100.0 - 100.0, 0.0001,
+		"equal cash installments buy more shares at the dip")
+	check(float(dca["dcaReturnPct"]) > float(curve["reference"].back()), "DCA wins in dip and recovery fixture")

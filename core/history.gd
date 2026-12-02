@@ -132,7 +132,7 @@ func set_daily_mode(scenario_id: String, enabled: bool) -> void:
 
 
 func _create_account(cash: float) -> Dictionary:
-	return {"cash": cash, "initialCash": cash, "positions": {}, "trades": [],
+	return {"cash": cash, "initialCash": cash, "positions": {}, "shorts": {}, "trades": [],
 		"realizedPnl": 0.0, "fees": 0.0}
 
 
@@ -143,8 +143,9 @@ func _normalize_account(raw: Variant) -> Dictionary:
 	for key in ["cash", "initialCash", "realizedPnl", "fees"]:
 		if not account.has(key) or not is_finite(float(account[key])):
 			account[key] = 0.0
-	if not account.has("positions") or typeof(account["positions"]) != TYPE_DICTIONARY:
-		account["positions"] = {}
+	for key in ["positions", "shorts"]:
+		if typeof(account.get(key)) != TYPE_DICTIONARY:
+			account[key] = {}
 	if not account.has("trades") or typeof(account["trades"]) != TYPE_ARRAY:
 		account["trades"] = []
 	return account
@@ -448,7 +449,7 @@ func trade(scenario_id: String, dataset: Dictionary, payload: Dictionary) -> Dic
 	var side := String(payload.get("side", ""))
 	var qty := int(floor(float(payload.get("qty", 0))))
 	var tick := int(run_data["tick"])
-	if qty <= 0 or not ["buy", "sell"].has(side) or int(payload.get("tick", tick)) != tick:
+	if qty <= 0 or not ["buy", "sell", "short", "cover"].has(side) or int(payload.get("tick", tick)) != tick:
 		return {"ok": false, "error": "history.invalid"}
 	var quote := quote_at_tick(dataset, symbol, int(run_data["dayIndex"]), tick)
 	if quote.is_empty():
@@ -457,35 +458,51 @@ func trade(scenario_id: String, dataset: Dictionary, payload: Dictionary) -> Dic
 	var price := float(quote["last"])
 	var fee := float(catalog.get("fee", 1))
 	var gross := qty * price
-	if side == "buy":
-		if gross + fee > float(account["cash"]) + 1e-9:
-			return {"ok": false, "error": "history.insufficientCash"}
-		account["cash"] = SmaFormat.round_to(float(account["cash"]) - gross - fee, 2)
-		var position: Dictionary = account["positions"].get(symbol, {"qty": 0, "costBasis": 0.0})
-		position["qty"] = int(position["qty"]) + qty
-		position["costBasis"] = float(position["costBasis"]) + gross + fee
-		account["positions"][symbol] = position
-		account["fees"] = SmaFormat.round_to(float(account["fees"]) + fee, 2)
-		account["trades"].append(_trade_record(symbol, side, qty, price, fee, 0.0,
-			int(run_data["dayIndex"]), tick, String(quote["date"])))
-	else:
-		var position: Dictionary = account["positions"].get(symbol, {})
-		if position.is_empty() or int(position["qty"]) < qty:
-			return {"ok": false, "error": "history.insufficientShares"}
-		var cost := float(position["costBasis"]) * float(qty) / float(position["qty"])
-		var net := gross - fee
-		var realized := net - cost
-		account["cash"] = SmaFormat.round_to(float(account["cash"]) + net, 2)
-		account["realizedPnl"] = SmaFormat.round_to(float(account["realizedPnl"]) + realized, 2)
-		account["fees"] = SmaFormat.round_to(float(account["fees"]) + fee, 2)
-		position["qty"] = int(position["qty"]) - qty
-		position["costBasis"] = maxf(0.0, float(position["costBasis"]) - cost)
-		if int(position["qty"]) <= 0:
-			account["positions"].erase(symbol)
+	var is_short := side in ["short", "cover"]
+	var opening := side in ["buy", "short"]
+	var book: Dictionary = account["shorts" if is_short else "positions"]
+	var position: Dictionary = book.get(symbol, {})
+	var held := int(position.get("qty", 0))
+	var realized := 0.0
+	var cash_change := 0.0
+	if opening:
+		var other: Dictionary = account["positions" if is_short else "shorts"]
+		if other.has(symbol):
+			return {"ok": false, "error": "history.oppositePosition"}
+		if is_short:
+			var collateral := _book_value(book, dataset, int(run_data["dayIndex"]), tick) * 0.5
+			if equity(scenario_id, dataset) - collateral + 1e-9 < gross * 0.5 + fee:
+				return {"ok": false, "error": "history.shortMargin"}
+			# Net proceeds per share include opening commissions, as long cost basis does.
+			position["avgPrice"] = (float(position.get("avgPrice", 0.0)) * held + gross - fee) / (held + qty)
+			cash_change = gross - fee
 		else:
-			account["positions"][symbol] = position
-		account["trades"].append(_trade_record(symbol, side, qty, price, fee, realized,
-			int(run_data["dayIndex"]), tick, String(quote["date"])))
+			if gross + fee > float(account["cash"]) + 1e-9:
+				return {"ok": false, "error": "history.insufficientCash"}
+			position["costBasis"] = float(position.get("costBasis", 0.0)) + gross + fee
+			cash_change = -gross - fee
+		position["qty"] = held + qty
+	else:
+		if held < qty:
+			return {"ok": false, "error": "history.insufficientShort" if is_short else "history.insufficientShares"}
+		if is_short:
+			cash_change = -gross - fee
+			realized = qty * float(position["avgPrice"]) + cash_change
+		else:
+			var cost := float(position["costBasis"]) * qty / held
+			cash_change = gross - fee
+			realized = cash_change - cost
+			position["costBasis"] = maxf(0.0, float(position["costBasis"]) - cost)
+		position["qty"] = held - qty
+	if int(position["qty"]) > 0:
+		book[symbol] = position
+	else:
+		book.erase(symbol)
+	account["cash"] = SmaFormat.round_to(float(account["cash"]) + cash_change, 2)
+	account["fees"] = SmaFormat.round_to(float(account["fees"]) + fee, 2)
+	account["realizedPnl"] = SmaFormat.round_to(float(account["realizedPnl"]) + realized, 2)
+	account["trades"].append(_trade_record(symbol, side, qty, price, fee, realized,
+		int(run_data["dayIndex"]), tick, String(quote["date"])))
 	if account["trades"].size() > 400:
 		account["trades"] = account["trades"].slice(account["trades"].size() - 400)
 	run_data["selectedTicker"] = symbol
@@ -503,28 +520,36 @@ func _trade_record(symbol: String, side: String, qty: int, price: float, fee: fl
 func equity(scenario_id: String, dataset: Dictionary) -> float:
 	var run_data := ensure_run(scenario_id, dataset)
 	var account: Dictionary = run_data["account"]
-	var value := float(account["cash"])
 	var day := int(run_data["dayIndex"])
 	var tick := int(run_data["tick"])
-	for symbol in account["positions"].keys():
-		var quote := quote_at_tick(dataset, String(symbol), day, tick)
-		value += int(account["positions"][symbol]["qty"]) * float(quote.get("last", 0.0))
+	var value := float(account["cash"]) + _book_value(account["positions"], dataset, day, tick)
+	value -= _book_value(account["shorts"], dataset, day, tick)
 	return SmaFormat.round_to(value, 2)
+
+
+func _book_value(book: Dictionary, dataset: Dictionary, day: int, tick: int) -> float:
+	var value := 0.0
+	for symbol in book:
+		var quote := quote_at_tick(dataset, String(symbol), day, tick)
+		value += int(book[symbol]["qty"]) * float(quote.get("last", 0.0))
+	return value
 
 
 func position_rows(scenario_id: String, dataset: Dictionary) -> Array:
 	var run_data := ensure_run(scenario_id, dataset)
 	var account: Dictionary = run_data["account"]
 	var rows: Array = []
-	for symbol in account["positions"].keys():
-		var position: Dictionary = account["positions"][symbol]
-		var quote := quote_at_tick(dataset, String(symbol), int(run_data["dayIndex"]), int(run_data["tick"]))
-		var qty := int(position["qty"])
-		var last := float(quote.get("last", 0.0))
-		rows.append({"symbol": symbol, "qty": qty,
-			"avgCost": float(position["costBasis"]) / float(maxi(1, qty)),
-			"last": last, "marketValue": SmaFormat.round_to(qty * last, 2),
-			"unrealized": SmaFormat.round_to(qty * last - float(position["costBasis"]), 2)})
+	for book in ["positions", "shorts"]:
+		var is_short: bool = book == "shorts"
+		for symbol in account[book]:
+			var position: Dictionary = account[book][symbol]
+			var quote := quote_at_tick(dataset, String(symbol), int(run_data["dayIndex"]), int(run_data["tick"]))
+			var qty := int(position["qty"])
+			var last := float(quote.get("last", 0.0))
+			var avg_cost := float(position["avgPrice"]) if is_short else float(position["costBasis"]) / maxi(1, qty)
+			rows.append({"symbol": symbol, "side": "short" if is_short else "long", "qty": qty,
+				"avgCost": avg_cost, "last": last, "marketValue": SmaFormat.round_to(qty * last, 2),
+				"unrealized": SmaFormat.round_to(qty * (avg_cost - last if is_short else last - avg_cost), 2)})
 	rows.sort_custom(func(a, b): return float(a["marketValue"]) > float(b["marketValue"]))
 	return rows
 
@@ -546,7 +571,7 @@ func summary(scenario_id: String, dataset: Dictionary) -> Dictionary:
 	var wins := 0
 	var closed := 0
 	for trade in account["trades"]:
-		if String(trade.get("side", "")) == "sell":
+		if String(trade.get("side", "")) in ["sell", "cover"]:
 			closed += 1
 			if float(trade.get("realized", 0.0)) > 0.0:
 				wins += 1
@@ -584,6 +609,7 @@ func benchmark_curve(scenario_id: String, dataset: Dictionary) -> Dictionary:
 	var start_tick := int(run_data["startTick"])
 	var has_benchmark := start >= 0 and last_day < bars.size()
 	var reference: Array = []
+	var samples: Array[Vector2i] = [Vector2i(start, int(run_data["startTick"]))]
 	var portfolio: Array = [0.0]
 	var base := 0.0
 	if has_benchmark:
@@ -599,15 +625,52 @@ func benchmark_curve(scenario_id: String, dataset: Dictionary) -> Dictionary:
 		if day == start and (not point.has("tick") or int(point["tick"]) <= start_tick):
 			continue
 		portfolio.append((float(point["equity"]) / initial - 1.0) * 100.0)
+		var tick := clampi(int(point.get("tick", TICKS_PER_DAY - 1)), 0, TICKS_PER_DAY - 1)
+		samples.append(Vector2i(day, tick))
 		if has_benchmark:
-			var tick := clampi(int(point.get("tick", TICKS_PER_DAY - 1)), 0, TICKS_PER_DAY - 1)
 			var price := float(intraday_bar(bars[day], symbol, tick)["c"])
 			reference.append((price / base - 1.0) * 100.0)
+	samples.append(Vector2i(last_day, int(run_data["tick"])))
 	portfolio.append((equity(scenario_id, dataset) / initial - 1.0) * 100.0)
 	if has_benchmark:
 		reference.append(_benchmark_return(run_data, dataset))
-	return {"portfolio": portfolio, "reference": reference, "symbol": symbol,
+	return {"portfolio": portfolio, "reference": reference, "symbol": symbol, "samples": samples,
 		"startDate": current_date(dataset, start), "endDate": current_date(dataset, last_day)}
+
+
+func dca_benchmark_curve(scenario_id: String, dataset: Dictionary, installments: int = 12,
+		curve: Dictionary = {}) -> Dictionary:
+	if curve.is_empty():
+		curve = benchmark_curve(scenario_id, dataset)
+	var reference: Array = curve["reference"]
+	var result: Array[float] = []
+	if reference.is_empty():
+		return {"dcaPct": result, "dcaReturnPct": 0.0}
+	var samples: Array = curve["samples"]
+	var start: Vector2i = samples.front()
+	var end: Vector2i = samples.back()
+	var periods := clampi(installments, 1, end.x - start.x + 1)
+	var amount := 1.0 / periods
+	var symbol: String = curve["symbol"]
+	var bars := bars_for(dataset, symbol)
+	var units := 0.0
+	var deposited := 0
+	for sample: Vector2i in samples:
+		while deposited < periods:
+			var day := start.x
+			if periods > 1:
+				day += roundi(float(end.x - start.x) * deposited / (periods - 1))
+			var tick := start.y if day == start.x else 0
+			if day > sample.x or (day == sample.x and tick > sample.y):
+				break
+			var price := float(intraday_bar(bars[day], symbol, tick)["c"])
+			if price <= 0.0:
+				return {"dcaPct": [], "dcaReturnPct": 0.0}
+			units += amount / price
+			deposited += 1
+		var mark := float(intraday_bar(bars[sample.x], symbol, sample.y)["c"])
+		result.append((1.0 - amount * deposited + units * mark - 1.0) * 100.0)
+	return {"dcaPct": result, "dcaReturnPct": result.back()}
 
 
 func _benchmark_return(run_data: Dictionary, dataset: Dictionary) -> float:
