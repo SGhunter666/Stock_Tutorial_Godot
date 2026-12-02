@@ -106,6 +106,143 @@ static func payoff_at_expiry(params: Dictionary) -> Dictionary:
 	}
 
 
+## Computes expiry and current (T+0 Black-Scholes) P&L curves plus exact
+## breakevens and max profit/loss for any single-leg or multi-leg option setup.
+static func payoff_curve(legs: Array, spot: float, stock_shares: int = 0,
+		points: int = 41) -> Dictionary:
+	if legs.is_empty() or spot <= 0.0:
+		return {}
+	var normalized: Array = []
+	var strikes: Array[float] = []
+	for raw in legs:
+		if not raw is Dictionary:
+			continue
+		var contract: Dictionary = raw.get("contract", raw)
+		var strike := float(contract.get("strike", 0.0))
+		if strike <= 0.0:
+			continue
+		var option_type := String(contract.get("type", "call"))
+		var premium := float(contract.get("premium", 0.0))
+		var qty := maxi(1, int(raw.get("qty", 1)))
+		var side := String(raw.get("side", "buy"))
+		var sign := 1.0 if side == "buy" else -1.0
+		var days := maxi(0, int(contract.get("days", raw.get("days", 30))))
+		var vol := maxf(0.05, float(contract.get("vol", raw.get("vol", 0.30))))
+		normalized.append({
+			"type": option_type,
+			"strike": strike,
+			"premium": premium,
+			"qty": qty,
+			"sign": sign,
+			"years": float(days) / float(TRADING_DAYS),
+			"vol": vol,
+		})
+		if not strikes.has(strike):
+			strikes.append(strike)
+	if normalized.is_empty():
+		return {}
+	strikes.sort()
+	var min_strike: float = strikes[0]
+	var max_strike: float = strikes[strikes.size() - 1]
+	var min_spot := maxf(0.5, minf(spot * 0.65, min_strike * 0.84))
+	var max_spot := maxf(spot * 1.35, max_strike * 1.16)
+	var count := maxi(11, points)
+	var spots: Array[float] = []
+	var expiry_pnl: Array[float] = []
+	var now_pnl: Array[float] = []
+	var min_pnl := INF
+	var max_pnl := -INF
+	for i in count:
+		var ratio := float(i) / float(count - 1)
+		var price := lerpf(min_spot, max_spot, ratio)
+		var exp_val := _legs_expiry_pnl(normalized, spot, stock_shares, price)
+		var cur_val := _legs_now_pnl(normalized, spot, stock_shares, price)
+		spots.append(SmaFormat.round_to(price, 2))
+		expiry_pnl.append(exp_val)
+		now_pnl.append(cur_val)
+		min_pnl = minf(min_pnl, minf(exp_val, cur_val))
+		max_pnl = maxf(max_pnl, maxf(exp_val, cur_val))
+
+	# Exact piecewise-linear vertices for breakevens and max profit/loss.
+	var vertices: Array[float] = [0.0]
+	for k in strikes:
+		vertices.append(k)
+	var upper_probe := maxf(max_spot, max_strike * 2.5)
+	vertices.append(upper_probe)
+	var breakevens: Array[float] = []
+	var v_min := INF
+	var v_max := -INF
+	for idx in vertices.size():
+		var px: float = vertices[idx]
+		var py := _legs_expiry_pnl(normalized, spot, stock_shares, px)
+		v_min = minf(v_min, py)
+		v_max = maxf(v_max, py)
+		if idx == 0:
+			continue
+		var prev_x: float = vertices[idx - 1]
+		var prev_y := _legs_expiry_pnl(normalized, spot, stock_shares, prev_x)
+		if absf(py) <= 0.01 and px > 0.0:
+			_append_unique_price(breakevens, px)
+		elif (prev_y < 0.0 and py > 0.0) or (prev_y > 0.0 and py < 0.0):
+			var cross := prev_x + (px - prev_x) * (-prev_y / (py - prev_y))
+			if cross > 0.0:
+				_append_unique_price(breakevens, cross)
+	var upside_slope := float(stock_shares)
+	for leg in normalized:
+		if String(leg["type"]) == "call":
+			upside_slope += float(leg["sign"]) * float(leg["qty"]) * CONTRACT_SIZE
+	var max_profit: Variant = null if upside_slope > 0.0001 else SmaFormat.round_to(maxf(0.0, v_max), 2)
+	var max_loss: Variant = null if upside_slope < -0.0001 else SmaFormat.round_to(maxf(0.0, -v_min), 2)
+	return {
+		"spots": spots,
+		"expiryPnl": expiry_pnl,
+		"nowPnl": now_pnl,
+		"spot": spot,
+		"minSpot": min_spot,
+		"maxSpot": max_spot,
+		"minPnl": min_pnl,
+		"maxPnl": max_pnl,
+		"breakevens": breakevens,
+		"maxProfit": max_profit,
+		"maxLoss": max_loss,
+		"strikes": strikes,
+	}
+
+
+static func _legs_expiry_pnl(legs: Array, ref_spot: float, stock_shares: int, price: float) -> float:
+	var pnl := float(stock_shares) * (price - ref_spot)
+	for leg in legs:
+		var strike := float(leg["strike"])
+		var intrinsic := maxf(0.0, price - strike) if String(leg["type"]) == "call" \
+			else maxf(0.0, strike - price)
+		pnl += float(leg["sign"]) * (intrinsic - float(leg["premium"])) \
+			* CONTRACT_SIZE * float(leg["qty"])
+	return SmaFormat.round_to(pnl, 2)
+
+
+static func _legs_now_pnl(legs: Array, ref_spot: float, stock_shares: int, price: float) -> float:
+	var pnl := float(stock_shares) * (price - ref_spot)
+	for leg in legs:
+		var theo := black_scholes({
+			"type": leg["type"],
+			"strike": leg["strike"],
+			"spot": maxf(0.01, price),
+			"years": leg["years"],
+			"vol": leg["vol"],
+		})
+		pnl += float(leg["sign"]) * (float(theo["price"]) - float(leg["premium"])) \
+			* CONTRACT_SIZE * float(leg["qty"])
+	return SmaFormat.round_to(pnl, 2)
+
+
+static func _append_unique_price(target: Array[float], value: float) -> void:
+	var rounded := SmaFormat.round_to(value, 2)
+	for existing in target:
+		if absf(existing - rounded) < 0.02:
+			return
+	target.append(rounded)
+
+
 # ---------------------------------------------------------------------------
 # Deterministic chains
 # ---------------------------------------------------------------------------

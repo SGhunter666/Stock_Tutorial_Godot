@@ -17,6 +17,15 @@ var _feedback: Label
 var _submit_button: Button
 var _qty_spin: SpinBox
 var _ticker_option: OptionButton
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built:
+		refresh("layout")
 
 
 func _build() -> void:
@@ -28,6 +37,7 @@ func _build() -> void:
 	var scroll := SmaKit.scroll()
 	root.add_child(scroll)
 	_body = SmaKit.vbox(12)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_body)
 
 
@@ -54,15 +64,19 @@ func refresh(_reason: String = "") -> void:
 		return
 	_render_header()
 	_render_chain()
-	var columns := SmaKit.hbox(12)
+	var columns: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var ticket := _render_ticket()
-	ticket.custom_minimum_size.x = 340
+	ticket.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_BEGIN
+	ticket.custom_minimum_size.x = 0.0 if _mobile_layout else 340.0
 	columns.add_child(ticket)
 	var positions := _render_positions()
 	positions.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(positions)
 	_body.add_child(columns)
 	_render_notes()
+	if _mobile_layout:
+		SmaKit.set_touch_targets(self, true)
+		SmaKit.set_mobile_wrap(self, true)
 
 
 func on_tick() -> void:
@@ -127,17 +141,21 @@ func _ensure_ticker() -> void:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(10)
 	var title_box := SmaKit.vbox(0)
 	title_box.add_child(SmaKit.label(I18n.t("futures.title"), 20))
-	title_box.add_child(SmaKit.muted(I18n.t("futures.subtitle"), 12))
+	var subtitle := SmaKit.muted(I18n.t("futures.subtitle"), 12)
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_box.add_child(subtitle)
 	header.add_child(title_box)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	var companies := _available_underlyings()
 	var tickers := companies.keys()
 	tickers.sort()
 	var option := OptionButton.new()
-	option.custom_minimum_size.x = 220
+	option.custom_minimum_size.x = 180 if _mobile_layout else 220
+	option.clip_text = true
 	var selected_index := 0
 	for index in tickers.size():
 		var ticker := String(tickers[index])
@@ -174,9 +192,10 @@ func _render_chain() -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
-	var title_row := SmaKit.hbox(8)
+	var title_row: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(8)
 	title_row.add_child(SmaKit.label(I18n.t("futures.chainTitle"), 15))
-	title_row.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		title_row.add_child(SmaKit.hspacer())
 	title_row.add_child(SmaKit.muted(I18n.t("futures.chainSubtitle", {
 		"ticker": _ticker}), 12))
 	box.add_child(title_row)

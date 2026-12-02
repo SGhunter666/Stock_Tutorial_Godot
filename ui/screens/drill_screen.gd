@@ -5,6 +5,26 @@ var _body: VBoxContainer
 var _run := {}
 var _elapsed := 0.0
 var _countdown: Label
+var _return_screen := "challenges"
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built:
+		refresh("layout")
+
+
+func open_drill(id: String, return_screen: String = "challenges") -> void:
+	_return_screen = return_screen
+	if not SmaScenarioDrills.DRILLS.has(id):
+		_run = {}
+		refresh()
+		return
+	var attempts := SmaScenarioDrills.attempts(game.academy, id) if game != null else []
+	_start(id, mini(2, attempts.size() + 1))
 
 
 func _build() -> void:
@@ -46,6 +66,9 @@ func _show_list() -> void:
 		for result: Dictionary in attempts:
 			content.add_child(_result_label(result))
 		_body.add_child(card)
+	if _mobile_layout:
+		SmaKit.set_touch_targets(self, true)
+		SmaKit.set_mobile_wrap(self, true)
 
 
 func _start(id: String, attempt: int) -> void:
@@ -70,6 +93,7 @@ func _show_run() -> void:
 		"price": SmaFormat.money(mark["price"]), "spread": SmaFormat.money(mark["spread"]),
 		"depth": mark["depth"], "iv": SmaFormat.pct_plain(float(mark["iv"]) * 100.0, 0)}), 13))
 	var chart := SmaLineChart.new()
+	chart.custom_minimum_size = Vector2(240, 156 if _mobile_layout else 180)
 	var revealed := path.slice(0, step + 1)
 	chart.set_series(revealed if revealed.size() >= 2 else [revealed[0], revealed[0]], SmaUiTheme.ACCENT)
 	panel.add_child(chart)
@@ -93,6 +117,9 @@ func _show_run() -> void:
 		_update_countdown()
 	panel.add_child(choices)
 	_body.add_child(card)
+	if _mobile_layout:
+		SmaKit.set_touch_targets(self, true)
+		SmaKit.set_mobile_wrap(self, true)
 
 
 func _result_label(result: Dictionary) -> Label:
@@ -140,6 +167,8 @@ func _back() -> void:
 		_run = {}
 		refresh()
 		return
+	var target := _return_screen if _return_screen != "" else "challenges"
+	_return_screen = "challenges"
 	var main := get_tree().get_first_node_in_group("main")
 	if main != null:
-		main.navigate("challenges")
+		main.navigate(target)

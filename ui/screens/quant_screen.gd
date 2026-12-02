@@ -20,6 +20,15 @@ var _bot_params: Dictionary = {}
 var _bot_intraday_stop := false
 var _bot_direction := "long"
 var _bot_pair_ticker := ""
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built:
+		refresh("layout")
 
 
 func _build() -> void:
@@ -31,6 +40,7 @@ func _build() -> void:
 	var scroll := SmaKit.scroll()
 	root.add_child(scroll)
 	_body = SmaKit.vbox(12)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_body)
 
 
@@ -56,17 +66,21 @@ func refresh(_reason: String = "") -> void:
 	_render_config()
 	_render_result()
 	_body.add_child(SmaKit.muted(I18n.t("quant.note"), 10))
+	if _mobile_layout:
+		SmaKit.set_touch_targets(self, true)
+		SmaKit.set_mobile_wrap(self, true)
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(10)
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.label(I18n.t("quant.title"), 20))
 	var subtitle := SmaKit.muted(I18n.t("quant.subtitle"), 12)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(subtitle)
 	header.add_child(titles)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.label(I18n.t("quant.pill"), 11, SmaUiTheme.ACCENT))
 	_body.add_child(header)
 
@@ -93,7 +107,7 @@ func _render_modes() -> void:
 	var card := SmaKit.card(10)
 	var box := SmaKit.vbox(5)
 	card.add_child(box)
-	var row := SmaKit.hbox(6)
+	var row := SmaKit.flow(6)
 	for mode in SmaQuant.MODES:
 		var button := SmaKit.toggle(I18n.t("quant.mode.%s" % mode))
 		button.button_pressed = mode == _mode
@@ -125,7 +139,7 @@ func _render_config() -> void:
 	box.add_child(SmaKit.label(I18n.t("quant.configTitle"), 15))
 	box.add_child(SmaKit.muted(I18n.t("quant.configSubtitle"), 11))
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 1 if _mobile_layout else 3
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)
@@ -447,11 +461,12 @@ func _describe_bot_params(params: Dictionary) -> String:
 
 func _stat_grid(specs: Array) -> GridContainer:
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 2 if _mobile_layout else 3
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	for spec in specs:
 		var card := SmaKit.card(10)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var box := SmaKit.vbox(2)
 		card.add_child(box)
 		box.add_child(SmaKit.caption(I18n.t(String(spec[0]))))
@@ -473,7 +488,7 @@ func _add_chart(points: Array, title_key: String, note_key: String) -> void:
 	for point in points:
 		values.append(float(point.get("equity", point.get("top", 0.0))))
 	var chart := SmaLineChart.new()
-	chart.custom_minimum_size.y = 200
+	chart.custom_minimum_size = Vector2(240 if _mobile_layout else 320, 200)
 	box.add_child(chart)
 	var first := String(points[0].get("day", ""))
 	var last := String(points[-1].get("day", ""))
@@ -903,12 +918,12 @@ func _render_live_bots() -> void:
 			var row_card := PanelContainer.new()
 			row_card.add_theme_stylebox_override("panel",
 				SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.BORDER, 8, false))
-			var rb := SmaKit.hbox(10)
+			var rb: Container = SmaKit.vbox(6) if _mobile_layout else SmaKit.hbox(10)
 			row_card.add_child(rb)
 
 			var info := SmaKit.vbox(2)
 			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var title_row := SmaKit.hbox(8)
+			var title_row: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(8)
 			title_row.add_child(SmaKit.label("#%d %s" % [bid, String(bot["ticker"])], 13, SmaUiTheme.GOLD))
 			var params: Dictionary = bot["params"]
 			var strategy_key := String(SmaQuant.strategy(String(params["sourceStrategy"]))["nameKey"]) \
@@ -961,29 +976,32 @@ func _render_live_bots() -> void:
 				info.add_child(SmaKit.caption(I18n.t(error_key)))
 			rb.add_child(info)
 
+			var controls: Container = SmaKit.flow(6) if _mobile_layout else rb
 			var pnl_lbl := SmaKit.label(SmaFormat.signed_money(net_pnl), 14, SmaKit.value_color(net_pnl))
-			pnl_lbl.custom_minimum_size.x = 92
-			pnl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			rb.add_child(pnl_lbl)
+			pnl_lbl.custom_minimum_size.x = 0 if _mobile_layout else 92
+			pnl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _mobile_layout else HORIZONTAL_ALIGNMENT_RIGHT
+			controls.add_child(pnl_lbl)
 
 			var step_btn := SmaKit.button(I18n.t("bots.checkNow"), func():
 				game.run_quant_bots_step(bid, true)
 				refresh("bot_step"), true)
 			step_btn.disabled = paused
 			SmaKit.set_small_font(step_btn, 10)
-			rb.add_child(step_btn)
+			controls.add_child(step_btn)
 
 			var tog_btn := SmaKit.button(I18n.t("bots.resume" if paused else "bots.pause"), func():
 				game.toggle_quant_bot(bid)
 				refresh("bot_toggle"))
 			SmaKit.set_small_font(tog_btn, 10)
-			rb.add_child(tog_btn)
+			controls.add_child(tog_btn)
 
 			var rm_btn := SmaKit.button(I18n.t("bots.stopClose"), func():
 				game.remove_quant_bot(bid, true)
 				refresh("bot_remove"))
 			SmaKit.set_small_font(rm_btn, 10)
-			rb.add_child(rm_btn)
+			controls.add_child(rm_btn)
+			if _mobile_layout:
+				rb.add_child(controls)
 
 			box.add_child(row_card)
 

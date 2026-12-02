@@ -5,12 +5,30 @@ const INITIAL_EQUITY := 10000.0
 const STEP_SECONDS := 30.0
 const DRILLS := {
 	"iv_crush": {"path": [100.0, 100.4, 99.7, 101.9, 102.3, 102.0, 102.5],
-		"choices": ["heavy_call", "light_stock", "sell_put", "observe"]},
+		"choices": ["heavy_call", "light_stock", "sell_put", "observe"],
+		"units": ["u21", "u24"]},
 	"squeeze_night": {"path": [112.0, 117.0, 124.0, 120.0, 138.0, 156.0, 164.0],
-		"choices": ["stop_now", "hedge_call", "hold_short"]},
+		"choices": ["stop_now", "hedge_call", "hold_short"],
+		"units": ["u17", "u18"]},
 	"flash_liquidity": {"path": [96.0, 93.0, 96.5, 97.0, 98.0, 99.1, 99.3],
-		"choices": ["market_exit", "staged_limit", "buy_dip"]},
+		"choices": ["market_exit", "staged_limit", "buy_dip"],
+		"units": ["u4", "u19"]},
 }
+
+
+static func drill_for_unit(unit_id: String) -> String:
+	for id in DRILLS:
+		if unit_id in DRILLS[id].get("units", []):
+			return String(id)
+	return ""
+
+
+static func completed_count(academy: Dictionary) -> int:
+	var done := 0
+	for id in DRILLS:
+		if not attempts(academy, String(id)).is_empty():
+			done += 1
+	return done
 
 
 static func create(id: String, attempt: int) -> Dictionary:

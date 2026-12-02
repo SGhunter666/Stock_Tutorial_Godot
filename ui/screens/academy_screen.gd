@@ -21,7 +21,25 @@ var _unit_list: VBoxContainer
 var _content: VBoxContainer
 var _header_stats: Label
 var _overall_label: Label
+var _drill_header_btn: Button
 var _retry_unit := ""
+var _mobile_layout := false
+var _body_split: BoxContainer
+var _left_card: PanelContainer
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if _body_split != null:
+		_body_split.vertical = enabled
+	if _left_card != null:
+		_left_card.custom_minimum_size = Vector2(0, 180) if enabled else Vector2(300, 0)
+		_left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_BEGIN
+	if built:
+		SmaKit.set_touch_targets(self, enabled)
+		SmaKit.set_mobile_wrap(self, enabled)
 
 
 func _build() -> void:
@@ -47,26 +65,32 @@ func _build() -> void:
 	_overall_label = SmaKit.label("—", 15)
 	overall_box.add_child(_overall_label)
 	header.add_child(overall_box)
+	_drill_header_btn = SmaKit.arcade_button(I18n.t("drill.title"), "amber", func(): _open_drill(""))
+	header.add_child(_drill_header_btn)
 	header.add_child(SmaKit.button(I18n.t("academy.glossaryButton"), func(): _open_glossary("")))
 	root.add_child(header)
 
-	var body := SmaKit.hbox(12)
-	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	root.add_child(body)
-	var left := SmaKit.card(10)
-	left.custom_minimum_size.x = 300
+	_body_split = BoxContainer.new()
+	_body_split.vertical = _mobile_layout
+	_body_split.add_theme_constant_override("separation", 12)
+	_body_split.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(_body_split)
+	_left_card = SmaKit.card(10)
+	_left_card.custom_minimum_size = Vector2(0, 180) if _mobile_layout else Vector2(300, 0)
 	var left_scroll := SmaKit.scroll()
 	_unit_list = SmaKit.vbox(6)
 	left_scroll.add_child(_unit_list)
-	left.add_child(left_scroll)
-	body.add_child(left)
+	_left_card.add_child(left_scroll)
+	_body_split.add_child(_left_card)
 
 	var right := SmaKit.card(14)
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var right_scroll := SmaKit.scroll()
 	_content = SmaKit.vbox(12)
 	right_scroll.add_child(_content)
 	right.add_child(right_scroll)
-	body.add_child(right)
+	_body_split.add_child(right)
 
 
 func refresh(_reason: String = "") -> void:
@@ -87,6 +111,11 @@ func _refresh_header() -> void:
 	_header_stats.text = "Lv.%d · %d XP" % [int(level["level"]), int(level["xp"])]
 	_overall_label.text = I18n.t("academy.overallMeta", {"done": overall["completed"],
 		"total": overall["total"]})
+	if _drill_header_btn != null:
+		_drill_header_btn.text = I18n.t("drill.progressBtn", {
+			"done": SmaScenarioDrills.completed_count(game.academy),
+			"total": SmaScenarioDrills.DRILLS.size(),
+		})
 
 
 func _refresh_unit_list() -> void:
@@ -252,10 +281,50 @@ func _render_unit() -> void:
 	_content.add_child(tabs)
 
 	_render_lesson(entry)
+	_render_unit_drill(entry)
 	_render_practice(entry, progress)
 	_render_quiz(entry, progress)
 	_render_unlocks(entry)
 	_render_achievements()
+
+
+func _open_drill(drill_id: String) -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main == null or not main.has_method("navigate"):
+		return
+	main.navigate("drill")
+	if main._screens.has("drill"):
+		main._screens["drill"].open_drill(drill_id, "academy")
+
+
+func _render_unit_drill(entry: Dictionary) -> void:
+	var drill_id := SmaScenarioDrills.drill_for_unit(String(entry.get("id", "")))
+	if drill_id == "":
+		return
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 12, false))
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	var head := SmaKit.flow(8)
+	head.add_child(SmaKit.label(I18n.t("drill.unitCardTitle"), 11, SmaUiTheme.GOLD))
+	head.add_child(SmaKit.label(I18n.t("drill.%s.title" % drill_id), 15))
+	box.add_child(head)
+	var brief := SmaKit.muted(I18n.t("drill.%s.brief" % drill_id), 12)
+	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(brief)
+	var attempts := SmaScenarioDrills.attempts(game.academy, drill_id)
+	var row := SmaKit.flow(8)
+	if not attempts.is_empty():
+		var best: Dictionary = attempts[-1]
+		row.add_child(SmaKit.badge(
+			I18n.t("drill.unitDoneBadge", {"equity": SmaFormat.money(float(best["equity"]))}),
+			Color("#063322"), SmaUiTheme.POSITIVE))
+	row.add_child(SmaKit.arcade_button(
+		I18n.t("drill.start" if attempts.is_empty() else "drill.retry"),
+		"amber", _open_drill.bind(drill_id)))
+	box.add_child(row)
+	_content.add_child(card)
 
 
 func _select_section(section_id: String) -> void:

@@ -27,6 +27,20 @@ var _total_label: Label
 var _collateral_label: Label
 var _collateral_row: Control
 var _fee_note: Label
+var _payoff_chart: SmaOptionsPayoffChart
+var _payoff_title: Label
+var _payoff_meta: Label
+var _payoff_reset_btn: Button
+var _preview_strategy := ""
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built:
+		refresh("layout")
 
 
 func _build() -> void:
@@ -38,6 +52,7 @@ func _build() -> void:
 	var scroll := SmaKit.scroll()
 	root.add_child(scroll)
 	_body = SmaKit.vbox(12)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_body)
 
 
@@ -56,6 +71,10 @@ func refresh(_reason: String = "") -> void:
 	_collateral_label = null
 	_collateral_row = null
 	_fee_note = null
+	_payoff_chart = null
+	_payoff_title = null
+	_payoff_meta = null
+	_payoff_reset_btn = null
 	if game == null or not game.started:
 		return
 	if not game.academy_is_tool_unlocked("options.trade"):
@@ -70,17 +89,22 @@ func refresh(_reason: String = "") -> void:
 		return
 	_ensure_selection()
 	_render_header()
-	var columns := SmaKit.hbox(12)
+	var columns: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var chain_card := _render_chain()
 	chain_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(chain_card)
 	var ticket := _render_ticket()
-	ticket.custom_minimum_size.x = 340
+	ticket.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
+	ticket.custom_minimum_size.x = 0.0 if _mobile_layout else 340.0
 	columns.add_child(ticket)
 	_body.add_child(columns)
+	_render_payoff_card()
 	_render_strategies()
 	_render_positions()
 	_render_education()
+	if _mobile_layout:
+		SmaKit.set_touch_targets(self, true)
+		SmaKit.set_mobile_wrap(self, true)
 
 
 func on_tick() -> void:
@@ -154,17 +178,21 @@ func _ensure_ticker() -> void:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
+	var header: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(10)
 	var title_box := SmaKit.vbox(0)
 	title_box.add_child(SmaKit.label(I18n.t("options.title"), 20))
-	title_box.add_child(SmaKit.muted(I18n.t("options.subtitle"), 12))
+	var subtitle := SmaKit.muted(I18n.t("options.subtitle"), 12)
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	title_box.add_child(subtitle)
 	header.add_child(title_box)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	var companies := _available_underlyings()
 	var tickers := companies.keys()
 	tickers.sort()
 	var option := OptionButton.new()
-	option.custom_minimum_size.x = 220
+	option.custom_minimum_size.x = 180 if _mobile_layout else 220
+	option.clip_text = true
 	var selected_index := 0
 	for index in tickers.size():
 		var ticker := String(tickers[index])
@@ -282,21 +310,22 @@ func _render_chain() -> PanelContainer:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
-	var title_row := SmaKit.hbox(8)
+	var title_row: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(8)
 	title_row.add_child(SmaKit.label(I18n.t("options.chainTitle"), 15))
-	title_row.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		title_row.add_child(SmaKit.hspacer())
 	title_row.add_child(SmaKit.muted(I18n.t("options.chainSubtitle", {
 		"ticker": _ticker, "days": _expiry_days}), 12))
 	box.add_child(title_row)
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("h_separation", 4 if _mobile_layout else 12)
 	grid.add_theme_constant_override("v_separation", 4)
 	grid.add_child(SmaKit.caption(I18n.t("options.strike")))
 	grid.add_child(SmaKit.caption(I18n.t("options.call")))
 	grid.add_child(SmaKit.caption(I18n.t("options.put")))
 	for row in SmaOptions.chain_rows(_chain, _expiry_day()):
-		grid.add_child(SmaKit.label(SmaFormat.money(float(row["strike"])), 12))
+		grid.add_child(SmaKit.label(SmaFormat.money(float(row["strike"])), 11 if _mobile_layout else 12))
 		grid.add_child(_contract_button(row["call"], "call", float(row["strike"])))
 		grid.add_child(_contract_button(row["put"], "put", float(row["strike"])))
 	box.add_child(grid)
@@ -314,7 +343,8 @@ func _contract_button(contract: Dictionary, option_type: String, strike: float) 
 	if selected:
 		text = "● " + text
 	var button := SmaKit.button(text, _select_contract.bind(option_type, strike), selected)
-	SmaKit.set_small_font(button, 11)
+	SmaKit.set_small_font(button, 10 if _mobile_layout else 11)
+	button.clip_text = _mobile_layout
 	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return button
 
@@ -322,6 +352,7 @@ func _contract_button(contract: Dictionary, option_type: String, strike: float) 
 func _select_contract(option_type: String, strike: float) -> void:
 	_selected_type = option_type
 	_selected_strike = strike
+	_preview_strategy = ""
 	refresh()
 
 
@@ -442,6 +473,7 @@ func _set_mode(mode: String) -> void:
 	if _mode == mode:
 		return
 	_mode = mode
+	_preview_strategy = ""
 	refresh()
 
 
@@ -530,6 +562,92 @@ func _update_ticket() -> void:
 	if _feedback != null:
 		_feedback.text = I18n.t(error) if error != "" else ""
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
+	_update_payoff()
+
+
+func _render_payoff_card() -> void:
+	var card := SmaKit.card(12)
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	var head: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(8)
+	head.add_child(SmaKit.label(I18n.t("options.payoffTitle"), 14, SmaUiTheme.GOLD))
+	_payoff_title = SmaKit.caption("")
+	head.add_child(_payoff_title)
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
+	_payoff_reset_btn = SmaKit.button(I18n.t("options.payoffBackSingle"), func():
+		_preview_strategy = ""
+		_update_payoff())
+	SmaKit.set_small_font(_payoff_reset_btn, 10)
+	head.add_child(_payoff_reset_btn)
+	box.add_child(head)
+	_payoff_chart = SmaOptionsPayoffChart.new()
+	_payoff_chart.custom_minimum_size = Vector2(240, 170 if _mobile_layout else 188)
+	box.add_child(_payoff_chart)
+	_payoff_meta = SmaKit.muted("", 11)
+	_payoff_meta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_payoff_meta)
+	var hint := SmaKit.caption(I18n.t("options.payoffHint"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint)
+	_body.add_child(card)
+	_update_payoff()
+
+
+func _preview_strategy_payoff(strategy_id: String) -> void:
+	_preview_strategy = strategy_id
+	_update_payoff()
+
+
+func _update_payoff() -> void:
+	if _payoff_chart == null or _chain.is_empty():
+		return
+	var spot := float(_chain.get("spot", 0.0))
+	if game != null and game.exchange != null:
+		spot = float(game.exchange.quote(_ticker).get("last", spot))
+	var curve := {}
+	if _preview_strategy != "":
+		var strategy: Dictionary = SmaOptionStrategies.build(
+			_preview_strategy, _chain, _expiry_days, _strategy_qty)
+		if not strategy.is_empty():
+			curve = SmaOptions.payoff_curve(strategy["legs"], spot,
+				int(strategy.get("stockLegs", 0)))
+			var def := SmaOptionStrategies.definition(_preview_strategy)
+			_payoff_title.text = "%s · %s ×%d" % [
+				I18n.t(String(def.get("nameKey", ""))), _ticker, _strategy_qty]
+			_payoff_reset_btn.visible = true
+		else:
+			_preview_strategy = ""
+	if _preview_strategy == "":
+		_payoff_reset_btn.visible = false
+		var contract := _selected_contract()
+		if not contract.is_empty():
+			var mark := _current_mark(contract)
+			var live_contract := contract.duplicate()
+			live_contract["premium"] = float(mark.get("price", contract.get("premium", 0.0)))
+			live_contract["days"] = maxi(0, int(contract.get("expiryDay", 0)) - game.get_day())
+			var qty := int(_qty_spin.value) if _qty_spin != null else _qty
+			curve = SmaOptions.payoff_curve([
+				{"contract": live_contract, "side": _mode, "qty": qty}], spot)
+			var mode_lbl := I18n.t("options.sellMode" if _mode == "sell" else "options.buyMode")
+			var type_lbl := I18n.t("options.call" if String(contract.get("type", "call")) == "call" else "options.put")
+			_payoff_title.text = "%s %s %s %s ×%d" % [
+				mode_lbl, _ticker, type_lbl, SmaFormat.money(float(contract["strike"])), qty]
+	_payoff_chart.set_curve(curve)
+	if curve.is_empty():
+		_payoff_meta.text = ""
+		return
+	var be_texts: Array[String] = []
+	for be in curve.get("breakevens", []):
+		be_texts.append(SmaFormat.money(float(be)))
+	var be_str := " / ".join(be_texts) if not be_texts.is_empty() else "—"
+	var mp: Variant = curve.get("maxProfit", null)
+	var ml: Variant = curve.get("maxLoss", null)
+	_payoff_meta.text = I18n.t("options.payoffSummary", {
+		"breakeven": be_str,
+		"maxProfit": I18n.t("options.payoffUnlimited") if mp == null else SmaFormat.money(float(mp)),
+		"maxLoss": I18n.t("options.payoffUnlimited") if ml == null else SmaFormat.money(float(ml)),
+	})
 
 
 func _ticket_error(contract: Dictionary, qty: int, gross: float, fee: float) -> String:
@@ -609,7 +727,7 @@ func _render_strategies() -> void:
 	qty_row.add_child(qty_spin)
 	box.add_child(qty_row)
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 1 if _mobile_layout else 3
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	for definition in SmaOptionStrategies.DEFS:
@@ -621,6 +739,7 @@ func _render_strategies() -> void:
 
 func _strategy_cell(definition: Dictionary) -> PanelContainer:
 	var cell := SmaKit.card(8)
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var inner := SmaKit.vbox(3)
 	cell.add_child(inner)
 	inner.add_child(SmaKit.label(I18n.t(String(definition["nameKey"])), 12,
@@ -640,10 +759,17 @@ func _strategy_cell(definition: Dictionary) -> PanelContainer:
 		inner.add_child(SmaKit.label(I18n.t("strategies.maxLoss", {
 			"value": SmaFormat.money(float(strategy["maxLoss"]))}), 10,
 			SmaUiTheme.NEGATIVE))
+	var btn_row := SmaKit.flow(6)
+	var preview_btn := SmaKit.button(I18n.t("options.previewPayoff"),
+		_preview_strategy_payoff.bind(strategy_id))
+	SmaKit.set_small_font(preview_btn, 10)
+	preview_btn.disabled = strategy.is_empty()
+	btn_row.add_child(preview_btn)
 	var button := SmaKit.button(I18n.t("strategies.open"),
 		_open_strategy.bind(strategy_id), true)
 	button.disabled = strategy.is_empty()
-	inner.add_child(button)
+	btn_row.add_child(button)
+	inner.add_child(btn_row)
 	return cell
 
 

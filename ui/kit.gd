@@ -15,6 +15,23 @@ static func set_touch_targets(root: Control, enabled: bool) -> void:
 			button.remove_meta("desktop_min_height")
 
 
+static func set_mobile_wrap(root: Control, enabled: bool) -> void:
+	for node: Label in root.find_children("*", "Label", true, false):
+		var parent := node.get_parent()
+		if not (parent is VBoxContainer or parent is PanelContainer):
+			continue
+		if parent.get_parent() is HFlowContainer:
+			continue
+		if enabled:
+			if not node.has_meta("desktop_autowrap"):
+				node.set_meta("desktop_autowrap", node.autowrap_mode)
+			if node.autowrap_mode == TextServer.AUTOWRAP_OFF:
+				node.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		elif node.has_meta("desktop_autowrap"):
+			node.autowrap_mode = int(node.get_meta("desktop_autowrap")) as TextServer.AutowrapMode
+			node.remove_meta("desktop_autowrap")
+
+
 static func label(text: String, size: int = 13,
 		color: Color = Color(0, 0, 0, 0)) -> Label:
 	var node := Label.new()

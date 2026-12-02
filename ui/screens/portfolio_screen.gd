@@ -36,6 +36,36 @@ var _journal_highlight: Label
 var _status_label: Label
 var _last_rebuild := 0
 var _fills_sig := ""
+var _mobile_layout := false
+var _stats_grid: GridContainer
+var _risk_grid: GridContainer
+var _diag_root: BoxContainer
+var _diag_head: BoxContainer
+var _stress_field_labels: Array[Label] = []
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if _stats_grid != null:
+		_stats_grid.columns = 2 if enabled else 4
+	if _risk_grid != null:
+		_risk_grid.columns = 2 if enabled else 5
+	if _diag_root != null:
+		_diag_root.vertical = enabled
+	if _diag_head != null:
+		_diag_head.vertical = enabled
+	if _equity_chart != null:
+		_equity_chart.custom_minimum_size.x = 240.0 if enabled else 320.0
+	for field in _stress_field_labels:
+		field.custom_minimum_size.x = 92.0 if enabled else 132.0
+	_fills_sig = ""
+	if built:
+		SmaKit.set_touch_targets(self, enabled)
+		SmaKit.set_mobile_wrap(self, enabled)
+		if game != null and game.started:
+			_update_fills()
 
 
 func _build() -> void:
@@ -57,9 +87,10 @@ func _build() -> void:
 
 	var stats_card := SmaKit.card(12)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	grid.columns = 2 if _mobile_layout else 4
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 12)
+	_stats_grid = grid
 	stats_card.add_child(grid)
 	for key in ["equity", "cash", "buying_power", "maintenance", "realized", "fees", "day_pnl", "margin_status"]:
 		var box := SmaKit.vbox(1)
@@ -75,9 +106,8 @@ func _build() -> void:
 	var chart_card := SmaKit.card(12)
 	var chart_box := SmaKit.vbox(6)
 	chart_card.add_child(chart_box)
-	var chart_head := SmaKit.hbox(8)
+	var chart_head := SmaKit.flow(8)
 	chart_head.add_child(SmaKit.label(I18n.t("portfolio.equityCurve"), 13))
-	chart_head.add_child(SmaKit.hspacer())
 	_equity_meta = SmaKit.caption("")
 	chart_head.add_child(_equity_meta)
 	chart_box.add_child(chart_head)
@@ -91,7 +121,7 @@ func _build() -> void:
 		tabs.add_child(button)
 	chart_box.add_child(tabs)
 	_equity_chart = SmaLineChart.new()
-	_equity_chart.custom_minimum_size = Vector2(320, 140)
+	_equity_chart.custom_minimum_size = Vector2(240 if _mobile_layout else 320, 140)
 	chart_box.add_child(_equity_chart)
 	content.add_child(chart_card)
 
@@ -105,9 +135,10 @@ func _build() -> void:
 	risk_head.add_child(_risk_level_label)
 	risk_box.add_child(risk_head)
 	var risk_grid := GridContainer.new()
-	risk_grid.columns = 5
+	risk_grid.columns = 2 if _mobile_layout else 5
 	risk_grid.add_theme_constant_override("h_separation", 18)
 	risk_grid.add_theme_constant_override("v_separation", 8)
+	_risk_grid = risk_grid
 	for key in ["annualVol", "maxDrawdown", "exposure", "hhi", "largest"]:
 		var box := SmaKit.vbox(1)
 		box.add_child(SmaKit.caption(I18n.t("portfolio.%s" % key)))
@@ -124,18 +155,25 @@ func _build() -> void:
 	content.add_child(_build_stress_lab())
 
 	var diag_card := SmaKit.card(12)
-	var diag_root := SmaKit.hbox(14)
+	var diag_root := BoxContainer.new()
+	diag_root.vertical = _mobile_layout
+	diag_root.add_theme_constant_override("separation", 14)
+	_diag_root = diag_root
 	diag_card.add_child(diag_root)
 	_diag_radar = SmaRadarChart.new()
 	diag_root.add_child(_diag_radar)
 	var diag_info := SmaKit.vbox(6)
 	diag_info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var diag_head := SmaKit.hbox(8)
-	diag_head.add_child(SmaKit.label(I18n.t("diag.title"), 15, SmaUiTheme.GOLD))
-	diag_head.add_child(SmaKit.hspacer())
+	_diag_head = BoxContainer.new()
+	_diag_head.vertical = _mobile_layout
+	_diag_head.add_theme_constant_override("separation", 6)
+	var diag_title := SmaKit.label(I18n.t("diag.title"), 15, SmaUiTheme.GOLD)
+	diag_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	diag_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_diag_head.add_child(diag_title)
 	_diag_archetype = SmaKit.label("—", 13, SmaUiTheme.ACCENT)
-	diag_head.add_child(_diag_archetype)
-	diag_info.add_child(diag_head)
+	_diag_head.add_child(_diag_archetype)
+	diag_info.add_child(_diag_head)
 	_diag_metrics = SmaKit.caption("")
 	_diag_metrics.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	diag_info.add_child(_diag_metrics)
@@ -161,9 +199,8 @@ func _build() -> void:
 	var other_card := SmaKit.card(10)
 	var other_wrap := SmaKit.vbox(6)
 	other_card.add_child(other_wrap)
-	var other_head := SmaKit.hbox(8)
+	var other_head := SmaKit.flow(8)
 	other_head.add_child(SmaKit.label(I18n.t("portfolio.otherAssets"), 13))
-	other_head.add_child(SmaKit.hspacer())
 	other_head.add_child(SmaKit.caption(I18n.t("portfolio.otherAssetsHint")))
 	other_wrap.add_child(other_head)
 	_other_box = SmaKit.vbox(4)
@@ -173,12 +210,12 @@ func _build() -> void:
 	var fills_card := SmaKit.card(10)
 	var fills_wrap := SmaKit.vbox(6)
 	fills_card.add_child(fills_wrap)
-	var fills_head := SmaKit.hbox(8)
-	fills_head.add_child(SmaKit.label(I18n.t("journal.title"), 14, SmaUiTheme.GOLD))
-	fills_head.add_child(SmaKit.hspacer())
+	var fills_title := SmaKit.label(I18n.t("journal.title"), 14, SmaUiTheme.GOLD)
+	fills_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fills_wrap.add_child(fills_title)
 	_journal_highlight = SmaKit.caption("")
-	fills_head.add_child(_journal_highlight)
-	fills_wrap.add_child(fills_head)
+	_journal_highlight.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fills_wrap.add_child(_journal_highlight)
 	_journal_summary_box = SmaKit.flow(6)
 	fills_wrap.add_child(_journal_summary_box)
 	var fills_header := SmaKit.header_row(["common.day", "market.ticker", "common.side",
@@ -242,7 +279,8 @@ func _build_stress_lab() -> Control:
 		var key: String = spec[0]
 		var row := SmaKit.hbox(6)
 		var field := SmaKit.caption(I18n.t("portfolio.shock.%s" % key))
-		field.custom_minimum_size.x = 132
+		field.custom_minimum_size.x = 92 if _mobile_layout else 132
+		_stress_field_labels.append(field)
 		row.add_child(field)
 		var slider := HSlider.new()
 		slider.min_value = spec[1]
@@ -367,6 +405,8 @@ func refresh(reason: String = "") -> void:
 	_update_short()
 	_update_other_assets()
 	_update_fills()
+	if _mobile_layout:
+		SmaKit.set_mobile_wrap(self, true)
 
 
 func on_tick() -> void:
@@ -744,7 +784,7 @@ func _update_fills() -> void:
 		}
 		var side_text: String = String(labels.get(side, side))
 		var side_color: Color = SmaUiTheme.POSITIVE if side == "openLong" or side == "closeShort" else SmaUiTheme.NEGATIVE
-		var row := SmaKit.hbox(6)
+		var row: Container = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(6)
 		var data := SmaKit.data_row([
 			"%s %s" % [String(fill.get("date", "")).substr(5), String(fill.get("time", "")).substr(0, 5)],
 			String(fill.get("ticker", "")), side_text,
@@ -760,11 +800,12 @@ func _update_fills() -> void:
 		data.size_flags_stretch_ratio = 4.7
 		row.add_child(data)
 
-		var jbox := SmaKit.hbox(4)
+		var jbox: Container = SmaKit.flow(4) if _mobile_layout else SmaKit.hbox(4)
 		jbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		jbox.size_flags_stretch_ratio = 2.2
 		var tag_sel := OptionButton.new()
-		tag_sel.custom_minimum_size.x = 112
+		tag_sel.custom_minimum_size.x = 96 if _mobile_layout else 112
+		tag_sel.clip_text = true
 		tag_sel.add_item(I18n.t("journal.tagNone"))
 		tag_sel.selected = 0
 		for ti in SmaJournal.TAGS.size():
@@ -776,7 +817,7 @@ func _update_fills() -> void:
 		note_edit.text = cur_note
 		note_edit.placeholder_text = I18n.t("journal.notePlaceholder")
 		note_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		note_edit.custom_minimum_size.x = 110
+		note_edit.custom_minimum_size.x = 96 if _mobile_layout else 110
 		tag_sel.item_selected.connect(func(sel_idx: int):
 			var chosen := "" if sel_idx <= 0 else String(SmaJournal.TAGS[sel_idx - 1]["id"])
 			game.set_journal_entry(fk, chosen, note_edit.text)

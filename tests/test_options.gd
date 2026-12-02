@@ -417,3 +417,41 @@ func run() -> void:
 	var rows_after := SmaOptions.option_rows(crush_acct, {"NVDO": 125.6}, nvdo_rep_day)
 	check(float(rows_after[0]["pnl"]) < -20.0,
 		"long OTM call bought on earnings eve loses money on modest +0.5% move due to IV Crush")
+
+	describe("options-payoff-curve")
+	var call_leg := {"type": "call", "strike": 100.0, "premium": 5.0, "qty": 1, "side": "buy", "days": 30, "vol": 0.30}
+	var long_call := SmaOptions.payoff_curve([call_leg], 100.0)
+	eq(long_call["spots"].size(), 41, "payoff curve generates default sample count")
+	eq(long_call["maxProfit"], null, "long call has unlimited upside")
+	approx(float(long_call["maxLoss"]), 500.0, 0.01, "long call max loss equals paid premium")
+	eq(long_call["breakevens"].size(), 1, "long call has one breakeven")
+	approx(float(long_call["breakevens"][0]), 105.0, 0.05, "long call breakeven equals strike plus premium")
+	var mid_idx := 20
+	check(float(long_call["nowPnl"][mid_idx]) > float(long_call["expiryPnl"][mid_idx]),
+		"T+0 Black-Scholes curve shows time value above expiry at the strike")
+
+	var short_call := SmaOptions.payoff_curve([
+		{"type": "call", "strike": 100.0, "premium": 5.0, "qty": 1, "side": "sell", "days": 30, "vol": 0.30}
+	], 100.0)
+	approx(float(short_call["maxProfit"]), 500.0, 0.01, "short call max profit equals collected premium")
+	eq(short_call["maxLoss"], null, "naked short call has unlimited loss")
+
+	var payoff_covered := SmaOptions.payoff_curve([
+		{"type": "call", "strike": 105.0, "premium": 3.0, "qty": 1, "side": "sell", "days": 30, "vol": 0.30}
+	], 100.0, 100)
+	approx(float(payoff_covered["maxProfit"]), 800.0, 0.01, "covered call caps upside at strike minus spot plus premium")
+	approx(float(payoff_covered["maxLoss"]), 9700.0, 0.01, "covered call downside equals spot minus premium")
+
+	var payoff_spread := SmaOptionStrategies.build("bullCallSpread", covered_chain, 30, 1)
+	var spread_curve := SmaOptions.payoff_curve(payoff_spread["legs"], float(covered_chain["spot"]))
+	check(spread_curve["maxProfit"] != null and spread_curve["maxLoss"] != null,
+		"bull call spread has bounded max profit and max loss")
+	approx(float(spread_curve["maxProfit"]), float(payoff_spread["maxProfit"]), 1.0,
+		"spread payoff curve max profit matches strategy economics")
+	approx(float(spread_curve["maxLoss"]), float(payoff_spread["maxLoss"]), 1.0,
+		"spread payoff curve max loss matches strategy economics")
+
+	var payoff_straddle := SmaOptionStrategies.build("longStraddle", covered_chain, 30, 1)
+	var straddle_curve := SmaOptions.payoff_curve(payoff_straddle["legs"], float(covered_chain["spot"]))
+	eq(straddle_curve["maxProfit"], null, "long straddle has unlimited upside")
+	eq(straddle_curve["breakevens"].size(), 2, "long straddle has two breakevens")

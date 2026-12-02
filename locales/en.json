@@ -7250,5 +7250,17 @@
   "watchlist.watchCount": "{count} tickers",
   "watchlist.watchEmpty": "No followed tickers yet. Click ☆ on the market page to add one.",
   "watchlist.watchHint": "Click ★ to remove",
-  "watchlist.watchTitle": "Watchlist"
+  "watchlist.watchTitle": "Watchlist",
+  "options.payoffTitle": "Options Payoff Diagram (Expiry vs Today)",
+  "options.payoffBackSingle": "Back to Single Leg",
+  "options.payoffSummary": "Breakeven: {breakeven} · Max Profit: {maxProfit} · Max Loss: {maxLoss}",
+  "options.payoffUnlimited": "Unlimited",
+  "options.payoffHint": "Move cursor across prices to compare expiry payoff against today's theoretical value. Dashed line = spot; gold dots = breakevens.",
+  "options.payoffHover": "Spot {spot} · Expiry {expiry} · Today {now}",
+  "options.payoffLegendExpiry": "Expiry P&L",
+  "options.payoffLegendNow": "Today (T+0)",
+  "options.previewPayoff": "Preview Payoff",
+  "drill.progressBtn": "Drills {done}/{total}",
+  "drill.unitCardTitle": "Recommended Scenario Drill",
+  "drill.unitDoneBadge": "Completed · Final {equity}"
 }

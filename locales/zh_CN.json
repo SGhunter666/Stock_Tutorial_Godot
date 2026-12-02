@@ -7250,5 +7250,17 @@
   "watchlist.watchCount": "{count} 只",
   "watchlist.watchEmpty": "还没有自选股。到行情页点击 ☆ 添加。",
   "watchlist.watchHint": "点击 ★ 可移出自选",
-  "watchlist.watchTitle": "自选股"
+  "watchlist.watchTitle": "自选股",
+  "options.payoffTitle": "期权盈亏图 (到期 vs 当前 T+0)",
+  "options.payoffBackSingle": "返回单腿合约",
+  "options.payoffSummary": "盈亏平衡点：{breakeven} · 最大收益：{maxProfit} · 最大亏损：{maxLoss}",
+  "options.payoffUnlimited": "理论无限",
+  "options.payoffHint": "移动光标查看各标的价位下的到期盈亏与当前理论价值（时间价值溢价）。虚线为现价，金点为盈亏平衡点。",
+  "options.payoffHover": "股价 {spot} · 到期 {expiry} · 当前 {now}",
+  "options.payoffLegendExpiry": "到期盈亏",
+  "options.payoffLegendNow": "当前理论(T+0)",
+  "options.previewPayoff": "预览盈亏图",
+  "drill.progressBtn": "实战微剧本 {done}/{total}",
+  "drill.unitCardTitle": "本单元配套实战微剧本",
+  "drill.unitDoneBadge": "已通关 · 终值 {equity}"
 }

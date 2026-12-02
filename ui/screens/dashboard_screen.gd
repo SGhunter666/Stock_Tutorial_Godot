@@ -8,6 +8,15 @@ var _scroll: ScrollContainer
 var _portfolio_labels: Array[Label] = []
 var _index_labels: Array[Label] = []
 var _mover_rows: Array[HBoxContainer] = []
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if built:
+		refresh("layout")
 
 
 func _build() -> void:
@@ -19,6 +28,7 @@ func _build() -> void:
 	_scroll = SmaKit.scroll()
 	root.add_child(_scroll)
 	_body = SmaKit.vbox(12)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_body)
 
 
@@ -53,34 +63,40 @@ func refresh(reason: String = "") -> void:
 		_body.add_child(_render_opening_gap())
 	if game.black_friday_unlocked():
 		_body.add_child(_render_black_friday())
-	var columns := SmaKit.hbox(12)
+	var columns: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var learning := _render_learning()
 	learning.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	columns.add_child(learning)
 	var portfolio := _render_portfolio()
-	portfolio.custom_minimum_size.x = 360
+	portfolio.custom_minimum_size.x = 0 if _mobile_layout else 360
+	portfolio.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
 	columns.add_child(portfolio)
 	_body.add_child(columns)
-	var pulse := SmaKit.hbox(12)
+	var pulse: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var market := _render_market_pulse()
 	market.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	pulse.add_child(market)
 	var path := _render_path()
-	path.custom_minimum_size.x = 380
+	path.custom_minimum_size.x = 0 if _mobile_layout else 380
+	path.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
 	pulse.add_child(path)
 	_body.add_child(pulse)
 	_render_activity()
-	var bottom := SmaKit.hbox(12)
+	var bottom: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var corporate := _render_corporate()
 	corporate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(corporate)
 	var review := _render_review()
-	review.custom_minimum_size.x = 420
+	review.custom_minimum_size.x = 0 if _mobile_layout else 420
+	review.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
 	bottom.add_child(review)
 	_body.add_child(bottom)
 	if not game.intro.is_empty() and not show_intro:
 		_body.add_child(_render_intro())
 	on_tick()
+	if _mobile_layout:
+		SmaKit.set_touch_targets(self, true)
+		SmaKit.set_mobile_wrap(self, true)
 
 
 func _render_header() -> void:
@@ -90,14 +106,15 @@ func _render_header() -> void:
 		greeting_key = "dashboard.greetingEvening"
 	elif hour >= 12:
 		greeting_key = "dashboard.greetingAfternoon"
-	var header := SmaKit.hbox(10)
+	var header: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(10)
 	var title_box := SmaKit.vbox(0)
 	title_box.add_child(SmaKit.caption(I18n.t("dashboard.eyebrow")))
 	title_box.add_child(SmaKit.label("%s · %s" % [
 		I18n.t(greeting_key), game.display_player_name()], 22))
 	title_box.add_child(SmaKit.muted(SmaCalendar.iso_date(game.get_day()), 12))
 	header.add_child(title_box)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	var bsum: Dictionary = game.quant_bots_summary()
 	if int(bsum.get("count", 0)) > 0:
 		var bpnl := float(bsum.get("totalPnl", 0.0))
@@ -109,6 +126,13 @@ func _render_header() -> void:
 			if m != null and m.has_method("navigate"):
 				m.navigate("quant"))
 		header.add_child(bbtn)
+	header.add_child(SmaKit.button(I18n.t("drill.progressBtn", {
+		"done": SmaScenarioDrills.completed_count(game.academy),
+		"total": SmaScenarioDrills.DRILLS.size(),
+	}), func():
+		var m := get_tree().get_first_node_in_group("main")
+		if m != null and m.has_method("navigate"):
+			m.navigate("drill")))
 	header.add_child(SmaKit.arcade_button(I18n.t("flash.quickBtn"), "amber", func():
 		var m := get_tree().get_first_node_in_group("main")
 		if m != null and m.has_method("navigate"):

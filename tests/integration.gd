@@ -1343,6 +1343,26 @@ func _check_mobile_trading_desk(main: SmaMain, failures: Array[String]) -> void:
 		await get_tree().process_frame
 	if trade._book_card.get_global_rect().end.x > main.size.x + 1.0:
 		failures.append("390 px clipped the mobile order book")
+	for mobile_id in ["portfolio", "options", "futures", "quant", "drill", "academy", "dashboard"]:
+		main.navigate(mobile_id)
+		for frame in 2:
+			await get_tree().process_frame
+		var mscreen: SmaScreen = main._screens[mobile_id]
+		if not bool(mscreen._mobile_layout):
+			failures.append("390 px did not activate mobile layout on %s" % mobile_id)
+		if mobile_id == "options":
+			var mobile_opt: SmaOptionsScreen = mscreen
+			if mobile_opt._payoff_chart != null and mobile_opt._payoff_chart.get_global_rect().end.x > main.size.x + 1.0:
+				failures.append("390 px clipped the options payoff chart")
+		elif mobile_id == "portfolio":
+			var mobile_port: SmaPortfolioScreen = mscreen
+			if mobile_port._equity_chart.get_global_rect().end.x > main.size.x + 1.0:
+				failures.append("390 px clipped the portfolio equity chart")
+		elif mobile_id == "futures":
+			var mobile_fut: SmaFuturesScreen = mscreen
+			if mobile_fut._submit_button != null and mobile_fut._submit_button.get_global_rect().end.x > main.size.x + 1.0:
+				failures.append("390 px clipped the futures order button")
+	main.open_ticker("APLA")
 	window.size = Vector2i(1440, 900)
 	for frame in 3:
 		await get_tree().process_frame
@@ -1368,6 +1388,19 @@ func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:
 		failures.append("training drill did not finish and record its result")
 	if not is_equal_approx(Game.get_equity(), equity) or int(Game.exchange.state["second"]) != live_second:
 		failures.append("training drill changed career equity or advanced its trading clock")
+	main.navigate("academy")
+	await get_tree().process_frame
+	var academy_screen: SmaAcademyScreen = main._screens["academy"]
+	academy_screen._select_unit("u21")
+	academy_screen._open_drill("iv_crush")
+	await get_tree().process_frame
+	if main._current_screen != "drill" or screen._run.get("id", "") != "iv_crush" \
+			or screen._return_screen != "academy":
+		failures.append("academy unit drill launcher did not open iv_crush with academy return")
+	screen._back()
+	screen._back()
+	if main._current_screen != "academy":
+		failures.append("backing out of academy-launched drill did not return to academy")
 	main.navigate("history")
 	var lab: SmaHistoryScreen = main._screens["history"]
 	if lab._scenario_id.is_empty():
@@ -1455,6 +1488,16 @@ func _check_risk_lab(main: SmaMain, failures: Array[String]) -> void:
 	if main._current_screen != "options" or options_screen._ticker != "MKT" \
 			or options_screen._chain.get("ticker", "") != "MKT":
 		failures.append("portfolio options hedge shortcut did not select MKT")
+	if options_screen._payoff_chart == null or options_screen._payoff_chart._data.get("spots", []).size() < 20:
+		failures.append("options screen did not populate the live payoff diagram")
+	else:
+		options_screen._preview_strategy_payoff("bullCallSpread")
+		if options_screen._preview_strategy != "bullCallSpread" \
+				or not options_screen._payoff_reset_btn.visible:
+			failures.append("options strategy payoff preview did not activate")
+		options_screen._payoff_reset_btn.pressed.emit()
+		if options_screen._preview_strategy != "" or options_screen._payoff_reset_btn.visible:
+			failures.append("options payoff reset did not return to single leg")
 	screen._open_hedge_desk("futures")
 	await get_tree().process_frame
 	var futures_screen: SmaFuturesScreen = main._screens["futures"]

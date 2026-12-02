@@ -613,7 +613,8 @@ func _sync_compact_layout() -> void:
 	if DisplayServer.get_name() == "headless" and display == Vector2i(64, 64):
 		display = window.content_scale_size
 	var mobile := float(display.x) < MOBILE_WIDTH if display.x > 1 else size.x < MOBILE_WIDTH
-	var needs_native_scale := mobile and _current_screen == "trade"
+	var needs_native_scale := mobile and _current_screen in [
+		"trade", "portfolio", "options", "futures", "quant", "drill", "academy", "dashboard"]
 	if needs_native_scale and not _native_trade_scale:
 		_previous_scale_mode = window.content_scale_mode
 		_previous_scale_size = window.content_scale_size
@@ -651,9 +652,9 @@ func _sync_compact_layout() -> void:
 		var want_office := bool(Game.settings.get("showPixelOffice", true))
 		var tall_enough := size.y >= COMPACT_HEIGHT or size.y <= 10.0
 		_office_banner.visible = Game.started and want_office and tall_enough and not in_scenario and not mobile
-	var trade: SmaTradeScreen = _screens.get("trade")
-	if trade != null:
-		trade.set_mobile_layout(mobile)
+	for screen in _screens.values():
+		if screen != null and screen.has_method("set_mobile_layout"):
+			screen.set_mobile_layout(mobile)
 
 
 func _build_sidebar() -> Control:

@@ -55,10 +55,38 @@ func run() -> void:
 
 	describe("i18n-pixel-glyphs")
 	var tables := {"zh_CN": zh, "en": en}
+	var required_chars := {}
 	for lang in tables:
 		var table: Dictionary = tables[lang]
 		var unsafe_keys: Array[String] = []
 		for key in table:
 			if _has_unsafe_glyph(table[key]):
 				unsafe_keys.append(String(key))
+			if table[key] is String:
+				var text: String = table[key]
+				for idx in text.length():
+					var cp: int = text.unicode_at(idx)
+					if (cp >= 0x0020 and cp <= 0x007E) or (cp >= 0x4E00 and cp <= 0x9FFF) \
+							or (cp >= 0x3000 and cp <= 0x303F):
+						required_chars[cp] = true
 		check(unsafe_keys.is_empty(), "%s contains unsupported glyphs: %s" % [lang, unsafe_keys])
+
+	describe("i18n-subset-font-coverage")
+	for font_path in [
+		"res://assets/fonts/fusion-pixel-12px-proportional-zh_hans.ttf",
+		"res://assets/fonts/fusion-pixel-10px-proportional-zh_hans.ttf",
+	]:
+		var file := FileAccess.open(font_path, FileAccess.READ)
+		check(file != null, "bundled pixel font exists: %s" % font_path)
+		if file == null:
+			continue
+		check(file.get_length() < 2600000, "bundled pixel font stays subsetted under 2.6 MB: %s" % font_path)
+		var font := load(font_path) as FontFile
+		check(font != null, "bundled pixel font loads cleanly: %s" % font_path)
+		if font == null:
+			continue
+		var missing := 0
+		for cp in required_chars.keys():
+			if not font.has_char(int(cp)):
+				missing += 1
+		eq(missing, 0, "subsetted pixel font covers all ASCII/CJK locale chars: %s" % font_path)
