@@ -836,6 +836,33 @@ func _ready() -> void:
 	main.navigate("dashboard")
 	await get_tree().process_frame
 
+	main.navigate("screener")
+	var screener: SmaScreenerScreen = main._screens["screener"]
+	screener.apply_preset("value")
+	if Game.settings.get("screener", {}).get("peMax", 0) != 16.0 or screener._pe_spin.value != 16.0:
+		failures.append("screener preset did not update filters and persist")
+	screener._reset()
+	main.open_ticker("APLA")
+	var drawing_chart: SmaCandleChart = main._screens["trade"]._chart
+	drawing_chart._visible = [{"d": "2026-01-02", "time": "09:30"}, {"d": "2026-01-02", "time": "09:31"}]
+	drawing_chart._left = 12.0
+	drawing_chart._right = 312.0
+	drawing_chart._top = 50.0
+	drawing_chart._price_bottom = 250.0
+	drawing_chart._low = 100.0
+	drawing_chart._high = 200.0
+	drawing_chart._slot = 150.0
+	drawing_chart.set_tool_mode("trendline")
+	for position in [Vector2(50, 130), Vector2(210, 150)]:
+		var anchor_click := InputEventMouseButton.new()
+		anchor_click.button_index = MOUSE_BUTTON_LEFT
+		anchor_click.pressed = true
+		anchor_click.position = position
+		drawing_chart._gui_input(anchor_click)
+	var saved_drawings := Game.chart_drawings_for("APLA").duplicate(true)
+	if saved_drawings.get("trendlines", []).size() != 1:
+		failures.append("two chart clicks did not produce one persisted trend line")
+	main.navigate("dashboard")
 	var save_ok := Game.save_game(false)
 	if not save_ok:
 		failures.append("save failed")
@@ -845,6 +872,12 @@ func _ready() -> void:
 		failures.append("load failed")
 	elif Game.paused:
 		failures.append("loading a career left the market clock paused")
+	main.open_ticker("APLA")
+	var restored_chart: SmaCandleChart = main._screens["trade"]._chart
+	if Game.chart_drawings_for("APLA") != saved_drawings \
+			or restored_chart.user_trendlines != saved_drawings.get("trendlines", []):
+		failures.append("trend line was not restored after loading the career")
+	main.navigate("dashboard")
 	var restored_receipt: Dictionary = Game.intro.get("receipt", {})
 	if float(Game.intro.get("risk", {}).get("maxLoss", 0.0)) < 149.99:
 		failures.append("reloading the career lost the first trade's intraday loss")

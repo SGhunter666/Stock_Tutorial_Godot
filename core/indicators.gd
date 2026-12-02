@@ -190,3 +190,35 @@ static func rsi_series(closes: Array, period: int = 14) -> Array:
 		else:
 			out[i] = 100.0 - 100.0 / (1.0 + avg_gain / avg_loss)
 	return out
+
+
+## Typical-price VWAP. Session boundaries reset cumulative price and volume.
+static func session_vwap(candles: Array) -> Array[float]:
+	var result: Array[float] = []
+	var session := ""
+	var volume := 0.0
+	var turnover := 0.0
+	for bar: Dictionary in candles:
+		var day := String(bar.get("d", ""))
+		if day != session:
+			session = day
+			volume = 0.0
+			turnover = 0.0
+		var weight := maxf(0.0, float(bar.get("v", 0)))
+		volume += weight
+		turnover += (float(bar["h"]) + float(bar["l"]) + float(bar["c"])) * weight / 3.0
+		result.append(turnover / volume if volume > 0.0 else NAN)
+	return result
+
+
+static func candle_anchor(bar: Dictionary) -> String:
+	var clock := String(bar.get("time", ""))
+	return String(bar.get("d", "")) + "T" + ("00:00" if clock.is_empty() else clock) + ":00"
+
+
+## Returns the anchor's continuous candle index, including outside the loaded window.
+static func candle_anchor_index(anchors: PackedInt64Array, target: int) -> float:
+	if anchors.size() < 2:
+		return 0.0
+	var upper := clampi(anchors.bsearch(target), 1, anchors.size() - 1)
+	return upper - 1 + (float(target - anchors[upper - 1]) / maxf(1.0, anchors[upper] - anchors[upper - 1]))

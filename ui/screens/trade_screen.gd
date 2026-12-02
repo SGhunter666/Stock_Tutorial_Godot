@@ -53,7 +53,9 @@ var _reset_pan_button: Button
 var _subpane_group := ButtonGroup.new()
 var _subpane_buttons: Dictionary = {}
 var _tool_buttons: Dictionary = {}
-var _drawn_hlines: Dictionary = {}
+var _drawings_ticker := ""
+var _synced_drawings: Dictionary = {}
+var _vwap_toggle: Button
 var _book_rows: Array = []
 var _book_meta: Label
 var _book_depth_hint: Label
@@ -323,10 +325,16 @@ func _build() -> void:
 		sbtn.pressed.connect(_on_subpane.bind(sid))
 		_subpane_buttons[sid] = sbtn
 		range_row.add_child(sbtn)
-	for tool_spec in [["hline", "chart.toolHline"], ["ruler", "chart.toolRuler"]]:
+	_vwap_toggle = SmaKit.toggle("VWAP")
+	_vwap_toggle.tooltip_text = I18n.t("chart.vwapHint")
+	_vwap_toggle.toggled.connect(func(enabled: bool): _chart.set_vwap(enabled))
+	range_row.add_child(_vwap_toggle)
+	for tool_spec in [["hline", "chart.toolHline"], ["trendline", "chart.toolTrend"], ["ruler", "chart.toolRuler"]]:
 		var tid := String(tool_spec[0])
 		var tbtn := SmaKit.toggle(I18n.t(String(tool_spec[1])))
 		SmaKit.set_small_font(tbtn, 11)
+		if tid == "trendline":
+			tbtn.tooltip_text = I18n.t("chart.trendHint")
 		tbtn.toggled.connect(_on_chart_tool_toggled.bind(tid))
 		_tool_buttons[tid] = tbtn
 		range_row.add_child(tbtn)
@@ -349,7 +357,7 @@ func _build() -> void:
 		if _reset_pan_button != null:
 			_reset_pan_button.visible = panned)
 	_chart.chart_price_action.connect(_on_chart_price_action)
-	_chart.user_lines_changed.connect(_on_user_lines_changed)
+	_chart.user_drawings_changed.connect(_on_user_drawings_changed)
 	_chart.order_reprice_requested.connect(_on_chart_order_reprice)
 	_chart.order_cancel_requested.connect(_cancel)
 	chart_box.add_child(_chart)
@@ -987,8 +995,12 @@ func refresh(reason: String = "") -> void:
 		_position_key = ""
 		_indicator_cache_key = ""
 		_ticker_news_key = ""
-		if _chart != null:
-			_chart.set_user_hlines(_drawn_hlines.get(ticker, []))
+	var drawings: Dictionary = game.chart_drawings_for(ticker)
+	if _drawings_ticker != ticker or drawings != _synced_drawings:
+		_chart.set_user_drawings(drawings.get("hlines", []), drawings.get("trendlines", []))
+		_drawings_ticker = ticker
+		_synced_drawings = drawings
+	_vwap_toggle.disabled = _timeframe not in ["1m", "5m", "15m"]
 	_update_tool_gates()
 	_update_book(ticker)
 	_update_chart(ticker)
@@ -1407,12 +1419,13 @@ func _on_chart_tool_toggled(pressed: bool, tid: String) -> void:
 
 func _on_clear_chart_lines() -> void:
 	if _chart != null:
-		_chart.clear_user_hlines()
+		_chart.clear_user_drawings()
 
 
-func _on_user_lines_changed(lines: Array) -> void:
-	if game != null and game.selected_ticker != "":
-		_drawn_hlines[String(game.selected_ticker)] = lines.duplicate()
+func _on_user_drawings_changed(lines: Array, trends: Array) -> void:
+	if game != null and not _drawings_ticker.is_empty():
+		game.set_chart_drawings(_drawings_ticker, lines, trends)
+		_synced_drawings = game.chart_drawings_for(_drawings_ticker)
 
 
 func _on_chart_order_reprice(order_id: String, price: float) -> void:

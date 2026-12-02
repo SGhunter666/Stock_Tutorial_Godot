@@ -9,6 +9,16 @@ const DEFAULT_FILTERS := {
 	"capMinB": 0.0, "changeMin": -100.0, "sort": "marketCap", "query": "",
 }
 
+const PRESETS := {
+	"value": {"peMax": 16.0, "sort": "pe"},
+	"dividends": {"yieldMin": 2.5, "sort": "yield"},
+	"momentum": {"sector": "technology", "sort": "change"},
+	"rebound": {"sort": "changeAsc"},
+	"bluechips": {"liquidity": "deep", "sort": "marketCap"},
+}
+
+var _mobile_layout := false
+var _filter_grid: GridContainer
 var _body: VBoxContainer
 var _sector_option: OptionButton
 var _liquidity_option: OptionButton
@@ -22,6 +32,15 @@ var _results_box: VBoxContainer
 var _count_label: Label
 var _rows: Dictionary = {}
 var _filters: Dictionary = DEFAULT_FILTERS.duplicate(true)
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if _mobile_layout == enabled:
+		return
+	_mobile_layout = enabled
+	if _body != null:
+		_filter_grid.columns = 1 if enabled else 4
+		_populate_results()
 
 
 func _build() -> void:
@@ -44,6 +63,7 @@ func refresh(_reason: String = "") -> void:
 	if not built:
 		return
 	_filters = _stored_filters()
+	_load_controls()
 	_populate_results()
 
 
@@ -61,14 +81,15 @@ func on_tick() -> void:
 
 
 func _render_header() -> void:
-	var header := SmaKit.hbox(10)
-	var title_box := SmaKit.vbox(2)
-	title_box.add_child(SmaKit.label(I18n.t("screener.title"), 22))
-	title_box.add_child(SmaKit.muted(I18n.t("screener.subtitle"), 12))
-	header.add_child(title_box)
-	header.add_child(SmaKit.hspacer())
-	header.add_child(SmaKit.button(I18n.t("screener.reset"), _reset))
-	header.add_child(SmaKit.button(I18n.t("screener.apply"), _apply, true))
+	var header := SmaKit.vbox(6)
+	header.add_child(SmaKit.label(I18n.t("screener.title"), 22))
+	var subtitle := SmaKit.muted(I18n.t("screener.subtitle"), 12)
+	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	header.add_child(subtitle)
+	var actions := SmaKit.flow(8)
+	actions.add_child(SmaKit.button(I18n.t("screener.reset"), _reset))
+	actions.add_child(SmaKit.button(I18n.t("screener.apply"), _apply, true))
+	header.add_child(actions)
 	_body.add_child(header)
 
 
@@ -77,8 +98,16 @@ func _render_filters() -> void:
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("screener.filtersTitle"), 14))
+	var presets := SmaKit.flow(6)
+	for id: String in PRESETS:
+		var key := "screener.preset." + id
+		var button := SmaKit.button(I18n.t(key), apply_preset.bind(id))
+		button.tooltip_text = I18n.t(key + ".tip")
+		presets.add_child(button)
+	box.add_child(presets)
 	var grid := GridContainer.new()
-	grid.columns = 4
+	_filter_grid = grid
+	grid.columns = 1 if _mobile_layout else 4
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 8)
 	box.add_child(grid)
@@ -110,6 +139,7 @@ func _render_filters() -> void:
 	_sort_option = OptionButton.new()
 	var sorts := [["marketCap", "screener.sortCap"], ["change", "screener.sortChange"],
 		["yield", "screener.sortYield"], ["pe", "screener.sortPe"],
+		["changeAsc", "screener.sortChangeAsc"],
 		["ticker", "screener.sortTicker"]]
 	for entry in sorts:
 		_sort_option.add_item(I18n.t(String(entry[1])))
@@ -126,7 +156,11 @@ func _render_filters() -> void:
 func _filter_cell(label_key: String, control: Control) -> Control:
 	var cell := SmaKit.vbox(2)
 	cell.add_child(SmaKit.caption(I18n.t(label_key)))
+	cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	control.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if control is OptionButton:
+		control.clip_text = true
+		control.fit_to_longest_item = false
 	cell.add_child(control)
 	return cell
 
@@ -145,9 +179,8 @@ func _render_results() -> void:
 	card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var box := SmaKit.vbox(5)
 	card.add_child(box)
-	var title_row := SmaKit.hbox(8)
+	var title_row := SmaKit.flow(8)
 	title_row.add_child(SmaKit.label(I18n.t("screener.resultsTitle"), 14))
-	title_row.add_child(SmaKit.hspacer())
 	_count_label = SmaKit.muted("", 11)
 	title_row.add_child(_count_label)
 	box.add_child(title_row)
@@ -173,7 +206,8 @@ func _populate_results() -> void:
 	if rows.is_empty():
 		_results_box.add_child(SmaKit.muted(I18n.t("screener.empty"), 12))
 		return
-	_results_box.add_child(SmaKit.header_row(
+	if not _mobile_layout:
+		_results_box.add_child(SmaKit.header_row(
 		["watchlist.ticker", "watchlist.company", "watchlist.sector",
 			"watchlist.last", "watchlist.change", "screener.pe",
 			"screener.yield", "screener.marketCap", "", ""],
@@ -185,6 +219,8 @@ func _populate_results() -> void:
 			HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_CENTER]))
 	for entry in rows:
 		_results_box.add_child(_result_row(entry))
+	SmaKit.set_touch_targets(_body, _mobile_layout)
+	SmaKit.set_mobile_wrap(_body, _mobile_layout)
 
 
 func _matching_rows(filters: Dictionary) -> Array:
@@ -235,6 +271,8 @@ func _matching_rows(filters: Dictionary) -> Array:
 
 func _compare_rows(a: Dictionary, b: Dictionary, sort_key: String) -> bool:
 	match sort_key:
+		"changeAsc":
+			return float(a["change"]) < float(b["change"])
 		"change":
 			return float(a["change"]) > float(b["change"])
 		"yield":
@@ -261,9 +299,10 @@ func _result_row(entry: Dictionary) -> Control:
 	var ticker_cell := SmaKit.cell(ticker, 0.7)
 	ticker_cell.add_theme_color_override("font_color", SmaUiTheme.ACCENT)
 	row.add_child(ticker_cell)
-	row.add_child(SmaKit.cell(String(entry["name"]), 1.8))
-	row.add_child(SmaKit.cell(SmaKit.sector_label(String(entry["sector"])), 1.0,
-		HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.MUTED))
+	if not _mobile_layout:
+		row.add_child(SmaKit.cell(String(entry["name"]), 1.8))
+		row.add_child(SmaKit.cell(SmaKit.sector_label(String(entry["sector"])), 1.0,
+			HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.MUTED))
 	var last_cell := SmaKit.cell(SmaFormat.money(float(entry["last"])), 0.9,
 		HORIZONTAL_ALIGNMENT_RIGHT)
 	var change := float(entry["change"])
@@ -271,13 +310,14 @@ func _result_row(entry: Dictionary) -> Control:
 		HORIZONTAL_ALIGNMENT_RIGHT, SmaKit.value_color(change))
 	row.add_child(last_cell)
 	row.add_child(change_cell)
-	var pe := float(entry["pe"])
-	row.add_child(SmaKit.cell(SmaFormat.num(pe, 1) if pe > 0.0 else "—", 0.6,
-		HORIZONTAL_ALIGNMENT_RIGHT))
-	row.add_child(SmaKit.cell(SmaFormat.pct(float(entry["yield"]), 2), 0.7,
-		HORIZONTAL_ALIGNMENT_RIGHT))
-	row.add_child(SmaKit.cell("%s B" % SmaFormat.num(float(entry["capB"]), 1), 0.9,
-		HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.MUTED))
+	if not _mobile_layout:
+		var pe := float(entry["pe"])
+		row.add_child(SmaKit.cell(SmaFormat.num(pe, 1) if pe > 0.0 else "—", 0.6,
+			HORIZONTAL_ALIGNMENT_RIGHT))
+		row.add_child(SmaKit.cell(SmaFormat.pct(float(entry["yield"]), 2), 0.7,
+			HORIZONTAL_ALIGNMENT_RIGHT))
+		row.add_child(SmaKit.cell("%s B" % SmaFormat.num(float(entry["capB"]), 1), 0.9,
+			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.MUTED))
 	var watch_button := SmaKit.button("★" if game.is_watched(ticker) else "☆",
 		_toggle_watch.bind(ticker))
 	watch_button.custom_minimum_size.x = 34
@@ -335,6 +375,16 @@ func _load_controls() -> void:
 	_cap_spin.value = float(_filters.get("capMinB", 0.0))
 	_change_spin.value = float(_filters.get("changeMin", -100.0))
 	_search.text = String(_filters.get("query", ""))
+
+
+func apply_preset(id: String) -> void:
+	if not PRESETS.has(id) or game == null:
+		return
+	_filters = DEFAULT_FILTERS.duplicate()
+	_filters.merge(PRESETS[id], true)
+	_load_controls()
+	_apply()
+	game.toast(I18n.t("screener.preset." + id + ".tip"))
 
 
 func _apply() -> void:

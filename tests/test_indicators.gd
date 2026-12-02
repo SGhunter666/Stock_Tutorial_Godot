@@ -41,3 +41,18 @@ func run() -> void:
 		"falling averages report a down trend")
 	var drawdown := SmaIndicators.max_drawdown([100.0, 120.0, 90.0, 110.0])
 	approx(drawdown, -25.0, 0.001, "max drawdown is measured from the peak")
+
+	describe("indicators-session-vwap")
+	var intraday := [
+		{"d": "2026-01-02", "h": 10.0, "l": 7.0, "c": 10.0, "v": 100},
+		{"d": "2026-01-02", "h": 15.0, "l": 12.0, "c": 12.0, "v": 300},
+		{"d": "2026-01-03", "h": 20.0, "l": 20.0, "c": 20.0, "v": 50},
+	]
+	var vwap := SmaIndicators.session_vwap(intraday)
+	approx(vwap[0], 9.0, 0.0001, "first volume-weighted typical price")
+	approx(vwap[1], 12.0, 0.0001, "VWAP weights each typical price by volume")
+	approx(vwap[2], 20.0, 0.0001, "VWAP resets across sessions")
+	describe("candle-anchor-mapping")
+	var anchors := PackedInt64Array([1000, 1060, 1120, 1420])
+	approx(SmaIndicators.candle_anchor_index(anchors, 1120), 2.0, 0.0001, "exact timestamp maps to its candle")
+	approx(SmaIndicators.candle_anchor_index(anchors, 1270), 2.5, 0.0001, "coarser candles interpolate time anchors")

@@ -61,6 +61,7 @@ var started := false
 var paused := true
 var speed := 1
 var selected_ticker := "APLA"
+var chart_drawings: Dictionary = {}
 var settings := {"locale": "zh_CN", "speed": 1, "layout": "beginner", "navMode": "guided",
 	"theme": "pixel", "pixelMigrated": true, "showPixelOffice": true,
 	"chartPixelStepped": true, "fontScale": "comfortable",
@@ -147,6 +148,7 @@ func new_game(seed_value: String = DEFAULT_SEED) -> void:
 	sandbox_mode = false
 	daily_sprint_active = false
 	daily_sprint_code = ""
+	chart_drawings = {}
 	exchange = SmaExchange.new(seed_value, START_CASH)
 	academy = SmaAcademy.create_state()
 	history = SmaHistoryService.new()
@@ -2432,6 +2434,18 @@ func select_ticker(ticker: String) -> void:
 		state_changed.emit("selection")
 
 
+func chart_drawings_for(ticker: String) -> Dictionary:
+	return chart_drawings.get(ticker, {})
+
+
+func set_chart_drawings(ticker: String, lines: Array, trends: Array) -> void:
+	if lines.is_empty() and trends.is_empty():
+		chart_drawings.erase(ticker)
+	else:
+		chart_drawings[ticker] = {"hlines": lines.duplicate(), "trendlines": trends.duplicate(true)}
+	save_game(false)
+
+
 func chart_timeframe() -> String:
 	var value := String(settings.get("chartTimeframe", "1m"))
 	return value if SmaMinuteSeries.CHART_TIMEFRAMES.has(value) else "1m"
@@ -2981,6 +2995,7 @@ func start_sandbox(cash: float, seed_value: String, difficulty: String) -> Dicti
 	black_friday = {}
 	black_friday_active = false
 	scenario_drill_active = false
+	chart_drawings = {}
 	exchange = SmaExchange.new(safe_seed, safe_cash, commission)
 	academy = SmaAcademy.create_state()
 	history = SmaHistoryService.new()
@@ -3248,6 +3263,7 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	history = loaded["history"]
 	narrative = loaded["narrative"]
 	_connect_narrative()
+	chart_drawings = loaded.get("chartDrawings", {})
 	var saved_settings: Dictionary = loaded["settings"]
 	for key in saved_settings.keys():
 		settings[key] = saved_settings[key]

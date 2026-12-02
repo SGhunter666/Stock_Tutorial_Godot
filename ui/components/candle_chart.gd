@@ -8,7 +8,7 @@ extends Control
 signal visible_count_changed(count: int)
 signal pan_changed(panned: bool)
 signal chart_price_action(price: float, action: String)
-signal user_lines_changed(lines: Array)
+signal user_drawings_changed(hlines: Array, trendlines: Array)
 signal order_reprice_requested(order_id: String, new_price: float)
 signal order_cancel_requested(order_id: String)
 
@@ -30,6 +30,9 @@ var pixel_stepped := true
 var subpane_mode := "volume"
 var tool_mode := "pan"
 var user_hlines: Array = []
+var user_trendlines: Array = []
+var show_vwap := false
+var _trend_start: Dictionary = {}
 var trade_markers: Array = []
 var price_lines: Array = []
 var comparison_label := ""
@@ -113,6 +116,7 @@ func set_candles(next_candles: Array, next_timeframe: String = "1m",
 	timeframe = next_timeframe
 	title_text = next_title
 	if tf_changed:
+		_trend_start.clear()
 		_set_pan(0)
 	else:
 		_clamp_pan()
@@ -192,16 +196,20 @@ func set_subpane_mode(mode: String) -> void:
 
 
 func set_tool_mode(mode: String) -> void:
-	var clean := mode if mode in ["pan", "hline", "ruler"] else "pan"
+	var clean := mode if mode in ["pan", "hline", "trendline", "ruler"] else "pan"
 	tool_mode = clean
+	if clean != "trendline":
+		_trend_start.clear()
 	if clean != "ruler":
 		_ruler_dragging = false
 		_ruler_active = false
 	queue_redraw()
 
 
-func set_user_hlines(lines: Array) -> void:
+func set_user_drawings(lines: Array, trends: Array) -> void:
 	user_hlines = lines.duplicate()
+	user_trendlines = trends.duplicate(true)
+	_trend_start.clear()
 	queue_redraw()
 
 
@@ -210,15 +218,47 @@ func add_user_hline(price: float) -> void:
 	user_hlines.append(p)
 	if user_hlines.size() > 8:
 		user_hlines = user_hlines.slice(user_hlines.size() - 8)
-	user_lines_changed.emit(user_hlines.duplicate())
+	_emit_drawings()
 	queue_redraw()
 
 
-func clear_user_hlines() -> void:
+func clear_user_drawings() -> void:
 	user_hlines.clear()
+	user_trendlines.clear()
+	_trend_start.clear()
 	_ruler_active = false
 	_ruler_dragging = false
-	user_lines_changed.emit([])
+	_emit_drawings()
+	queue_redraw()
+
+
+func _emit_drawings() -> void:
+	user_drawings_changed.emit(user_hlines.duplicate(), user_trendlines.duplicate(true))
+
+
+func _select_trend_anchor(point: Vector2) -> void:
+	if _visible.is_empty() or _slot <= 0.0:
+		return
+	var index := clampi(floori((point.x - _left) / _slot), 0, _visible.size() - 1)
+	var anchor := SmaIndicators.candle_anchor(_visible[index])
+	var price := SmaFormat.round_to(maxf(0.01, _price_from_y(point.y)), 4)
+	if _trend_start.is_empty() or _trend_start["d1"] == anchor:
+		_trend_start = {"d1": anchor, "p1": price}
+		queue_redraw()
+		return
+	var line := _trend_start
+	line["d2"] = anchor
+	line["p2"] = price
+	user_trendlines.append(line)
+	if user_trendlines.size() > 6:
+		user_trendlines.pop_front()
+	_trend_start = {}
+	_emit_drawings()
+	queue_redraw()
+
+
+func set_vwap(enabled: bool) -> void:
+	show_vwap = enabled
 	queue_redraw()
 
 
@@ -452,6 +492,9 @@ func _draw() -> void:
 	_draw_price_lines()
 	_draw_rr_zone()
 	_draw_user_hlines()
+	_draw_trendlines()
+	if show_vwap and timeframe in ["1m", "5m", "15m"]:
+		_draw_vwap()
 	_draw_ruler(start)
 	_draw_trade_markers(start)
 	_draw_last_price()
@@ -692,6 +735,57 @@ func _draw_user_hlines() -> void:
 	for raw_p in user_hlines:
 		var price := float(raw_p)
 		_draw_dashed_line(price, Color("#f472b6"), "S/R", false)
+
+
+func _draw_vwap() -> void:
+	var vwap := SmaIndicators.session_vwap(candles)
+	var tint := Color("#f3bb56")
+	for i in range(1, _visible.size()):
+		var index := _visible_start + i
+		if _visible[i]["d"] != _visible[i - 1]["d"] or is_nan(vwap[index]) or is_nan(vwap[index - 1]):
+			continue
+		var left := Vector2(_left + (i - 0.5) * _slot, _price_y(vwap[index - 1]))
+		var right := Vector2(_left + (i + 0.5) * _slot, _price_y(vwap[index]))
+		_draw_clipped_price_segment(left, right, tint)
+
+
+func _draw_trendlines() -> void:
+	if (user_trendlines.is_empty() and _trend_start.is_empty()) or candles.size() < 2:
+		return
+	var anchors := PackedInt64Array()
+	for bar: Dictionary in candles:
+		anchors.append(Time.get_unix_time_from_datetime_string(SmaIndicators.candle_anchor(bar)))
+	var tint := Color("#ec9ddd")
+	for line: Dictionary in user_trendlines:
+		_draw_clipped_price_segment(_trend_point(anchors, line["d1"], line["p1"]),
+			_trend_point(anchors, line["d2"], line["p2"]), tint)
+	if not _trend_start.is_empty():
+		var point := _trend_point(anchors, _trend_start["d1"], _trend_start["p1"])
+		if _in_price_plot(point):
+			draw_rect(Rect2(point - Vector2(2, 2), Vector2(5, 5)), tint)
+
+
+func _trend_point(anchors: PackedInt64Array, stamp: String, price: float) -> Vector2:
+	var index := SmaIndicators.candle_anchor_index(anchors, Time.get_unix_time_from_datetime_string(stamp))
+	return Vector2(_left + (index - _visible_start + 0.5) * _slot, _price_y(price))
+
+
+func _draw_clipped_price_segment(from: Vector2, to: Vector2, tint: Color) -> void:
+	var rect := Rect2(_left, _top, _right - _left, _price_bottom - _top)
+	var points: Array[Vector2] = []
+	if rect.has_point(from):
+		points.append(from)
+	if rect.has_point(to):
+		points.append(to)
+	var corners := [rect.position, Vector2(rect.end.x, rect.position.y), rect.end, Vector2(rect.position.x, rect.end.y)]
+	for i in 4:
+		if points.size() >= 2:
+			break
+		var hit: Variant = Geometry2D.segment_intersects_segment(from, to, corners[i], corners[(i + 1) % 4])
+		if hit is Vector2 and (points.is_empty() or not points[0].is_equal_approx(hit)):
+			points.append(hit)
+	if points.size() == 2:
+		draw_line(points[0], points[1], tint, 1.5)
 
 
 func _draw_ruler(start: int) -> void:
@@ -1307,6 +1401,8 @@ func _gui_input(event: InputEvent) -> void:
 					_drag_order_origin = event.position
 					_drag_order_original_price = float(order["price"])
 					_drag_order_preview = _drag_order_original_price
+				elif tool_mode == "trendline" and _in_price_plot(event.position):
+					_select_trend_anchor(event.position)
 				elif tool_mode == "hline" and event.position.y >= _top and event.position.y <= _price_bottom \
 						and event.position.x >= _left and event.position.x <= _right:
 					add_user_hline(_price_from_y(event.position.y))
@@ -1356,6 +1452,8 @@ func _screen_touch(event: InputEventScreenTouch) -> void:
 			_update_hover(event.position)
 			if tool_mode == "hline" and _in_price_plot(event.position):
 				add_user_hline(_price_from_y(event.position.y))
+			elif tool_mode == "trendline" and _in_price_plot(event.position):
+				_select_trend_anchor(event.position)
 		_touch_points.erase(event.index)
 		_pinch_start = 0.0
 		if _touch_points.size() == 1:
@@ -1471,8 +1569,8 @@ func _open_context_menu(price: float, order_id: String = "", position_override: 
 	_ctx_menu.add_item(I18n.t("chart.ctx.stopSell", {"price": p_txt}), 2)
 	_ctx_menu.add_separator()
 	_ctx_menu.add_item(I18n.t("chart.ctx.drawHline", {"price": p_txt}), 3)
-	if not user_hlines.is_empty():
-		_ctx_menu.add_item(I18n.t("chart.ctx.clearHlines"), 4)
+	if not user_hlines.is_empty() or not user_trendlines.is_empty():
+		_ctx_menu.add_item(I18n.t("chart.ctx.clearDrawings"), 4)
 	_ctx_menu.position = Vector2i(position_override if position_override.is_finite() else get_global_mouse_position())
 	_ctx_menu.popup()
 
@@ -1488,7 +1586,7 @@ func _on_context_menu_id(id: int) -> void:
 		3:
 			add_user_hline(_ctx_price)
 		4:
-			clear_user_hlines()
+			clear_user_drawings()
 		5:
 			if not _ctx_order_id.is_empty():
 				order_cancel_requested.emit(_ctx_order_id)

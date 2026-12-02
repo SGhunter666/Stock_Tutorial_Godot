@@ -97,3 +97,12 @@ func run() -> void:
 	eq(int(s4["rank"]), 3, "slot 4 summary reads career rank")
 	eq(bool(s4["graduated"]), true, "slot 4 summary detects graduation")
 	SmaSaveService.clear(slot4_path)
+
+	describe("saved-chart-drawings")
+	var line := {"d1": "2026-01-02T09:30:00", "d2": "2026-01-02T09:33:00", "p1": 120.0, "p2": 121.5}
+	var drawings := {"APLA": {"hlines": [100.0], "trendlines": [line]}}
+	eq(SmaSaveCodec.normalize_chart_drawings(JSON.parse_string(JSON.stringify(drawings))), drawings,
+		"preserves both chart drawing types through JSON")
+	eq(SmaSaveCodec.normalize_chart_drawings(null), {}, "old save with no chart drawings is empty")
+	eq(SmaSaveCodec.normalize_chart_drawings({"APLA": {"trendlines": [{"d1": "invalid"}]}}), {},
+		"invalid optional chart drawings are skipped")

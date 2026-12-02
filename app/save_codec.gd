@@ -13,6 +13,7 @@ static func build_payload(host: Node, save_version: int) -> Dictionary:
 		"savedAt": int(Time.get_unix_time_from_system()),
 		"settings": host.settings,
 		"selectedTicker": host.selected_ticker,
+		"chartDrawings": host.chart_drawings,
 		"exchange": host.exchange.to_dict(),
 		"narrative": host.narrative.to_dict() if host.narrative != null else {},
 		"academy": host.academy,
@@ -131,4 +132,49 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		"openingGap": saved_gap,
 		"blackFriday": saved_bf,
 		"settings": saved_settings, "selectedTicker": payload.get("selectedTicker", default_ticker),
+		"chartDrawings": normalize_chart_drawings(payload.get("chartDrawings", {})),
 	}
+
+
+static func normalize_chart_drawings(raw: Variant) -> Dictionary:
+	var result := {}
+	if not raw is Dictionary:
+		return result
+	for ticker: Variant in raw:
+		if not ticker is String or not raw[ticker] is Dictionary:
+			continue
+		var drawings: Dictionary = raw[ticker]
+		var lines: Array = []
+		var trends: Array = []
+		if drawings.get("hlines") is Array:
+			for price: Variant in drawings["hlines"].slice(-8):
+				if _valid_price(price):
+					lines.append(float(price))
+		if drawings.get("trendlines") is Array:
+			for line: Variant in drawings["trendlines"].slice(-6):
+				if not line is Dictionary:
+					continue
+				var first: Variant = line.get("d1")
+				var second: Variant = line.get("d2")
+				if _valid_stamp(first) and _valid_stamp(second) and first != second \
+						and _valid_price(line.get("p1")) and _valid_price(line.get("p2")):
+					trends.append({"d1": first, "d2": second, "p1": float(line["p1"]), "p2": float(line["p2"])})
+		if not lines.is_empty() or not trends.is_empty():
+			result[ticker] = {"hlines": lines, "trendlines": trends}
+	return result
+
+
+static func _valid_price(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)) and float(value) > 0.0
+
+
+static func _valid_stamp(value: Variant) -> bool:
+	if not value is String or value.length() != 19:
+		return false
+	if value[4] != "-" or value[7] != "-" or value[10] != "T" or value[13] != ":" or value[16] != ":":
+		return false
+	for index in [0, 1, 2, 3, 5, 6, 8, 9, 11, 12, 14, 15, 17, 18]:
+		if value.unicode_at(index) < 48 or value.unicode_at(index) > 57:
+			return false
+	return int(value.substr(5, 2)) in range(1, 13) and int(value.substr(8, 2)) in range(1, 32) \
+		and int(value.substr(11, 2)) < 24 and int(value.substr(14, 2)) < 60 and int(value.substr(17, 2)) < 60
