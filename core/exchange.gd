@@ -1586,6 +1586,10 @@ func advance_day() -> void:
 # ---------------------------------------------------------------------------
 
 func equity() -> float:
+	return marked_equity(state)
+
+
+static func marked_equity(state: Dictionary) -> float:
 	var account: Dictionary = state["account"]
 	var value := float(account["cash"])
 	for ticker in account["positions"].keys():
@@ -1594,8 +1598,8 @@ func equity() -> float:
 	for ticker in account["shorts"].keys():
 		var cs: Dictionary = state["companies"].get(ticker, {})
 		value -= int(account["shorts"][ticker]["qty"]) * float(cs.get("last", 0.0))
-	value += SmaOptions.option_value(account, _option_spots(), int(state["dayIndex"]))
-	value += SmaFutures.unrealized_pnl(account, _futures_spots(), int(state["dayIndex"]))
+	value += SmaOptions.option_value(account, _position_spots(state, "options"), int(state["dayIndex"]))
+	value += SmaFutures.unrealized_pnl(account, _position_spots(state, "futures"), int(state["dayIndex"]))
 	var day := int(state["dayIndex"])
 	var macro := SmaMacro.world(day, String(state["seed"]))
 	for position in account.get("bonds", []):
@@ -1619,18 +1623,16 @@ func equity() -> float:
 
 
 func _option_spots() -> Dictionary:
-	var spots := {}
-	for position in state["account"].get("options", []):
-		var ticker := String(position.get("ticker", ""))
-		if ticker == "" or spots.has(ticker):
-			continue
-		spots[ticker] = float(state["companies"].get(ticker, {}).get("last", 0.0))
-	return spots
+	return _position_spots(state, "options")
 
 
 func _futures_spots() -> Dictionary:
+	return _position_spots(state, "futures")
+
+
+static func _position_spots(state: Dictionary, asset: String) -> Dictionary:
 	var spots := {}
-	for position in state["account"].get("futures", []):
+	for position in state["account"].get(asset, []):
 		var ticker := String(position.get("ticker", ""))
 		if ticker == "" or spots.has(ticker):
 			continue
@@ -1640,7 +1642,10 @@ func _futures_spots() -> Dictionary:
 
 func record_equity_snapshot() -> void:
 	var history: Array = state["account"]["equityHistory"]
-	var point := {"day": int(state["dayIndex"]), "equity": equity()}
+	var point := {
+		"day": int(state["dayIndex"]), "equity": equity(),
+		"benchmark": float(state["companies"].get("MKT", {}).get("last", 0.0)),
+	}
 	if not history.is_empty() and int(history[-1]["day"]) == int(point["day"]):
 		history[-1] = point
 	else:

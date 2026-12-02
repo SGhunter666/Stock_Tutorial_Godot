@@ -1211,6 +1211,7 @@ func _ready() -> void:
 	_check_intraday_bot_stop(main, failures)
 	_check_chart_order_actions(main, failures)
 	await _check_market_treemap(main, failures)
+	_check_risk_lab(main, failures)
 	_check_beta23_close_save(failures)
 	_check_legacy_nav_mode(failures)
 
@@ -1226,6 +1227,28 @@ func _ready() -> void:
 		SmaSaveService.clear(Game.save_path)
 		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_risk_lab(main: SmaMain, failures: Array[String]) -> void:
+	main.navigate("portfolio")
+	var screen: SmaPortfolioScreen = main._screens["portfolio"]
+	screen._equity_tabs["benchmark"].pressed.emit()
+	if screen._equity_chart.format_mode != "pct" or screen._equity_chart.overlay_values.size() < 2:
+		failures.append("portfolio MKT tab did not show a normalized overlay")
+	screen._equity_tabs["drawdown"].pressed.emit()
+	if not screen._equity_chart.zero_line or not screen._equity_chart.overlay_values.is_empty():
+		failures.append("portfolio drawdown tab did not show the zero baseline")
+	screen._equity_tabs["equity"].pressed.emit()
+	if screen._equity_chart.zero_line or screen._equity_chart.format_mode != "money":
+		failures.append("portfolio equity tab did not restore monetary navigation")
+	var equity := Game.get_equity()
+	for preset in SmaRiskLab.PRESETS:
+		screen._stress_presets[preset].pressed.emit()
+		for key in screen._stress_controls:
+			if screen._stress_controls[key][0].value != SmaRiskLab.PRESETS[preset].get(key, 0.0):
+				failures.append("stress preset did not apply its shocks: %s" % preset)
+	if screen._stress_result.text.is_empty() or not is_equal_approx(Game.get_equity(), equity):
+		failures.append("stress test omitted the estimate or changed the live account")
 
 
 func _check_market_treemap(main: SmaMain, failures: Array[String]) -> void:

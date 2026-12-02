@@ -4,6 +4,8 @@ class_name SmaPortfolioScreen
 extends SmaScreen
 
 const REFRESH_INTERVAL_MS := 350
+const SECTOR_COLORS := ["#7dd3fc", "#5eead4", "#c4b5fd", "#fbbf24", "#fda4af", "#bef264",
+	"#d8b4fe", "#fdba74", "#93c5fd", "#fb7185", "#86efac"]
 
 var _stat_values: Dictionary = {}
 var _risk_values: Dictionary = {}
@@ -15,6 +17,16 @@ var _diag_biases_box: FlowContainer
 var _diag_comment: Label
 var _equity_chart: SmaLineChart
 var _equity_meta: Label
+var _equity_mode := "equity"
+var _equity_tabs := {}
+var _exposure_labels := {}
+var _sector_segments := {}
+var _sector_legend: Label
+var _stress_controls := {}
+var _stress_presets := {}
+var _stress_result: Label
+var _stress_breakdown: Label
+var _stress_guidance: Label
 var _long_box: VBoxContainer
 var _short_box: VBoxContainer
 var _other_box: VBoxContainer
@@ -69,6 +81,15 @@ func _build() -> void:
 	_equity_meta = SmaKit.caption("")
 	chart_head.add_child(_equity_meta)
 	chart_box.add_child(chart_head)
+	var tabs := SmaKit.flow(6)
+	var tab_group := ButtonGroup.new()
+	for mode in ["equity", "benchmark", "drawdown"]:
+		var button := SmaKit.toggle(I18n.t("portfolio.chart.%s" % mode), tab_group)
+		button.set_pressed_no_signal(mode == _equity_mode)
+		button.pressed.connect(_select_equity_mode.bind(mode))
+		_equity_tabs[mode] = button
+		tabs.add_child(button)
+	chart_box.add_child(tabs)
 	_equity_chart = SmaLineChart.new()
 	_equity_chart.custom_minimum_size = Vector2(320, 140)
 	chart_box.add_child(_equity_chart)
@@ -99,6 +120,8 @@ func _build() -> void:
 	risk_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	risk_box.add_child(risk_note)
 	content.add_child(risk_card)
+	content.add_child(_build_exposure())
+	content.add_child(_build_stress_lab())
 
 	var diag_card := SmaKit.card(12)
 	var diag_root := SmaKit.hbox(14)
@@ -171,6 +194,142 @@ func _build() -> void:
 	content.add_child(fills_card)
 
 
+func _build_exposure() -> Control:
+	var card := SmaKit.card(12)
+	var body := SmaKit.vbox(6)
+	card.add_child(body)
+	body.add_child(SmaKit.label(I18n.t("portfolio.exposureTitle"), 14))
+	var metrics := SmaKit.flow(14)
+	body.add_child(metrics)
+	for key in ["stockLong", "stockShort", "etfValue", "futuresNotional", "optionValue",
+			"netExposure", "leverage", "beta", "delta", "gamma", "theta", "vega"]:
+		var metric := SmaKit.vbox(2)
+		metric.add_child(SmaKit.caption(I18n.t("portfolio.measure.%s" % key)))
+		var value := SmaKit.label("—", 13)
+		metric.add_child(value)
+		_exposure_labels[key] = value
+		metrics.add_child(metric)
+	var stack := SmaKit.hbox(0)
+	stack.custom_minimum_size.y = 12.0
+	body.add_child(stack)
+	var sectors := SmaCompanyCatalog.sectors()
+	for index in sectors.size():
+		var segment := ColorRect.new()
+		segment.color = Color(SECTOR_COLORS[index % SECTOR_COLORS.size()])
+		segment.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		segment.mouse_filter = Control.MOUSE_FILTER_STOP
+		stack.add_child(segment)
+		_sector_segments[sectors[index]] = segment
+	_sector_legend = SmaKit.muted("", 10)
+	_sector_legend.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(_sector_legend)
+	return card
+
+
+func _build_stress_lab() -> Control:
+	var card := SmaKit.card(12)
+	var body := SmaKit.vbox(6)
+	card.add_child(body)
+	body.add_child(SmaKit.label(I18n.t("portfolio.stressTitle"), 14))
+	var presets := SmaKit.flow(6)
+	for preset in SmaRiskLab.PRESETS:
+		var button := SmaKit.button(I18n.t("portfolio.stress.%s" % preset), _apply_stress_preset.bind(preset))
+		_stress_presets[preset] = button
+		presets.add_child(button)
+	body.add_child(presets)
+	for spec in [["marketPct", -40.0, 40.0], ["techExtraPct", -50.0, 50.0],
+			["rateBps", -300.0, 300.0], ["ivPct", -90.0, 100.0]]:
+		var key: String = spec[0]
+		var row := SmaKit.hbox(6)
+		var field := SmaKit.caption(I18n.t("portfolio.shock.%s" % key))
+		field.custom_minimum_size.x = 132
+		row.add_child(field)
+		var slider := HSlider.new()
+		slider.min_value = spec[1]
+		slider.max_value = spec[2]
+		slider.step = 1.0
+		slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		slider.accessibility_name = field.text
+		row.add_child(slider)
+		var number := SmaKit.caption("0")
+		number.custom_minimum_size.x = 48
+		row.add_child(number)
+		body.add_child(row)
+		_stress_controls[key] = [slider, number]
+		slider.value_changed.connect(func(_value: float): _update_stress_lab())
+	_stress_result = SmaKit.label("", 13)
+	_stress_breakdown = SmaKit.muted("", 11)
+	_stress_guidance = SmaKit.muted("", 11)
+	for line in [_stress_result, _stress_breakdown, _stress_guidance]:
+		line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(line)
+	var shortcuts := SmaKit.flow(6)
+	shortcuts.add_child(SmaKit.button(I18n.t("portfolio.hedgeOptions"), _open_hedge_desk.bind("options")))
+	shortcuts.add_child(SmaKit.button(I18n.t("portfolio.hedgeFutures"), _open_hedge_desk.bind("futures")))
+	body.add_child(shortcuts)
+	return card
+
+
+func _open_hedge_desk(screen: String) -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main != null:
+		main.open_ticker("MKT", screen)
+
+
+func _apply_stress_preset(preset: String) -> void:
+	for key in _stress_controls:
+		_stress_controls[key][0].set_value_no_signal(SmaRiskLab.PRESETS[preset].get(key, 0.0))
+	_update_stress_lab()
+
+
+func _update_stress_lab() -> void:
+	if game == null or game.exchange == null or _stress_result == null:
+		return
+	var shock := {}
+	for key in _stress_controls:
+		var value: float = _stress_controls[key][0].value
+		shock[key] = value
+		_stress_controls[key][1].text = SmaFormat.num(value, 0) if key == "rateBps" else SmaFormat.pct(value, 0)
+	var estimate := SmaRiskLab.stress_test(game.exchange.state, shock)
+	_stress_result.text = I18n.t("portfolio.stressResult", {
+		"equity": SmaFormat.money(estimate["projectedEquity"]),
+		"pnl": SmaFormat.signed_money(estimate["pnl"]),
+		"cushion": SmaFormat.signed_money(estimate["maintenanceExcess"]),
+	})
+	var items: Array[String] = []
+	for key in estimate["assetPnl"]:
+		var pnl: float = estimate["assetPnl"][key]
+		if absf(pnl) >= 0.01:
+			items.append("%s %s" % [I18n.t("portfolio.stressAsset.%s" % key), SmaFormat.signed_money(pnl)])
+	for sector in estimate["sectorPnl"]:
+		var pnl: float = estimate["sectorPnl"][sector]
+		if absf(pnl) >= 0.01:
+			items.append("%s %s" % [SmaKit.sector_label(sector), SmaFormat.signed_money(pnl)])
+	_stress_breakdown.text = " · ".join(items)
+	_stress_breakdown.visible = not items.is_empty()
+	_stress_guidance.text = I18n.t(estimate["guidanceKey"])
+	_stress_result.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE \
+		if estimate["triggersMarginCall"] else SmaUiTheme.TEXT)
+
+
+func _update_exposure() -> void:
+	var stats := SmaRiskLab.portfolio_exposure(game.exchange.state)
+	for key in _exposure_labels:
+		var value: float = stats[key]
+		var dollars: bool = key in ["stockLong", "stockShort", "etfValue", "futuresNotional", "optionValue", "netExposure"]
+		_exposure_labels[key].text = SmaFormat.money(value) if dollars else SmaFormat.num(value, 2)
+	var labels: Array[String] = []
+	for row: Dictionary in stats["sectorWeights"]:
+		var segment: ColorRect = _sector_segments[row["sector"]]
+		var fraction: float = row["weight"]
+		segment.visible = fraction > 0.0
+		if segment.visible:
+			segment.size_flags_stretch_ratio = fraction
+			segment.tooltip_text = "%s %s" % [SmaKit.sector_label(row["sector"]), SmaFormat.pct_plain(fraction * 100.0, 1)]
+			labels.append(segment.tooltip_text)
+	_sector_legend.text = " · ".join(labels) if not labels.is_empty() else I18n.t("portfolio.noSectorExposure")
+
+
 func _table_section(title_key: String, columns: Array, ratios: Array, expand: bool) -> Dictionary:
 	var card := SmaKit.card(10)
 	var box := SmaKit.vbox(4)
@@ -201,6 +360,8 @@ func refresh(reason: String = "") -> void:
 	_update_stats()
 	_update_equity_curve()
 	_update_risk()
+	_update_exposure()
+	_update_stress_lab()
 	_update_diagnostics()
 	_update_long()
 	_update_short()
@@ -239,18 +400,52 @@ func _update_stats() -> void:
 		_status_label.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 
 
+func _select_equity_mode(mode: String) -> void:
+	_equity_mode = mode
+	_update_equity_curve()
+
+
 func _update_equity_curve() -> void:
 	if _equity_chart == null:
 		return
 	var account: Dictionary = game.exchange.state["account"]
 	var history: Array = account.get("equityHistory", [])
+	var current_equity: float = game.get_equity()
+	var today: int = game.get_day()
+	var first_day := int(history.front().get("day", 0)) if not history.is_empty() else today
+	_equity_chart.set_overlay_series([], SmaUiTheme.GOLD)
+	_equity_chart.set_zero_line(_equity_mode != "equity")
+	if _equity_mode != "equity":
+		var series := history.duplicate()
+		series.append({"day": today, "equity": current_equity,
+			"benchmark": float(game.exchange.state["companies"].get("MKT", {}).get("last", 0.0))})
+		var result := SmaRiskLab.benchmark_series(series)
+		if _equity_mode == "drawdown":
+			_equity_chart.set_series(result["drawdownPct"], Color("#fb7185"), "pct",
+				SmaCalendar.iso_date(first_day), SmaCalendar.iso_date(today))
+			_equity_meta.text = I18n.t("portfolio.drawdownReadout", {
+				"current": SmaFormat.pct(result["currentDrawdownPct"], 2),
+				"max": SmaFormat.pct(result["maxDrawdownPct"], 2),
+			})
+		elif result["benchmarkPct"].is_empty():
+			_equity_chart.set_series([])
+			_equity_meta.text = I18n.t("portfolio.benchmarkPending")
+		else:
+			var start := int(series[result["compareStart"]]["day"])
+			_equity_chart.set_series(result["equityPct"], SmaUiTheme.ACCENT, "pct",
+				SmaCalendar.iso_date(start), SmaCalendar.iso_date(today))
+			_equity_chart.set_overlay_series(result["benchmarkPct"], SmaUiTheme.GOLD, "MKT")
+			_equity_meta.text = I18n.t("portfolio.benchmarkReadout", {
+				"alpha": SmaFormat.pct(result["alphaPct"], 2),
+				"sharpe": SmaFormat.num(result["sharpe"], 2) if result["sharpe"] != null else "—",
+			})
+		return
 	var values: Array = []
 	var start_day := 0
 	for point in history:
 		if values.is_empty():
 			start_day = int(point.get("day", 0))
 		values.append(float(point.get("equity", 0.0)))
-	var current_equity: float = game.get_equity()
 	if values.is_empty():
 		values.append(float(account.get("initialCash", current_equity)))
 	values.append(current_equity)
