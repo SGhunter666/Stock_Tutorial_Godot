@@ -190,3 +190,53 @@ static func global_markets(us_level: float, us_change: float, day: int,
 			row["local"] = _round2(local / float(region["period"]))
 		rows.append(row)
 	return rows
+
+
+static func yield_curve_points(economy: Dictionary) -> Dictionary:
+	var policy := float(economy.get("policyRate", 0.0))
+	var two := float(economy.get("yield2", policy))
+	var ten := float(economy.get("yield10", two))
+	var spread := ten - two
+	# The short end shares the 2s10s slope while flattening toward the policy rate.
+	var short_end := (policy + two) * 0.5
+	if spread >= 0.0:
+		short_end = minf(short_end, two)
+	else:
+		short_end = maxf(short_end, two)
+	return {
+		"tenors": ["3M", "1Y", "2Y", "5Y", "10Y", "30Y"],
+		"yields": [short_end, lerpf(short_end, two, 0.5), two, lerpf(two, ten, 0.5), ten, ten + spread * 0.25],
+		"spread2s10s": _round2(spread), "inverted": spread < 0.0,
+	}
+
+
+static func macro_history_series(day: int, seed: String, lookback: int = 120) -> Dictionary:
+	var end := maxi(0, day)
+	var first := maxi(0, end - maxi(0, lookback))
+	var policy_rates: Array[float] = []
+	var inflations: Array[float] = []
+	var yield_tens: Array[float] = []
+	for index in range(first, end + 1):
+		var frame := world(index, seed)
+		policy_rates.append(float(frame["policyRate"]))
+		inflations.append(float(frame["inflation"]))
+		yield_tens.append(float(frame["yield10"]))
+	return {"policyRates": policy_rates, "inflations": inflations, "yield10s": yield_tens,
+		"startDate": SmaCalendar.iso_date(first), "endDate": SmaCalendar.iso_date(end)}
+
+
+static func regime_sector_tilt(economy: Dictionary) -> Array:
+	var growth := float(economy.get("growth", 2.1)) - 2.1
+	var rates := float(economy.get("policyRate", 2.6)) - 2.6
+	var energy := float(economy.get("energy", 0.0))
+	var rows: Array = []
+	for sector: String in SmaCompanyCatalog.sectors():
+		var sensitivity := SmaIndustry.sector_sensitivity(sector)
+		var score := _round2(growth * float(sensitivity["growth"]) 			+ rates * float(sensitivity["rates"]) + energy * float(sensitivity["energy"]))
+		rows.append({"sector": sector, "score": score,
+			"tone": "tailwind" if score > 0.2 else ("headwind" if score < -0.2 else "neutral")})
+	rows.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a["score"] == b["score"]:
+			return String(a["sector"]) < String(b["sector"])
+		return float(a["score"]) > float(b["score"]))
+	return rows

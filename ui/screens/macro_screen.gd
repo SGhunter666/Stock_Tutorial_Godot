@@ -4,6 +4,15 @@ class_name SmaMacroScreen
 extends SmaScreen
 
 var _body: VBoxContainer
+var _mobile_layout := false
+
+
+func set_mobile_layout(enabled: bool) -> void:
+	if enabled == _mobile_layout:
+		return
+	_mobile_layout = enabled
+	if visible:
+		refresh("resize")
 
 
 func _build() -> void:
@@ -27,14 +36,20 @@ func refresh(_reason: String = "") -> void:
 	if not (game.sandbox_mode or SmaAcademy.is_unit_complete(game.academy, "u13") \
 			or int(game.get_day()) >= SmaAcademy.MULTIASSET_UNLOCK_DAY):
 		_render_locked()
+		SmaKit.set_touch_targets(_body, _mobile_layout)
+		SmaKit.set_mobile_wrap(_body, _mobile_layout)
 		return
 	var world: Dictionary = game.macro_snapshot()
 	_render_header(world)
 	_render_stats(world)
+	_render_curves(world)
+	_render_sectors(world)
 	_render_regime(world)
 	_render_calendar()
 	_render_global()
 	_body.add_child(SmaKit.muted(I18n.t("macroPage.note"), 10))
+	SmaKit.set_touch_targets(_body, _mobile_layout)
+	SmaKit.set_mobile_wrap(_body, _mobile_layout)
 
 
 func _render_locked() -> void:
@@ -62,7 +77,7 @@ func _go_to_u13() -> void:
 
 
 func _render_header(world: Dictionary) -> void:
-	var header := SmaKit.hbox(10)
+	var header: BoxContainer = SmaKit.vbox(3) if _mobile_layout else SmaKit.hbox(10)
 	var title_box := SmaKit.vbox(0)
 	title_box.add_child(SmaKit.label(I18n.t("macroPage.title"), 20))
 	var subtitle := SmaKit.muted(I18n.t("macroPage.subtitle"), 12)
@@ -70,7 +85,8 @@ func _render_header(world: Dictionary) -> void:
 	subtitle.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_box.add_child(subtitle)
 	header.add_child(title_box)
-	header.add_child(SmaKit.hspacer())
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.label(I18n.t(SmaMacro.regime_key(
 		String(world.get("regime", "neutral")))), 13, SmaUiTheme.ACCENT))
 	_body.add_child(header)
@@ -91,7 +107,7 @@ func _stat(label_key: String, value: String, sub: String, tone: float = 0.0) -> 
 
 func _render_stats(world: Dictionary) -> void:
 	var grid := GridContainer.new()
-	grid.columns = 3
+	grid.columns = 2 if _mobile_layout else 3
 	grid.add_theme_constant_override("h_separation", 8)
 	grid.add_theme_constant_override("v_separation", 8)
 	var growth := float(world.get("growth", 0.0))
@@ -126,6 +142,62 @@ func _render_stats(world: Dictionary) -> void:
 		SmaFormat.num(credit, 2) + "%", I18n.t("macroPage.creditSub"),
 		-1.0 if credit > 2.0 else 0.0))
 	_body.add_child(grid)
+
+
+func _render_curves(world: Dictionary) -> void:
+	var yield_card := SmaKit.card(10)
+	var yield_box := SmaKit.vbox(6)
+	yield_card.add_child(yield_box)
+	yield_box.add_child(SmaKit.label(I18n.t("macroPage.curveTitle"), 15))
+	var curve := SmaMacro.yield_curve_points(world)
+	var yield_chart := SmaYieldCurveChart.new()
+	yield_chart.set_curve(curve)
+	yield_box.add_child(yield_chart)
+	var curve_note := "macroPage.curveInverted" if bool(curve["inverted"]) else "macroPage.curveNormal"
+	var text := I18n.t(curve_note, {"spread": SmaFormat.num(float(curve["spread2s10s"]) * 100.0, 0)})
+	var note := SmaKit.muted(text, 11)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	yield_box.add_child(note)
+	_body.add_child(yield_card)
+
+	var cycle_card := SmaKit.card(10)
+	var cycle_box := SmaKit.vbox(6)
+	cycle_card.add_child(cycle_box)
+	cycle_box.add_child(SmaKit.label(I18n.t("macroPage.cycleTitle"), 15))
+	cycle_box.add_child(SmaKit.caption(I18n.t("macroPage.cyclePolicyLegend")))
+	var history := SmaMacro.macro_history_series(int(game.get_day()), String(Game.exchange.state["seed"]))
+	var chart := SmaLineChart.new()
+	chart.custom_minimum_size.x = 240
+	chart.set_series(history["policyRates"], SmaUiTheme.ACCENT, "pct", history["startDate"], history["endDate"])
+	chart.set_overlay_series(history["inflations"], SmaUiTheme.GOLD, I18n.t("macroPage.inflation"))
+	cycle_box.add_child(chart)
+	_body.add_child(cycle_card)
+
+
+func _render_sectors(world: Dictionary) -> void:
+	var card := SmaKit.card(10)
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	box.add_child(SmaKit.label(I18n.t("macroPage.sectorTitle"), 15))
+	box.add_child(SmaKit.muted(I18n.t("macroPage.sectorNote"), 11))
+	for row: Dictionary in SmaMacro.regime_sector_tilt(world):
+		var sector: String = row["sector"]
+		var sign := SmaFormat.num(float(row["score"]), 2)
+		if float(row["score"]) > 0.0:
+			sign = "+" + sign
+		var text := "%s   %s   %s" % [SmaKit.sector_label(sector), sign,
+			I18n.t("macroPage.sector." + String(row["tone"]))]
+		box.add_child(SmaKit.button(text, _open_sector.bind(sector)))
+	_body.add_child(card)
+
+
+func _open_sector(sector: String) -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main == null:
+		return
+	main.navigate("market")
+	if main._screens.has("market"):
+		main._screens["market"].select_sector(sector)
 
 
 func _render_regime(world: Dictionary) -> void:

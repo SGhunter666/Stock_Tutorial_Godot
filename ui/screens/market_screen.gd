@@ -423,6 +423,10 @@ func _apply_heat_style(button: Button, average: float) -> void:
 
 
 func _on_heatmap_sector(sector: String) -> void:
+	select_sector(sector)
+
+
+func select_sector(sector: String) -> void:
 	var index := _sector_values.find(sector)
 	if index < 0:
 		return
