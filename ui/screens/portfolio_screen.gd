@@ -461,7 +461,7 @@ func _update_equity_curve() -> void:
 			"benchmark": float(game.exchange.state["companies"].get("MKT", {}).get("last", 0.0))})
 		var result := SmaRiskLab.benchmark_series(series)
 		if _equity_mode == "drawdown":
-			_equity_chart.set_series(result["drawdownPct"], Color("#fb7185"), "pct",
+			_equity_chart.set_series(result["drawdownPct"], SmaUiTheme.CRT_NEGATIVE, "pct",
 				SmaCalendar.iso_date(first_day), SmaCalendar.iso_date(today))
 			_equity_meta.text = I18n.t("portfolio.drawdownReadout", {
 				"current": SmaFormat.pct(result["currentDrawdownPct"], 2),

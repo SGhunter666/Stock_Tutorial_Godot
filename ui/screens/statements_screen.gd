@@ -153,9 +153,9 @@ func _render_financial_chart(history: Array) -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("statements.trend"), 15))
 	var legend := SmaKit.flow(8)
-	for spec in [["exchange.statement.revenue", SmaFinancialChart.SERIES[0]],
-			["exchange.statement.netIncome", SmaFinancialChart.SERIES[1]],
-			["exchange.statement.freeCashFlow", SmaFinancialChart.SERIES[2]],
+	for spec in [["exchange.statement.revenue", SmaFinancialChart.REVENUE],
+			["exchange.statement.netIncome", SmaUiTheme.POSITIVE],
+			["exchange.statement.freeCashFlow", SmaFinancialChart.FREE_CASH_FLOW],
 			["exchange.statement.netMargin", SmaFinancialChart.MARGIN]]:
 		legend.add_child(SmaKit.label(I18n.t(spec[0]), 11, spec[1]))
 	box.add_child(legend)

@@ -43,11 +43,8 @@ func _draw() -> void:
 		high += 0.5
 		low -= 0.5
 	var center_x := roundf(((left + right) * 0.5) / 2.0) * 2.0
-	var pos_col := Color("#4ade80") if SmaUiTheme.color_scheme != "cn" else Color("#f87171")
-	var neg_col := Color("#f87171") if SmaUiTheme.color_scheme != "cn" else Color("#4ade80")
-	if SmaUiTheme.color_scheme == "colorblind":
-		pos_col = Color("#60a5fa")
-		neg_col = Color("#fb923c")
+	var pos_col := SmaUiTheme.CRT_POSITIVE
+	var neg_col := SmaUiTheme.CRT_NEGATIVE
 	var color := pos_col if close_price >= open_price else neg_col
 	var y_high := roundf(_y(high_price, low, high, top, bottom) / 2.0) * 2.0
 	var y_low := roundf(_y(low_price, low, high, top, bottom) / 2.0) * 2.0

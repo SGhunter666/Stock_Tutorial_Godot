@@ -1278,6 +1278,7 @@ func _ready() -> void:
 	await _check_scenario_drill(main, failures)
 	_check_beta23_close_save(failures)
 	_check_legacy_nav_mode(failures)
+	_check_poster_colors(failures)
 
 	if failures.is_empty():
 		print("INTEGRATION OK equity=%.2f day=%d stories=%d" % [
@@ -1617,6 +1618,43 @@ func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:
 		elif not poster.get_pixel(68, 474).is_equal_approx(Color("#f0a1df")):
 			failures.append("historical report PNG omitted its DCA footer")
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(png_path))
+
+
+func _check_poster_colors(failures: Array[String]) -> void:
+	var previous_scheme := SmaUiTheme.color_scheme
+	var previous_theme := SmaUiTheme.mode
+	var png_path := "user://saves/integration_poster_palette.png"
+	Game.set_theme("light")
+	for scheme: String in ["intl", "cn", "colorblind"]:
+		Game.set_color_scheme(scheme)
+		var colors: Array = {
+			"intl": [Color("#4ade80"), Color("#f87171")],
+			"cn": [Color("#f87171"), Color("#4ade80")],
+			"colorblind": [Color("#60a5fa"), Color("#fb923c")],
+		}[scheme]
+		for index in colors.size():
+			var expected: Color = colors[index]
+			var report := {"netReturnPct": 5.0 if index == 0 else -5.0}
+			for history: bool in [false, true]:
+				if history:
+					report["benchmarkCurve"] = {"portfolio": [1.0, 3.0]}
+				if not SmaReportPoster.write_headless_png(report, png_path):
+					failures.append("poster color export failed for " + scheme)
+					continue
+				var image := Image.load_from_file(png_path)
+				var column := 56 if history else 52
+				var matched := false
+				if image != null and not image.is_empty():
+					for y in range(124, 476):
+						if image.get_pixel(column, y).to_rgba32() == expected.to_rgba32():
+							matched = true
+							break
+				if not matched:
+					failures.append("poster PNG used the wrong %s color for %s return %s" % [
+						"curve" if history else "bar", scheme, report["netReturnPct"]])
+	Game.set_color_scheme(previous_scheme)
+	Game.set_theme(previous_theme)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(png_path))
 
 
 func _check_trade_postmortem(main: SmaMain, failures: Array[String]) -> void:

@@ -26,6 +26,8 @@ static var ACCENT_DARK := Color("#0f766e")
 static var GOLD := Color("#fbbf24")
 static var POSITIVE := Color("#4ade80")
 static var NEGATIVE := Color("#f87171")
+static var CRT_POSITIVE := Color("#4ade80")
+static var CRT_NEGATIVE := Color("#f87171")
 static var WARNING := Color("#fbbf24")
 static var INFO := Color("#60a5fa")
 static var mode := "pixel"
@@ -134,14 +136,24 @@ static func _apply_semantic_colors() -> void:
 	var light := mode == "light"
 	match color_scheme:
 		"cn":
-			POSITIVE = Color("#dc2626") if light else Color("#f87171")
-			NEGATIVE = Color("#15803d") if light else Color("#4ade80")
+			CRT_POSITIVE = Color("#f87171")
+			CRT_NEGATIVE = Color("#4ade80")
+			POSITIVE = Color("#dc2626") if light else CRT_POSITIVE
+			NEGATIVE = Color("#15803d") if light else CRT_NEGATIVE
 		"colorblind":
-			POSITIVE = Color("#1d4ed8") if light else Color("#60a5fa")
-			NEGATIVE = Color("#c2410c") if light else Color("#fb923c")
+			CRT_POSITIVE = Color("#60a5fa")
+			CRT_NEGATIVE = Color("#fb923c")
+			POSITIVE = Color("#1d4ed8") if light else CRT_POSITIVE
+			NEGATIVE = Color("#c2410c") if light else CRT_NEGATIVE
 		_:
-			POSITIVE = Color("#15803d") if light else Color("#4ade80")
-			NEGATIVE = Color("#dc2626") if light else Color("#f87171")
+			CRT_POSITIVE = Color("#4ade80")
+			CRT_NEGATIVE = Color("#f87171")
+			POSITIVE = Color("#15803d") if light else CRT_POSITIVE
+			NEGATIVE = Color("#dc2626") if light else CRT_NEGATIVE
+
+
+static func crt_value_color(value: float) -> Color:
+	return CRT_POSITIVE if value >= 0.0 else CRT_NEGATIVE
 
 
 static func _load_pixel_font(res_path: String, sys_fallback: Font) -> Font:

@@ -99,7 +99,7 @@ func _tile_color(change: float) -> Color:
 	if absolute < 0.75:
 		return Color("#26374d")
 	var bucket := 2 if absolute >= 4.0 else (1 if absolute >= 2.25 else 0)
-	return Color("#111c2d").lerp(SmaKit.value_color(change), UP_SHADES[bucket])
+	return Color("#111c2d").lerp(SmaUiTheme.crt_value_color(change), UP_SHADES[bucket])
 
 
 func _draw() -> void:

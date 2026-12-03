@@ -26,7 +26,7 @@ func _draw() -> void:
 	var font := SmaUiTheme.pixel_font_10()
 	var low := float(yields.min()) - 0.15
 	var high := float(yields.max()) + 0.15
-	var tint := Color("#ff858c") if bool(_curve["inverted"]) else Color("#5eead4")
+	var tint := SmaUiTheme.CRT_NEGATIVE if bool(_curve["inverted"]) else Color("#5eead4")
 	var points := PackedVector2Array()
 	var left := 27.0
 	var right := size.x - left

@@ -577,8 +577,8 @@ func _draw_volume(max_volume: float, body_width: float) -> void:
 	var pixel := SmaUiTheme.is_pixel()
 	for index in _visible.size():
 		var bar: Dictionary = _visible[index]
-		var color := SmaUiTheme.POSITIVE if float(bar["c"]) >= float(bar["o"]) \
-			else SmaUiTheme.NEGATIVE
+		var color := SmaUiTheme.CRT_POSITIVE if float(bar["c"]) >= float(bar["o"]) \
+			else SmaUiTheme.CRT_NEGATIVE
 		var volume := float(bar.get("v", 0))
 		var height := (volume / max_volume) * maxf(2.0, _volume_bottom - _volume_top)
 		var x := _left + _slot * (float(index) + 0.5)
@@ -628,7 +628,7 @@ func _draw_macd(start: int, body_width: float) -> void:
 		var h_val := float(_macd_hist[idx])
 		if not is_nan(h_val):
 			var y_h := y_zero - (h_val / max_abs) * ((_volume_bottom - _volume_top) * 0.46)
-			var col := SmaUiTheme.POSITIVE if h_val >= 0.0 else SmaUiTheme.NEGATIVE
+			var col := SmaUiTheme.CRT_POSITIVE if h_val >= 0.0 else SmaUiTheme.CRT_NEGATIVE
 			var w := maxf(2.0, roundf(body_width * 0.72)) if pixel else maxf(1.5, body_width * 0.68)
 			var top_y := minf(y_zero, y_h)
 			var bh := maxf(1.0, absf(y_h - y_zero))
@@ -652,17 +652,17 @@ func _draw_rsi(start: int) -> void:
 	var y70 := lerpf(_volume_bottom, _volume_top, 0.70)
 	var y30 := lerpf(_volume_bottom, _volume_top, 0.30)
 	draw_rect(Rect2(_left, _volume_top, _right - _left, y70 - _volume_top),
-		Color(SmaUiTheme.NEGATIVE.r, SmaUiTheme.NEGATIVE.g, SmaUiTheme.NEGATIVE.b, 0.08))
+		Color(SmaUiTheme.CRT_NEGATIVE.r, SmaUiTheme.CRT_NEGATIVE.g, SmaUiTheme.CRT_NEGATIVE.b, 0.08))
 	draw_rect(Rect2(_left, y30, _right - _left, _volume_bottom - y30),
-		Color(SmaUiTheme.POSITIVE.r, SmaUiTheme.POSITIVE.g, SmaUiTheme.POSITIVE.b, 0.08))
+		Color(SmaUiTheme.CRT_POSITIVE.r, SmaUiTheme.CRT_POSITIVE.g, SmaUiTheme.CRT_POSITIVE.b, 0.08))
 	draw_line(Vector2(_left, roundf(y70)), Vector2(_right, roundf(y70)),
-		Color(SmaUiTheme.NEGATIVE.r, SmaUiTheme.NEGATIVE.g, SmaUiTheme.NEGATIVE.b, 0.55), 1.0)
+		Color(SmaUiTheme.CRT_NEGATIVE.r, SmaUiTheme.CRT_NEGATIVE.g, SmaUiTheme.CRT_NEGATIVE.b, 0.55), 1.0)
 	draw_line(Vector2(_left, roundf(y30)), Vector2(_right, roundf(y30)),
-		Color(SmaUiTheme.POSITIVE.r, SmaUiTheme.POSITIVE.g, SmaUiTheme.POSITIVE.b, 0.55), 1.0)
+		Color(SmaUiTheme.CRT_POSITIVE.r, SmaUiTheme.CRT_POSITIVE.g, SmaUiTheme.CRT_POSITIVE.b, 0.55), 1.0)
 	draw_string(_font, Vector2(_right + 6, y70 + 3), "70",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.NEGATIVE)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.CRT_NEGATIVE)
 	draw_string(_font, Vector2(_right + 6, y30 + 3), "30",
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.POSITIVE)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.CRT_POSITIVE)
 	var pts := PackedVector2Array()
 	for i in _visible.size():
 		var idx := start + i
@@ -702,17 +702,17 @@ func _draw_rr_zone() -> void:
 	var tp_top := minf(y_entry, y_target)
 	var tp_h := maxf(2.0, absf(y_target - y_entry))
 	draw_rect(Rect2(x_start, tp_top, w, tp_h),
-		Color(SmaUiTheme.POSITIVE.r, SmaUiTheme.POSITIVE.g, SmaUiTheme.POSITIVE.b, 0.16))
+		Color(SmaUiTheme.CRT_POSITIVE.r, SmaUiTheme.CRT_POSITIVE.g, SmaUiTheme.CRT_POSITIVE.b, 0.16))
 	draw_line(Vector2(x_start, roundf(y_target)), Vector2(x_end, roundf(y_target)),
-		SmaUiTheme.POSITIVE, 1.5)
+		SmaUiTheme.CRT_POSITIVE, 1.5)
 
 	# Red Stop-Loss risk box
 	var sl_top := minf(y_entry, y_stop)
 	var sl_h := maxf(2.0, absf(y_stop - y_entry))
 	draw_rect(Rect2(x_start, sl_top, w, sl_h),
-		Color(SmaUiTheme.NEGATIVE.r, SmaUiTheme.NEGATIVE.g, SmaUiTheme.NEGATIVE.b, 0.18))
+		Color(SmaUiTheme.CRT_NEGATIVE.r, SmaUiTheme.CRT_NEGATIVE.g, SmaUiTheme.CRT_NEGATIVE.b, 0.18))
 	draw_line(Vector2(x_start, roundf(y_stop)), Vector2(x_end, roundf(y_stop)),
-		SmaUiTheme.NEGATIVE, 1.5)
+		SmaUiTheme.CRT_NEGATIVE, 1.5)
 
 	# Crisp labels on the zone
 	var tp_pct := float(rr_plan.get("targetPct", 0.0))
@@ -720,16 +720,16 @@ func _draw_rr_zone() -> void:
 	var rr := float(rr_plan.get("rrRatio", 0.0))
 	draw_string(_font, Vector2(x_start + 6.0, tp_top + 12.0),
 		"TP %s (+%.1f%%)" % [SmaFormat.money(target), tp_pct],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.POSITIVE)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.CRT_POSITIVE)
 	draw_string(_font, Vector2(x_start + 6.0, sl_top + sl_h - 4.0),
 		"SL %s (-%.1f%%)" % [SmaFormat.money(stop), sl_pct],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.NEGATIVE)
+		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.CRT_NEGATIVE)
 	if rr > 0.0:
 		var badge := "R:R 1 : %.2f" % rr
 		var bw := _font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 10.0
 		var bx := x_end - bw - 4.0
 		var by := clampf(y_entry - 9.0, _top + 4.0, _price_bottom - 18.0)
-		var bcol := SmaUiTheme.POSITIVE if rr >= 2.0 else (SmaUiTheme.GOLD if rr >= 1.2 else SmaUiTheme.WARNING)
+		var bcol := SmaUiTheme.CRT_POSITIVE if rr >= 2.0 else (SmaUiTheme.GOLD if rr >= 1.2 else SmaUiTheme.WARNING)
 		draw_rect(Rect2(roundf(bx), roundf(by), roundf(bw), 16.0), Color(0.05, 0.10, 0.18, 0.94))
 		draw_rect(Rect2(roundf(bx), roundf(by), roundf(bw), 16.0), bcol, false, 1.5)
 		draw_string(_font, Vector2(roundf(bx) + 5.0, roundf(by) + 12.0), badge,
@@ -805,7 +805,7 @@ func _draw_ruler(start: int) -> void:
 	var diff := _ruler_end_price - _ruler_start_price
 	var pct := (diff / maxf(0.01, _ruler_start_price)) * 100.0
 	var bars := absi(_ruler_end_abs - _ruler_start_abs) + 1
-	var col := SmaKit.value_color(diff)
+	var col := SmaUiTheme.crt_value_color(diff)
 	var rect := Rect2(minf(x1, x2), minf(y1, y2), maxf(2.0, absf(x2 - x1)), maxf(2.0, absf(y2 - y1)))
 	draw_rect(rect, Color(col.r, col.g, col.b, 0.16))
 	draw_rect(rect, col, false, 1.5)
@@ -835,7 +835,7 @@ func _draw_candles(body_width: float) -> void:
 		var y_close := _price_y(close_price)
 		var y_high := _price_y(high_price)
 		var y_low := _price_y(low_price)
-		var color := SmaUiTheme.POSITIVE if close_price >= open_price else SmaUiTheme.NEGATIVE
+		var color := SmaUiTheme.CRT_POSITIVE if close_price >= open_price else SmaUiTheme.CRT_NEGATIVE
 		if pixel:
 			x = roundf(x)
 			y_open = roundf(y_open)
@@ -935,7 +935,7 @@ func _draw_vma(start: int, max_volume: float) -> void:
 
 func _draw_cost_lines() -> void:
 	_draw_dashed_line(long_cost, SmaUiTheme.WARNING, I18n.t("chart.costLong"), true)
-	_draw_dashed_line(short_cost, SmaUiTheme.NEGATIVE, I18n.t("chart.costShort"), true)
+	_draw_dashed_line(short_cost, SmaUiTheme.CRT_NEGATIVE, I18n.t("chart.costShort"), true)
 
 
 func _draw_price_lines() -> void:
@@ -1007,7 +1007,7 @@ func _draw_trade_markers(start: int) -> void:
 			continue
 		var bar: Dictionary = _visible[index]
 		var x := _left + _slot * (float(index) + 0.5)
-		var color := SmaUiTheme.POSITIVE if is_buy else SmaUiTheme.NEGATIVE
+		var color := SmaUiTheme.CRT_POSITIVE if is_buy else SmaUiTheme.CRT_NEGATIVE
 		if pixel:
 			var cx := roundf(x / 2.0) * 2.0
 			if is_buy:
@@ -1103,7 +1103,7 @@ func _draw_legend(start: int) -> void:
 	x = _draw_metric(x, y, "V ", SmaFormat.compact(float(bar.get("v", 0))), crt_muted)
 	var open_price := float(bar["o"])
 	var change := (float(bar["c"]) / open_price - 1.0) * 100.0 if open_price > 0.0 else 0.0
-	x = _draw_metric(x, y, "", SmaFormat.pct(change, 2), SmaKit.value_color(change))
+	x = _draw_metric(x, y, "", SmaFormat.pct(change, 2), SmaUiTheme.crt_value_color(change))
 	_draw_ma_legend(abs_index, 48.0)
 	if subpane_mode == "macd" and abs_index < _macd_dif.size():
 		var d_val := float(_macd_dif[abs_index])
@@ -1123,10 +1123,10 @@ func _draw_legend(start: int) -> void:
 		if not is_nan(r_val):
 			if r_val >= 70.0:
 				zone = " · " + I18n.t("chart.rsiOverbought")
-				r_col = SmaUiTheme.NEGATIVE
+				r_col = SmaUiTheme.CRT_NEGATIVE
 			elif r_val <= 30.0:
 				zone = " · " + I18n.t("chart.rsiOversold")
-				r_col = SmaUiTheme.POSITIVE
+				r_col = SmaUiTheme.CRT_POSITIVE
 		draw_string(_font, Vector2(_left, _volume_top - 4),
 			"RSI(14) %s%s" % ["—" if is_nan(r_val) else SmaFormat.num(r_val, 1), zone],
 			HORIZONTAL_ALIGNMENT_LEFT, -1, 10, r_col)

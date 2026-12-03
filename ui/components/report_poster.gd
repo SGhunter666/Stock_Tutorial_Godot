@@ -65,7 +65,7 @@ static func write_headless_png(report: Dictionary, target_path: String) -> bool:
 	img.fill_rect(Rect2i(w - 6, 0, 6, h), Color("#b45309"))
 	img.fill_rect(Rect2i(24, 96, w - 48, h - 136), Color("#060d18"))
 	var ret := float(report.get("netReturnPct", 0.0))
-	var bar_col := Color("#4ade80") if ret >= 0.0 else Color("#f87171")
+	var bar_col := SmaUiTheme.crt_value_color(ret)
 	if report.has("benchmarkCurve"):
 		_draw_history_export(img, report["benchmarkCurve"], bar_col, report.get("dcaCurve", {}),
 			float(report.get("dcaAlphaPct", 0.0)))
@@ -185,11 +185,13 @@ func _build_poster_card() -> PanelContainer:
 	head.add_child(SmaKit.hspacer())
 	var is_daily := not daily_data.is_empty()
 	var is_history := not _history_data.is_empty()
+	var ret_val := float(daily_data.get("returnPct", report_data.get("netReturnPct", 0.0)))
+	var ret_col := SmaUiTheme.crt_value_color(ret_val)
 	var seed_str := String(daily_data.get("seed", ""))
 	if seed_str == "" and game != null and game.exchange != null:
 		seed_str = String(game.exchange.state.get("seed", "academy-2026"))
 	var seed_pill := SmaKit.label(String(_history_data["badge"]) if is_history else "SEED · %s" % seed_str,
-		11, Color("#5eead4"))
+		11, ret_col if is_history else Color("#5eead4"))
 	head.add_child(seed_pill)
 	root.add_child(head)
 
@@ -268,7 +270,6 @@ func _build_poster_card() -> PanelContainer:
 	right_col.add_child(SmaKit.label(sub_line, 12, Color("#93c5fd")))
 
 	var eq_val := float(daily_data.get("equity", report_data.get("equity", 100000.0)))
-	var ret_val := float(daily_data.get("returnPct", report_data.get("netReturnPct", 0.0)))
 	var dd_val := float(daily_data.get("maxDrawdownPct", report_data.get("maxDrawdownPct", 0.0)))
 	var tr_cnt := int(daily_data.get("trades", report_data.get("totalTrades", 0)))
 	var fourth_title := I18n.t("poster.scoreLabel") if is_daily else I18n.t("story.report.honors")
@@ -282,23 +283,20 @@ func _build_poster_card() -> PanelContainer:
 		fourth_title = I18n.t("history.survivalGrade")
 		fourth_val = _history_data["survivalGrade"]
 
-	var pos_c := Color("#4ade80") if SmaUiTheme.color_scheme != "cn" else Color("#f87171")
-	var neg_c := Color("#f87171") if SmaUiTheme.color_scheme != "cn" else Color("#4ade80")
-	var ret_col := pos_c if ret_val >= 0.0 else neg_c
-
 	var m_grid := GridContainer.new()
 	m_grid.columns = 4
 	m_grid.add_theme_constant_override("h_separation", 8)
 	for m in [
 		[I18n.t("story.report.equity"), "%s (%s)" % [SmaFormat.money(eq_val), SmaFormat.pct(ret_val, 2)], ret_col],
-		[I18n.t("portfolio.maxDrawdown"), SmaFormat.pct_plain(dd_val, 2), Color("#fbbf24") if dd_val > 8.0 else pos_c],
+		[I18n.t("portfolio.maxDrawdown"), SmaFormat.pct_plain(dd_val, 2),
+			SmaUiTheme.CRT_NEGATIVE if dd_val > 0.0 else SmaUiTheme.CRT_POSITIVE],
 		[I18n.t("dashboard.winRate"), "%s · %d" % [SmaFormat.pct_plain(float(report_data.get("winRatePct", 0.0)), 1), tr_cnt], Color("#5eead4")],
 		[fourth_title, fourth_val, Color("#fef08a")],
 	]:
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cell.add_theme_stylebox_override("panel",
-			SmaPixelArt.readout_box(Color("#070e1b"), Color("#3b5d8a"), 8, 6))
+			SmaPixelArt.readout_box(Color("#070e1b"), ret_col if m_grid.get_child_count() == 0 else Color("#3b5d8a"), 8, 6))
 		var cb := SmaKit.vbox(2)
 		cell.add_child(cb)
 		cb.add_child(SmaKit.label(String(m[0]), 10, Color("#88a8cc")))

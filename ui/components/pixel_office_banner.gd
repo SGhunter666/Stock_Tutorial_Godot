@@ -567,8 +567,8 @@ func _draw_monitor(gx: int, gy: int, gw: int, gh: int, alert: bool, seed_off: in
 	_px(gx + 1, gy + 1, gw - 2, gh - 2, Color("#334155"))
 	_px(gx + 2, gy + 2, gw - 4, gh - 4, Color("#061310") if not alert else Color("#24080d"))
 	# Mini candlestick chart inside monitor
-	var up_col := Color("#4ade80") if not alert else Color("#f87171")
-	var dn_col := Color("#f87171")
+	var up_col := SmaUiTheme.CRT_POSITIVE
+	var dn_col := SmaUiTheme.CRT_NEGATIVE
 	var cols := maxi(2, gw - 5)
 	for ci in cols:
 		if ci % 2 == 1:

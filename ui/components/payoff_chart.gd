@@ -30,11 +30,8 @@ func _draw() -> void:
 		return
 	var font := SmaUiTheme.pixel_font_10()
 	var axis_col := Color("#88a8cc")
-	var pos_col := Color("#4ade80") if SmaUiTheme.color_scheme != "cn" else Color("#f87171")
-	var neg_col := Color("#f87171") if SmaUiTheme.color_scheme != "cn" else Color("#4ade80")
-	if SmaUiTheme.color_scheme == "colorblind":
-		pos_col = Color("#60a5fa")
-		neg_col = Color("#fb923c")
+	var pos_col := SmaUiTheme.CRT_POSITIVE
+	var neg_col := SmaUiTheme.CRT_NEGATIVE
 	var left := 66.0
 	var right := size.x - 16.0
 	var top := 14.0

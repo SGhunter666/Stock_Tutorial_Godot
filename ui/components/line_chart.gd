@@ -164,7 +164,8 @@ func _draw() -> void:
 		var v := float(plot_values[int(round(t_idx))])
 		var cy := roundf((bottom - (v - low) / (high - low) * (bottom - top)) / 2.0) * 2.0
 		if zero_line and v < 0.0:
-			draw_rect(Rect2(cx, origin, b_px, maxf(0.0, cy - origin)), Color("#69333e"))
+			draw_rect(Rect2(cx, origin, b_px, maxf(0.0, cy - origin)),
+				SmaUiTheme.CRT_BG.lerp(SmaUiTheme.CRT_NEGATIVE, 0.38))
 			continue
 		var gy_cur := cy + 2.0
 		var row_i := 0

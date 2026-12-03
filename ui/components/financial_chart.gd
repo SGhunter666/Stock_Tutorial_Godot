@@ -2,7 +2,8 @@
 class_name SmaFinancialChart
 extends Control
 
-const SERIES := [Color("#61b8ed"), Color("#5eead4"), Color("#b2a4ff")]
+const REVENUE := Color("#5eead4")
+const FREE_CASH_FLOW := Color("#b2a4ff")
 const MARGIN := Color("#fbbf24")
 
 var _history: Array = []
@@ -63,11 +64,11 @@ func _draw() -> void:
 		var x := plot.position.x + (i + 0.5) * slot
 		if i == _selected:
 			draw_rect(Rect2(x - slot * 0.5, plot.position.y, slot, plot.size.y), Color("#1f4462"), false)
+		var series := [REVENUE, SmaUiTheme.crt_value_color(amounts[i].y), FREE_CASH_FLOW]
 		for j in 3:
 			var amount: float = amounts[i][j]
 			var y := lerpf(plot.end.y, plot.position.y, inverse_lerp(low, high, amount))
-			var tint: Color = Color("#f07983") if j == 1 and amount < 0.0 else SERIES[j]
-			draw_rect(Rect2(x + (j - 1.5) * width, minf(y, zero), width - 1.0, absf(y - zero)), tint)
+			draw_rect(Rect2(x + (j - 1.5) * width, minf(y, zero), width - 1.0, absf(y - zero)), series[j])
 		nodes.append(Vector2(x, lerpf(plot.end.y, plot.position.y, inverse_lerp(margin_low, margin_high, margins[i]))))
 		var label := String(_history[i]["periodLabel"])
 		if slot < 44:
