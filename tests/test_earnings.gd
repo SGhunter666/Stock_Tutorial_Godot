@@ -178,3 +178,7 @@ func run() -> void:
 	var cheap := SmaEarnings.implied_move_pct({"ticker": "APLA", "volatility": 0.05}, 0)
 	eq(rich["pricing"], "rich", "high straddle premium is rich")
 	eq(cheap["pricing"], "cheap", "low straddle premium is cheap")
+	var week_window := SmaEarnings.implied_move_pct(SmaCompanyCatalog.get_company("APLA"), 5)
+	var far_window := SmaEarnings.implied_move_pct(SmaCompanyCatalog.get_company("APLA"), 45)
+	approx(float(far_window["impliedPct"]), float(week_window["impliedPct"]), 1e-9,
+		"distant earnings schedules stay anchored to the earnings-week straddle window")

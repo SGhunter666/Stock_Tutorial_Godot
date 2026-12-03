@@ -114,3 +114,10 @@ func run() -> void:
 	eq(peer_result["peerCount"], count, "industry comparison includes all companies in the sector")
 	eq(SmaFundamentals.sector_peer_medians("APLA", 70), peer_result, "industry statistics are deterministic")
 	approx(float(peer_result["company"]["roe"]), float(filing["ratios"]["roe"]), 1e-12, "own ratios use the released filing")
+	var older_quarter := int(filing["quarter"]) - 4
+	var older_filing := SmaFundamentals.report("APLA", older_quarter)
+	var older_peers := SmaFundamentals.sector_peer_medians("APLA", 70, older_quarter)
+	approx(float(older_peers["company"]["roe"]), float(older_filing["ratios"]["roe"]), 1e-12,
+		"historical quarter override aligns peer comparison with the selected filing")
+	approx(float(older_peers["company"]["netMargin"]), float(older_filing["ratios"]["netMargin"]), 1e-12,
+		"historical quarter override preserves selected net margin")

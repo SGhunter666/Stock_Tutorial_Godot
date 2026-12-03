@@ -185,7 +185,7 @@ func _render_dupont(report: Dictionary) -> void:
 	var driver := SmaKit.muted(I18n.t("statements.driver." + String(breakdown["driver"])), 11)
 	driver.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(driver)
-	var peers := SmaFundamentals.sector_peer_medians(_ticker, game.get_day())
+	var peers := SmaFundamentals.sector_peer_medians(_ticker, game.get_day(), int(report["quarter"]))
 	if not peers.is_empty():
 		var columns := [1.15, 0.75, 0.9, 0.75]
 		box.add_child(SmaKit.header_row(["statements.peerMetric", "statements.peerCompany",

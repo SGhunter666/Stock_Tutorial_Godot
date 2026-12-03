@@ -458,10 +458,12 @@ static func next_for_ticker(ticker: String, day: int) -> Dictionary:
 	return {}
 
 
-## Normalized ATM straddle cost for an expiry just after the report.
+## Normalized ATM straddle cost over the earnings-week window (up to five
+## trading days into the report plus the release session), keeping distant
+## schedules comparable with historical single-event earnings moves.
 static func implied_move_pct(company: Dictionary, days_to_report: int, day: int = 0,
 		seed_text: String = "sim-exchange-v1") -> Dictionary:
-	var days := maxi(0, days_to_report)
+	var days := mini(maxi(0, days_to_report), 5)
 	var symbol := String(company.get("ticker", company.get("symbol", ""))).to_upper()
 	var volatility := float(company.get("volatility", SmaOptions.annual_volatility(company)))
 	if not is_finite(volatility) or volatility <= 0.0:

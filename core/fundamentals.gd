@@ -451,7 +451,8 @@ static func dupont_breakdown(filing: Dictionary) -> Dictionary:
 		"roe": margin * turnover * multiplier, "driver": driver}
 
 
-static func sector_peer_medians(ticker: String, day: int = 0) -> Dictionary:
+static func sector_peer_medians(ticker: String, day: int = 0,
+		quarter_override: Variant = null) -> Dictionary:
 	var symbol := ticker.to_upper()
 	var company := SmaCompanyCatalog.get_company(symbol)
 	if company.is_empty():
@@ -461,10 +462,14 @@ static func sector_peer_medians(ticker: String, day: int = 0) -> Dictionary:
 	var samples := {}
 	for key in metrics:
 		samples[key] = []
+	var has_override := quarter_override != null
+	var target_quarter := clampi(int(quarter_override), FIRST_QUARTER, MAX_QUARTER) if has_override else 0
 	for peer: String in SmaCompanyCatalog.load_companies():
 		if SmaCompanyCatalog.get_company(peer)["sector"] != company["sector"]:
 			continue
-		var ratios: Dictionary = report(peer, latest_quarter(day, peer))["ratios"]
+		var peer_latest := latest_quarter(day, peer)
+		var peer_quarter := mini(target_quarter, peer_latest) if has_override else peer_latest
+		var ratios: Dictionary = report(peer, peer_quarter)["ratios"]
 		if peer == symbol:
 			for key in metrics:
 				result["company"][key] = ratios[key]
