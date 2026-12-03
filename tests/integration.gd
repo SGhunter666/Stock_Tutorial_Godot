@@ -1271,7 +1271,7 @@ func _ready() -> void:
 	_check_manual_short_isolation(failures)
 	await _check_mobile_trading_desk(main, failures)
 	await _check_bilingual_mobile_details(main, failures)
-	_check_chart_order_actions(main, failures)
+	await _check_chart_order_actions(main, failures)
 	await _check_market_treemap(main, failures)
 	await _check_risk_lab(main, failures)
 	await _check_trade_postmortem(main, failures)
@@ -2068,7 +2068,93 @@ func _check_chart_order_actions(main: SmaMain, failures: Array[String]) -> void:
 		chart._ctx_menu.hide()
 		if order["status"] != "cancelled":
 			failures.append("chart cancel did not remove the working order")
+	await _check_chart_drawing_actions(main._screens["trade"], failures)
 	Game.exit_sandbox()
+
+
+func _check_chart_drawing_actions(trade: SmaTradeScreen, failures: Array[String]) -> void:
+	var chart := trade._chart
+	var bars := Game.exchange.get_candles("APLA", "1D").slice(-20)
+	chart.set_candles(bars, "1D")
+	chart.clear_user_drawings()
+	chart._visible = bars
+	chart._visible_start = 0
+	chart._slot = (chart._right - chart._left) / bars.size()
+	chart.add_user_hline(chart._price_from_y(90.0))
+	chart.add_user_hline(chart._price_from_y(220.0))
+	chart._select_trend_anchor(Vector2(110, 135))
+	chart._select_trend_anchor(Vector2(400, 155))
+	chart._select_trend_anchor(Vector2(110, 170))
+	chart._select_trend_anchor(Vector2(400, 190))
+	var remaining_line: float = chart.user_hlines[1]
+	var remaining_trend: Dictionary = chart.user_trendlines[0]
+	var line_point := Vector2(250, chart._price_y(float(chart.user_hlines[0])) + 4.0)
+	var target: Dictionary = chart.user_trendlines[1]
+	var anchors := chart._trend_anchors()
+	var trend_point := (chart._trend_point(anchors, target["d1"], target["p1"])
+		+ chart._trend_point(anchors, target["d2"], target["p2"])) * 0.5
+	if chart._hit_user_drawing(line_point) != {"kind": "hline", "index": 0} \
+			or chart._hit_user_drawing(trend_point) != {"kind": "trendline", "index": 1} \
+			or not chart._hit_user_drawing(Vector2(chart._right + 1.0, line_point.y)).is_empty():
+		failures.append("chart hit testing did not identify the closest visible drawing")
+
+	var right_click := InputEventMouseButton.new()
+	right_click.button_index = MOUSE_BUTTON_RIGHT
+	right_click.pressed = true
+	right_click.position = line_point
+	chart._gui_input(right_click)
+	var item := chart._ctx_menu.get_item_index(SmaCandleChart.CONTEXT_DELETE_DRAWING)
+	if item < 0 or chart._ctx_menu.get_item_text(item) != I18n.t("chart.ctx.deleteHline"):
+		failures.append("right click did not offer to delete the hit horizontal line")
+	else:
+		chart._ctx_menu.id_pressed.emit(SmaCandleChart.CONTEXT_DELETE_DRAWING)
+	chart._ctx_menu.hide()
+	if Game.chart_drawings_for("APLA").get("hlines") != [remaining_line] or chart.user_trendlines.size() != 2:
+		failures.append("deleting one horizontal line did not persist only that deletion")
+
+	var touch := InputEventScreenTouch.new()
+	touch.pressed = true
+	touch.position = trend_point
+	chart._gui_input(touch)
+	await get_tree().create_timer(0.5).timeout
+	item = chart._ctx_menu.get_item_index(SmaCandleChart.CONTEXT_DELETE_DRAWING)
+	if item < 0 or chart._ctx_menu.get_item_text(item) != I18n.t("chart.ctx.deleteTrendline"):
+		failures.append("long press did not offer to delete the hit trendline")
+	else:
+		chart._ctx_menu.id_pressed.emit(SmaCandleChart.CONTEXT_DELETE_DRAWING)
+	chart._ctx_menu.hide()
+	if Game.chart_drawings_for("APLA").get("trendlines") != [remaining_trend] or chart.user_hlines != [remaining_line]:
+		failures.append("deleting one trendline did not persist only that deletion")
+
+	trade._tool_buttons["trendline"].button_pressed = true
+	chart._select_trend_anchor(Vector2(110, 135))
+	trade._on_side("buy")
+	var key := InputEventKey.new()
+	key.pressed = true
+	key.keycode = KEY_ESCAPE
+	get_viewport().push_input(key)
+	if chart.tool_mode != "pan" or not chart._trend_start.is_empty() \
+			or trade._tool_buttons["trendline"].button_pressed:
+		failures.append("Esc did not cancel the chart tool and clear its active button")
+	key.keycode = KEY_S
+	get_viewport().push_input(key)
+	if trade._side != "sell":
+		failures.append("S did not switch the trade ticket to sell")
+	key.keycode = KEY_B
+	get_viewport().push_input(key)
+	if trade._side != "buy":
+		failures.append("B did not switch the trade ticket to buy")
+	var edit := trade._qty.get_line_edit()
+	edit.grab_focus()
+	key.keycode = KEY_S
+	trade._unhandled_input(key)
+	if not edit.has_focus() or trade._side != "buy":
+		failures.append("the sell shortcut fired while the quantity LineEdit had focus")
+	edit.release_focus()
+	key.alt_pressed = true
+	trade._unhandled_input(key)
+	if trade._side != "buy":
+		failures.append("Alt+S fired the unmodified sell shortcut")
 
 
 func _check_beta23_close_save(failures: Array[String]) -> void:

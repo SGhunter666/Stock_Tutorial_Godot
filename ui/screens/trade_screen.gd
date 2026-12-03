@@ -1403,6 +1403,33 @@ func _on_subpane(mode: String) -> void:
 		_chart.set_subpane_mode(mode)
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not is_visible_in_tree() or _chart == null or game == null or not game.started:
+		return
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or key.ctrl_pressed or key.meta_pressed or key.alt_pressed:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit or focus is SpinBox:
+		return
+	if game.is_fast_forwarding() or (game.narrative != null and game.narrative.is_active()):
+		return
+	match key.keycode:
+		KEY_ESCAPE:
+			if _chart.tool_mode == "pan" and _chart._trend_start.is_empty():
+				return
+			for button: Button in _tool_buttons.values():
+				button.set_pressed_no_signal(false)
+			_chart.set_tool_mode("pan")
+		KEY_B:
+			_on_side("buy")
+		KEY_S:
+			_on_side("sell")
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
 func _on_chart_tool_toggled(pressed: bool, tid: String) -> void:
 	if _chart == null:
 		return

@@ -236,7 +236,7 @@ func _render_shortcuts() -> void:
 	head.add_child(SmaKit.caption(I18n.t("shortcuts.openHint")))
 	box.add_child(head)
 	for key in ["shortcuts.pause", "shortcuts.day", "shortcuts.minute",
-			"shortcuts.speed", "shortcuts.save", "shortcuts.help"]:
+			"shortcuts.speed", "shortcuts.save", "shortcuts.tradeSide", "shortcuts.tradeCancel", "shortcuts.help"]:
 		box.add_child(SmaKit.muted("• " + I18n.t(key), 11))
 	box.add_child(SmaKit.muted(I18n.t("shortcuts.hint"), 10))
 	_body.add_child(card)

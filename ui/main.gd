@@ -1607,6 +1607,8 @@ func _toggle_shortcuts() -> void:
 		I18n.t("shortcuts.minute"),
 		I18n.t("shortcuts.speed"),
 		I18n.t("shortcuts.save"),
+		I18n.t("shortcuts.tradeSide"),
+		I18n.t("shortcuts.tradeCancel"),
 		I18n.t("shortcuts.help"),
 		"",
 		I18n.t("shortcuts.hint"),
