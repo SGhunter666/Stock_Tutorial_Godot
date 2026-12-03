@@ -3,6 +3,8 @@
 class_name SmaReplayScreen
 extends SmaScreen
 
+const RECENT_TRIPS := 8
+
 var _body: VBoxContainer
 var _selected_day := -1
 var _playing := false
@@ -70,6 +72,7 @@ func _refresh_page(_reason: String) -> void:
 	_render_stats(snapshot)
 	_render_chart(snapshot)
 	_render_positions(snapshot)
+	_render_trades()
 	_render_events(snapshot)
 	_body.add_child(SmaKit.muted(I18n.t("replay.note"), 10))
 
@@ -232,6 +235,73 @@ func _render_positions(snapshot: Dictionary) -> void:
 				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
 	_body.add_child(card)
+
+
+func _render_trades() -> void:
+	var state: Dictionary = game.exchange.state
+	var fills: Array = state["account"].get("trades", [])
+	var review := SmaTradePostmortem.round_trips_through_day(fills, _selected_day,
+		state.get("corporateActions", []))
+	var day_fills: Array = review["dayFills"]
+	var trips: Array = review["closedTrips"]
+	var closed := int(review["closedCount"])
+	var win_rate := SmaFormat.pct_plain(100.0 * int(review["winCount"]) / closed, 1) if closed > 0 else "—"
+	var pnl := float(review["realizedPnl"])
+	var card := SmaKit.card(12)
+	card.name = "ReplayTrades"
+	var box := SmaKit.vbox(8)
+	card.add_child(box)
+	box.add_child(SmaKit.label(I18n.t("replay.tradeTitle"), 14))
+	box.add_child(SmaKit.label(I18n.t("replay.tradeSummary", {
+		"fills": day_fills.size(), "closed": closed, "wins": win_rate,
+		"pnl": SmaFormat.signed_money(pnl),
+	}), 11, SmaKit.value_color(pnl)))
+	if fills.size() >= SmaExchange.ACCOUNT_TRADE_LIMIT:
+		box.add_child(SmaKit.muted(I18n.t("replay.tradeRetained"), 10))
+	box.add_child(SmaKit.caption(I18n.t("replay.tradeFills")))
+	if day_fills.is_empty():
+		box.add_child(SmaKit.muted(I18n.t("replay.noFills"), 11))
+	for fill: Dictionary in day_fills:
+		var ticker := String(fill.get("ticker", ""))
+		var side_key: Variant = SmaTradePostmortem.TRADE_ACTIONS.find_key(fill.get("action", ""))
+		var side := String(fill.get("side", "")) if side_key == null else String(side_key)
+		box.add_child(_trade_row(ticker, _selected_day, I18n.t("replay.tradeFill", {
+			"ticker": ticker, "side": I18n.t("trade." + side) if I18n.has_key("trade." + side) else I18n.t("replay.kind.stock"),
+			"qty": SmaFormat.quantity(float(fill.get("qty", 0))), "price": SmaFormat.money(float(fill.get("price", 0.0))),
+		}), SmaUiTheme.TEXT))
+	box.add_child(SmaKit.caption(I18n.t("replay.tradeCloses")))
+	if trips.is_empty():
+		box.add_child(SmaKit.muted(I18n.t("replay.noCloses"), 11))
+	for trip: Dictionary in trips.slice(0, RECENT_TRIPS):
+		var stats := SmaTradePostmortem.analyze(state, trip, 0, 0)
+		var trip_pnl := float(trip["netPnl"])
+		box.add_child(_trade_row(String(trip["ticker"]), int(trip["exitDay"]), I18n.t("replay.tradeTrip", {
+			"ticker": trip["ticker"], "date": stats["exitDate"], "days": trip["holdingDays"],
+			"side": I18n.t("journal.postmortem." + String(trip["direction"])),
+			"pnl": SmaFormat.signed_money(trip_pnl),
+			"mfe": SmaFormat.pct(float(stats["mfePct"]), 2), "mae": SmaFormat.pct(float(stats["maePct"]), 2),
+		}), SmaKit.value_color(trip_pnl)))
+	_body.add_child(card)
+
+
+func _trade_row(ticker: String, day: int, details: String, tone: Color) -> Container:
+	var row := SmaKit.adaptive_stack(_mobile_layout, 6)
+	var label := SmaKit.label(details, 11, tone)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(label)
+	var jump := SmaKit.button(I18n.t("replay.tradeChart"), _open_trade_chart.bind(ticker, day))
+	jump.disabled = ticker.is_empty()
+	row.add_child(jump)
+	return row
+
+
+func _open_trade_chart(ticker: String, day: int) -> void:
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main != null:
+		main.open_ticker(ticker)
+		var trade := main._screens["trade"] as SmaTradeScreen
+		trade.show_replay_session(day)
 
 
 func _render_events(snapshot: Dictionary) -> void:

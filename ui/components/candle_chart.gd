@@ -293,6 +293,17 @@ func reset_pan() -> void:
 	queue_redraw()
 
 
+func pan_to_daily_session(date: String) -> void:
+	for index in range(candles.size() - 1, -1, -1):
+		if String(candles[index]["d"]) > date:
+			continue
+		if index + 1 < visible_count:
+			set_visible_count(index + 1)
+		_set_pan(candles.size() - 1 - index)
+		queue_redraw()
+		return
+
+
 func is_panned() -> bool:
 	return pan_offset > 0
 
@@ -1060,9 +1071,8 @@ func _draw_trade_markers(start: int) -> void:
 		return
 	var pixel := SmaUiTheme.is_pixel()
 	var ink := Color("#04070e")
-	var limit := mini(trade_markers.size(), 80)
-	var from := trade_markers.size() - limit
-	for trade_index in range(from, trade_markers.size()):
+	var shown := 0
+	for trade_index in range(trade_markers.size() - 1, -1, -1):
 		var trade: Dictionary = trade_markers[trade_index]
 		var action := String(trade.get("action", ""))
 		var side := String(trade.get("side", ""))
@@ -1073,6 +1083,7 @@ func _draw_trade_markers(start: int) -> void:
 		var index := _bar_index_for_trade(trade, start)
 		if index < 0 or index >= _visible.size():
 			continue
+		shown += 1
 		var bar: Dictionary = _visible[index]
 		var x := _left + _slot * (float(index) + 0.5)
 		var color := SmaUiTheme.CRT_POSITIVE if is_buy else SmaUiTheme.CRT_NEGATIVE
@@ -1102,6 +1113,8 @@ func _draw_trade_markers(start: int) -> void:
 			var y := _price_y(float(bar["h"])) - 7.0
 			draw_colored_polygon(PackedVector2Array([
 				Vector2(x, y + 7.0), Vector2(x - 4.0, y), Vector2(x + 4.0, y)]), color)
+		if shown == 80:
+			break
 
 
 func _bar_index_for_trade(trade: Dictionary, _start: int) -> int:
@@ -1114,6 +1127,11 @@ func _bar_index_for_trade(trade: Dictionary, _start: int) -> int:
 		return -1
 	var trade_time := String(trade.get("time", ""))
 	if timeframe in ["1D", "1W", "1M"]:
+		if _visible.is_empty():
+			return -1
+		var last: Dictionary = _visible[-1]
+		if date > String(last.get("end", last["d"])):
+			return -1
 		var fallback := -1
 		for index in _visible.size():
 			var bar: Dictionary = _visible[index]
@@ -1139,7 +1157,7 @@ func _bar_index_for_trade(trade: Dictionary, _start: int) -> int:
 
 
 func _draw_last_price() -> void:
-	var last_price := float(candles[-1]["c"])
+	var last_price := float(_visible[-1]["c"])
 	var y := _price_y(last_price)
 	if y >= _top and y <= _price_bottom:
 		var line_col := Color(SmaUiTheme.ACCENT.r, SmaUiTheme.ACCENT.g, SmaUiTheme.ACCENT.b, 0.65)

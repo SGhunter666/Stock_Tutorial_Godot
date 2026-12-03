@@ -24,6 +24,27 @@ func _check_postmortem() -> void:
 	eq(split_trades[0]["qty"], 10, "a split expands eligible lots before matching closes")
 	approx(split_trades[0]["netPnl"], 59.0, 0.001, "splits preserve the entry cost and entry commission")
 
+	var closes := [
+		fills[0],
+		{"ticker": "APLA", "side": "sell", "qty": 2, "price": 97.0, "day": 1},
+		{"ticker": "APLA", "side": "sell", "qty": 3, "price": 110.0, "day": 2},
+		{"ticker": "APLA", "side": "buy", "qty": 1, "price": 500.0, "day": 3},
+	]
+	var no_closes := SmaTradePostmortem.round_trips_through_day(closes, 0)
+	eq(no_closes["dayFills"], [fills[0]], "only fills on the selected day are returned")
+	eq(no_closes["closedTrips"], [], "an open lot is not matched against future closes")
+	var first_close := SmaTradePostmortem.round_trips_through_day(closes, 1)
+	eq(first_close["closedCount"], 1, "future closes do not count in replay")
+	eq(first_close["winCount"], 0, "future wins do not count in replay")
+	approx(first_close["realizedPnl"], -6.4, 0.001, "future proceeds do not enter realized P&L")
+	var last_close := SmaTradePostmortem.round_trips_through_day(closes, 2,
+		[{"type": "split", "ticker": "APLA", "ratio": 2.0, "day": 3}])
+	eq(last_close["dayFills"], [closes[2]], "later fills are excluded")
+	eq(last_close["closedTrips"][0]["exitDay"], 2, "closed lots are sorted by newest exit day")
+	eq(last_close["closedCount"], 2, "both FIFO closing lots count by the second exit")
+	eq(last_close["winCount"], 1, "only profitable matched lots contribute to wins")
+	approx(last_close["realizedPnl"], 23.0, 0.001, "future splits do not alter historical FIFO P&L")
+
 	describe("trade-postmortem window")
 	var bars: Array = []
 	for day in range(13):

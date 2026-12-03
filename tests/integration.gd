@@ -1450,6 +1450,10 @@ func _check_bilingual_mobile_details(main: SmaMain, failures: Array[String]) -> 
 		failures.append("could not start bilingual mobile sandbox")
 		return
 	Game.set_paused(true)
+	var mobile_buy := Game.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 2})
+	var mobile_sell := Game.submit_order({"ticker": "APLA", "side": "sell", "type": "market", "qty": 2})
+	if not mobile_buy.get("ok", false) or not mobile_sell.get("ok", false):
+		failures.append("could not seed both sides for bilingual FIFO replay")
 	var prev_locale: String = I18n.locale
 	var original_size := get_window().size
 	var original_scale := get_window().content_scale_factor
@@ -1470,6 +1474,11 @@ func _check_bilingual_mobile_details(main: SmaMain, failures: Array[String]) -> 
 			if page.is_visible_in_tree() and page.get_child_count() > 0:
 				visited += 1
 			_check_mobile_width(page, main.size.x, locale + " " + id, failures)
+			if id == "replay":
+				var card := page.find_child("ReplayTrades", true, false)
+				var actions := [] if card == null else card.find_children("*", "Button", true, false)
+				if actions.size() < 3 or not actions[0].is_visible_in_tree() or actions[0].size.y < 36.0:
+					failures.append("390 px %s replay omitted a touch target for a fill or FIFO close" % locale)
 		if visited != 30:
 			failures.append("390 px %s visited %d ordinary screens instead of 30" % [locale, visited])
 		main.navigate("trade")
@@ -1698,6 +1707,21 @@ func _check_trade_postmortem(main: SmaMain, failures: Array[String]) -> void:
 	main.open_ticker("MKT")
 	if not trade._compare_toggle.disabled or not trade._chart.comparison_closes.is_empty():
 		failures.append("trading desk compared MKT with itself")
+	main.navigate("replay")
+	var replay: SmaReplayScreen = main._screens["replay"]
+	replay._latest()
+	var card := replay.find_child("ReplayTrades", true, false)
+	var links := [] if card == null else card.find_children("*", "Button", true, false)
+	if links.size() < 3:
+		failures.append("timeline replay did not show both fills and their closed FIFO lot")
+	else:
+		links[-1].pressed.emit()
+		if main._current_screen != "trade" or Game.selected_ticker != "APLA" or trade._chart.timeframe != "1D":
+			failures.append("timeline replay did not open the stock's daily trading chart")
+		trade._chart._visible = trade._chart.candles.slice(-20)
+		var future_marker := {"day": Game.get_day() + 1, "action": "closeLong"}
+		if trade._chart._bar_index_for_trade(future_marker, 0) >= 0:
+			failures.append("a future fill was projected onto the last candle of the replay window")
 	Game.exit_sandbox()
 
 

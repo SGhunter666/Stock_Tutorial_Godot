@@ -5,6 +5,34 @@ const TRADE_ACTIONS := {"buy": "openLong", "sell": "closeLong",
 	"short": "openShort", "cover": "closeShort"}
 
 
+static func round_trips_through_day(trades: Array, max_day: int, corporate_actions: Array = []) -> Dictionary:
+	var through: Array = []
+	var day_fills: Array = []
+	for fill: Dictionary in trades:
+		var day := int(fill.get("day", 0))
+		if day > max_day:
+			continue
+		through.append(fill)
+		if day == max_day:
+			day_fills.append(fill)
+	var trips := build_round_trips(through, corporate_actions)
+	trips.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a["exitDay"] != b["exitDay"]:
+			return int(a["exitDay"]) > int(b["exitDay"])
+		if a["exitIndex"] != b["exitIndex"]:
+			return int(a["exitIndex"]) > int(b["exitIndex"])
+		return int(a["entryIndex"]) < int(b["entryIndex"]))
+	var wins := 0
+	var realized := 0.0
+	for trip: Dictionary in trips:
+		var pnl := float(trip["netPnl"])
+		realized += pnl
+		if pnl > 0.0:
+			wins += 1
+	return {"dayFills": day_fills, "closedTrips": trips, "winCount": wins,
+		"closedCount": trips.size(), "realizedPnl": SmaFormat.round_to(realized, 2)}
+
+
 ## The ledger is chronological. Split events are applied from session open,
 ## before any fills on that day, so both sides match in the same share units.
 static func build_round_trips(trades: Array, corporate_actions: Array = []) -> Array:

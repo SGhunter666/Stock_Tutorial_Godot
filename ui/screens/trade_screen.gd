@@ -1894,6 +1894,12 @@ func _on_timeframe(timeframe: String) -> void:
 	game.set_chart_timeframe(timeframe)
 
 
+func show_replay_session(day: int) -> void:
+	_on_timeframe("1D")
+	_select_mobile_tab("chart")
+	_chart.pan_to_daily_session(SmaCalendar.iso_date(day))
+
+
 func _open_intro_review() -> void:
 	var main := get_tree().get_first_node_in_group("main")
 	if main != null and main.has_method("navigate"):
