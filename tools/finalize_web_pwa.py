@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+from html import escape
 from pathlib import Path
 
 
@@ -57,6 +58,26 @@ def finalize(directory: Path) -> None:
     )
     html = html_path.read_text(encoding="utf-8")
     html = replace_once(html, 'href="index.apple-touch-icon.png"', 'href="index.180x180.png"')
+    html = replace_once(
+        html,
+        '<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">',
+        '<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0, viewport-fit=cover">',
+    )
+    locales = Path(__file__).resolve().parents[1] / "locales"
+    messages = {
+        lang: json.loads((locales / f"{locale}.json").read_text(encoding="utf-8"))["web.loadingFirst"]
+        for lang, locale in [("zh-CN", "zh_CN"), ("en", "en")]
+    }
+    progress = '<progress id="status-progress"></progress>'
+    hints = "".join(f'<span lang="{lang}">{escape(message)}</span>' for lang, message in messages.items())
+    html = replace_once(
+        html, progress, f'{progress}\n\t\t\t<div id="status-loading" role="status">{hints}</div>'
+    )
+    html = replace_once(
+        html,
+        "statusOverlay.style.visibility = 'visible';",
+        "statusOverlay.style.visibility = 'visible';\n\t\tstatusOverlay.dataset.mode = mode;",
+    )
     for required in [*extra_files, "index.html", "index.js", "index.wasm", "index.pck"]:
         if not (directory / required).is_file():
             raise FileNotFoundError(required)

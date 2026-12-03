@@ -1,4 +1,5 @@
 {
+  "web.loadingFirst": "正在加载离线交易终端，首次访问请稍候。",
   "history.statAvailable": "可用现金",
   "history.statCollateral": "空头冻结资金",
   "history.posterDca": "相对定投 {alpha}",

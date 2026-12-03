@@ -1,4 +1,5 @@
 {
+  "web.loadingFirst": "Loading the offline trading terminal. The first visit takes a moment.",
   "history.statAvailable": "Available cash",
   "history.statCollateral": "Locked short collateral",
   "history.posterDca": "vs DCA {alpha}",
