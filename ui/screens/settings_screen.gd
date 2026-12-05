@@ -203,9 +203,22 @@ func _render_audio() -> void:
 		slider.value = float(game.settings.get(key, 0.8))
 		slider.custom_minimum_size.x = 240
 		var value_label := SmaKit.muted("%d%%" % int(round(slider.value * 100.0)), 10)
-		slider.value_changed.connect(func(value):
+		var drag_state := {"dragging": false, "dirty": false}
+		slider.drag_started.connect(func():
+			drag_state["dragging"] = true
+			drag_state["dirty"] = false)
+		slider.value_changed.connect(func(value: float):
 			value_label.text = "%d%%" % int(round(value * 100.0))
-			game.set_audio_volume(key, value))
+			var dragging := bool(drag_state["dragging"])
+			if dragging:
+				drag_state["dirty"] = true
+			game.set_audio_volume(key, value, not dragging))
+		slider.drag_ended.connect(func(changed: bool):
+			var should_save: bool = changed or bool(drag_state["dirty"])
+			drag_state["dragging"] = false
+			drag_state["dirty"] = false
+			if should_save:
+				game.save_preferences([key]))
 		row.add_child(slider)
 		row.add_child(value_label)
 		box.add_child(row)

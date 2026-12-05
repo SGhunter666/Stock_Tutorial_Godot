@@ -1348,9 +1348,26 @@ func return_to_title() -> void:
 	_show_start_overlay()
 
 
-func quit_game() -> void:
-	if not SmaWebIo.is_web() and Game.save_before_exit():
+func quit_game(force: bool = false) -> void:
+	if SmaWebIo.is_web():
+		return
+	if force or Game.save_before_exit():
 		get_tree().quit()
+		return
+	var dialog := ConfirmationDialog.new()
+	dialog.name = "ForceQuitDialog"
+	dialog.title = I18n.t("app.quit")
+	dialog.dialog_text = I18n.t("settings.quitSaveFailed")
+	dialog.ok_button_text = I18n.t("settings.quitAnyway")
+	dialog.get_cancel_button().text = I18n.t("start.cancel")
+	dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialog.confirmed.connect(func():
+		dialog.queue_free()
+		quit_game(true))
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(mini(420, get_window().size.x - 40), 0))
+	dialog.get_cancel_button().grab_focus()
 
 
 func _show_start_overlay() -> void:
@@ -1622,7 +1639,7 @@ func _toggle_shortcuts() -> void:
 	var dialog := AcceptDialog.new()
 	dialog.title = I18n.t("shortcuts.title")
 	dialog.ok_button_text = I18n.t("common.close")
-	dialog.dialog_text = "\n".join([
+	var lines: Array[String] = [
 		I18n.t("shortcuts.pause"),
 		I18n.t("shortcuts.day"),
 		I18n.t("shortcuts.minute"),
@@ -1630,11 +1647,15 @@ func _toggle_shortcuts() -> void:
 		I18n.t("shortcuts.save"),
 		I18n.t("shortcuts.tradeSide"),
 		I18n.t("shortcuts.tradeCancel"),
-		I18n.t("shortcuts.fullscreen") if not SmaWebIo.is_web() else I18n.t("shortcuts.openHint"),
+	]
+	if not SmaWebIo.is_web():
+		lines.append(I18n.t("shortcuts.fullscreen"))
+	lines.append_array([
 		I18n.t("shortcuts.help"),
 		"",
 		I18n.t("shortcuts.hint"),
 	])
+	dialog.dialog_text = "\n".join(lines)
 	dialog.min_size = Vector2i(mini(520, maxi(240, int(_layout_viewport().x) - 40)), 0)
 	dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.confirmed.connect(func(): dialog.queue_free())

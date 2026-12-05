@@ -27,7 +27,7 @@ Trade or study at the Academy to unlock tools for options, futures, and quantita
 | Academy | 32 core units (core + 4 parallel tracks, 85% placement test-out) + 6 branch units = 38 units |
 | Academy stages | 8 |
 | Glossary | 85 terms |
-| Story & Campaigns | 21 stories, 36 triggers, 7 animated PC-98 pixel characters + playable Opening Gap & Black Friday crisis campaigns |
+| Story & Campaigns | 21 stories, 43 triggers, 7 animated PC-98 pixel characters + playable Opening Gap & Black Friday crisis campaigns |
 | Challenges & Daily Sprint | 14 goal-based challenges + **Daily Same-Seed 10-Day Sprint** with risk-adjusted leaderboard |
 | Pixel Office Renovation | Zero-ledger-impact `RP` workshop (8 toggleable pixel props) + 7 hired fund specialist roles stationed live on the trading floor |
 | Achievements & Posters | 30 achievements + 1-click **16-Bit Gold-Rimmed Pixel Diploma / Battle Poster PNG** export |
@@ -368,7 +368,7 @@ The market page shows average performance for 11 stock sectors plus ETFs:
 
 ### Story
 
-- 21 stories, 36 triggers and 7 main characters.
+- 21 stories, 43 triggers and 7 main characters.
 - Characters: Lin Lan, Gu Yan, Su He, Zhou Heng, Mr. Wang, Chen Xi and Lao Chen.
 - Dialogue supports half-body portraits, character theme colors and flag-dependent narration.
 - Conditions include flags, seen stories, finished stories, unit completion and fund state.

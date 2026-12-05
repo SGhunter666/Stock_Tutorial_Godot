@@ -43,11 +43,17 @@ func _process(delta: float) -> void:
 		_store_pending()
 
 
+static func map_steam_language(raw: String) -> String:
+	var language := raw.strip_edges().to_lower()
+	if language.is_empty():
+		return ""
+	return "zh_CN" if language in ["schinese", "tchinese"] else "en"
+
+
 func preferred_locale() -> String:
 	if _steam == null:
 		return ""
-	var language := String(_steam.call("getCurrentGameLanguage")).strip_edges().to_lower()
-	return "zh_CN" if language in ["schinese", "tchinese"] else "en"
+	return map_steam_language(String(_steam.call("getCurrentGameLanguage")))
 
 
 func unlock_achievement(id: String) -> void:
