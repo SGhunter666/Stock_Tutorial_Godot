@@ -85,10 +85,7 @@ func _render_language() -> void:
 		var button := SmaKit.button(String(entry[1]), Callable(),
 			I18n.locale == String(entry[0]))
 		button.custom_minimum_size.x = 180
-		button.pressed.connect(func():
-			I18n.set_locale(String(entry[0]))
-			game.settings["locale"] = String(entry[0])
-			game.save_game(false))
+		button.pressed.connect(func(): game.set_locale(String(entry[0])))
 		row.add_child(button)
 	box.add_child(row)
 	box.add_child(SmaKit.muted(I18n.t("settings.languageHint"), 10))
@@ -178,13 +175,10 @@ func _render_simulation() -> void:
 	scheme_row.add_child(scheme_select)
 	box.add_child(scheme_row)
 	box.add_child(SmaKit.muted(I18n.t("settings.colorSchemeHint"), 10))
-	_append_font_scale_controls(box)
 	var motion := CheckBox.new()
 	motion.text = I18n.t("settings.reducedMotion")
 	motion.button_pressed = bool(game.settings.get("reducedMotion", false))
-	motion.toggled.connect(func(value):
-		game.settings["reducedMotion"] = value
-		game.save_game(false))
+	motion.toggled.connect(game.set_reduced_motion)
 	box.add_child(motion)
 	box.add_child(SmaKit.muted(I18n.t("settings.reducedMotionHint"), 10))
 	_body.add_child(card)
@@ -211,8 +205,7 @@ func _render_audio() -> void:
 		var value_label := SmaKit.muted("%d%%" % int(round(slider.value * 100.0)), 10)
 		slider.value_changed.connect(func(value):
 			value_label.text = "%d%%" % int(round(value * 100.0))
-			game.set_audio_volume(key, value, false))
-		slider.drag_ended.connect(func(_changed): game.save_game(false))
+			game.set_audio_volume(key, value))
 		row.add_child(slider)
 		row.add_child(value_label)
 		box.add_child(row)
@@ -238,6 +231,8 @@ func _render_shortcuts() -> void:
 	for key in ["shortcuts.pause", "shortcuts.day", "shortcuts.minute",
 			"shortcuts.speed", "shortcuts.save", "shortcuts.tradeSide", "shortcuts.tradeCancel", "shortcuts.help"]:
 		box.add_child(SmaKit.muted("• " + I18n.t(key), 11))
+	if not SmaWebIo.is_web():
+		box.add_child(SmaKit.muted("• " + I18n.t("shortcuts.fullscreen"), 11))
 	box.add_child(SmaKit.muted(I18n.t("shortcuts.hint"), 10))
 	_body.add_child(card)
 
@@ -469,8 +464,65 @@ func _render_boundaries() -> void:
 	var links := SmaKit.flow(8)
 	links.add_child(SmaKit.button(I18n.t("boundaries.settingsLink"), _go_reference.bind("boundaries")))
 	links.add_child(SmaKit.button(I18n.t("roadmap.title"), _go_reference.bind("roadmap")))
+	links.add_child(SmaKit.button(I18n.t("settings.creditsLicenses"), _show_licenses))
+	var main := get_tree().get_first_node_in_group("main")
+	if main != null:
+		var title_button := SmaKit.button(I18n.t("settings.returnToTitle"), main.return_to_title)
+		title_button.name = "SettingsReturnToTitle"
+		links.add_child(title_button)
+		if not SmaWebIo.is_web():
+			var quit_button := SmaKit.button(I18n.t("app.quit"), _confirm_quit.bind(main))
+			quit_button.name = "SettingsQuitGame"
+			links.add_child(quit_button)
 	box.add_child(links)
 	_body.add_child(card)
+
+
+func _show_licenses() -> void:
+	var dialog := AcceptDialog.new()
+	dialog.name = "CreditsLicensesDialog"
+	dialog.title = I18n.t("settings.creditsLicenses")
+	dialog.ok_button_text = I18n.t("common.close")
+	var box := SmaKit.vbox(8)
+	box.add_child(SmaKit.caption(I18n.t("app.version", {
+		"version": ProjectSettings.get_setting("application/config/version", "dev"),
+	})))
+	var notices := TextEdit.new()
+	notices.name = "LicenseNotices"
+	notices.editable = false
+	notices.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	notices.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	notices.add_theme_color_override("font_readonly_color", SmaUiTheme.TEXT)
+	notices.add_theme_stylebox_override("read_only", SmaUiTheme.panel_style(
+		SmaUiTheme.PANEL, SmaUiTheme.BORDER, 8))
+	var font_style := SmaUiTheme.resolve_font(13)
+	notices.add_theme_font_override("font", font_style["font"])
+	notices.add_theme_font_size_override("font_size", font_style["size"])
+	var file := FileAccess.open("res://THIRD_PARTY_LICENSES.txt", FileAccess.READ)
+	notices.text = file.get_as_text() if file != null else I18n.t("settings.creditsMissing")
+	box.add_child(notices)
+	dialog.add_child(box)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.close_requested.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(mini(680, get_window().size.x - 40),
+		mini(540, get_window().size.y - 60)))
+
+
+func _confirm_quit(main: Node) -> void:
+	var dialog := ConfirmationDialog.new()
+	dialog.name = "QuitGameDialog"
+	dialog.title = I18n.t("app.quit")
+	dialog.dialog_text = I18n.t("settings.quitConfirm")
+	dialog.ok_button_text = I18n.t("app.quit")
+	dialog.get_cancel_button().text = I18n.t("start.cancel")
+	dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialog.confirmed.connect(main.quit_game)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.canceled.connect(dialog.queue_free)
+	add_child(dialog)
+	dialog.popup_centered(Vector2i(mini(420, get_window().size.x - 40), 0))
+	dialog.get_cancel_button().grab_focus()
 
 
 func _append_font_scale_controls(box: VBoxContainer) -> void:

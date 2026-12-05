@@ -5,12 +5,49 @@ extends Node
 
 const SAMPLE_RATE := 22050
 const SFX_VOICES := 8
+const MUSIC_FADE_SECONDS := 0.22
+const LOOP_FADE_SECONDS := 0.02
+
+# Each of the A, B and C phrases is four bars. The same A phrase returns
+# after B, while C resolves to the opening harmony.
+const SCORES := {
+	"pixel_session": {
+		"barSeconds": 2.2, "wave": "fm", "lead": "pulse", "drive": 0.8,
+		"phrases": [[0, 1, 2, 3], [4, 0, 5, 3], [2, 5, 4, 3]],
+	},
+	"pixel_calm": {
+		"barSeconds": 2.9, "wave": "fm", "lead": "tri", "drive": 0.4,
+		"phrases": [[4, 0, 6, 1], [2, 6, 0, 3], [7, 2, 3, 4]],
+	},
+	"pixel_crisis": {
+		"barSeconds": 2.0, "wave": "tri", "lead": "fm", "drive": 1.0,
+		"phrases": [[4, 7, 2, 5], [6, 4, 1, 5], [2, 7, 6, 5]],
+	},
+	"ambient": {
+		"barSeconds": 3.2, "wave": "sine", "lead": "sine", "drive": 0.12,
+		"phrases": [[4, 0, 6, 3], [7, 0, 1, 6], [2, 4, 0, 3]],
+	},
+}
+const CHORDS := [
+	[174.61, 220.00, 261.63, 329.63], # Fmaj7
+	[164.81, 196.00, 246.94, 293.66], # Em7
+	[146.83, 174.61, 220.00, 261.63], # Dm7
+	[196.00, 246.94, 293.66, 349.23], # G7
+	[220.00, 261.63, 329.63, 392.00], # Am7
+	[164.81, 207.65, 246.94, 293.66], # E7
+	[130.81, 164.81, 196.00, 246.94], # Cmaj7
+	[116.54, 146.83, 174.61, 220.00], # B-flat maj7
+]
 
 var _streams: Dictionary = {}
 var _bgm_cache: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
 var _voice_index := 0
-var _music: AudioStreamPlayer = null
+var _music: AudioStreamPlayer
+var _music_tail: AudioStreamPlayer
+var _music_fade: Tween
+var _music_mood := ""
+var _composing := ""
 var _current_mood := ""
 var _built := false
 var _master := 0.8
@@ -39,9 +76,12 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
-	if _music != null:
-		_music.stop()
-		_music.stream = null
+	if _music_fade != null:
+		_music_fade.kill()
+	for player in [_music, _music_tail]:
+		if player != null:
+			player.stop()
+			player.stream = null
 	for player in _voices:
 		player.stop()
 		player.stream = null
@@ -129,10 +169,11 @@ func _build() -> void:
 		add_child(player)
 		_voices.append(player)
 	_music = AudioStreamPlayer.new()
-	_music.bus = "Music"
-	add_child(_music)
+	_music_tail = AudioStreamPlayer.new()
+	for player: AudioStreamPlayer in [_music, _music_tail]:
+		player.bus = "Music"
+		add_child(player)
 	_built = true
-	set_music_mood("pixel_calm" if SmaUiTheme.is_pixel() else "ambient")
 
 
 func _osc(phase: float, wave: String) -> float:
@@ -192,7 +233,7 @@ func _chip_sequence(notes: Array) -> AudioStreamWAV:
 			var envelope := clampf(time / 0.003, 0.0, 1.0) \
 				* clampf((duration - time) / 0.035, 0.0, 1.0)
 			buffer[index] += _osc(freq * time, wave) * envelope * volume
-	return _pack_buffer(buffer, true if false else false)
+	return _pack_buffer(buffer, false)
 
 
 func _pack_buffer(buffer: PackedFloat32Array, looped: bool) -> AudioStreamWAV:
@@ -204,23 +245,6 @@ func _pack_buffer(buffer: PackedFloat32Array, looped: bool) -> AudioStreamWAV:
 		data[index * 2] = value & 0xFF
 		data[index * 2 + 1] = (value >> 8) & 0xFF
 	return _wav(data, count, looped)
-
-
-func _get_bgm_stream(mood: String) -> AudioStreamWAV:
-	if _bgm_cache.has(mood):
-		return _bgm_cache[mood]
-	var stream: AudioStreamWAV
-	match mood:
-		"pixel_session":
-			stream = _build_pixel_session_loop()
-		"pixel_calm":
-			stream = _build_pixel_calm_loop()
-		"pixel_crisis":
-			stream = _build_pixel_crisis_loop()
-		_:
-			stream = _build_ambient_loop()
-	_bgm_cache[mood] = stream
-	return stream
 
 
 func _mix_note(buffer: PackedFloat32Array, freq: float, start: float, duration: float,
@@ -240,99 +264,88 @@ func _mix_note(buffer: PackedFloat32Array, freq: float, start: float, duration: 
 		buffer[idx] += _osc(freq * t, wave) * env * vol
 
 
-## Upbeat 9.6s PC-98 / Kairosoft trading-floor FM + walking-bass loop (4 bars @ 100 BPM).
-func _build_pixel_session_loop() -> AudioStreamWAV:
-	var step := 0.15 # 16th-note swing grid, 64 steps = 9.6s
-	var duration := step * 64.0
+static func music_duration(mood: String) -> float:
+	return float(SCORES.get(mood, SCORES["ambient"])["barSeconds"]) * 16.0
+
+
+func _compose_music(mood: String) -> void:
+	_composing = mood
+	await get_tree().process_frame
+	var score: Dictionary = SCORES[mood]
+	var bar_seconds := float(score["barSeconds"])
+	var drive := float(score["drive"])
 	var buffer := PackedFloat32Array()
-	buffer.resize(int(SAMPLE_RATE * duration))
-	# Progression: Fmaj7 -> Em7 -> Dm7 -> G7 / Cmaj7
-	var chords := [
-		[174.61, 220.00, 261.63, 329.63],
-		[164.81, 196.00, 246.94, 293.66],
-		[146.83, 174.61, 220.00, 261.63],
-		[196.00, 246.94, 293.66, 392.00],
-	]
-	var bass_steps := [
-		87.31, 0.0, 110.00, 130.81, 87.31, 0.0, 130.81, 110.00,
-		82.41, 0.0, 98.00, 123.47, 82.41, 0.0, 123.47, 98.00,
-		73.42, 0.0, 87.31, 110.00, 73.42, 0.0, 110.00, 130.81,
-		98.00, 0.0, 123.47, 146.83, 130.81, 0.0, 98.00, 110.00,
-	]
-	var lead_melody := [
-		523.25, 0.0, 659.25, 587.33, 523.25, 0.0, 440.00, 523.25,
-		493.88, 0.0, 587.33, 523.25, 493.88, 392.00, 440.00, 0.0,
-		440.00, 523.25, 587.33, 0.0, 659.25, 587.33, 523.25, 440.00,
-		392.00, 493.88, 587.33, 659.25, 523.25, 0.0, 392.00, 0.0,
-	]
-	for bar in 4:
-		var chord: Array = chords[bar]
-		for hit in [0, 6, 10]:
-			var st := float(bar * 16 + hit) * step
-			for f in chord:
-				_mix_note(buffer, float(f), st, step * 3.6, 0.022, "fm", 0.01, 0.18)
-	for i in 32:
-		var st := float(i * 2) * step
-		_mix_note(buffer, float(bass_steps[i]), st, step * 1.7, 0.055, "tri", 0.005, 0.06)
-		_mix_note(buffer, float(lead_melody[i]), st, step * 1.5, 0.028, "pulse", 0.004, 0.05)
-	return _pack_buffer(buffer, true)
+	buffer.resize(roundi(music_duration(mood) * SAMPLE_RATE))
+	var bar := 0
+	for phrase in [0, 1, 0, 2]:
+		for chord_index in score["phrases"][phrase]:
+			if not _music_requested(mood):
+				_composing = ""
+				_request_music()
+				return
+			var chord: Array = CHORDS[chord_index]
+			var start := float(bar) * bar_seconds
+			for freq: float in chord:
+				_mix_note(buffer, freq, start, bar_seconds * 0.88,
+					0.022, score["wave"], 0.045 + (1.0 - drive) * 0.15, 0.32)
+				await get_tree().process_frame
+			_arrange_bar(buffer, chord, start, bar_seconds, drive, phrase, bar, score["lead"])
+			bar += 1
+			await get_tree().process_frame
+	if _music_requested(mood):
+		var stream := await _finish_music_loop(buffer, mood)
+		if stream != null:
+			_bgm_cache[mood] = stream
+	_composing = ""
+	_request_music()
 
 
-## Calm 12.8s PC-98 night observatory FM Rhodes lounge loop for Start / Academy / Story.
-func _build_pixel_calm_loop() -> AudioStreamWAV:
-	var duration := 12.8
-	var buffer := PackedFloat32Array()
-	buffer.resize(int(SAMPLE_RATE * duration))
-	var chords := [
-		[220.00, 261.63, 329.63, 392.00],
-		[174.61, 220.00, 261.63, 329.63],
-		[196.00, 246.94, 293.66, 392.00],
-		[164.81, 220.00, 246.94, 329.63],
-	]
-	var bells := [659.25, 587.33, 523.25, 783.99, 659.25, 523.25, 587.33, 493.88]
-	for bi in 4:
-		var b_start := float(bi) * 3.2
-		var c: Array = chords[bi]
-		_mix_note(buffer, float(c[0]) * 0.5, b_start, 3.0, 0.042, "tri", 0.04, 0.5)
-		for f in c:
-			_mix_note(buffer, float(f), b_start, 3.05, 0.020, "fm", 0.12, 0.7)
-		_mix_note(buffer, float(bells[bi * 2]), b_start + 0.4, 1.1, 0.022, "pulse", 0.01, 0.35)
-		_mix_note(buffer, float(bells[bi * 2 + 1]), b_start + 1.8, 1.1, 0.020, "fm", 0.01, 0.35)
-	return _pack_buffer(buffer, true)
+func _arrange_bar(buffer: PackedFloat32Array, chord: Array, start: float, seconds: float,
+		drive: float, phrase: int, bar: int, lead_wave: String) -> void:
+	var eighth := seconds * 0.125
+	var root := float(chord[0]) * 0.5
+	_mix_note(buffer, root, start, eighth * 2.2, 0.048, "tri")
+	if drive > 0.2:
+		_mix_note(buffer, float(chord[2]) * 0.5, start + eighth * 3.0, 0.18, 0.032, "tri")
+		_mix_note(buffer, root, start + eighth * 5.0, 0.16, 0.038, "tri")
+	if drive > 0.7:
+		_mix_note(buffer, root, start + eighth * 7.0, 0.13, 0.026, "pulse")
+	var motif: Array = [[0, 2, 3], [2, 1, 0], [3, 1, 2]][phrase]
+	_mix_note(buffer, float(chord[motif[0]]) * 2.0, start + eighth, eighth * 1.6,
+		0.022, lead_wave)
+	if bar % 4 != 3:
+		_mix_note(buffer, float(chord[motif[1]]) * 2.0, start + eighth * 4, eighth * 1.15,
+			0.017, lead_wave)
+	if phrase != 0 and bar % 2 == 0:
+		_mix_note(buffer, float(chord[motif[2]]), start + eighth * 6.0, eighth * 1.6,
+			0.016, "sine", 0.07, 0.11)
 
 
-## Urgent 6.4s low-pulse crisis loop for Black Friday / Margin Call.
-func _build_pixel_crisis_loop() -> AudioStreamWAV:
-	var step := 0.20
-	var duration := step * 32.0
-	var buffer := PackedFloat32Array()
-	buffer.resize(int(SAMPLE_RATE * duration))
-	var ostinato := [110.0, 110.0, 130.81, 110.0, 116.54, 110.0, 98.0, 110.0]
-	for i in 32:
-		var f := float(ostinato[i % ostinato.size()])
-		_mix_note(buffer, f, float(i) * step, step * 0.85, 0.055, "pulse", 0.004, 0.04)
-		if i % 8 == 0:
-			_mix_note(buffer, f * 2.0, float(i) * step, step * 3.2, 0.028, "fm", 0.02, 0.25)
-	return _pack_buffer(buffer, true)
-
-
-func _build_ambient_loop() -> AudioStreamWAV:
-	var duration := 16.0
-	var count := int(SAMPLE_RATE * duration)
-	var buffer := PackedFloat32Array()
-	buffer.resize(count)
-	var chords := [
-		[220.00, 261.63, 329.63, 493.88],
-		[174.61, 220.00, 261.63, 329.63],
-		[261.63, 329.63, 392.00, 493.88],
-		[196.00, 246.94, 293.66, 329.63],
-	]
-	for chord_index in chords.size():
-		var chord: Array = chords[chord_index]
-		var start := float(chord_index) * 4.0
-		for f in chord:
-			_mix_note(buffer, float(f), start, 3.9, 0.016, "sine", 0.6, 0.8)
-	return _pack_buffer(buffer, true)
+func _finish_music_loop(buffer: PackedFloat32Array, mood: String) -> AudioStreamWAV:
+	var fade_samples := roundi(SAMPLE_RATE * LOOP_FADE_SECONDS)
+	var count := buffer.size()
+	# Prime the filter with the end of the buffer to keep it continuous at the seam.
+	var filtered := 0.0
+	for index in range(count - fade_samples, count):
+		filtered += 0.42 * (buffer[index] - filtered)
+	var data := PackedByteArray()
+	data.resize(count * 2)
+	for begin in range(0, count, 32768):
+		if not _music_requested(mood):
+			return null
+		for index in range(begin, mini(begin + 32768, count)):
+			filtered += 0.42 * (buffer[index] - filtered)
+			buffer[index] = filtered
+			var sample := filtered
+			if index >= count - fade_samples:
+				var offset := index - (count - fade_samples)
+				sample = lerpf(sample, buffer[offset], float(offset) / float(fade_samples - 1))
+			var value := roundi(clampf(sample, -1.0, 1.0) * 32767.0)
+			data.encode_s16(index * 2, value)
+		await get_tree().process_frame
+	var stream := _wav(data, count, true)
+	stream.loop_begin = fade_samples
+	return stream
 
 
 func _wav(data: PackedByteArray, sample_count: int, looped: bool) -> AudioStreamWAV:
@@ -349,19 +362,41 @@ func _wav(data: PackedByteArray, sample_count: int, looped: bool) -> AudioStream
 
 
 func set_music_mood(mood: String) -> void:
-	if not _built or _music == null:
-		_current_mood = mood
+	_current_mood = mood if SCORES.has(mood) else "ambient"
+	_request_music()
+
+
+func _music_requested(mood: String) -> bool:
+	return mood == _current_mood and not _muted and _music_volume > 0.0
+
+
+func _request_music() -> void:
+	if not _built or not _music_requested(_current_mood) or _current_mood.is_empty():
 		return
-	var target := mood if mood != "" else "ambient"
-	if _current_mood != target or _music.stream == null:
-		_current_mood = target
-		var was_playing := _music.playing
-		_music.stop()
-		_music.stream = _get_bgm_stream(target)
-		if was_playing and not _muted and _music_volume > 0.0:
-			_music.play()
-	elif not _muted and _music_volume > 0.0 and not _music.playing:
-		_music.play()
+	if _music_mood == _current_mood and _music.playing:
+		return
+	if _bgm_cache.has(_current_mood):
+		_crossfade(_bgm_cache[_current_mood], _current_mood)
+	elif _composing.is_empty():
+		_compose_music(_current_mood)
+
+
+func _crossfade(stream: AudioStreamWAV, mood: String) -> void:
+	if _music_fade != null:
+		_music_fade.kill()
+	_music_tail.stop()
+	var outgoing := _music
+	_music = _music_tail
+	_music_tail = outgoing
+	_music_mood = mood
+	_music.stream = stream
+	_music.volume_linear = 0.0
+	_music.play()
+	_music_fade = create_tween().set_parallel(true)
+	_music_fade.tween_property(_music, "volume_linear", 1.0, MUSIC_FADE_SECONDS)
+	if outgoing.playing:
+		_music_fade.tween_property(outgoing, "volume_linear", 0.0, MUSIC_FADE_SECONDS)
+	_music_fade.chain().tween_callback(outgoing.stop)
 
 
 func apply_settings(settings: Dictionary) -> void:
@@ -372,15 +407,11 @@ func apply_settings(settings: Dictionary) -> void:
 	if not _built:
 		return
 	_apply_volumes()
-	if _music == null:
-		return
-	if _music.stream == null:
-		_music.stream = _get_bgm_stream(_current_mood if _current_mood != "" else (
-			"pixel_calm" if SmaUiTheme.is_pixel() else "ambient"))
 	if _muted or _music_volume <= 0.0:
 		_music.stop()
-	elif not _music.playing:
-		_music.play()
+		_music_tail.stop()
+	else:
+		_request_music()
 
 
 func _apply_volumes() -> void:

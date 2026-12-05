@@ -8,14 +8,19 @@ signal locale_changed(locale: String)
 const LOCALES := ["zh_CN", "en"]
 const FALLBACK := "en"
 
-var locale: String = "zh_CN"
+var locale: String = FALLBACK
 var _dict: Dictionary = {}
 var _fallback: Dictionary = {}
 
 
 func _ready() -> void:
 	_load_all()
-	set_locale("zh_CN")
+	set_locale(detect_default_locale(OS.get_locale()))
+
+
+static func detect_default_locale(raw_locale: String) -> String:
+	var normalized := raw_locale.strip_edges().to_lower().replace("-", "_")
+	return "zh_CN" if normalized.begins_with("zh") else "en"
 
 
 func _load_all() -> void:

@@ -1,0 +1,11 @@
+"AppBuild"
+{
+    "AppID" "YOUR_APP_ID"
+    "Desc" "Stock Market Academy Windows review build"
+    "BuildOutput" "output"
+    "ContentRoot" "content"
+    "Depots"
+    {
+        "YOUR_DEPOT_ID" "depot_build_win.vdf"
+    }
+}

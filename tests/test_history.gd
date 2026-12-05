@@ -9,23 +9,42 @@ func run() -> void:
 
 	describe("history-dataset")
 	var endpoints := {
-		"2008-crisis": [12, 504, "AAPL", 3.62, 4.26],
-		"2015-long": [75, 2975, "AAPL", 24.63, 344.63],
-		"2020-covid": [115, 253, "NVDA", 5.93, 12.99],
-		"2022-hikes": [115, 251, "NVDA", 29.69, 14.57],
+		"2008-crisis": [12, 504, 25.82, 16.29],
+		"2015-long": [75, 2975, 19.76, 272.68],
+		"2020-covid": [115, 253, 23.76, 31.85],
+		"2022-hikes": [115, 251, 20.14, 11.93],
 	}
 	for entry in service.scenarios():
 		var id: String = entry["id"]
 		var expected: Array = endpoints[id]
-		var scenario_data := service.load_dataset(id)
-		var tickers: Array = scenario_data.get("tickers", [])
-		eq(tickers.size(), expected[0], "%s retains its ticker count" % id)
-		eq(SmaHistoryService.bar_count(scenario_data), expected[1], "%s retains its bar count" % id)
-		var scenario_bars := SmaHistoryService.bars_for(scenario_data, expected[2])
-		check(not scenario_bars.is_empty(), "%s retains its reference ticker" % id)
+		var dataset_for_test := service.load_dataset(id)
+		var tickers: Array = dataset_for_test.get("tickers", [])
+		eq(tickers.size(), expected[0] + 1, "%s contains the issuer universe plus its benchmark" % id)
+		eq(SmaHistoryService.bar_count(dataset_for_test), expected[1], "%s retains its bar count" % id)
+		eq(entry["benchmark"], "SMA-MKT", "%s catalog uses the fictional benchmark" % id)
+		eq(dataset_for_test.get("benchmark"), entry["benchmark"], "%s benchmark matches the catalog" % id)
+		eq(dataset_for_test.get("source"), entry["source"], "%s dataset provenance matches the catalog" % id)
+		check(String(entry["source"]).begins_with("Synthetic"), "%s source is synthetic" % id)
+		check(not SmaHistoryService.bars_for(dataset_for_test, "SMA-MKT").is_empty(), "%s benchmark is present" % id)
+		var scenario_bars := SmaHistoryService.bars_for(dataset_for_test, "F001")
+		check(not scenario_bars.is_empty(), "%s has the reference issuer" % id)
 		if not scenario_bars.is_empty():
-			approx(float(scenario_bars.front()[1]), expected[3], 0.0, "%s retains its first open" % id)
-			approx(float(scenario_bars.back()[4]), expected[4], 0.0, "%s retains its last close" % id)
+			approx(float(scenario_bars.front()[1]), expected[2], 0.0, "%s deterministic first open" % id)
+			approx(float(scenario_bars.back()[4]), expected[3], 0.0, "%s deterministic last close" % id)
+		var symbols := {}
+		for row: Dictionary in tickers:
+			var ticker := String(row["symbol"])
+			check(not symbols.has(ticker) and (ticker == "SMA-MKT" or
+				(ticker.begins_with("F") and ticker.length() == 4 and ticker.substr(1).is_valid_int())),
+				"%s only contains unique synthetic symbols: %s" % [id, ticker])
+			symbols[ticker] = true
+			var valid: bool = row["bars"].size() == expected[1]
+			var previous_date := ""
+			for candle: Array in row["bars"]:
+				valid = valid and candle[0] > previous_date and candle[3] > 0 and candle[5] > 0 \
+					and candle[3] <= minf(candle[1], candle[4]) and candle[2] >= maxf(candle[1], candle[4])
+				previous_date = candle[0]
+			check(valid, "%s %s has ordered, positive and valid OHLCV bars" % [id, ticker])
 	var dataset := service.load_dataset("2008-crisis")
 	check(not dataset.is_empty(), "2008 dataset loads")
 	var symbol := String(dataset["tickers"][0]["symbol"])
@@ -90,7 +109,7 @@ func run() -> void:
 	eq(unsupported["candles"].size(), 0, "simulated intraday timeframes are not exposed")
 	var weekly := SmaHistoryService.history_candles(dataset, symbol,
 		int(service.run("2008-crisis")["dayIndex"]), 0, "1w", float(quotes["last"]))
-	check(weekly["candles"].size() >= 1, "weekly candles aggregate from real daily bars")
+	check(weekly["candles"].size() >= 1, "weekly candles aggregate from synthetic daily bars")
 
 	describe("history-daily-mode")
 	var daily_service := SmaHistoryService.new()
@@ -99,13 +118,13 @@ func run() -> void:
 	daily_service.create_run("2008-crisis")
 	daily_service.advance_day("2008-crisis", daily_dataset, true)
 	var daily_run := daily_service.run("2008-crisis")
-	eq(int(daily_run["tick"]), 7, "daily mode uses the real daily close")
+	eq(int(daily_run["tick"]), 7, "daily mode uses the synthetic daily close")
 	var daily_quote := SmaHistoryService.quote_at_tick(daily_dataset, daily_symbol,
 		int(daily_run["dayIndex"]), 7)
 	var daily_bar: Array = SmaHistoryService.bars_for(daily_dataset, daily_symbol)[
 		int(daily_run["dayIndex"])]
 	approx(float(daily_quote["last"]), float(daily_bar[4]), 0.0001,
-		"daily mode quote equals the real daily close")
+		"daily mode quote equals the synthetic daily close")
 	daily_service.set_daily_mode("2008-crisis", false)
 	eq(int(daily_run["tick"]), 7, "switching to intraday keeps today's closing tick")
 	var stale_order := daily_service.trade("2008-crisis", daily_dataset,
@@ -198,7 +217,7 @@ func _short_and_dca() -> void:
 	restored.from_dict(service.to_dict())
 	eq(restored.run(id)["account"]["shorts"], {}, "old history account loads with an empty short book")
 
-	var synthetic := {"benchmark": "QQQ", "tickers": [{"symbol": "QQQ", "bars": [
+	var synthetic := {"benchmark": "SMA-MKT", "tickers": [{"symbol": "SMA-MKT", "bars": [
 		["2020-01-01", 100.0, 100.0, 100.0, 100.0, 1],
 		["2020-01-02", 50.0, 50.0, 50.0, 50.0, 1],
 		["2020-01-03", 80.0, 80.0, 80.0, 80.0, 1],
@@ -243,3 +262,17 @@ func _short_and_dca() -> void:
 	var oversize_short := int(ceil(15000.0 / p1))
 	eq(pair_service.trade(id, dataset, {"symbol": s1, "side": "short", "qty": oversize_short})["error"],
 		"history.shortMargin", "long margin requirement caps additional shorting")
+
+
+	describe("history-legacy-revision")
+	var old_run := {"dayIndex": 87, "selectedTicker": "OLD1",
+		"account": {"cash": 42.0, "positions": {"OLD1": {"qty": 2}}}}
+	var migrated := SmaHistoryService.new()
+	migrated.from_dict({"runs": {"2008-crisis": old_run}})
+	eq(migrated.to_dict()["legacyRuns"]["2008-crisis"], old_run, "legacy records remain intact")
+	var fresh := migrated.ensure_run("2008-crisis", dataset)
+	eq(fresh["selectedTicker"], "", "legacy position is not repriced using synthetic prices")
+	eq(fresh["account"]["positions"], {}, "new scenario starts with its own account")
+	var benchmark_trade := migrated.trade("2008-crisis", dataset,
+		{"symbol": "SMA-MKT", "side": "buy", "qty": 1})
+	eq(benchmark_trade["error"], "error.benchmarkNotTradable", "benchmark cannot be traded")

@@ -2,9 +2,10 @@
 """Export web-build content into the Godot project.
 
 This is a build-time bridge, not runtime code:
-  - selected, flattened locale keys (academy / history / glossary / unlocks)
+  - selected, flattened locale keys (academy / glossary / unlocks)
   - Academy units 1-32, quiz banks 1-32, glossary terms
-  - history scenario catalog and converted daily datasets
+
+Historical scenarios are maintained by generate_synthetic_history.py.
 
 Run from anywhere:
     python3 godot/tools/export_from_web.py
@@ -20,7 +21,7 @@ WEB_ROOT = Path(__file__).resolve().parents[2]
 GODOT_ROOT = Path(__file__).resolve().parents[1]
 LOCALE_PREFIXES = {
     "curriculum", "lesson", "quiz", "practice", "glossary", "unlock",
-    "achievement", "stage", "history", "branch", "academy", "common",
+    "achievement", "stage", "branch", "academy", "common",
     "options", "strategies", "futures", "branches", "multiasset",
     "bond", "fx", "commodity", "crypto", "news", "dashboard", "macroPage",
     "nav", "error", "demo", "career", "challenges", "fund", "quant", "tax",
@@ -586,135 +587,9 @@ def export_academy() -> None:
           f"{len(glossary_terms)} glossary terms -> {out}")
 
 
-# ---------------------------------------------------------------------------
-# History
-# ---------------------------------------------------------------------------
-
-def _scenario_blocks(text: str) -> list[str]:
-    match = re.search(r"export const HISTORY_SCENARIOS\s*=\s*\[", text)
-    if not match:
-        raise ValueError("HISTORY_SCENARIOS not found")
-    start = match.end() - 1
-    blocks = []
-    depth = 1  # we are already inside the outer array
-    block_start = None
-    i = start + 1
-    while i < len(text):
-        ch = text[i]
-        if ch in "'\"`":
-            quote = ch
-            i += 1
-            while i < len(text):
-                if text[i] == "\\":
-                    i += 2
-                    continue
-                if text[i] == quote:
-                    break
-                i += 1
-        elif ch == "{":
-            depth += 1
-            if depth == 2 and block_start is None:
-                block_start = i
-        elif ch == "}":
-            depth -= 1
-            if depth == 1 and block_start is not None:
-                blocks.append(text[block_start:i + 1])
-                block_start = None
-        elif ch == "]" and depth == 1:
-            break
-        i += 1
-    return blocks
-
-
-def _events_from(block: str) -> list[dict]:
-    events = []
-    for match in re.finditer(
-            r"\{\s*date:\s*'([^']+)',\s*titleKey:\s*'([^']+)',\s*textKey:\s*'([^']+)',\s*tone:\s*'([^']+)'\s*\}",
-            block):
-        events.append({"date": match.group(1), "titleKey": match.group(2),
-                       "textKey": match.group(3), "tone": match.group(4)})
-    return events
-
-
-def export_history() -> None:
-    scenarios_text = (WEB_ROOT / "js" / "data" / "historyScenarios.js").read_text(encoding="utf-8")
-    events_2022 = _events_from(
-        scenarios_text[scenarios_text.index("const EVENTS_2022"):scenarios_text.index("export const HISTORY_SCENARIOS")]
-    )
-    scenarios = []
-    for block in _scenario_blocks(scenarios_text):
-        scenario_id = re.search(r"id:\s*'([^']+)'", block).group(1)
-        file_name = re.search(r"fileName:\s*'([^']+)'", block).group(1)
-        dataset_path = WEB_ROOT / "data" / "history" / file_name
-        dataset = json.loads(dataset_path.read_text(encoding="utf-8"))
-        events = events_2022 if "EVENTS_2022" in block else _events_from(block)
-        tips = re.findall(r"'(history\.scenario\.[^']+\.tip\d+)'", block)
-        scenario = {
-            "id": scenario_id,
-            "fileName": file_name,
-            "source": dataset.get("source", ""),
-            "adjusted": bool(dataset.get("adjusted", True)),
-            "currency": dataset.get("currency", "USD"),
-            "benchmark": dataset.get("benchmark", "QQQ"),
-            "start": dataset.get("start", ""),
-            "end": dataset.get("end", ""),
-            "tickerCount": len(dataset.get("tickers", [])),
-            "barCount": len(dataset.get("tickers", [{}])[0].get("bars", [])),
-            "titleKey": re.search(r"titleKey:\s*'([^']+)'", block).group(1),
-            "subtitleKey": re.search(r"subtitleKey:\s*'([^']+)'", block).group(1),
-            "descKey": re.search(r"descKey:\s*'([^']+)'", block).group(1),
-            "periodKey": re.search(r"periodKey:\s*'([^']+)'", block).group(1),
-            "difficultyKey": re.search(r"difficultyKey:\s*'([^']+)'", block).group(1),
-            "tips": tips,
-            "events": events,
-        }
-        scenarios.append(scenario)
-
-        compact = {
-            "id": scenario_id,
-            "source": dataset.get("source", ""),
-            "adjusted": bool(dataset.get("adjusted", True)),
-            "currency": dataset.get("currency", "USD"),
-            "benchmark": dataset.get("benchmark", "QQQ"),
-            "start": dataset.get("start", ""),
-            "end": dataset.get("end", ""),
-            "tickers": [],
-        }
-        for ticker in dataset.get("tickers", []):
-            compact["tickers"].append({
-                "symbol": ticker.get("symbol"),
-                "name": ticker.get("name"),
-                "sector": ticker.get("sector", ""),
-                "exchange": ticker.get("exchange", ""),
-                "benchmark": ticker.get("benchmark", ""),
-                "pack": ticker.get("pack", ""),
-                "bars": ticker.get("bars", []),
-                **({"splits": ticker["splits"]} if ticker.get("splits") else {}),
-            })
-        payload = json.dumps(compact, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
-        out = GODOT_ROOT / "data" / "history" / f"{scenario_id}.json"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(payload)
-        print(f"history {scenario_id}: {len(compact['tickers'])} tickers, "
-              f"{len(payload) / 1e6:.2f} MB -> {out.stat().st_size / 1e6:.2f} MB")
-
-    catalog = {
-        "version": 1,
-        "scenarios": scenarios,
-        "warmupDays": 20,
-        "startCash": 10000,
-        "fee": 1,
-        "ticksPerDay": 8,
-    }
-    out = GODOT_ROOT / "data" / "history" / "catalog.json"
-    out.write_text(json.dumps(catalog, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    print(f"history catalog -> {out}")
-
-
 def main() -> None:
     merge_locales()
     export_academy()
-    export_history()
 
 
 if __name__ == "__main__":

@@ -19,6 +19,11 @@ func run() -> void:
 		var sector := String(company.get("sector", ""))
 		sector_counts[sector] = int(sector_counts.get(sector, 0)) + 1
 		check(float(company.get("price", 0.0)) > 0.0, "price is positive: %s" % symbol)
+		check(String(company.get("referenceOf", "")).is_empty(), "reference name cleared: %s" % symbol)
+		check(not String(company.get("descriptionZh", "")).contains("参考原型"), "prototype note removed: %s" % symbol)
+		var description := String(company.get("description", ""))
+		check(not description.is_empty() and not description.contains("Nvidio") and not description.contains("is a fictional"),
+			"issuer has a specific English description: %s" % symbol)
 		check(company.has("financials"), "financials present: %s" % symbol)
 		check(company.has("sectorCorrelation"), "sector correlation present: %s" % symbol)
 		if String(company.get("origin", "")) == "reference":

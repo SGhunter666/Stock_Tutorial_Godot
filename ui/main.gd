@@ -341,8 +341,8 @@ func _ready() -> void:
 
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_WM_CLOSE_REQUEST and Game.started:
-		Game.save_game(false)
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Game.save_before_exit()
 
 
 # ---------------------------------------------------------------------------
@@ -582,14 +582,14 @@ func _build_topbar() -> Control:
 		_office_toggle.icon = SmaPixelArt.icon("office")
 		_office_toggle.button_pressed = bool(Game.settings.get("showPixelOffice", true))
 		_office_toggle.toggled.connect(func(on: bool):
-			Game.settings["showPixelOffice"] = on
+			Game.set_show_pixel_office(on)
 			_sync_compact_layout())
 		actions.add_child(_office_toggle)
 
 	var save_button := SmaKit.button(I18n.t("header.save"), func(): Game.save_game(true))
 	actions.add_child(save_button)
 
-	_palette_btn = SmaKit.button("⌘K", open_command_palette)
+	_palette_btn = SmaKit.button("⌘K" if OS.get_name() == "macOS" else "Ctrl+K", open_command_palette)
 	_palette_btn.tooltip_text = I18n.t("palette.title")
 	actions.add_child(_palette_btn)
 	_topbar_mobile_hidden.append(_palette_btn)
@@ -1300,8 +1300,7 @@ func _step_day() -> void:
 
 
 func _toggle_language() -> void:
-	I18n.toggle()
-	Game.settings["locale"] = I18n.locale
+	Game.set_locale("en" if I18n.locale == "zh_CN" else "zh_CN")
 	Game.academy_mark_language_switched()
 
 
@@ -1341,6 +1340,18 @@ func _on_theme_changed() -> void:
 # ---------------------------------------------------------------------------
 # Start overlay and toast
 # ---------------------------------------------------------------------------
+
+func return_to_title() -> void:
+	if not Game.return_to_title():
+		return
+	_build_ui()
+	_show_start_overlay()
+
+
+func quit_game() -> void:
+	if not SmaWebIo.is_web() and Game.save_before_exit():
+		get_tree().quit()
+
 
 func _show_start_overlay() -> void:
 	var mobile := float(_layout_viewport().x) < MOBILE_WIDTH
@@ -1401,7 +1412,7 @@ func _show_start_overlay() -> void:
 	var brand_row := SmaKit.hbox(8)
 	if SmaUiTheme.is_pixel():
 		brand_row.add_child(SmaKit.icon_rect("logo", Vector2(22, 22)))
-	var brand := SmaKit.label(I18n.t("app.title") if mobile else "FARVIEW TRADING ACADEMY · [SMA]", 13,
+	var brand := SmaKit.label(I18n.t("app.title"), 13,
 		SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT)
 	brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if mobile else TextServer.AUTOWRAP_OFF
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1483,7 +1494,7 @@ func _show_start_overlay() -> void:
 		footer.add_child(SmaKit.caption(I18n.t("start.footer")))
 		footer.add_child(SmaKit.hspacer())
 	footer.add_child(SmaKit.caption(I18n.t("app.version", {
-		"version": String(ProjectSettings.get_setting("application/config/version", "beta-08")),
+		"version": String(ProjectSettings.get_setting("application/config/version", "dev")),
 	})))
 	var modes := ["pixel", "light", "dark"]
 	var cur_idx := maxi(0, modes.find(SmaUiTheme.mode))
@@ -1500,6 +1511,10 @@ func _show_start_overlay() -> void:
 		_cycle_font_scale))
 	footer.add_child(SmaKit.button(I18n.t("start.language"), _toggle_language))
 	box.add_child(footer)
+	if not SmaWebIo.is_web():
+		var quit := SmaKit.button(I18n.t("app.quit"), quit_game)
+		quit.name = "StartQuitGame"
+		box.add_child(quit)
 	var disclaimer := SmaKit.caption(I18n.t("app.disclaimer"))
 	disclaimer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(disclaimer)
@@ -1532,6 +1547,12 @@ func _continue_game() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	var key_event := event as InputEventKey
 	if key_event == null or not key_event.pressed or key_event.echo:
+		return
+	if not SmaWebIo.is_web() and (key_event.keycode == KEY_F11 or (
+			key_event.alt_pressed and key_event.keycode in [KEY_ENTER, KEY_KP_ENTER])):
+		var fullscreen: bool = Game.settings["displayMode"] == "fullscreen"
+		Game.set_display_mode("windowed" if fullscreen else "fullscreen")
+		get_viewport().set_input_as_handled()
 		return
 	var ctrl: bool = key_event.ctrl_pressed or key_event.meta_pressed
 	if key_event.keycode == KEY_F1:
@@ -1609,11 +1630,13 @@ func _toggle_shortcuts() -> void:
 		I18n.t("shortcuts.save"),
 		I18n.t("shortcuts.tradeSide"),
 		I18n.t("shortcuts.tradeCancel"),
+		I18n.t("shortcuts.fullscreen") if not SmaWebIo.is_web() else I18n.t("shortcuts.openHint"),
 		I18n.t("shortcuts.help"),
 		"",
 		I18n.t("shortcuts.hint"),
 	])
-	dialog.min_size = Vector2i(520, 340)
+	dialog.min_size = Vector2i(mini(520, maxi(240, int(_layout_viewport().x) - 40)), 0)
+	dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	dialog.confirmed.connect(func(): dialog.queue_free())
 	dialog.close_requested.connect(func(): dialog.queue_free())
 	add_child(dialog)

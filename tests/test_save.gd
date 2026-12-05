@@ -60,7 +60,7 @@ func run() -> void:
 		"rejected sale leaves the balance intact")
 
 	describe("save-file-service")
-	var test_path := "user://saves/test-save.json"
+	var test_path := ProjectSettings.globalize_path("res://.godot/sma-test-save-%d.json" % OS.get_process_id())
 	SmaSaveService.clear(test_path)
 	var ok := SmaSaveService.write({"version": 1, "hello": "world"}, test_path)
 	check(ok, "save service writes a file")
@@ -79,9 +79,9 @@ func run() -> void:
 	eq(SmaSaveService.slot_path(1), SmaSaveService.SAVE_PATH, "slot 1 maps to legacy career.json")
 	eq(SmaSaveService.slot_path(4), "user://saves/career_slot_4.json", "slot 4 has dedicated file")
 	eq(SmaSaveService.list_slots().size(), SmaSaveService.SLOT_COUNT, "all 4 slots listed")
-	var slot4_path := SmaSaveService.slot_path(4)
+	var slot4_path := test_path.get_basename() + "-slot4.json"
 	SmaSaveService.clear(slot4_path)
-	eq(bool(SmaSaveService.slot_summary(4)["exists"]), false, "empty slot 4 reports exists=false")
+	eq(bool(SmaSaveService.slot_summary(4, slot4_path)["exists"]), false, "empty slot 4 reports exists=false")
 	check(SmaSaveService.write({
 		"version": 1, "savedAt": 12345,
 		"settings": {"playerName": "测试学员"},
@@ -89,7 +89,7 @@ func run() -> void:
 		"career": {"rank": 3},
 		"narrative": {"seen": {"opening": true, "epilogue": true}},
 	}, slot4_path), "slot 4 writes cleanly")
-	var s4 := SmaSaveService.slot_summary(4)
+	var s4 := SmaSaveService.slot_summary(4, slot4_path)
 	eq(bool(s4["exists"]), true, "slot 4 summary detects save")
 	eq(String(s4["playerName"]), "测试学员", "slot 4 summary reads player name")
 	eq(int(s4["day"]), 7, "slot 4 summary reads day")

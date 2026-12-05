@@ -140,6 +140,10 @@ func _rebuild_scenarios() -> void:
 	_list_view.add_child(grid)
 	for entry in Game.history.scenarios():
 		grid.add_child(_scenario_card(entry))
+	if not Game.history.legacy_runs.is_empty():
+		var legacy_note := SmaKit.caption(I18n.t("history.legacyNotice"))
+		legacy_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_list_view.add_child(legacy_note)
 	var note := SmaKit.muted(I18n.t("history.disclaimer"))
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_list_view.add_child(note)
@@ -210,7 +214,8 @@ func _start_scenario(scenario_id: String) -> void:
 	var run_data: Dictionary = Game.history.ensure_run(scenario_id, dataset, true)
 	_daily_mode = bool(run_data["dailyMode"])
 	_selected_symbol = String(run_data.get("selectedTicker", ""))
-	if _selected_symbol == "" and not dataset.get("tickers", []).is_empty():
+	if SmaHistoryService.ticker_data(dataset, _selected_symbol).is_empty() \
+			and not dataset.get("tickers", []).is_empty():
 		_selected_symbol = String(dataset["tickers"][0]["symbol"])
 	_playing = false
 	_accum = 0.0

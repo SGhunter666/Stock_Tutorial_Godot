@@ -53,6 +53,7 @@ var daily_sprint_active := false
 var daily_sprint_code := ""
 var shared_daily_code := ""
 var daily_records: Array = []
+var daily_records_path := DAILY_RECORDS_PATH
 var intro: Dictionary = {}
 var opening_gap: Dictionary = {}
 var opening_gap_active := false
@@ -64,7 +65,7 @@ var speed := 1
 var selected_ticker := "APLA"
 var chart_drawings: Dictionary = {}
 var settings := {"locale": "zh_CN", "speed": 1, "layout": "beginner", "navMode": "guided",
-	"theme": "pixel", "pixelMigrated": true, "showPixelOffice": true,
+	"theme": "pixel", "pixelMigrated": true, "showPixelOffice": true, "reducedMotion": false,
 	"chartPixelStepped": true, "fontScale": "comfortable",
 	"colorScheme": "intl", "playerName": "", "displayMode": "windowed",
 	"windowPreset": "auto", "uiScale": "auto",
@@ -76,6 +77,13 @@ var last_error := ""
 var active_slot := 1
 var save_path := SmaSaveService.SAVE_PATH
 var _keep_save_backup := false
+var settings_path := SmaSaveService.SETTINGS_PATH
+var _saved_preferences: Dictionary = {}
+var _keep_preferences_backup := false
+
+const GLOBAL_PREFERENCES := ["locale", "theme", "colorScheme", "fontScale",
+	"displayMode", "windowPreset", "uiScale", "masterVolume", "musicVolume",
+	"sfxVolume", "muted", "reducedMotion", "showPixelOffice", "layout"]
 
 var _accum := 0.0
 var _last_clock_frame_usec := Time.get_ticks_usec()
@@ -91,19 +99,85 @@ var _settling_session := false
 
 
 func _ready() -> void:
-	I18n.set_locale(String(settings.get("locale", "zh_CN")))
-	SmaUiTheme.set_theme_mode(String(settings.get("theme", "pixel")))
-	SmaUiTheme.set_color_scheme(String(settings.get("colorScheme", "intl")))
-	SmaUiTheme.set_font_preset(String(settings.get("fontScale", "comfortable")))
-	_apply_layout(String(settings.get("layout", "beginner")))
-	_apply_audio_settings()
-	if DisplayServer.get_name() != "headless":
-		apply_display()
+	# The headless suites exercise game lifecycle without touching player preferences.
+	if DisplayServer.get_name() == "headless":
+		settings_path = ""
+	_load_preferences()
+	achievement_unlocked.connect(Platform.sync_achievements)
 	academy = SmaAcademy.create_state()
 	history = SmaHistoryService.new()
 	shared_daily_code = SmaDailyChallenge.shared_date(SmaWebIo.query_param("daily"))
-	var saved_daily := SmaSaveService.read(DAILY_RECORDS_PATH)
+	var saved_daily := SmaSaveService.read(daily_records_path)
 	daily_records = SmaDailyChallenge.normalize_records(saved_daily.get("records", []))
+
+
+func _load_preferences() -> void:
+	_saved_preferences = SmaSaveService.read(settings_path) if not settings_path.is_empty() else {}
+	_keep_preferences_backup = _saved_preferences.is_empty() and not settings_path.is_empty()
+	if _keep_preferences_backup:
+		_saved_preferences = SmaSaveService.read(settings_path + ".bak")
+	var platform := get_node_or_null("/root/Platform")
+	var preferred: String = platform.preferred_locale() if platform != null else ""
+	settings["locale"] = preferred if not preferred.is_empty() else I18n.detect_default_locale(OS.get_locale())
+	_apply_preference_values(_saved_preferences)
+	var slot: Variant = _saved_preferences.get("activeSlot", 1)
+	active_slot = clampi(int(slot), 1, SmaSaveService.SLOT_COUNT) if slot is float or slot is int else 1
+	save_path = SmaSaveService.slot_path(active_slot)
+	_apply_preferences()
+
+
+func _apply_preference_values(values: Dictionary) -> void:
+	for key: String in GLOBAL_PREFERENCES:
+		if not values.has(key):
+			continue
+		var value: Variant = values[key]
+		var expected := typeof(settings[key])
+		if expected == TYPE_FLOAT and typeof(value) in [TYPE_INT, TYPE_FLOAT]:
+			settings[key] = clampf(float(value), 0.0, 1.0)
+		elif typeof(value) == expected:
+			settings[key] = value
+
+
+func _apply_preferences() -> void:
+	I18n.set_locale(String(settings["locale"]))
+	settings["locale"] = I18n.locale
+	SmaUiTheme.set_theme_mode(String(settings["theme"]))
+	SmaUiTheme.set_color_scheme(String(settings["colorScheme"]))
+	SmaUiTheme.set_font_preset(String(settings["fontScale"]))
+	_apply_layout(String(settings["layout"]))
+	_apply_audio_settings()
+	apply_display()
+
+
+func save_preferences(keys: Array = []) -> bool:
+	for key in keys:
+		_saved_preferences[key] = settings[key]
+	_saved_preferences["activeSlot"] = active_slot
+	if settings_path.is_empty():
+		return true
+	if not SmaSaveService.write(_saved_preferences, settings_path, _keep_preferences_backup):
+		return false
+	_keep_preferences_backup = false
+	SmaWebIo.flush_idb()
+	return true
+
+
+func save_before_exit() -> bool:
+	var saved := true
+	if started and not sandbox_mode:
+		saved = save_game(false)
+	var preferences_saved := save_preferences()
+	if not (saved and preferences_saved):
+		toast_requested.emit(I18n.t("toast.saveFailed"))
+	return saved and preferences_saved
+
+
+func return_to_title() -> bool:
+	if not save_before_exit():
+		return false
+	started = false
+	paused = true
+	return true
 
 
 func _process(_delta: float) -> void:
@@ -177,6 +251,7 @@ func new_game(seed_value: String = DEFAULT_SEED) -> void:
 	speed = 1
 	settings["speed"] = 1
 	settings["locale"] = I18n.locale
+	save_preferences(GLOBAL_PREFERENCES)
 	settings["chartTimeframe"] = "1m"
 	settings["navMode"] = "guided"
 	selected_ticker = INTRO_TICKER
@@ -535,12 +610,28 @@ func set_speed(next_speed: int) -> void:
 	settings["speed"] = next_speed
 
 
+func set_locale(value: String) -> void:
+	settings["locale"] = value if value in I18n.LOCALES else I18n.FALLBACK
+	save_preferences(["locale"])
+	I18n.set_locale(settings["locale"])
+
+
+func set_reduced_motion(value: bool) -> void:
+	settings["reducedMotion"] = value
+	save_preferences(["reducedMotion"])
+
+
+func set_show_pixel_office(value: bool) -> void:
+	settings["showPixelOffice"] = value
+	save_preferences(["showPixelOffice"])
+
+
 func set_layout(value: String) -> void:
 	var layout := value if ["beginner", "advanced"].has(value) else "beginner"
 	settings["layout"] = layout
 	_apply_layout(layout)
 	layout_changed.emit()
-	save_game(false)
+	save_preferences(["layout"])
 
 
 func set_nav_mode(mode: String) -> void:
@@ -561,7 +652,7 @@ func set_theme(value: String) -> void:
 	settings["pixelMigrated"] = true
 	SmaUiTheme.set_theme_mode(next_theme)
 	theme_changed.emit()
-	save_game(false)
+	save_preferences(["theme"])
 
 
 func set_color_scheme(value: String) -> void:
@@ -569,7 +660,7 @@ func set_color_scheme(value: String) -> void:
 	settings["colorScheme"] = scheme
 	SmaUiTheme.set_color_scheme(scheme)
 	theme_changed.emit()
-	save_game(false)
+	save_preferences(["colorScheme"])
 
 
 func set_font_scale(value: String) -> void:
@@ -577,7 +668,7 @@ func set_font_scale(value: String) -> void:
 	settings["fontScale"] = preset
 	SmaUiTheme.set_font_preset(preset)
 	theme_changed.emit()
-	save_game(false)
+	save_preferences(["fontScale"])
 
 
 func set_audio_volume(key: String, value: float, persist: bool = true) -> void:
@@ -586,13 +677,13 @@ func set_audio_volume(key: String, value: float, persist: bool = true) -> void:
 	settings[key] = clampf(value, 0.0, 1.0)
 	_apply_audio_settings()
 	if persist:
-		save_game(false)
+		save_preferences([key])
 
 
 func set_muted(value: bool) -> void:
 	settings["muted"] = value
 	_apply_audio_settings()
-	save_game(false)
+	save_preferences(["muted"])
 
 
 func _apply_audio_settings() -> void:
@@ -604,14 +695,14 @@ func _apply_audio_settings() -> void:
 func set_display_mode(value: String) -> void:
 	settings["displayMode"] = SmaDisplay.normalise_mode(value)
 	apply_display()
-	save_game(false)
+	save_preferences(["displayMode"])
 	state_changed.emit("display")
 
 
 func set_window_preset(value: String) -> void:
 	settings["windowPreset"] = SmaDisplay.normalise_preset(value)
 	apply_display()
-	save_game(false)
+	save_preferences(["windowPreset"])
 	state_changed.emit("display")
 
 
@@ -621,7 +712,7 @@ func set_ui_scale(value: String) -> void:
 		var window := get_window()
 		if window != null:
 			_apply_ui_scale(window, DisplayServer.window_get_size())
-	save_game(false)
+	save_preferences(["uiScale"])
 	state_changed.emit("display")
 
 
@@ -2987,7 +3078,8 @@ func record_daily_sprint() -> Dictionary:
 	if status.is_empty():
 		return {}
 	daily_records = SmaDailyChallenge.record_result(daily_records, status)
-	SmaSaveService.export_to(DAILY_RECORDS_PATH, {"records": daily_records})
+	SmaSaveService.write({"records": daily_records}, daily_records_path)
+	SmaWebIo.flush_idb()
 	state_changed.emit("daily")
 	return status
 
@@ -3142,24 +3234,24 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	_connect_narrative()
 	chart_drawings = loaded.get("chartDrawings", {})
 	var saved_settings: Dictionary = loaded["settings"]
-	for key in saved_settings.keys():
-		settings[key] = saved_settings[key]
+	for key in saved_settings:
+		if key not in GLOBAL_PREFERENCES:
+			settings[key] = saved_settings[key]
+	var legacy_preferences := saved_settings.duplicate()
+	if not bool(saved_settings.get("pixelMigrated", false)):
+		legacy_preferences["theme"] = "pixel"
+		settings["pixelMigrated"] = true
+	if String(saved_settings.get("fontScale", "")) == "":
+		legacy_preferences["fontScale"] = "comfortable"
+	_apply_preference_values(legacy_preferences)
+	_apply_preference_values(_saved_preferences)
 	var nav_mode: Variant = saved_settings.get("navMode")
 	if nav_mode not in ["guided", "full"]:
 		nav_mode = "full" if not has_intro_task() and get_day() >= 3 else "guided"
 	settings["navMode"] = nav_mode
-	if not bool(saved_settings.get("pixelMigrated", false)):
-		settings["theme"] = "pixel"
-		settings["pixelMigrated"] = true
-	if String(saved_settings.get("fontScale", "")) == "":
-		settings["fontScale"] = "comfortable"
-	I18n.set_locale(String(settings.get("locale", "zh_CN")))
-	SmaUiTheme.set_theme_mode(String(settings.get("theme", "pixel")))
-	SmaUiTheme.set_color_scheme(String(settings.get("colorScheme", "intl")))
-	SmaUiTheme.set_font_preset(String(settings.get("fontScale", "comfortable")))
-	_apply_layout(String(settings.get("layout", "beginner")))
-	_apply_audio_settings()
-	apply_display()
+	_apply_preferences()
+	if not settings_path.is_empty() and not GLOBAL_PREFERENCES.all(func(key): return _saved_preferences.has(key)):
+		save_preferences(GLOBAL_PREFERENCES)
 	selected_ticker = String(loaded["selectedTicker"])
 	if not exchange.state["companies"].has(selected_ticker):
 		selected_ticker = "APLA"
@@ -3186,6 +3278,7 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	_reconcile_quant_bots()
 	_last_call_id = _current_call_id()
 	_story_pause = narrative.is_active()
+	Platform.sync_achievements(academy.get("achievements", []))
 	game_loaded.emit()
 	state_changed.emit("loaded")
 	if _story_pause:
@@ -3202,6 +3295,7 @@ func select_save_slot(slot: int) -> String:
 	active_slot = clampi(slot, 1, SmaSaveService.SLOT_COUNT)
 	save_path = SmaSaveService.slot_path(active_slot)
 	_keep_save_backup = false
+	save_preferences()
 	state_changed.emit("slot")
 	return save_path
 

@@ -1,0 +1,14 @@
+"DepotBuild"
+{
+    "DepotID" "YOUR_DEPOT_ID"
+    "ContentRoot" "content/win"
+    "FileMapping"
+    {
+        "LocalPath" "*"
+        "DepotPath" "."
+        "Recursive" "1"
+    }
+    "FileExclusion" "steam_appid.txt"
+    "FileExclusion" "*.tmp"
+    "FileExclusion" "*.log"
+}

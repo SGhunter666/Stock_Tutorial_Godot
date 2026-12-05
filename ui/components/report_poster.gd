@@ -329,7 +329,7 @@ func _build_poster_card() -> PanelContainer:
 	foot.add_child(SmaKit.label(I18n.t("poster.footerNote"), 10, Color("#88a8cc")))
 	foot.add_child(SmaKit.hspacer())
 	foot.add_child(SmaKit.label("Stock Market Academy · %s" % String(
-		ProjectSettings.get_setting("application/config/version", "beta-12")), 10, Color("#fbbf24")))
+		ProjectSettings.get_setting("application/config/version", "dev")), 10, Color("#fbbf24")))
 	right_col.add_child(foot)
 
 	return card
@@ -341,7 +341,8 @@ func _auto_export_initial() -> void:
 		if not daily_data.is_empty() else ("slot_%d" % slot_num)
 	if not _history_data.is_empty():
 		suffix = "history_%s" % String(_history_data["scenarioId"])
-	_saved_user_path = "user://saves/farview_poster_%s.png" % suffix
+	var directory := String(game.save_path).get_base_dir() if game != null else "user://saves"
+	_saved_user_path = directory.path_join("farview_poster_%s.png" % suffix)
 	var ok := await capture_to_png(_saved_user_path)
 	if _status_label != null and is_instance_valid(_status_label):
 		_status_label.text = I18n.t("poster.savedPath", {"path": _saved_user_path}) if ok \

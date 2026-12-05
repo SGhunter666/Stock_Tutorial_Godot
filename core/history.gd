@@ -1,4 +1,4 @@
-## Historical replay lab: real adjusted daily bars expanded into eight intraday
+## Historical replay lab: synthetic scenario daily bars expanded into eight intraday
 ## ticks, with an account fully isolated from the academy simulation. Only data
 ## up to the current day/tick is ever exposed.
 class_name SmaHistoryService
@@ -12,6 +12,7 @@ const VOLUME_WEIGHTS := [0.18, 0.12, 0.10, 0.08, 0.09, 0.11, 0.14, 0.18]
 var catalog: Dictionary = {}
 var _datasets: Dictionary = {}
 var runs: Dictionary = {}
+var legacy_runs: Dictionary = {}
 
 
 func _init() -> void:
@@ -88,6 +89,7 @@ func create_run(scenario_id: String, start_cash: float = -1.0,
 	var first_tick := TICKS_PER_DAY - 1 if daily_mode else 0
 	return {
 		"scenarioId": scenario_id,
+		"dataVersion": String(dataset.get("dataVersion", "")),
 		"dayIndex": warmup,
 		"startIndex": warmup,
 		"tick": first_tick,
@@ -451,6 +453,8 @@ func trade(scenario_id: String, dataset: Dictionary, payload: Dictionary) -> Dic
 	var tick := int(run_data["tick"])
 	if qty <= 0 or not ["buy", "sell", "short", "cover"].has(side) or int(payload.get("tick", tick)) != tick:
 		return {"ok": false, "error": "history.invalid"}
+	if symbol == String(dataset.get("benchmark", "SMA-MKT")):
+		return {"ok": false, "error": "error.benchmarkNotTradable"}
 	var quote := quote_at_tick(dataset, symbol, int(run_data["dayIndex"]), tick)
 	if quote.is_empty():
 		return {"ok": false, "error": "history.noData"}
@@ -615,7 +619,7 @@ func benchmark_curve(scenario_id: String, dataset: Dictionary) -> Dictionary:
 	var run_data := ensure_run(scenario_id, dataset)
 	var start := int(run_data["startIndex"])
 	var last_day := int(run_data["dayIndex"])
-	var symbol := String(dataset.get("benchmark", "QQQ"))
+	var symbol := String(dataset.get("benchmark", "SMA-MKT"))
 	var bars := bars_for(dataset, symbol)
 	var initial := maxf(0.01, float(run_data["account"]["initialCash"]))
 	var start_tick := int(run_data["startTick"])
@@ -686,7 +690,7 @@ func dca_benchmark_curve(scenario_id: String, dataset: Dictionary, installments:
 
 
 func _benchmark_return(run_data: Dictionary, dataset: Dictionary) -> float:
-	var benchmark := String(dataset.get("benchmark", "QQQ"))
+	var benchmark := String(dataset.get("benchmark", "SMA-MKT"))
 	var start := int(run_data.get("startIndex", 0))
 	var current := int(run_data.get("dayIndex", start))
 	var start_quote := quote_at_tick(dataset, benchmark, start, int(run_data["startTick"]))
@@ -719,13 +723,28 @@ func events_up_to(scenario_id: String, date: String) -> Array:
 
 
 func to_dict() -> Dictionary:
-	return {"runs": runs}
+	return {"runs": runs, "legacyRuns": legacy_runs}
 
 
 func from_dict(data: Dictionary) -> void:
-	runs = data.get("runs", {})
-	for scenario_id in runs.keys():
-		var run_data: Dictionary = runs[scenario_id]
+	runs = {}
+	var archived: Variant = data.get("legacyRuns", {})
+	legacy_runs = archived.duplicate(true) if archived is Dictionary else {}
+	var saved_runs: Variant = data.get("runs", {})
+	if not saved_runs is Dictionary:
+		return
+	for scenario_id in saved_runs:
+		var candidate: Variant = saved_runs[scenario_id]
+		var entry := scenario(String(scenario_id))
+		if not candidate is Dictionary or entry.is_empty():
+			continue
+		var run_data: Dictionary = candidate.duplicate(true)
+		if run_data.get("dataVersion", "") != entry.get("dataVersion", ""):
+			# Old cost bases and price levels cannot be compared to synthetic
+			# quotes. Preserve the original run inside the career save.
+			legacy_runs[scenario_id] = run_data
+			continue
+		runs[scenario_id] = run_data
 		run_data["account"] = _normalize_account(run_data.get("account", {}))
 		if not run_data.has("equityHistory"):
 			run_data["equityHistory"] = [{"day": int(run_data.get("dayIndex", 0)),

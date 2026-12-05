@@ -2,12 +2,17 @@ extends Node
 
 const GapStage := SmaOpeningGap.Stage
 
+var _test_dir := ProjectSettings.globalize_path("res://.godot/sma-integration-%d" % OS.get_process_id())
+
 ## Headless integration smoke test. Runs the real main scene with autoloads,
 ## starts a game, trades, navigates every screen, saves, loads and quits.
 
 func _ready() -> void:
-	Game.save_path = "user://saves/integration.json"
-	SmaSaveService.clear(Game.save_path)
+	DirAccess.make_dir_recursive_absolute(_test_dir)
+	Game.save_path = _test_dir.path_join("career.json")
+	Game.settings_path = ""
+	Game.daily_records_path = _test_dir.path_join("daily_records.json")
+	Game.daily_records = []
 	var failures: Array[String] = []
 	var main_scene: PackedScene = load("res://ui/main.tscn")
 	var main := main_scene.instantiate()
@@ -742,10 +747,10 @@ func _ready() -> void:
 	await get_tree().process_frame
 	if history_screen._dataset.is_empty():
 		failures.append("history dataset did not load")
-	history_screen._selected_symbol = "AAPL"
+	history_screen._selected_symbol = "F001"
 	history_screen._trade("buy")
 	var history_run: Dictionary = Game.history.run("2008-crisis")
-	if history_run.is_empty() or int(history_run["account"]["positions"].get("AAPL", {}).get("qty", 0)) != 10:
+	if history_run.is_empty() or int(history_run["account"]["positions"].get("F001", {}).get("qty", 0)) != 10:
 		failures.append("history trade did not reach the run account")
 	history_screen._advance_day()
 	await get_tree().process_frame
@@ -972,7 +977,7 @@ func _ready() -> void:
 		failures.append("multi-asset positions were not restored")
 	var restored_history: Dictionary = Game.history.run("2008-crisis")
 	if restored_history.is_empty() \
-			or int(restored_history["account"]["positions"].get("AAPL", {}).get("qty", 0)) != 10:
+			or int(restored_history["account"]["positions"].get("F001", {}).get("qty", 0)) != 10:
 		failures.append("history run was not restored")
 	main.navigate("portfolio")
 	await get_tree().process_frame
@@ -1279,19 +1284,106 @@ func _ready() -> void:
 	_check_beta23_close_save(failures)
 	_check_legacy_nav_mode(failures)
 	_check_poster_colors(failures)
+	await _check_steam_desktop(main, failures)
 
+	var test_files := DirAccess.get_files_at(_test_dir)
+	for file in test_files:
+		DirAccess.remove_absolute(_test_dir.path_join(file))
+	DirAccess.remove_absolute(_test_dir)
 	if failures.is_empty():
 		print("INTEGRATION OK equity=%.2f day=%d stories=%d" % [
 			Game.get_equity(), Game.get_day(), Game.narrative.stories.size()])
-		SmaSaveService.clear(Game.save_path)
-		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(0)
 	else:
 		for failure in failures:
 			printerr("INTEGRATION FAIL: ", failure)
-		SmaSaveService.clear(Game.save_path)
-		Game.save_path = SmaSaveService.SAVE_PATH
 		get_tree().quit(1)
+
+
+func _check_steam_desktop(main: SmaMain, failures: Array[String]) -> void:
+	Game.settings_path = _test_dir.path_join("settings.json")
+	Game._saved_preferences = {}
+	var legacy := SmaSaveService.read(Game.save_path)
+	legacy["settings"]["locale"] = "zh_CN"
+	legacy["settings"]["displayMode"] = "fullscreen"
+	legacy["settings"]["musicVolume"] = 0.37
+	if not SmaSaveService.write(legacy, Game.save_path) or not Game.load_game():
+		failures.append("desktop settings: cannot load an isolated legacy save")
+		return
+	var migrated := SmaSaveService.read(Game.settings_path)
+	if migrated.get("locale") != "zh_CN" or migrated.get("displayMode") != "fullscreen" \
+			or not is_equal_approx(float(migrated.get("musicVolume", -1)), 0.37):
+		failures.append("desktop settings: migration did not persist legacy language, display and audio")
+	Game.set_locale("en")
+	Game.set_display_mode("windowed")
+	Game.set_muted(true)
+	Game.set_reduced_motion(true)
+	Game.set_show_pixel_office(false)
+	Game.set_audio_volume("musicVolume", 0.52)
+	var saved_path: String = Game.save_path
+	Game.select_save_slot(3)
+	Game._load_preferences()
+	var relaunch_slot := Game.active_slot
+	Game.save_path = saved_path
+	if relaunch_slot != 3 or I18n.locale != "en" or not bool(Game.settings["muted"]):
+		failures.append("desktop settings: preferences did not reload at startup")
+	if not Game.load_game() or I18n.locale != "en" or Game.settings["displayMode"] != "windowed" \
+			or not is_equal_approx(float(Game.settings["musicVolume"]), 0.52):
+		failures.append("desktop settings: legacy slot overwrote saved device settings")
+	var window := get_window()
+	window.size = Vector2i(390, 720)
+	window.content_scale_factor = 1.0
+	for locale: String in ["zh_CN", "en"]:
+		Game.set_locale(locale)
+		main.navigate("settings", true)
+		await get_tree().process_frame
+		var screen: SmaSettingsScreen = main._screens["settings"]
+		if screen.find_child("SettingsReturnToTitle", true, false) == null:
+			failures.append("desktop settings: return to title action is missing")
+		screen._show_licenses()
+		await get_tree().process_frame
+		var licenses := screen.find_child("CreditsLicensesDialog", true, false) as AcceptDialog
+		var notices := licenses.find_child("LicenseNotices", true, false) as TextEdit
+		if licenses.size.x > 390 or notices.editable or not notices.text.contains("SIL OPEN FONT LICENSE") \
+				or not notices.text.contains("Godot Engine"):
+			failures.append(locale + " credits dialog is clipped or missing its bundled notices")
+		licenses.hide()
+		licenses.confirmed.emit()
+		var quit := screen.find_child("SettingsQuitGame", true, false) as Button
+		if quit == null:
+			failures.append("desktop settings: quit action is missing")
+		else:
+			quit.pressed.emit()
+			await get_tree().process_frame
+			var confirm := screen.find_child("QuitGameDialog", true, false) as ConfirmationDialog
+			if confirm == null or confirm.size.x > 390:
+				failures.append(locale + " quit confirmation is missing or clipped")
+			if confirm != null:
+				confirm.hide()
+				confirm.canceled.emit()
+		if not Game.started:
+			failures.append("canceling quit stopped the game")
+	Game.active_slot = 1
+	main.return_to_title()
+	await get_tree().process_frame
+	if Game.started or not Game.paused or not main._start_overlay.visible:
+		failures.append("desktop settings: return to title did not pause and hide the career")
+	if main._start_overlay.find_child("StartQuitGame", true, false) == null:
+		failures.append("desktop title: quit action missing")
+	var fullscreen_key := InputEventKey.new()
+	fullscreen_key.pressed = true
+	fullscreen_key.keycode = KEY_F11
+	main._unhandled_input(fullscreen_key)
+	if Game.settings["displayMode"] != "fullscreen":
+		failures.append("desktop title: F11 failed to enter fullscreen")
+	fullscreen_key.keycode = KEY_KP_ENTER
+	fullscreen_key.alt_pressed = true
+	main._unhandled_input(fullscreen_key)
+	if Game.settings["displayMode"] != "windowed":
+		failures.append("desktop title: Alt + keypad Enter failed to leave fullscreen")
+	main._continue_game()
+	if not Game.started:
+		failures.append("desktop title: the career did not resume after returning to title")
 
 
 func _check_manual_short_isolation(failures: Array[String]) -> void:
@@ -1604,8 +1696,8 @@ func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:
 	if lab._scenario_id.is_empty():
 		await lab._start_scenario("2008-crisis")
 	var benchmark := Game.history.benchmark_curve(lab._scenario_id, lab._dataset)
-	if benchmark["symbol"] != "QQQ" or benchmark["reference"].size() != benchmark["portfolio"].size():
-		failures.append("historical equity and QQQ curves did not align")
+	if benchmark["symbol"] != "SMA-MKT" or benchmark["reference"].size() != benchmark["portfolio"].size():
+		failures.append("historical equity and SMA-MKT curves did not align")
 	Game.history.reset_run(lab._scenario_id, true)
 	var shorted := Game.history.trade(lab._scenario_id, lab._dataset,
 		{"side": "short", "symbol": lab._selected_symbol, "qty": 1})
@@ -1616,7 +1708,7 @@ func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:
 	Game.history.advance_day(lab._scenario_id, lab._dataset, true)
 	benchmark = Game.history.benchmark_curve(lab._scenario_id, lab._dataset)
 	var dca := Game.history.dca_benchmark_curve(lab._scenario_id, lab._dataset, 12, benchmark)
-	var png_path := "user://saves/integration_history_poster.png"
+	var png_path := _test_dir.path_join("history_poster.png")
 	if not SmaReportPoster.write_headless_png({"netReturnPct": 0.0, "benchmarkCurve": benchmark, "dcaCurve": dca,
 			"dcaAlphaPct": -float(dca["dcaReturnPct"])}, png_path):
 		failures.append("historical report could not export a PNG")
@@ -1632,7 +1724,7 @@ func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:
 func _check_poster_colors(failures: Array[String]) -> void:
 	var previous_scheme := SmaUiTheme.color_scheme
 	var previous_theme := SmaUiTheme.mode
-	var png_path := "user://saves/integration_poster_palette.png"
+	var png_path := _test_dir.path_join("poster_palette.png")
 	Game.set_theme("light")
 	for scheme: String in ["intl", "cn", "colorblind"]:
 		Game.set_color_scheme(scheme)
@@ -2297,7 +2389,7 @@ func _check_pixel_beta12(main: SmaMain, failures: Array[String]) -> void:
 	if poster == null or not is_instance_valid(poster):
 		failures.append("open_poster() did not instantiate SmaReportPoster")
 	else:
-		var poster_png := "user://saves/integration_poster_check.png"
+		var poster_png := _test_dir.path_join("poster_check.png")
 		if not await poster.capture_to_png(poster_png):
 			failures.append("SmaReportPoster.capture_to_png failed")
 		else:
@@ -2311,7 +2403,7 @@ func _check_pixel_beta12(main: SmaMain, failures: Array[String]) -> void:
 		await get_tree().process_frame
 
 	# 4. Daily Same-Seed 10-Day Sprint isolation & career restoration
-	var had_daily_file := SmaSaveService.exists(Game.DAILY_RECORDS_PATH)
+	var had_daily_file := SmaSaveService.exists(Game.daily_records_path)
 	var prev_daily_records := Game.daily_records.duplicate(true)
 	var career_eq := Game.get_equity()
 	var career_rank := Game.get_career_rank()
@@ -2347,9 +2439,9 @@ func _check_pixel_beta12(main: SmaMain, failures: Array[String]) -> void:
 		failures.append("exiting daily sprint did not cleanly restore career save & office state")
 	Game.daily_records = prev_daily_records
 	if had_daily_file:
-		SmaSaveService.export_to(Game.DAILY_RECORDS_PATH, {"records": prev_daily_records})
+		SmaSaveService.export_to(Game.daily_records_path, {"records": prev_daily_records})
 	else:
-		SmaSaveService.clear(Game.DAILY_RECORDS_PATH)
+		SmaSaveService.clear(Game.daily_records_path)
 
 
 func _check_live_trade_clock(main: SmaMain, failures: Array[String]) -> void:

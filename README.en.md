@@ -10,11 +10,11 @@ Stock Market Academy is a **single-player trading simulator with 16-bit pixel ar
 2. Place your first order and check the fill receipt. Choose **Advance to the close**, then review the execution price, fees, and position size against your plan.
 3. After the review, open **Opening Gap** from the dashboard. Make an opening decision in a separate training account, then try a different choice on the same price path.
 
-Trade or study at the Academy to unlock tools for options, futures, and quantitative strategies as you work toward running your own fund. To experiment outside your career, open a separate Sandbox account or replay historical daily prices in the History Lab.
+Trade or study at the Academy to unlock tools for options, futures, and quantitative strategies as you work toward running your own fund. To experiment outside your career, open a separate Sandbox account or replay synthetic price paths inspired by past market cycles in the History Lab.
 
 > **Disclaimer**
 >
-> All companies, prices, news, financial statements, clients and story events are fictional or simulated for teaching. The history lab uses bundled real daily bars, but it is still an offline replay, not live market data. The game does not connect to brokers, execute real orders, move real money, or provide investment, tax or legal advice.
+> Companies, prices, filings, news and stories are offline educational simulations. The game connects to no broker or blockchain, handles no real money, cryptocurrency or NFT trades, and provides no investment, tax or legal advice.
 
 ---
 
@@ -22,19 +22,19 @@ Trade or study at the Academy to unlock tools for options, futures, and quantita
 
 | Item | Count / Content |
 | --- | --- |
-| Simulated stocks | **100 simulated equities** (63 real-world-inspired icons such as `Nvidie`, `TaiSemi`, `Broadkom`, `Berkshyre`, `Eli Lillie`, `Costko` + 37 original issuers across 11 sectors, ≥ 4 per sector) |
+| Simulated stocks | **100 fictional issuers** across 11 sectors, with at least 4 issuers per sector |
 | ETFs | 8 broad-market, growth, dividend, and sector funds |
 | Academy | 32 core units (core + 4 parallel tracks, 85% placement test-out) + 6 branch units = 38 units |
 | Academy stages | 8 |
 | Glossary | 85 terms |
-| Story & Campaigns | 16 stories, 36 triggers, 7 animated PC-98 pixel characters + playable Opening Gap & Black Friday crisis campaigns |
+| Story & Campaigns | 21 stories, 36 triggers, 7 animated PC-98 pixel characters + playable Opening Gap & Black Friday crisis campaigns |
 | Challenges & Daily Sprint | 14 goal-based challenges + **Daily Same-Seed 10-Day Sprint** with risk-adjusted leaderboard |
-| Pixel Office Renovation | Zero-ledger-impact `RP` workshop (6 toggleable pixel props) + 7 hired fund specialist roles stationed live on the trading floor |
+| Pixel Office Renovation | Zero-ledger-impact `RP` workshop (8 toggleable pixel props) + 7 hired fund specialist roles stationed live on the trading floor |
 | Achievements & Posters | 30 achievements + 1-click **16-Bit Gold-Rimmed Pixel Diploma / Battle Poster PNG** export |
 | Career ranks | 8 |
 | Fund roles | 7 |
-| History lab | 4 real daily-bar scenarios |
-| Pages | 30 (28 grouped sidebar surfaces in 6 collapsible domains + 2 playable scenario screens) |
+| History lab | 4 synthetic daily-bar scenarios |
+| Pages | 32 including 2 playable scenario screens |
 | Save | Local JSON, 4 independent career slots, export/import & Graduation Report Card JSON export |
 
 The default seed is `academy-2026` and the default starting cash is **USD 100,000**. A trading day runs from **09:30 to 16:00** and contains 23,400 simulated seconds.
@@ -116,7 +116,7 @@ The default seed is `academy-2026` and the default starting cash is **USD 100,00
 | Fund | Fund creation, clients, staff, NAV, attribution, risk model, leaderboard and redemptions |
 | Quant | 5 strategies, backtests, optimization, factor research, regression and ML experiments |
 | Tax | UK 2026/27 tax estimate, CGT, dividends, disposals and cost-pool matching |
-| History | Four real daily-bar scenarios with day-by-day lab trading |
+| History | Four synthetic daily-bar scenarios with day-by-day lab trading |
 | Replay | Day-by-day account snapshots and position history |
 | Statements | Up to 8 quarters of simulated financial statements |
 | Glossary | 85 financial terms with definitions and examples |
@@ -159,6 +159,7 @@ On macOS with the official app bundle:
 The start screen offers:
 
 - **New game**: create a career save and play the opening story.
+- **Desktop settings** restore language, display, sound and active slot at startup. Use Settings to return to the title screen or save and quit. F11 and Alt+Enter toggle fullscreen.
 - **Continue**: load `user://saves/career.json`.
 
 The market clock starts automatically after the opening story or when you load a career. It pauses during story dialogue.
@@ -274,7 +275,7 @@ The academy contains 8 stages, 32 core units and 6 branch units.
 - ETF prices/NAV are derived from component weights.
 - Each session close marks the fund to NAV and rebuilds the market-maker ladder.
 - The ETF page shows holdings, weights, expense ratio, NAV and a trading entry.
-- ETF intraday `last` is not revalued every second, so ETF price alerts fire at the session close.
+- ETF prices track component NAV in real time during sessions. Price alerts use the simulation clock.
 
 ### Options
 
@@ -367,7 +368,7 @@ The market page shows average performance for 11 stock sectors plus ETFs:
 
 ### Story
 
-- 16 stories, 36 triggers and 7 main characters.
+- 21 stories, 36 triggers and 7 main characters.
 - Characters: Lin Lan, Gu Yan, Su He, Zhou Heng, Mr. Wang, Chen Xi and Lao Chen.
 - Dialogue supports half-body portraits, character theme colors and flag-dependent narration.
 - Conditions include flags, seen stories, finished stories, unit completion and fund state.
@@ -429,14 +430,14 @@ Features: backtest, parameter optimization, factor research, regression and mach
 
 | Scenario | Period | Theme |
 | --- | --- | --- |
-| 2008 financial crisis | 2007-07 to 2009-06 | Lehman, bailouts and the bottom |
+| 2008 financial crisis | 2007-07 to 2009-07 | Credit stress, backstops and a market bottom |
 | 2015–2026 long cycle | 2015-01 to 2026-10 | Low rates, pandemic, hikes and AI |
 | 2020 crash and rebound | 2020-01 to 2020-12 | Circuit breakers, zero rates and tech |
 | 2022 rate-hike drawdown | 2022-01 to 2022-12 | Inflation, hikes and de-rating |
 
-- Uses bundled real daily bars.
+- Uses four reproducible offline datasets and the fictional benchmark `SMA-MKT`.
 - Day-by-day trading with an independent run account.
-- "Daily mode" disables intraday ticks and trades at the real close.
+- "Daily mode" disables intraday ticks and trades at the simulated close.
 - Replay shows career-account snapshots by day.
 
 ### Sandbox
@@ -566,8 +567,8 @@ The three ZIP files are written to `build/releases/`. Package names and the game
 ├── data/
 │   ├── companies.json
 │   ├── academy/curriculum.json
-│   ├── stories/            # manifest, triggers, characters and 16 stories
-│   └── history/            # catalog and 4 real daily-bar scenarios
+│   ├── stories/            # manifest, triggers, characters and 21 stories
+│   └── history/            # catalog and 4 synthetic daily-bar scenarios
 ├── narrative/story_service.gd
 ├── ui/
 │   ├── main.tscn / main.gd
@@ -612,9 +613,9 @@ Code layers:
 ## Boundaries
 
 - All stocks, ETFs, news, statements, clients and stories are simulated.
-- The history lab uses bundled real daily bars but is limited to four offline scenarios.
+- The history lab has four synthetic scenarios. Previous lab runs are preserved in the career file, and the new scenarios start with independent virtual accounts.
 - No broker connection, real orders, real money, live quotes, cloud saves, multiplayer or accounts.
-- ETF NAV updates at session close; ETF alerts fire at the close.
+- ETF prices track component NAV throughout the session.
 - Price alerts are checked every 10 simulated seconds, not every tick.
 - The tax lab covers UK 2026/27 estimates only.
 - Saves are local 4-slot JSON files; use export/import to move them between machines.
@@ -639,3 +640,5 @@ Code layers:
 - **Version** is shown in `project.godot` and the game’s top bar.
 - **Engine:** Godot 4.7+
 - **Languages:** Simplified Chinese / English
+
+See [Steamworks setup](docs/STEAM_SETUP.md) for SteamPipe, Auto-Cloud, achievements and review steps. Desktop packages include [THIRD_PARTY_LICENSES.txt](THIRD_PARTY_LICENSES.txt).

@@ -3,6 +3,7 @@ class_name SmaSaveService
 extends RefCounted
 
 const SAVE_PATH := "user://saves/career.json"
+const SETTINGS_PATH := "user://settings.json"
 const SLOT_COUNT := 4
 
 
@@ -13,9 +14,10 @@ static func slot_path(slot: int) -> String:
 	return "user://saves/career_slot_%d.json" % clamped
 
 
-static func slot_summary(slot: int) -> Dictionary:
+static func slot_summary(slot: int, path: String = "") -> Dictionary:
 	var clamped := clampi(slot, 1, SLOT_COUNT)
-	var path := slot_path(clamped)
+	if path.is_empty():
+		path = slot_path(clamped)
 	var summary := {
 		"slot": clamped, "path": path, "exists": false, "playerName": "",
 		"day": 0, "equity": 0.0, "rank": 1, "storiesSeen": 0,
