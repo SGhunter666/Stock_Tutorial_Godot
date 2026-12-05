@@ -263,9 +263,14 @@ func _news_card(item: Dictionary) -> PanelContainer:
 			reason_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			box.add_child(reason_lbl)
 	if ticker != "":
-		var footer := SmaKit.hbox(8)
-		footer.add_child(SmaKit.muted("%s · %s" % [ticker, company_name], 10))
-		footer.add_child(SmaKit.hspacer())
+		var company_label := SmaKit.muted("%s · %s" % [ticker, company_name], 10)
+		var footer: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(8)
+		if _mobile_layout:
+			company_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(company_label)
+		else:
+			footer.add_child(company_label)
+			footer.add_child(SmaKit.hspacer())
 		var trade_btn := SmaKit.button(I18n.t("watchlist.trade"), _open_trade.bind(ticker))
 		SmaKit.set_small_font(trade_btn, 11)
 		footer.add_child(trade_btn)

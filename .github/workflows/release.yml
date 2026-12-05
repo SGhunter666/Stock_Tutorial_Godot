@@ -6,7 +6,7 @@ on:
     tags:
       - "beta-*"
       - "v*"
-    paths: [project.godot]
+    paths: [project.godot, .github/workflows/release.yml]
   workflow_dispatch:
     inputs:
       tag_name:
@@ -43,7 +43,7 @@ jobs:
           VERSION=$(sed -n 's/^config\/version="\([^"]*\)"$/\1/p' project.godot)
           if [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF_TYPE" = "branch" ]; then
             PREVIOUS_VERSION=$(git show "$PREVIOUS_COMMIT:project.godot" | sed -n 's/^config\/version="\([^"]*\)"$/\1/p')
-            if [ "$PREVIOUS_VERSION" = "$VERSION" ]; then
+            if [ "$PREVIOUS_VERSION" = "$VERSION" ] && git show-ref --verify --quiet "refs/tags/$VERSION"; then
               exit 0
             fi
           fi
