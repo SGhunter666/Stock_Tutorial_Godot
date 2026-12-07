@@ -1,5 +1,4 @@
-## Dashboard: learning focus, account snapshot, market pulse, first-stage path
-## and recent activity. Read-only; every action navigates to another screen.
+## Trading-room homepage with the next decision, account and session results.
 class_name SmaDashboardScreen
 extends SmaScreen
 
@@ -41,46 +40,34 @@ func refresh(reason: String = "") -> void:
 	_mover_rows.clear()
 	if game == null or not game.started:
 		return
-	var show_intro: bool = game.has_intro_task()
+	var opening_desk: bool = game.has_opening_desk()
 	var has_gap: bool = game.opening_gap_unlocked()
-	var show_next_chapter: bool = has_gap and not SmaOpeningGap.is_complete(game.opening_gap)
 	_render_header()
-	if show_intro:
-		_body.add_child(_render_intro())
-	elif show_next_chapter:
-		_body.add_child(_render_opening_gap())
-	if (show_intro and reason == "nav") or (show_next_chapter and reason == "intro"):
+	if reason == "nav":
 		_scroll.set_deferred("scroll_vertical", 0)
+	if opening_desk and game.get_day() <= game.FIRST_MANDATE_DAY:
+		_body.add_child(_render_opening_desk())
+	else:
+		_body.add_child(_render_objective())
 	if not game.last_close_recap.is_empty():
 		_body.add_child(_render_close_recap())
-	var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"), _mobile_layout)
-	if mkt_evt_card != null:
-		_body.add_child(mkt_evt_card)
-	if not show_intro and not show_next_chapter:
-		_body.add_child(_render_objective())
-	_body.add_child(_render_rivals())
-	if has_gap and not show_next_chapter:
+	var standings: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
+	var rivals := _render_rivals()
+	rivals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	standings.add_child(rivals)
+	var portfolio := _render_portfolio()
+	portfolio.custom_minimum_size.x = 0 if _mobile_layout else 300
+	standings.add_child(portfolio)
+	_body.add_child(standings)
+	if opening_desk and game.get_day() > game.FIRST_MANDATE_DAY:
+		_body.add_child(_render_mandate_invite())
+	if not game.intro.is_empty():
+		_body.add_child(_render_intro())
+	if has_gap:
 		_body.add_child(_render_opening_gap())
 	if game.black_friday_unlocked():
 		_body.add_child(_render_black_friday())
-	var columns: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
-	var learning := _render_learning()
-	learning.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	columns.add_child(learning)
-	var portfolio := _render_portfolio()
-	portfolio.custom_minimum_size.x = 0 if _mobile_layout else 360
-	portfolio.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
-	columns.add_child(portfolio)
-	_body.add_child(columns)
-	var pulse: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
-	var market := _render_market_pulse()
-	market.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pulse.add_child(market)
-	var path := _render_path()
-	path.custom_minimum_size.x = 0 if _mobile_layout else 380
-	path.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
-	pulse.add_child(path)
-	_body.add_child(pulse)
+	_body.add_child(_render_market_pulse())
 	_render_activity()
 	var bottom: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var corporate := _render_corporate()
@@ -88,11 +75,9 @@ func refresh(reason: String = "") -> void:
 	bottom.add_child(corporate)
 	var review := _render_review()
 	review.custom_minimum_size.x = 0 if _mobile_layout else 420
-	review.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_END
+	review.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(review)
 	_body.add_child(bottom)
-	if not game.intro.is_empty() and not show_intro:
-		_body.add_child(_render_intro())
 	on_tick()
 	if _mobile_layout:
 		SmaKit.set_touch_targets(self, true)
@@ -106,7 +91,6 @@ func _render_header() -> void:
 		greeting_key = "dashboard.greetingEvening"
 	elif hour >= 12:
 		greeting_key = "dashboard.greetingAfternoon"
-	var header: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(10)
 	var title_box := SmaKit.vbox(0)
 	title_box.add_child(SmaKit.caption(I18n.t("dashboard.eyebrow")))
 	var greeting := SmaKit.label("%s · %s" % [I18n.t(greeting_key), game.display_player_name()], 22)
@@ -114,35 +98,89 @@ func _render_header() -> void:
 	title_box.add_child(SmaKit.muted(SmaCalendar.iso_date(game.get_day()), 12))
 	if _mobile_layout:
 		greeting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_body.add_child(title_box)
+	_body.add_child(title_box)
+
+
+func _render_opening_desk() -> Control:
+	if game.opening_mandate_available():
+		return _render_mandate_invite()
+	var card := SmaKit.card(14)
+	card.name = "OpeningDesk"
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	var obj: Dictionary = game.current_objective()
+	box.add_child(SmaKit.label(String(obj["title"]), 18, SmaUiTheme.ACCENT))
+	var day: int = game.get_day()
+	var actions := SmaKit.flow(8)
+	var advance := SmaKit.button(I18n.t("desk.nextSession"), game.step_day, true)
+	advance.name = "OpeningDeskAdvance"
+	advance.disabled = game.is_fast_forwarding() or game.is_story_paused()
+	if day < SmaEarnings.OPENING_PREVIEW_DAY:
+		_add_intro_text(box, String(obj["detail"]))
+		var consensus := SmaEarnings.expected_eps(SmaEarnings.OPENING_PREVIEW_TICKER,
+			SmaEarnings.OPENING_PREVIEW_QUARTER)
+		_add_intro_text(box, I18n.t("desk.previewConsensus", {"eps": SmaFormat.money(consensus)}))
+		var shares: int = game.opening_preview_shares()
+		var exposure := I18n.t("desk.exposureFlat") if shares == 0 else I18n.t("desk.exposure", {
+			"shares": SmaFormat.quantity(absi(shares)),
+			"side": I18n.t("desk.long" if shares > 0 else "desk.short"),
+		})
+		_add_intro_text(box, exposure)
+		var ticket := SmaKit.button(I18n.t("desk.openTicket"), _open_intro_trade, shares == 0)
+		ticket.name = "OpeningDeskTrade"
+		actions.add_child(ticket)
+		if game.intro["receipt"].is_empty():
+			actions.add_child(SmaKit.button(I18n.t("intro.openPlan"), _edit_intro_plan))
 	else:
-		header.add_child(title_box)
-		header.add_child(SmaKit.hspacer())
-	var bsum: Dictionary = game.quant_bots_summary()
-	if int(bsum.get("count", 0)) > 0:
-		var bpnl := float(bsum.get("totalPnl", 0.0))
-		var bbtn := SmaKit.button(I18n.t("bots.dashboardChip", {
-			"active": int(bsum.get("activeCount", 0)),
-			"pnl": SmaFormat.signed_money(bpnl),
-		}), func():
-			var m := get_tree().get_first_node_in_group("main")
-			if m != null and m.has_method("navigate"):
-				m.navigate("quant"))
-		header.add_child(bbtn)
-	header.add_child(SmaKit.button(I18n.t("drill.progressBtn", {
-		"done": SmaScenarioDrills.completed_count(game.academy),
-		"total": SmaScenarioDrills.DRILLS.size(),
-	}), func():
-		var m := get_tree().get_first_node_in_group("main")
-		if m != null and m.has_method("navigate"):
-			m.navigate("drill")))
-	header.add_child(SmaKit.arcade_button(I18n.t("flash.quickBtn"), "amber", func():
-		var m := get_tree().get_first_node_in_group("main")
-		if m != null and m.has_method("navigate"):
-			m.navigate("flash_trainer")))
-	header.add_child(SmaKit.button(I18n.t("dashboard.openAcademy"),
-		_go_academy, true))
-	_body.add_child(header)
+		var event: Dictionary = game.opening_preview_result()
+		if not event.is_empty():
+			var shares := int(game.intro.get("openingPreviewShares", 0))
+			var price_before := float(event.get("priceBefore", 0.0))
+			var price_after := float(event.get("priceAfter", 0.0))
+			var pnl := (price_after - price_before) * shares
+			_add_intro_text(box, I18n.t("desk.resultMove", {
+				"before": SmaFormat.money(price_before), "after": SmaFormat.money(price_after),
+				"guidance": I18n.t("news.guidance.%s" % String(event["guidance"])),
+			}))
+			var pnl_note := I18n.t("desk.resultFlat") if shares == 0 else I18n.t("desk.resultExposure", {
+				"pnl": SmaFormat.signed_money(pnl), "shares": SmaFormat.quantity(absi(shares)),
+				"side": I18n.t("desk.long" if shares > 0 else "desk.short"),
+			})
+			var result := SmaKit.label(pnl_note, 13, SmaKit.value_color(pnl))
+			result.name = "OpeningPreviewPnl"
+			result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(result)
+		_add_intro_text(box, String(obj["detail"]))
+		actions.add_child(SmaKit.button(I18n.t("desk.openTicket"), _open_intro_trade))
+	actions.add_child(advance)
+	box.add_child(actions)
+	if not game.intro["receipt"].is_empty():
+		actions.add_child(SmaKit.button(I18n.t("desk.firstTradeReview"), show_first_trade_review))
+	return card
+
+
+func _render_mandate_invite() -> Control:
+	var card := SmaKit.card(14)
+	card.name = "OpeningMandateInvite"
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	box.add_child(SmaKit.label(I18n.t("desk.inviteTitle"), 18, SmaUiTheme.ACCENT))
+	_add_intro_text(box, I18n.t("desk.inviteBrief"))
+	_add_intro_text(box, I18n.t("desk.inviteTerms", {
+		"amount": SmaFormat.money(game.FIRST_MANDATE_CAPITAL),
+		"drawdown": SmaFormat.pct_plain(game.FIRST_MANDATE_DRAWDOWN, 0),
+	}))
+	if game.get_day() == game.FIRST_MANDATE_DAY:
+		var advance := SmaKit.button(I18n.t("desk.nextSession"), game.step_day, true)
+		advance.disabled = game.is_story_paused() or game.is_fast_forwarding()
+		box.add_child(advance)
+	return card
+
+
+func show_first_trade_review() -> void:
+	var card := _body.get_node_or_null("IntroTask") as Control
+	if card != null:
+		_scroll.ensure_control_visible.call_deferred(card)
 
 
 func _render_close_recap() -> Control:
@@ -587,56 +625,6 @@ func _edit_intro_plan() -> void:
 	reason.grab_focus()
 
 
-func _current_unit() -> Dictionary:
-	for entry in SmaAcademy.units():
-		if bool(entry.get("optional", false)):
-			continue
-		var unit_id := String(entry["id"])
-		if not SmaAcademy.is_unit_unlocked(game.academy, unit_id):
-			continue
-		if SmaAcademy.is_unit_complete(game.academy, unit_id):
-			continue
-		return entry
-	return {}
-
-
-func _render_learning() -> PanelContainer:
-	var card := SmaKit.card(14)
-	var box := SmaKit.vbox(6)
-	card.add_child(box)
-	box.add_child(SmaKit.caption(I18n.t("dashboard.continueEyebrow")))
-	var entry := _current_unit()
-	if entry.is_empty():
-		box.add_child(SmaKit.label(I18n.t("dashboard.stageCompleteTitle"), 20))
-		var text := SmaKit.muted(I18n.t("dashboard.stageCompleteText"), 12)
-		text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		box.add_child(text)
-		box.add_child(SmaKit.button(I18n.t("dashboard.reviewAcademy"), _go_academy, true))
-		return card
-	var progress := SmaAcademy.progress_rows(game.academy, entry)
-	var unit_id := String(entry["id"])
-	box.add_child(SmaKit.label(I18n.t("dashboard.unitPill", {
-		"number": entry.get("number", 0)}), 11, SmaUiTheme.ACCENT))
-	box.add_child(SmaKit.label(I18n.t(String(entry["titleKey"])), 20))
-	var summary := SmaKit.muted(I18n.t(String(entry["summaryKey"])), 12)
-	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(summary)
-	var bar := ProgressBar.new()
-	bar.max_value = 100
-	bar.value = float(progress["pct"])
-	bar.show_percentage = false
-	bar.custom_minimum_size.y = 8
-	box.add_child(bar)
-	box.add_child(SmaKit.muted(I18n.t("dashboard.sectionsRead", {
-		"read": progress["read"], "total": progress["total"]}), 11))
-	var actions := SmaKit.hbox(6)
-	actions.add_child(SmaKit.button(I18n.t("dashboard.resumeLesson"),
-		_open_unit.bind(unit_id), true))
-	actions.add_child(SmaKit.button(I18n.t("dashboard.openAcademy"), _go_academy))
-	box.add_child(actions)
-	return card
-
-
 func _render_portfolio() -> PanelContainer:
 	var card := SmaKit.card(14)
 	var box := SmaKit.vbox(5)
@@ -730,29 +718,6 @@ func on_tick() -> void:
 		change_label.add_theme_color_override("font_color", SmaKit.value_color(row["change"]))
 
 
-func _render_path() -> PanelContainer:
-	var card := SmaKit.card(12)
-	var box := SmaKit.vbox(5)
-	card.add_child(box)
-	box.add_child(SmaKit.label(I18n.t("dashboard.pathTitle"), 15))
-	box.add_child(SmaKit.muted(I18n.t("dashboard.pathSubtitle"), 11))
-	for unit_id in ["u1", "u2", "u3", "u4"]:
-		var entry := SmaAcademy.unit(unit_id)
-		var progress := SmaAcademy.progress_rows(game.academy, entry)
-		var line := SmaKit.hbox(6)
-		line.add_child(SmaKit.caption("%02d" % int(entry.get("number", 0))))
-		var title := SmaKit.label(I18n.t(String(entry["titleKey"])), 11,
-			SmaUiTheme.TEXT if SmaAcademy.is_unit_complete(game.academy, unit_id) \
-				else SmaUiTheme.MUTED)
-		title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		line.add_child(title)
-		line.add_child(SmaKit.caption("%d / %d" % [
-			int(progress["read"]), int(progress["total"])]))
-		box.add_child(line)
-	box.add_child(SmaKit.button(I18n.t("nav.academy"), _go_academy))
-	return card
-
-
 func _render_activity() -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(5)
@@ -776,12 +741,6 @@ func _render_activity() -> void:
 			"price": SmaFormat.money(float(trade.get("price", 0.0)))}), 11))
 		box.add_child(line)
 	_body.add_child(card)
-
-
-func _go_academy() -> void:
-	var main := get_tree().get_first_node_in_group("main")
-	if main != null:
-		main.navigate("academy")
 
 
 func _render_corporate() -> PanelContainer:
@@ -889,15 +848,6 @@ func _side_text(kind: String, side: String) -> String:
 		return I18n.t("trade.%s" % side) if I18n.has_key("trade.%s" % side) else side
 	var key := "trade.%s" % side
 	return I18n.t(key) if I18n.has_key(key) else side
-
-
-func _open_unit(unit_id: String) -> void:
-	var main := get_tree().get_first_node_in_group("main")
-	if main == null:
-		return
-	main.navigate("academy")
-	if main._screens.has("academy"):
-		main._screens["academy"]._select_unit(unit_id)
 
 
 func _go_portfolio() -> void:

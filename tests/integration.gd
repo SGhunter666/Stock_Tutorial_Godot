@@ -85,8 +85,9 @@ func _ready() -> void:
 	dashboard_account["cash"] = before_dashboard_cash
 	Game.tick.emit()
 	var intro_action := intro_dashboard.find_child("IntroNextAction", true, false) as Button
-	if intro_card == null or intro_card.get_index() != 1 or intro_action == null:
-		failures.append("the first-trade task is not directly below the dashboard header")
+	if intro_card == null or intro_action == null \
+			or intro_dashboard.find_child("OpeningDesk", true, false).get_index() != 1:
+		failures.append("the opening decision did not lead the trading floor")
 	else:
 		intro_dashboard._edit_intro_plan()
 		await get_tree().process_frame
@@ -1038,8 +1039,8 @@ func _ready() -> void:
 	if Game.intro["review"].get("exitOutcome") != "notTriggered":
 		failures.append("close review did not keep the player's exit assessment")
 	var next_chapter := main._screens["dashboard"].find_child("OpeningGapCard", true, false) as Control
-	if next_chapter == null or next_chapter.get_index() != 1:
-		failures.append("Opening Gap was not promoted above other dashboard events")
+	if next_chapter == null:
+		failures.append("Opening Gap disappeared from the trading floor after the first close")
 	await _check_opening_gap(main, failures)
 	main.navigate("etf")
 	var etf: SmaEtfScreen = main._screens["etf"]
@@ -1285,6 +1286,7 @@ func _ready() -> void:
 	_check_legacy_nav_mode(failures)
 	_check_poster_colors(failures)
 	await _check_steam_desktop(main, failures)
+	await _check_opening_desk_career(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -1903,13 +1905,14 @@ func _check_market_treemap(main: SmaMain, failures: Array[String]) -> void:
 func _check_guided_nav(main: SmaMain, failures: Array[String]) -> void:
 	var visible_pages: Array = []
 	for id in main._nav_buttons:
-		if main._nav_buttons[id].visible:
+		var button: Button = main._nav_buttons[id]
+		if button.visible and button.get_parent().visible:
 			visible_pages.append(id)
 	visible_pages.sort()
 	var core := SmaMain.CORE_NAV.duplicate()
 	core.sort()
 	if Game.settings.get("navMode") != "guided" or visible_pages != core \
-			or main._nav_menu_entries.size() != core.size():
+			or main._nav_menu.get_popup().item_count != core.size() + 4:
 		failures.append("new careers did not use the same guided navigation in the sidebar and menu")
 	main._nav_mode_button.pressed.emit()
 	if Game.settings.get("navMode") != "full" \
@@ -1924,6 +1927,122 @@ func _check_guided_nav(main: SmaMain, failures: Array[String]) -> void:
 			failures.append("reference page was not directly accessible: %s" % id)
 	main._nav_mode_button.pressed.emit()
 	main.navigate("dashboard")
+
+
+func _check_opening_desk_career(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("opening_desk.json")
+	main._start_new_game()
+	await _walk_opening_dialogue(main)
+	var dashboard: SmaDashboardScreen = main._screens["dashboard"]
+	var start_order := dashboard.find_child("OpeningDeskTrade", true, false) as Button
+	if start_order == null or not start_order.is_visible_in_tree():
+		failures.append("opening market opportunity did not offer a usable trade ticket")
+		return
+	start_order.pressed.emit()
+	var ticket: SmaTradeScreen = main._screens["trade"]
+	ticket._qty.value = 10
+	ticket._submit_button.pressed.emit()
+	await _walk_opening_dialogue(main)
+	if Game.get_position_qty("APLA") != 10 or not Game.intro["plan"].is_empty():
+		failures.append("opening order did not fill through the ticket without a plan")
+		return
+	ticket._intro_review.pressed.emit()
+	if not await _advance_opening_desk(main, failures):
+		return
+	if not Game.opening_gap_unlocked() or Game.intro["complete"]:
+		failures.append("an unread first-trade review prevented access to Opening Gap")
+		return
+	main.navigate("opening_gap")
+	if not Game.load_game() or not Game.opening_gap_unlocked() or Game.opening_gap.is_empty():
+		failures.append("save with a started Opening Gap and unread review did not reload")
+		return
+	dashboard = main._screens["dashboard"]
+	var adjust := dashboard.find_child("OpeningDeskTrade", true, false) as Button
+	adjust.pressed.emit()
+	ticket = main._screens["trade"]
+	ticket._side_buttons["sell"].pressed.emit()
+	ticket._qty.value = 4
+	ticket._submit_button.pressed.emit()
+	if Game.get_position_qty("APLA") != 6:
+		failures.append("the opening preview ticket did not allow reducing exposure")
+		return
+	ticket._intro_review.pressed.emit()
+	if not await _advance_opening_desk(main, failures):
+		return
+	var event := Game.opening_preview_result()
+	var marked_shares := int(Game.intro.get("openingPreviewShares", 0))
+	var pnl := (float(event.get("priceAfter", 0.0)) - float(event.get("priceBefore", 0.0))) * 6.0
+	var result := dashboard.find_child("OpeningPreviewPnl", true, false) as Label
+	if event.is_empty() or is_zero_approx(pnl) or marked_shares != 6 or result == null \
+			or not result.text.contains(SmaFormat.signed_money(pnl)):
+		failures.append("market preview did not show the actual repricing of the remaining shares")
+		return
+	if not Game.load_game():
+		failures.append("could not reload the career after the market preview")
+		return
+	var restored := Game.opening_preview_result()
+	if int(restored.get("id", -1)) != int(event["id"]) \
+			or float(restored.get("priceBefore", 0.0)) != float(event["priceBefore"]) \
+			or float(restored.get("priceAfter", 0.0)) != float(event["priceAfter"]) \
+			or int(Game.intro.get("openingPreviewShares", 0)) != 6:
+		failures.append("market preview and overnight exposure did not survive reload")
+		return
+	while Game.get_day() < Game.FIRST_MANDATE_DAY:
+		if not await _advance_opening_desk(main, failures):
+			return
+	dashboard = main._screens["dashboard"]
+	var invite := dashboard.find_child("OpeningMandateInvite", true, false)
+	if invite == null or not invite.is_visible_in_tree() or Game.is_fund_active():
+		failures.append("Day 05 did not show the client offer independently of the fund")
+	var original_locale: String = I18n.locale
+	var original_size := get_window().size
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		get_window().size = Vector2i(390, 720)
+		for frame in 3:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["dashboard"], main.size.x, locale + " opening mandate", failures)
+	get_window().size = original_size
+	I18n.set_locale(original_locale)
+	await get_tree().process_frame
+	var legacy := SmaSaveService.read(Game.save_path)
+	legacy["exchange"].erase("openingPreview")
+	legacy["intro"].erase("openingPreviewShares")
+	legacy["openingGap"] = {}
+	var loaded := Game._decode_save(legacy)
+	if loaded.is_empty() or loaded["exchange"].state.get("openingPreview", true):
+		failures.append("old careers should load without an unscheduled opening preview")
+
+
+func _walk_opening_dialogue(main: SmaMain) -> void:
+	for index in 24:
+		if not Game.is_story_paused():
+			return
+		if Game.narrative.current_view().get("type") == "choice":
+			var option := main._dialogue._choices.get_child(0) as Button
+			option.pressed.emit()
+		else:
+			main._dialogue._continue.pressed.emit()
+		await get_tree().process_frame
+
+
+func _advance_opening_desk(main: SmaMain, failures: Array[String]) -> bool:
+	var before := Game.get_day()
+	var dashboard: SmaDashboardScreen = main._screens["dashboard"]
+	var action := dashboard.find_child("OpeningDeskAdvance", true, false) as Button
+	if action == null or action.disabled:
+		failures.append("opening desk has no advance action on Day %d" % (before + 1))
+		return false
+	action.pressed.emit()
+	for index in 1200:
+		await get_tree().process_frame
+		if not Game.is_fast_forwarding():
+			break
+	await _walk_opening_dialogue(main)
+	if Game.get_day() != before + 1:
+		failures.append("opening desk did not reach the next session")
+		return false
+	return true
 
 
 func _check_legacy_nav_mode(failures: Array[String]) -> void:

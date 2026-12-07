@@ -13,8 +13,8 @@
         "en": "Lin Lan · Lead Mentor"
       },
       "text": {
-        "zh_CN": "收盘了。检查成交后的仓位、实际费用和现金占比。看看你有没有达到至少保留 40% 现金的练习目标，以及还有多少资金可以应对明天的变化。",
-        "en": "The market has closed. Review your position size and trading fees. Check if you met the exercise's 40% cash target and how much you have available for tomorrow."
+        "zh_CN": "第一天收盘。APLA 的预告快到了。先看看今晚留下了多少仓位，明天还有一次调整机会。",
+        "en": "First close. APLA's update is approaching. Check what you carried overnight. You'll have another session to adjust."
       },
       "next": "gu_yan_object"
     },
@@ -25,8 +25,8 @@
         "en": "Gu Yan · Star Trainee"
       },
       "text": {
-        "zh_CN": "把 40% 锁死在现金里？这等于主动放弃了四成的资金效率。满仓加杠杆，明天开盘半小时我就能完成一整个星期的业绩目标。",
-        "en": "Locking 40% dead in cash? That's giving up 40% capital efficiency upfront. Go full size with leverage, and I can hit a week's target in the first thirty minutes tomorrow."
+        "zh_CN": "我想留仓等消息。开盘那一下，手快也追不回来。",
+        "en": "I'm holding through it. Once the opening gap happens, a fast finger won't get you the old price back."
       },
       "next": "lin_calm"
     },
@@ -37,8 +37,8 @@
         "en": "Lin Lan · Lead Mentor"
       },
       "text": {
-        "zh_CN": "市场总在开盘时奖励激进的人，然后在收盘时把他们锁在里面。仓位管理才是职业和赌徒之间的分界线。接不接这个任务？",
-        "en": "The market rewards the aggressive at the open, then locks them in at the close. Position sizing is the line between a professional and a gambler. Do you accept the assignment?"
+        "zh_CN": "这笔交易可以留仓，也可以减掉。先决定你要承担多少风险。",
+        "en": "You can hold or trim the position. Decide how much risk you want to carry."
       },
       "next": "accept"
     },

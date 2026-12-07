@@ -4,7 +4,8 @@ extends RefCounted
 
 
 static func opening_gap_unlocked(host: Node) -> bool:
-	return host.started and not host.sandbox_mode and bool(host.intro.get("complete", false))
+	return host.started and not host.sandbox_mode and (bool(host.intro.get("complete", false)) \
+		or (host.has_opening_desk() and not host.intro.get("review", {}).is_empty()))
 
 
 static func enter_opening_gap(host: Node) -> bool:

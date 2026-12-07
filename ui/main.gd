@@ -35,49 +35,18 @@ const NAV_ITEMS := [
 	["settings", "nav.settings"],
 	["story", "nav.story"],
 ]
+const CORE_NAV := ["dashboard", "market", "trade", "portfolio", "news", "career"]
 const NAV_GROUPS := [
-	{"id": "overview", "titleKey": "nav.group.overview", "items": [
-		["dashboard", "nav.dashboard"],
-		["portfolio", "nav.portfolio"],
-		["watchlist", "nav.watchlist"],
-	]},
+	{"id": "desk", "titleKey": "", "items": CORE_NAV},
 	{"id": "research", "titleKey": "nav.group.research", "items": [
-		["market", "nav.market"],
-		["screener", "nav.screener"],
-		["earnings", "nav.earnings"],
-		["statements", "statements.title"],
-		["news", "nav.news"],
-		["macro", "nav.macro"],
+		"watchlist", "screener", "earnings", "statements", "macro", "etf", "options",
+		"futures", "multiasset", "fund", "quant",
 	]},
-	{"id": "execution", "titleKey": "nav.group.execution", "items": [
-		["trade", "nav.trade"],
-		["etf", "nav.etf"],
-		["options", "nav.options"],
-		["futures", "nav.futures"],
-		["multiasset", "nav.multiasset"],
-	]},
-	{"id": "growth", "titleKey": "nav.group.growth", "items": [
-		["academy", "nav.academy"],
-		["story", "nav.story"],
-		["challenges", "nav.challenges"],
-		["flash_trainer", "nav.flashTrainer"],
-		["career", "nav.career"],
-	]},
-	{"id": "fund_lab", "titleKey": "nav.group.fundLab", "items": [
-		["fund", "nav.fund"],
-		["quant", "nav.quant"],
-		["history", "nav.history"],
-		["replay", "nav.replay"],
-		["tax", "nav.tax"],
-		["sandbox", "nav.sandbox"],
-	]},
-	{"id": "system", "titleKey": "nav.group.system", "items": [
-		["glossary", "nav.glossary"],
-		["settings", "nav.settings"],
+	{"id": "archive", "titleKey": "nav.group.archive", "items": [
+		"academy", "story", "challenges", "flash_trainer", "history", "replay", "tax",
+		"sandbox", "glossary", "settings",
 	]},
 ]
-const CORE_NAV := ["dashboard", "market", "watchlist", "trade", "portfolio", "academy",
-	"story", "settings"]
 const NAV_TOGGLE_ID := 1000
 const COMPACT_WIDTH := 1360.0
 const MOBILE_WIDTH := 960.0
@@ -85,10 +54,7 @@ const COMPACT_HEIGHT := 740.0
 
 var _screens: Dictionary = {}
 var _nav_buttons: Dictionary = {}
-var _group_open: Dictionary = {
-	"overview": true, "research": true, "execution": true,
-	"growth": true, "fund_lab": false, "system": true,
-}
+var _group_open := {"desk": true, "research": false, "archive": false}
 var _group_boxes: Dictionary = {}
 var _group_headers: Dictionary = {}
 var _screen_group: Dictionary = {}
@@ -102,6 +68,7 @@ var _sidebar: Control
 var _nav_menu: MenuButton
 var _nav_mode_button: Button
 var _nav_menu_entries: Array[int] = []
+var _nav_submenus: Dictionary = {}
 var _speed_box: HBoxContainer
 var _speed_picker: OptionButton
 var _dialogue: SmaDialoguePanel
@@ -129,7 +96,6 @@ var _pause_button: Button
 var _speed_buttons: Dictionary = {}
 var _step_buttons: Array[Button] = []
 var _start_continue: Button
-var _brand_label: Label
 var _font_quick_btn: Button
 var _palette_btn: Button
 var _top_metrics: Dictionary = {}
@@ -367,6 +333,7 @@ func _build_ui() -> void:
 	_help_dialog = null
 	_nav_buttons.clear()
 	_nav_menu_entries.clear()
+	_nav_submenus.clear()
 	_group_boxes.clear()
 	_group_headers.clear()
 	_screen_group.clear()
@@ -467,11 +434,17 @@ func _build_topbar() -> Control:
 	_nav_menu = MenuButton.new()
 	_nav_menu.text = I18n.t("nav.menu")
 	_nav_menu.focus_mode = Control.FOCUS_ALL
-	_nav_menu.get_popup().id_pressed.connect(func(id):
-		if id == NAV_TOGGLE_ID:
-			_toggle_nav_mode()
-		else:
-			navigate(String(NAV_ITEMS[id][0])))
+	var popup := _nav_menu.get_popup()
+	popup.id_pressed.connect(_select_nav_item)
+	for section in NAV_GROUPS:
+		var gid := String(section["id"])
+		if gid == "desk":
+			continue
+		var submenu := PopupMenu.new()
+		submenu.name = gid
+		submenu.id_pressed.connect(_select_nav_item)
+		popup.add_child(submenu)
+		_nav_submenus[gid] = submenu
 	row.add_child(_nav_menu)
 
 	if SmaUiTheme.is_pixel():
@@ -482,13 +455,12 @@ func _build_topbar() -> Control:
 
 	var brand := VBoxContainer.new()
 	brand.add_theme_constant_override("separation", 1)
-	_brand_label = SmaKit.label(
-		"%s [SMA]" % I18n.t("app.title") if SmaUiTheme.is_pixel() else "SMA",
+	var brand_label := SmaKit.label(
+		I18n.t("app.title"),
 		18, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT)
-	brand.add_child(_brand_label)
+	brand.add_child(brand_label)
 	var version := String(ProjectSettings.get_setting("application/config/version", ""))
-	brand.add_child(SmaKit.caption(version if SmaUiTheme.is_pixel() else
-		"%s · %s" % [I18n.t("app.title"), version]))
+	brand.add_child(SmaKit.caption(version))
 	row.add_child(brand)
 	_topbar_mobile_hidden.append(brand)
 	var divider := _vertical_divider()
@@ -666,8 +638,6 @@ func _sync_compact_layout() -> void:
 	SmaKit.set_touch_targets(_topbar, mobile)
 	if _font_quick_btn != null:
 		_font_quick_btn.visible = not compact
-	if _brand_label != null and SmaUiTheme.is_pixel():
-		_brand_label.text = "SMA" if compact else ("%s [SMA]" % I18n.t("app.title"))
 	if _office_banner != null:
 		var want_office := bool(Game.settings.get("showPixelOffice", true))
 		var tall_enough := size.y >= COMPACT_HEIGHT or size.y <= 10.0
@@ -709,11 +679,10 @@ func _build_sidebar() -> Control:
 	nav_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nav_scroll.add_child(nav_box)
 	var group := ButtonGroup.new()
-	var advanced_nav: bool = String(Game.settings.get("layout", "beginner")) == "advanced"
 	var header_col := SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.DIM
 	for section in NAV_GROUPS:
 		var gid := String(section["id"])
-		var expanded := true if advanced_nav else bool(_group_open.get(gid, true))
+		var expanded: bool = _group_open[gid] or Game.settings.get("navMode") == "full"
 		_group_open[gid] = expanded
 		var header := Button.new()
 		header.flat = true
@@ -737,9 +706,8 @@ func _build_sidebar() -> Control:
 		nav_box.add_child(items_box)
 		_group_headers[gid] = header
 		_group_boxes[gid] = items_box
-		for entry in section["items"]:
-			var screen_id := String(entry[0])
-			var label_key := String(entry[1])
+		for screen_id: String in section["items"]:
+			var label_key := _nav_label_key(screen_id)
 			_screen_group[screen_id] = gid
 			var button := SmaKit.toggle(I18n.t(label_key), group)
 			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -753,9 +721,6 @@ func _build_sidebar() -> Control:
 	nav_box.add_child(_story_badge)
 	_nav_mode_button = SmaKit.button("", _toggle_nav_mode)
 	box.add_child(_nav_mode_button)
-	var disclaimer := SmaKit.caption(I18n.t("app.disclaimer"))
-	disclaimer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(disclaimer)
 	return panel
 
 
@@ -921,20 +886,24 @@ func _toggle_nav_mode() -> void:
 	Game.set_nav_mode("guided" if Game.settings.get("navMode") == "full" else "full")
 
 
+func _nav_label_key(screen_id: String) -> String:
+	for item in NAV_ITEMS:
+		if item[0] == screen_id:
+			return String(item[1])
+	return ""
+
+
+func _select_nav_item(id: int) -> void:
+	if id == NAV_TOGGLE_ID:
+		_toggle_nav_mode()
+	elif id >= 0 and id < NAV_ITEMS.size():
+		navigate(String(NAV_ITEMS[id][0]))
+
+
 func _nav_item_available(screen_id: String, full: bool) -> bool:
-	if screen_id in ["boundaries", "roadmap"]:
-		return false
 	if full or screen_id in CORE_NAV or Game.sandbox_mode:
 		return true
-	if not Game.started or Game.exchange == null:
-		return false
-	var day := Game.get_day()
-	var intro_complete := not Game.has_intro_task()
 	match screen_id:
-		"etf":
-			return intro_complete or not bool(Game.market_lock_info("MKT").get("locked", true))
-		"screener", "news", "earnings", "challenges", "flash_trainer", "replay":
-			return day >= 1
 		"options":
 			return Game.academy_is_tool_unlocked("options.trade")
 		"futures":
@@ -942,16 +911,10 @@ func _nav_item_available(screen_id: String, full: bool) -> bool:
 		"multiasset", "macro":
 			return Game.multiasset_unlocked()
 		"quant":
-			return day >= 10 or Game.is_unit_complete("u16")
+			return Game.started and (Game.get_day() >= 10 or Game.is_unit_complete("u16"))
 		"fund":
 			return Game.fund_unlocked() or Game.is_fund_active()
-		"career", "sandbox", "history", "tax":
-			return day >= 3 or Game.is_unit_complete("u4") or intro_complete
-		"statements":
-			return day >= 1 or Game.is_unit_complete("u11")
-		"glossary":
-			return day >= 1 or intro_complete
-	return false
+	return true
 
 
 func _refresh_nav() -> void:
@@ -984,7 +947,7 @@ func _refresh_nav() -> void:
 		var gid := String(section["id"])
 		var open_now := bool(_group_open.get(gid, true))
 		var visible_group := bool(group_has_items.get(gid, false))
-		_group_headers[gid].visible = visible_group
+		_group_headers[gid].visible = gid != "desk" and visible_group
 		_group_boxes[gid].visible = open_now and visible_group
 		var dot := " ★" if not open_now and bool(group_has_badge.get(gid, false)) else ""
 		_group_headers[gid].text = "%s %s%s" % [
@@ -993,14 +956,29 @@ func _refresh_nav() -> void:
 	if entries != _nav_menu_entries:
 		_nav_menu_entries = entries
 		navigation.clear()
-		for id in entries:
-			navigation.add_radio_check_item(I18n.t(String(NAV_ITEMS[id][1])), id)
+		for section in NAV_GROUPS:
+			var gid := String(section["id"])
+			var menu: PopupMenu = _nav_submenus.get(gid, navigation)
+			if menu != navigation:
+				menu.clear()
+			for screen_id: String in section["items"]:
+				for id in entries:
+					if NAV_ITEMS[id][0] == screen_id:
+						menu.add_radio_check_item(I18n.t(String(NAV_ITEMS[id][1])), id)
+						break
+			if menu != navigation and menu.item_count > 0:
+				navigation.add_submenu_item(I18n.t(String(section["titleKey"])), menu.name,
+					NAV_TOGGLE_ID + 1 + navigation.item_count)
 		navigation.add_separator()
 		navigation.add_item(toggle_label, NAV_TOGGLE_ID)
 	else:
 		navigation.set_item_text(navigation.get_item_index(NAV_TOGGLE_ID), toggle_label)
-	for index in entries.size():
-		navigation.set_item_checked(index, NAV_ITEMS[entries[index]][0] == _current_screen)
+	var menus: Array = [navigation] + _nav_submenus.values()
+	for menu: PopupMenu in menus:
+		for index in menu.item_count:
+			var id := menu.get_item_id(index)
+			if menu.is_item_radio_checkable(index) and id in entries:
+				menu.set_item_checked(index, NAV_ITEMS[id][0] == _current_screen)
 	if _story_badge != null:
 		var active := Game.started and Game.narrative != null and Game.narrative.is_active()
 		_story_badge.text = "● %s" % I18n.t("story.active") if active else ""
@@ -1010,9 +988,9 @@ func _on_state_changed(reason: String) -> void:
 	if reason == "display":
 		_sync_compact_layout()
 	_update_topbar()
-	if reason == "nav_mode" and Game.settings.get("navMode") == "full":
+	if reason == "nav_mode":
 		for group in _group_open:
-			_group_open[group] = true
+			_group_open[group] = group == "desk" or Game.settings.get("navMode") == "full"
 	_refresh_nav()
 	if reason == "nav_mode" and _current_screen != "settings":
 		return
@@ -1057,6 +1035,9 @@ func _on_academy_changed() -> void:
 
 func _on_game_started() -> void:
 	_last_xp = _current_xp()
+	if Game.has_opening_desk():
+		_group_open["research"] = false
+		_group_open["archive"] = false
 	_refresh_nav()
 	if _start_overlay != null:
 		_start_overlay.visible = false
@@ -1071,7 +1052,7 @@ func _on_game_loaded() -> void:
 		_start_overlay.visible = false
 	# A save carries its own theme and layout, so rebuild before showing it.
 	_build_ui()
-	navigate("dashboard" if Game.has_intro_task() or Game.opening_gap_unlocked() else "market")
+	navigate("dashboard" if Game.has_opening_desk() or Game.has_intro_task() or Game.opening_gap_unlocked() else "market")
 	_offer_shared_daily.call_deferred()
 
 
@@ -1429,13 +1410,11 @@ func _show_start_overlay() -> void:
 	var brand_row := SmaKit.hbox(8)
 	if SmaUiTheme.is_pixel():
 		brand_row.add_child(SmaKit.icon_rect("logo", Vector2(22, 22)))
-	var brand := SmaKit.label(I18n.t("app.title"), 13,
-		SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT)
+	var brand := SmaKit.title(I18n.t("start.title"), 24 if mobile else 34)
 	brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if mobile else TextServer.AUTOWRAP_OFF
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brand_row.add_child(brand)
 	box.add_child(brand_row)
-	box.add_child(SmaKit.title(I18n.t("start.title"), 24 if mobile else 34))
 	box.add_child(SmaKit.muted(I18n.t("start.subtitle"), 13))
 	box.add_child(SmaKit.caption(I18n.t("app.tagline")))
 	box.add_child(SmaKit.separator())

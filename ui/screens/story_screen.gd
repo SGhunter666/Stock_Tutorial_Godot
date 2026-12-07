@@ -166,10 +166,14 @@ func _update_objective() -> void:
 	if not _mobile_layout:
 		head.add_child(SmaKit.hspacer())
 	var target := String(obj.get("target", "academy"))
+	var ticker := String(obj.get("ticker", ""))
 	var jump := SmaKit.button(String(obj.get("button", "")), func():
 		var main := get_tree().get_first_node_in_group("main") as SmaMain
 		if main != null:
-			main.navigate(target), true)
+			if ticker.is_empty():
+				main.navigate(target)
+			else:
+				main.open_ticker(ticker, target), true)
 	head.add_child(jump)
 	_objective_box.add_child(head)
 	var detail := SmaKit.muted(String(obj.get("detail", "")), 12)

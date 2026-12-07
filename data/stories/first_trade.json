@@ -13,8 +13,8 @@
         "en": "Lin Lan · Lead Mentor"
       },
       "text": {
-        "zh_CN": "成交了。点交易台上方的「查看首笔成交」，看看你实际付了多少钱、占用多少仓位。再想一想，什么情况会让你离场？",
-        "en": "Your order filled. Open “Review your first fill” at the trade desk to see what you paid and how large the position is. Then decide what would make you exit."
+        "zh_CN": "成交了。现在你看到的是自己的仓位。回交易室就能继续推进，首单复盘可以晚点再看。",
+        "en": "You're filled. That position is yours. Advance from the trading floor, and review the first trade whenever you're ready."
       },
       "next": "gu_yan_brag"
     },
@@ -25,8 +25,8 @@
         "en": "Gu Yan · Star Trainee"
       },
       "text": {
-        "zh_CN": "还在纠结复盘理由？我早盘两笔短线已经获利平仓了。市场奖励的是执行速度，等你慢吞吞写完日志，好机会早跑光了。",
-        "en": "Still sweating over a trade journal? I've already closed two intraday scalps in the green. The market pays for speed. By the time you finish writing, the alpha is gone."
+        "zh_CN": "单子进去了。真正难的是你持仓过夜时，还能不能睡得着。",
+        "en": "You're in. The hard part is getting to sleep with the position on."
       },
       "next": "lin_refocus"
     },
@@ -37,8 +37,8 @@
         "en": "Lin Lan · Lead Mentor"
       },
       "text": {
-        "zh_CN": "跑得快的人往往撞墙也最狠。成交不是结束，是复盘开始的地方。看着你的持仓面板，选一个你现在最想检查的数据。",
-        "en": "Those who run fastest usually hit walls hardest. A fill is not the end; it's where the review begins. Look at your portfolio panel: what do you want to inspect right now?"
+        "zh_CN": "盘面还在动。你现在最想确认什么？",
+        "en": "The market is still moving. What do you want to check first?"
       },
       "next": "review"
     },

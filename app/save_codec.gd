@@ -56,6 +56,11 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		for key in ["plan", "receipt", "review"]:
 			if typeof(saved_intro.get(key)) != TYPE_DICTIONARY:
 				return {}
+		var preview_shares: Variant = saved_intro.get("openingPreviewShares", 0)
+		if typeof(preview_shares) not in [TYPE_INT, TYPE_FLOAT] \
+				or not is_finite(float(preview_shares)) \
+				or float(preview_shares) != floorf(float(preview_shares)):
+			return {}
 		if saved_intro.has("risk"):
 			var risk: Variant = saved_intro["risk"]
 			if not risk is Dictionary or saved_intro["receipt"].is_empty():
@@ -78,8 +83,10 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 				or float(max_loss) < 0.0:
 			return {}
 	var saved_gap: Dictionary = payload.get("openingGap", {})
-	if not SmaOpeningGap.is_valid(saved_gap) \
-			or (not saved_gap.is_empty() and not bool(saved_intro.get("complete", false))):
+	var reached_first_close: bool = payload["exchange"].get("openingPreview", false) == true \
+		and not saved_intro.get("review", {}).is_empty()
+	if not SmaOpeningGap.is_valid(saved_gap) or (not saved_gap.is_empty() \
+			and not (bool(saved_intro.get("complete", false)) or reached_first_close)):
 		return {}
 	var saved_bf: Dictionary = payload.get("blackFriday", {})
 	if not SmaBlackFriday.is_valid(saved_bf):

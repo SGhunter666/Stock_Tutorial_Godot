@@ -17,6 +17,10 @@ const NO_REPORT := -999
 const BEAT_THRESHOLD := 2.0
 const MISS_THRESHOLD := -2.0
 const MAX_IMPACT := 0.11
+const OPENING_PREVIEW_TICKER := "APLA"
+const OPENING_PREVIEW_DAY := 2 # Zero-based market session; the top bar displays Day 03.
+const OPENING_PREVIEW_QUARTER := -1
+const OPENING_PREVIEW_TEMPLATE := "openingEarningsPreview"
 
 const REASON_KEYS := [
 	"beatAndRaise",
@@ -274,7 +278,11 @@ static func _apply_shock(state: Dictionary, ticker: String, impact: float,
 	cs["volume"] = int(cs.get("volume", 0)) + block_qty * 2
 	cs["trades"] = int(cs.get("trades", 0)) + 2
 	news["pct"] = roundf((target_last / prev_close - 1.0) * 1000.0) / 10.0
-	cs["lastEarnings"] = news
+	if news.get("kind") == "earnings":
+		cs["lastEarnings"] = news
+	else:
+		news["priceBefore"] = prev_close
+		news["priceAfter"] = target_last
 	state["quotes"].erase(ticker)
 
 
@@ -286,6 +294,26 @@ static func _push(state: Dictionary, entry: Dictionary) -> void:
 	while items.size() > SmaNews.LIMIT:
 		items.pop_front()
 	state["news"] = items
+
+
+## A preliminary trading update, separate from the subsequent full filing.
+static func opening_preview(state: Dictionary, day: int) -> Array:
+	if not state.get("openingPreview", false) or day != OPENING_PREVIEW_DAY:
+		return []
+	var ticker := OPENING_PREVIEW_TICKER
+	var company: Dictionary = state["companies"].get(ticker, {})
+	if company.is_empty() or company.get("delisted", false):
+		return []
+	var quarter := OPENING_PREVIEW_QUARTER
+	var actual := SmaFundamentals.report(ticker, quarter)
+	var macro := SmaMacro.world(day, String(state["seed"]))
+	var reaction := evaluate_reaction(ticker, quarter, actual, expected_eps(ticker, quarter),
+		_pre_earnings_runup_pct(company), _live_pe_ratio(company), macro)
+	var news := {"kind": "company", "template": OPENING_PREVIEW_TEMPLATE,
+		"day": day, "tick": 0, "ticker": ticker, "guidance": reaction["guidance"]}
+	_apply_shock(state, ticker, float(reaction["impact"]) * 0.65, news)
+	_push(state, news)
+	return [news]
 
 
 ## Emits results for every company whose staggered report date is `day`.

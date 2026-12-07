@@ -91,7 +91,7 @@ func _render_locked() -> void:
 	var box := SmaKit.vbox(10)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("futures.lockedTitle"), 20))
-	var text := SmaKit.muted(I18n.t("futures.lockedText"), 13)
+	var text := SmaKit.muted(game.seat_tool_unlock_hint("trade.futures"), 13)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
 	box.add_child(SmaKit.button(I18n.t("futures.lockedAction"), _go_to_u29, true))

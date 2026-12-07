@@ -34,6 +34,9 @@ const MAX_STEPS_PER_FRAME := 240
 const MAX_CLOCK_FRAME_SECONDS := 0.5
 const INTRO_TICKER := "APLA"
 const INTRO_CASH_TARGET := 40.0
+const FIRST_MANDATE_DAY := 4 # Day 05 in the trading room.
+const FIRST_MANDATE_CAPITAL := 50000.0
+const FIRST_MANDATE_DRAWDOWN := 8.0
 const DAILY_RECORDS_PATH := "user://saves/daily_records.json"
 
 var exchange: SmaExchange = null
@@ -226,6 +229,7 @@ func new_game(seed_value: String = DEFAULT_SEED) -> void:
 	daily_sprint_code = ""
 	chart_drawings = {}
 	exchange = SmaExchange.new(seed_value, START_CASH)
+	exchange.state["openingPreview"] = true
 	academy = SmaAcademy.create_state()
 	history = SmaHistoryService.new()
 	challenges = SmaChallenges.create_state()
@@ -312,6 +316,8 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		if opens_next_session:
 			_record_intro_close()
 			_capture_session_recap_pre_close()
+			if has_opening_desk() and get_day() == SmaEarnings.OPENING_PREVIEW_DAY - 1:
+				intro["openingPreviewShares"] = opening_preview_shares()
 		exchange.advance_second(sample_quotes)
 		if opens_next_session and not sandbox_mode:
 			_apply_market_catalysts()
@@ -370,6 +376,8 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		if not sandbox_mode and day_after in [2, 4, 6, 8, 12]:
 			toast_requested.emit(I18n.t("toast.seatUpgrade.day%d" % day_after))
 			academy_changed.emit()
+		if has_opening_desk() and day_after == FIRST_MANDATE_DAY:
+			toast_requested.emit(I18n.t("desk.inviteTitle"))
 		if narrative != null:
 			narrative.handle_event("day_closed", {"day": day_after})
 		academy_sync_practice()
@@ -563,6 +571,28 @@ func _finalize_session_recap(day_after: int, dividends_paid: float) -> void:
 
 func _record_intro_close() -> void:
 	SmaIntroController.record_close(self)
+
+
+func has_opening_desk() -> bool:
+	return not sandbox_mode and exchange != null and exchange.state.get("openingPreview", false)
+
+
+func opening_preview_shares() -> int:
+	var account: Dictionary = exchange.state["account"]
+	var ticker := SmaEarnings.OPENING_PREVIEW_TICKER
+	return int(account["positions"].get(ticker, {}).get("qty", 0)) \
+		- int(account["shorts"].get(ticker, {}).get("qty", 0))
+
+
+func opening_preview_result() -> Dictionary:
+	for event: Dictionary in exchange.news_items():
+		if event.get("template") == SmaEarnings.OPENING_PREVIEW_TEMPLATE:
+			return event
+	return {}
+
+
+func opening_mandate_available() -> bool:
+	return has_opening_desk() and get_day() >= FIRST_MANDATE_DAY
 
 
 func _check_price_alerts() -> void:
@@ -2674,6 +2704,8 @@ func side_comments() -> Array:
 ## Global objective tracker across all 4 acts, giving one clear next step
 ## plus optional active-challenge progress and path-tailored hint.
 func current_objective() -> Dictionary:
+	if has_opening_desk():
+		return _desk_objective()
 	var path_flag := String(narrative.flags.get("path", "")) if narrative != null else ""
 	var path_hint := ""
 	if path_flag == "value":
@@ -2761,6 +2793,43 @@ func current_objective() -> Dictionary:
 	}
 
 
+func _desk_objective() -> Dictionary:
+	var day := get_day()
+	var target := "career"
+	var title := "desk.careerTitle"
+	var detail := "desk.careerDetail"
+	var button := "nav.career"
+	var ticker := ""
+	if day < SmaEarnings.OPENING_PREVIEW_DAY:
+		title = "desk.previewTitle"
+		detail = "desk.previewDetail"
+		target = "trade"
+		button = "desk.openTicket"
+		ticker = SmaEarnings.OPENING_PREVIEW_TICKER
+	elif day < FIRST_MANDATE_DAY:
+		title = "desk.resultTitle"
+		detail = "desk.waitForClient"
+		target = "dashboard"
+		button = "nav.dashboard"
+	elif day == FIRST_MANDATE_DAY:
+		title = "desk.inviteTitle"
+		detail = "desk.inviteBrief"
+		target = "dashboard"
+		button = "nav.dashboard"
+	elif fund_unlocked() or is_fund_active():
+		title = "desk.fundTitle"
+		detail = "desk.fundDetail"
+		target = "fund"
+		button = "nav.fund"
+	return {
+		"act": 1, "actKey": "desk.objective",
+		"title": I18n.t(title),
+		"detail": I18n.t(detail, {"date": SmaCalendar.iso_date(SmaEarnings.OPENING_PREVIEW_DAY)}),
+		"target": target, "button": I18n.t(button), "ticker": ticker,
+		"challenge": challenge_progress(),
+	}
+
+
 func academy_record_glossary(term_id: String) -> void:
 	if SmaAcademy.record_glossary_visit(academy, term_id):
 		_sync_achievements()
@@ -2789,6 +2858,10 @@ func academy_is_tool_unlocked(tool_id: String) -> bool:
 	if sandbox_mode:
 		return true
 	return SmaAcademy.is_tool_unlocked(academy, tool_id, get_day())
+
+
+func seat_tool_unlock_hint(tool_id: String) -> String:
+	return I18n.t("desk.toolUnlock", {"days": maxi(0, SmaAcademy.tool_unlock_day(tool_id) - get_day())})
 
 
 func multiasset_unlocked() -> bool:

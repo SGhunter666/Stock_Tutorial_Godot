@@ -919,8 +919,7 @@ func refresh(reason: String = "") -> void:
 		_select_mobile_tab("order")
 	_intro_review.visible = show_intro_review
 	if show_intro_review:
-		_intro_review.text = I18n.t("intro.openReview" if game.intro["review"].is_empty() \
-			else "objective.goDashboard")
+		_intro_review.text = I18n.t("nav.dashboard" if game.has_opening_desk() else "intro.openReview")
 	var lock: Dictionary = game.market_lock_info(ticker)
 	var locked := bool(lock.get("locked", false))
 	if _lock_card != null:
@@ -1083,6 +1082,13 @@ func _update_ticker_news(ticker: String) -> void:
 		return
 	_ticker_news_key = nkey
 	SmaKit.clear_children(_ticker_news_box)
+	if game.has_opening_desk() and ticker == SmaEarnings.OPENING_PREVIEW_TICKER \
+			and cur_day < SmaEarnings.OPENING_PREVIEW_DAY:
+		var preview := SmaKit.label(I18n.t("desk.previewDetail", {
+			"date": SmaCalendar.iso_date(SmaEarnings.OPENING_PREVIEW_DAY),
+		}), 11, SmaUiTheme.ACCENT)
+		preview.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_ticker_news_box.add_child(preview)
 	var all_news: Array = game.news_items()
 	var matched: Array = []
 	for idx in range(all_news.size() - 1, -1, -1):
@@ -1135,20 +1141,20 @@ func _update_tool_gates() -> void:
 	var short_ok: bool = game.academy_is_tool_unlocked("trade.short")
 	if _limit_type_button != null:
 		_limit_type_button.disabled = not limit_ok
-		_limit_type_button.tooltip_text = "" if limit_ok else I18n.t("unlock.limitOrder.title")
+		_limit_type_button.tooltip_text = "" if limit_ok else game.seat_tool_unlock_hint("order.limit")
 	for key in ["stop", "trailing"]:
 		var btn: Button = _type_buttons.get(key)
 		if btn != null:
 			btn.disabled = not stop_ok
-			btn.tooltip_text = "" if stop_ok else I18n.t("unlock.stop.desc")
+			btn.tooltip_text = "" if stop_ok else game.seat_tool_unlock_hint("order.stop")
 	var short_btn: Button = _side_buttons.get("short")
 	if short_btn != null:
 		short_btn.disabled = not short_ok
-		short_btn.tooltip_text = "" if short_ok else I18n.t("unlock.short.desc")
+		short_btn.tooltip_text = "" if short_ok else game.seat_tool_unlock_hint("trade.short")
 	if _limit_hint != null:
 		var hints: Array[String] = []
 		if not limit_ok:
-			hints.append(I18n.t("academy.lockedByUnit", {"unit": I18n.t("curriculum.u4.title")}))
+			hints.append(game.seat_tool_unlock_hint("order.limit"))
 		elif not short_ok or not stop_ok:
 			hints.append(I18n.t("trade.toolsProgressiveHint"))
 		_limit_hint.visible = not hints.is_empty()
@@ -1307,7 +1313,7 @@ func _update_book(ticker: String) -> void:
 	if _book_depth_hint != null:
 		_book_depth_hint.visible = not depth_unlocked
 		if not depth_unlocked:
-			_book_depth_hint.text = I18n.t("unlock.depth.desc")
+			_book_depth_hint.text = game.seat_tool_unlock_hint("market.depth")
 
 
 func _update_chart(ticker: String) -> void:

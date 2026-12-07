@@ -1485,7 +1485,8 @@ func _close_session(rng: SmaRng) -> void:
 		if SmaMarketCatalysts.effect_for(state, ticker).is_empty():
 			effects.erase(ticker)
 	state["corporateEvents"] = SmaCorporate.apply_session_open(state)
-	state["newsToday"] = SmaEarnings.maybe_emit(state, int(state["dayIndex"])) \
+	state["newsToday"] = SmaEarnings.opening_preview(state, int(state["dayIndex"])) \
+		+ SmaEarnings.maybe_emit(state, int(state["dayIndex"])) \
 		+ SmaNews.maybe_emit(state, rng)
 	_refresh_session_drifts()
 	_pay_dividends()
@@ -2277,6 +2278,7 @@ func to_dict() -> Dictionary:
 	return {
 		"version": SAVE_VERSION,
 		"seed": state["seed"],
+		"openingPreview": state.get("openingPreview", false),
 		"rngState": state["rngState"],
 		"feeBps": fee_bps,
 		"dayIndex": state["dayIndex"],
@@ -2345,7 +2347,8 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 	for key in ["cash", "fees", "realizedPnl"]:
 		if typeof(account_data.get(key, 0.0)) not in [TYPE_INT, TYPE_FLOAT]:
 			return null
-	if typeof(data.get("seed", "")) != TYPE_STRING:
+	if typeof(data.get("seed", "")) != TYPE_STRING \
+			or typeof(data.get("openingPreview", false)) != TYPE_BOOL:
 		return null
 	var seed_value := String(data.get("seed", "sim-exchange-v1"))
 	var cash := float(account_data.get("cash", START_CASH))
@@ -2374,6 +2377,7 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 	engine._has_conditional = false
 	engine._has_pending = false
 	engine.state["rngState"] = data.get("rngState", engine.state["rngState"])
+	engine.state["openingPreview"] = data.get("openingPreview", false)
 	engine.state["dayIndex"] = int(data.get("dayIndex", 0))
 	engine.state["second"] = int(data.get("second", 0))
 	engine.state["nextOrderId"] = int(data.get("nextOrderId", 1))

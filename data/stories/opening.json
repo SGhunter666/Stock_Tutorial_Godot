@@ -7,8 +7,8 @@
       "type": "line",
       "speaker": { "zh_CN": "林岚 · 首席导师", "en": "Lin Lan · Lead Mentor" },
       "text": {
-        "zh_CN": "欢迎来到远望交易学院。你的模拟账户里有 10 万美元，市场每天 09:30 开盘、16:00 收盘。这里亏掉的钱不会真的消失，但你的坏习惯会。",
-        "en": "Welcome to Farview Trading Academy. Your simulated account holds $100,000. The market opens at 09:30 and closes at 16:00. Losses here are not real, but bad habits are."
+        "zh_CN": "欢迎来到远望交易室。你有 10 万美元的交易席位。09:30 开盘，16:00 收盘。",
+        "en": "Welcome to Farview Trading Floor. Your seat starts with $100,000. The market opens at 09:30 and closes at 16:00."
       },
       "next": "desk"
     },
@@ -16,8 +16,8 @@
       "type": "line",
       "speaker": { "zh_CN": "林岚 · 首席导师", "en": "Lin Lan · Lead Mentor" },
       "text": {
-        "zh_CN": "先别急着下单。左侧栏可以切换行情、交易台和持仓。今天只有一个任务——弄明白你买入的到底是什么。",
-        "en": "Don't rush to trade. Use the navigation bar on the left to switch between the market, the trading desk, and your portfolio. Today's only task is to understand what you are buying."
+        "zh_CN": "APLA 第三个交易日开盘前会发业绩预告。今天你就能下单，然后决定留多少仓位过夜。",
+        "en": "APLA issues an earnings update before the third open. You can trade today, then decide how much exposure to carry overnight."
       },
       "next": "gu_yan_pass"
     },
@@ -25,8 +25,8 @@
       "type": "line",
       "speaker": { "zh_CN": "顾言 · 明星学员", "en": "Gu Yan · Star Trainee" },
       "text": {
-        "zh_CN": "林老师，又在跟新人交代保本？学院教的是不亏钱，但市场奖励的是敢下注的人。",
-        "en": "Still preaching capital preservation to rookies, Mentor Lin? The academy teaches how not to lose, but the market rewards those who dare to bet big."
+        "zh_CN": "我已经盯了 APLA 两周。财报前还缩仓？那就开盘见。",
+        "en": "I've watched APLA for two weeks. Cutting size before the update? See you at the open."
       },
       "next": "lin_reply"
     },
@@ -34,8 +34,8 @@
       "type": "line",
       "speaker": { "zh_CN": "林岚 · 首席导师", "en": "Lin Lan · Lead Mentor" },
       "text": {
-        "zh_CN": "在市场里活过五年的，没有一个是靠敢下注活下来的。别被他打乱节奏，你今天只做好一件事。",
-        "en": "Nobody who survived five years in this market did so by betting big. Don't let him break your rhythm. Focus on one thing today."
+        "zh_CN": "看一眼他现在的仓位，再想想你愿意承担多大的跳空。",
+        "en": "Take a look at his positioning, then decide how much of a gap you can stomach."
       },
       "next": "choice"
     },
@@ -81,8 +81,8 @@
       "type": "line",
       "speaker": { "zh_CN": "林岚 · 首席导师", "en": "Lin Lan · Lead Mentor" },
       "text": {
-        "zh_CN": "打开仪表盘的「今日任务」。先对照 APLA 的买价和卖价，给自己定个仓位，再下第一笔模拟单。",
-        "en": "Open Today’s Task on the dashboard. Compare APLA’s bid and ask, choose a position size, then place your first simulated order."
+        "zh_CN": "回交易室打开 APLA 交易单。你可以小仓试一笔，也可以等消息。",
+        "en": "Open the APLA ticket from the trading floor. Try a small position or wait for the update."
       },
       "next": "end"
     },
