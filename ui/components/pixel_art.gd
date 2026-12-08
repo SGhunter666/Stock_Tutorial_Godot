@@ -1043,3 +1043,229 @@ static func ticker_badge(ticker: String, sector: String, locked: bool = false) -
 	var tex := ImageTexture.create_from_image(img)
 	_badge_cache[key] = tex
 	return tex
+
+
+## 16x16 expressive 16-bit trader portrait for the Mindset / Trading Psychology system.
+static func mindset_avatar(state_id: String, scale: int = 3) -> ImageTexture:
+	var key := "mindset|%s|%d" % [state_id, scale]
+	if _badge_cache.has(key):
+		return _badge_cache[key] as ImageTexture
+	var rows: Array = []
+	var pal := {
+		"k": INK,
+		"H": Color("#1e293b"),
+		"h": Color("#475569"),
+		"s": Color("#fcd5b8"),
+		"d": Color("#e5b08a"),
+		"w": Color("#ffffff"),
+		"r": Color("#f87171"),
+		"g": Color("#fbbf24"),
+		"y": Color("#fef08a"),
+		"c": Color("#5eead4"),
+		"b": Color("#60a5fa"),
+		"C": Color("#334155"),
+		"T": Color("#0f172a"),
+		"B": Color("#0f172a"),
+		"p": Color("#fda4af"),
+	}
+	match state_id:
+		"focused":
+			pal["B"] = Color("#0c2730")
+			pal["C"] = Color("#0f766e")
+			pal["T"] = Color("#5eead4")
+			rows = [
+				"BBBBBBBBBBBBBBBB",
+				"B..c.kkkkkk....B",
+				"B...kHHHHHHk..cB",
+				"B..kHHhHHhHHk..B",
+				"B..kHhhhhhhHk..B",
+				"B..kskksskksk..B",
+				"B..kcccssccck..B",
+				"B..kcwksskwck..B",
+				"B..kcccssccck..B",
+				"B..ksssdssssk..B",
+				"B...ksskkssk...B",
+				"B...kssssssk...B",
+				"B..kCCCkkCCCk..B",
+				"B.kCCCTwwTCCCk.B",
+				"B.kCCCTTTTCCCk.B",
+				"BBBBBBBBBBBBBBBB",
+			]
+		"euphoric":
+			pal["B"] = Color("#2e1e08")
+			pal["C"] = Color("#b45309")
+			pal["T"] = Color("#fde047")
+			rows = [
+				"BBBBBBBBBBBBBBBB",
+				"B.y..kkkkkk..g.B",
+				"B...kHHHHHHk...B",
+				"B..kHHhHHhHHk.yB",
+				"Bg.kHhhhhhhHk..B",
+				"B..kssssssssk..B",
+				"B..ksygssgysk..B",
+				"B..ksgyssygsk..B",
+				"B..kpsssssspk..B",
+				"B..kskwwwwksk..B",
+				"B...kskrrksk...B",
+				"B...ksskkssk...B",
+				"B..kCCCkkCCCk..B",
+				"B.kCCCTyyTCCCk.B",
+				"B.kCCCTTTTCCCk.B",
+				"BBBBBBBBBBBBBBBB",
+			]
+		"tilted":
+			pal["B"] = Color("#311015")
+			pal["C"] = Color("#7f1d1d")
+			pal["T"] = Color("#f87171")
+			rows = [
+				"BBBBBBBBBBBBBBBB",
+				"B.r..kkkkkk.b..B",
+				"Br.rkHHHHHHkbb.B",
+				"B..kHHhHHhHHkb.B",
+				"B..kHhhhhhhHk..B",
+				"B..kskssssksk..B",
+				"B..ksskwksssk..B",
+				"B..kswksskwsk..B",
+				"B..krssssssrk..B",
+				"B..ksskkkkssk..B",
+				"B...kskrrksk...B",
+				"B...kssssssk...B",
+				"B..kCCCkkCCCk..B",
+				"B.kCCCTwwTCCCk.B",
+				"B.kCCCTTTTCCCk.B",
+				"BBBBBBBBBBBBBBBB",
+			]
+		_:
+			pal["B"] = Color("#10203a")
+			pal["C"] = Color("#1d4ed8")
+			pal["T"] = Color("#93c5fd")
+			rows = [
+				"BBBBBBBBBBBBBBBB",
+				"B....kkkkkk....B",
+				"B...kHHHHHHk...B",
+				"B..kHHhHHhHHk..B",
+				"B..kHhhhhhhHk..B",
+				"B..kssssssssk..B",
+				"B..kswksskwsk..B",
+				"B..kswksskwsk..B",
+				"B..kssssssssk..B",
+				"B..ksssdssssk..B",
+				"B...ksskkssk...B",
+				"B...kssssssk...B",
+				"B..kCCCkkCCCk..B",
+				"B.kCCCTwwTCCCk.B",
+				"B.kCCCTTTTCCCk.B",
+				"BBBBBBBBBBBBBBBB",
+			]
+	var tex := _pattern_tex(rows, pal, scale)
+	_badge_cache[key] = tex
+	return tex
+
+
+## 16x16 adorable orange tabby desk cat portrait ("橘宝 / Mochi").
+static func desk_cat_avatar(tier: String = "happy", scale: int = 3) -> ImageTexture:
+	var key := "desk_cat|%s|%d" % [tier, scale]
+	if _badge_cache.has(key):
+		return _badge_cache[key] as ImageTexture
+	var pal := {
+		"k": INK,
+		"B": Color("#1e1b2e"),
+		"O": Color("#f59e0b"),
+		"o": Color("#fbbf24"),
+		"s": Color("#b45309"),
+		"c": Color("#fef3c7"),
+		"p": Color("#f472b6"),
+		"w": Color("#ffffff"),
+		"r": Color("#ef4444"),
+		"g": Color("#fde047"),
+	}
+	var eye_row := "B.kOokOOkOOkOOkB"
+	var top_row := "B..............B"
+	if tier == "ecstatic":
+		top_row = "B.p.p......p.p.B"
+		eye_row = "B.kOkOkkOkkOkOkB"
+	elif tier == "sleepy":
+		eye_row = "B.kOkkOOOOkkOOkB"
+	else:
+		eye_row = "B.kOwkOOOOwkOOkB"
+	var rows := [
+		"BBBBBBBBBBBBBBBB",
+		top_row,
+		"B.kk........kk.B",
+		"B.kOk......kOk.B",
+		"B.kOpkkkkkkpOk.B",
+		"B.kOOsOOsOOsOk.B",
+		"B.kOOoOOOOoOOk.B",
+		eye_row,
+		"B.kOOoccccoOOk.B",
+		"B.kssocppcosOk.B",
+		"B.kOOockkcoOOk.B",
+		"B..kOOccccOOk..B",
+		"B..krrrrrrrrk..B",
+		"B..kOOOggOOOk..B",
+		"B..kOOccccOOk..B",
+		"BBBBBBBBBBBBBBBB",
+	]
+	var tex := _pattern_tex(rows, pal, scale)
+	_badge_cache[key] = tex
+	return tex
+
+
+## 16x16 chibi portrait for a random trading floor visitor.
+static func visitor_avatar(visitor_id: String, coat_hex: String = "#38bdf8",
+		hair_hex: String = "#1e293b", female: bool = false, scale: int = 3) -> ImageTexture:
+	var key := "vis|%s|%s|%d" % [visitor_id, coat_hex, scale]
+	if _badge_cache.has(key):
+		return _badge_cache[key] as ImageTexture
+	var coat := Color(coat_hex)
+	var hair := Color(hair_hex)
+	var pal := {
+		"k": INK,
+		"B": coat.darkened(0.72),
+		"H": hair,
+		"h": hair.lightened(0.22),
+		"s": Color("#fcd5b8"),
+		"w": Color("#ffffff"),
+		"m": Color("#b45309"),
+		"C": coat,
+		"c": coat.lightened(0.26),
+		"g": Color("#fef08a"),
+	}
+	var rows := [
+		"BBBBBBBBBBBBBBBB",
+		"B....kkkkkk....B",
+		"B...kHHHHHHk...B",
+		"B..kHHhHHhHHk..B",
+		"B..kHhhhhhhHk..B",
+		"B..kssssssssk..B",
+		"B..kswksskwsk..B",
+		"B..kswksskwsk..B",
+		"B..kssssssssk..B",
+		"B...kssmmssk...B",
+		"B...kkkkkkkk...B",
+		"B..kCCCCCCCCk..B",
+		"B.kCCcwwwwcCCk.B",
+		"B.kCCcggggcCCk.B",
+		"B.kCCCCCCCCCCk.B",
+		"BBBBBBBBBBBBBBBB",
+	] if not female else [
+		"BBBBBBBBBBBBBBBB",
+		"B...kkkkkkkk...B",
+		"B..kHHHHHHHHk..B",
+		"B.kHHhHHHHhHHk.B",
+		"B.kHhksssskhHk.B",
+		"B.kHkswwwwskHk.B",
+		"B.kHkswkkwskHk.B",
+		"B.kHksssssskHk.B",
+		"B.kHkksmmskkHk.B",
+		"B..kk.ssss.kk..B",
+		"B...kkkkkkkk...B",
+		"B..kCCCCCCCCk..B",
+		"B.kCCcwwwwcCCk.B",
+		"B.kCCcggggcCCk.B",
+		"B.kCCCCCCCCCCk.B",
+		"BBBBBBBBBBBBBBBB",
+	]
+	var tex := _pattern_tex(rows, pal, scale)
+	_badge_cache[key] = tex
+	return tex

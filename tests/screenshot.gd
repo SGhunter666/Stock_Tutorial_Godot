@@ -1529,6 +1529,94 @@ func _verify_release(phone_only: bool) -> void:
 		main._screens["fund"]._scroll.ensure_control_visible(sd)
 		await _settle(3)
 	await _shot("fund_skills", viewport)
+	# Hedge Desk screenshot: Pair trade + Beta-neutral MKT hedge + short_raid special situation
+	Game.fund["leverageEnabled"] = true
+	Game.fund["leverageLimit"] = 1.25
+	Game.fund["companyCash"] = 18000.0
+	Game.fund_buy("APLA", 800)
+	Game.execute_fund_pair("NVDO", "INTL", 25000.0)
+	Game.execute_fund_beta_hedge()
+	Game.fund["hedgeOps"]["activeSpecial"] = {
+		"id": "short_raid", "ticker": "NVDO",
+		"spawnDay": Game.get_day(), "expiresDay": Game.get_day() + 4,
+	}
+	main._screens["fund"]._active_tab = "hedge"
+	main._screens["fund"].refresh("tab")
+	await _settle(4)
+	var exp_node := main._screens["fund"].find_child("HedgeExposureCard", true, false) as Control
+	if exp_node != null:
+		main._screens["fund"]._scroll.ensure_control_visible(exp_node)
+		await _settle(3)
+	main._toast_panel.hide()
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	await _shot("hedge_desk", viewport)
+	main._screens["fund"]._scroll.scroll_vertical = 0
+	await _settle(2)
+	await _shot("hedge_special", viewport)
+	Game.fund["hedgeOps"]["activeSpecial"] = {}
+	# Mindset + Floor Visitor + Desk Cat screenshot on Dashboard + Office Banner
+	var ms_st := SmaMindset.ensure_state(Game.career)
+	ms_st["composure"] = 78.0
+	ms_st["intensity"] = 56.0
+	ms_st["state"] = "focused"
+	ms_st["winStreak"] = 3
+	ms_st["dayTrades"] = 4
+	SmaVisitors.ensure_state(Game.office)["active"] = {
+		"id": "legend_pm", "spawnDay": Game.get_day(),
+		"expiresDay": Game.get_day() + 1, "ticker": "NVDO",
+	}
+	Game.office["visitors"]["petMood"] = 88
+	main.navigate("dashboard")
+	await _settle(5)
+	main._toast_panel.hide()
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	await _shot("mindset_visitor", viewport)
+	var ms_node := main._screens["dashboard"].find_child("DashboardMindsetCard", true, false) as Control
+	if ms_node != null:
+		main._screens["dashboard"]._scroll.ensure_control_visible(ms_node)
+		await _settle(3)
+	await _shot("mindset_card", viewport)
+	main._screens["dashboard"]._scroll.scroll_vertical = 0
+	var vdlg := SmaOfficePopupDialog.new()
+	main.add_child(vdlg)
+	vdlg.setup(Game, "visitor")
+	await _settle(4)
+	await _shot("visitor_popup", viewport)
+	vdlg.queue_free()
+	await _settle(2)
+	Game.office.erase("visitors")
+	# Historical Crisis Expansion screenshots (8-scenario gallery, 1987 Black Monday headline, survival poster)
+	main.navigate("history")
+	var hs_shot: SmaHistoryScreen = main._screens["history"]
+	await hs_shot._start_scenario("1987-crash")
+	for _ev_i in 5:
+		hs_shot._next_event()
+		await _settle(2)
+	main._toast_panel.hide()
+	await _settle(3)
+	await _shot("history_1987_headline", viewport)
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	hs_shot._open_history_poster()
+	await _settle(4)
+	await _shot("history_survival_poster", viewport)
+	for mch in main.get_children():
+		if mch is SmaReportPoster:
+			mch.queue_free()
+	await _settle(2)
+	var ds_shot := Game.history.load_dataset("1987-crash")
+	var r87_s := Game.history.run("1987-crash")
+	r87_s["dayIndex"] = SmaHistoryService.bar_count(ds_shot) - 1
+	Game.history.record_best("1987-crash", ds_shot, true)
+	hs_shot._back_to_list()
+	await _settle(4)
+	await _shot("history_gallery_8", viewport)
+	hs_shot._list_scroll.scroll_vertical = 9999
+	await _settle(3)
+	await _shot("history_gallery_new4", viewport)
+	Game.history.best_records.clear()
 	main._screens["fund"]._active_tab = "overview"
 	main._screens["fund"]._scroll.scroll_vertical = 0
 	SmaDeskBonds.add_affinity(Game.career["bonds"], "lin_lan", 62)

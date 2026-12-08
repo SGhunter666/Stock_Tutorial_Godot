@@ -113,10 +113,17 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		return {}
 	if saved_fund.has("staffSkills") and not SmaStaffSkills.is_valid(saved_fund.get("staffSkills")):
 		return {}
+	if saved_fund.has("hedgeOps") and not SmaHedgeOps.is_valid(saved_fund.get("hedgeOps")):
+		return {}
 	if saved_fund.has("awards") and not SmaEndgame.is_valid_awards(saved_fund.get("awards")):
 		return {}
 	var saved_career_check: Dictionary = payload.get("career", {})
 	if saved_career_check.has("bonds") and not SmaDeskBonds.is_valid(saved_career_check.get("bonds")):
+		return {}
+	if saved_career_check.has("mindset") and not SmaMindset.is_valid(saved_career_check.get("mindset")):
+		return {}
+	var saved_office_check: Dictionary = payload.get("office", {})
+	if saved_office_check.has("visitors") and not SmaVisitors.is_valid(saved_office_check.get("visitors")):
 		return {}
 	for key in ["flags", "seen"]:
 		if typeof(saved_story.get(key, {})) != TYPE_DICTIONARY:
@@ -132,6 +139,8 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 			return {}
 	var saved_history: Dictionary = payload.get("history", {})
 	if typeof(saved_history.get("runs", {})) != TYPE_DICTIONARY:
+		return {}
+	if saved_history.has("bestRecords") and typeof(saved_history.get("bestRecords")) != TYPE_DICTIONARY:
 		return {}
 	for run_data in saved_history.get("runs", {}).values():
 		if typeof(run_data) != TYPE_DICTIONARY:

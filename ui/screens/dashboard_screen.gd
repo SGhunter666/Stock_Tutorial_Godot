@@ -77,6 +77,14 @@ func refresh(reason: String = "") -> void:
 	if br_evt_card != null:
 		br_evt_card.name = "DashboardBoardroomEvent"
 		_body.add_child(br_evt_card)
+	var hs_evt_card := SmaKit.build_hedge_special_card(game, func(): refresh("fund"), _mobile_layout)
+	if hs_evt_card != null:
+		hs_evt_card.name = "DashboardHedgeSpecial"
+		_body.add_child(hs_evt_card)
+	var vis_card := SmaKit.build_visitor_card(game, func(): refresh("office"), _mobile_layout)
+	if vis_card != null:
+		vis_card.name = "DashboardVisitorCard"
+		_body.add_child(vis_card)
 	var standings: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var rivals := _render_rivals()
 	rivals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -97,6 +105,9 @@ func refresh(reason: String = "") -> void:
 	var wave_card := _render_theme_wave()
 	if wave_card != null:
 		_body.add_child(wave_card)
+	var mindset_card := _render_mindset_card()
+	if mindset_card != null:
+		_body.add_child(mindset_card)
 	_body.add_child(_render_market_pulse())
 	_render_activity()
 	var bottom: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
@@ -752,6 +763,123 @@ func _render_theme_wave() -> Control:
 	tags.add_child(hot_lbl)
 	tags.add_child(cold_lbl)
 	box.add_child(tags)
+	return card
+
+
+func _render_mindset_card() -> Control:
+	if game == null or not game.started or game.sandbox_mode or game.daily_sprint_active:
+		return null
+	if not game.has_method("mindset_summary"):
+		return null
+	var ms: Dictionary = game.mindset_summary()
+	var sid := String(ms.get("state", "calm"))
+	var meta: Dictionary = ms.get("meta", {})
+	var accent := Color(String(meta.get("colorHex", "#60a5fa")))
+	var card := PanelContainer.new()
+	card.name = "DashboardMindsetCard"
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, accent, 10, false))
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+
+	var top := SmaKit.hbox(10)
+	var ava := TextureRect.new()
+	ava.texture = SmaPixelArt.mindset_avatar(sid, 3)
+	ava.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ava.custom_minimum_size = Vector2(44, 44)
+	ava.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top.add_child(ava)
+
+	var info := SmaKit.vbox(2)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var head: BoxContainer = SmaKit.vbox(1) if _mobile_layout else SmaKit.hbox(8)
+	var ttl := SmaKit.label("%s %s · %s" % [
+		String(meta.get("badge", "●")),
+		I18n.t("mindset.cardTitle"),
+		I18n.t(String(meta.get("titleKey", "mindset.state.calm.title"))),
+	], 13, accent)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(ttl)
+	var stats := SmaKit.caption(I18n.t("mindset.streakLine", {
+		"wins": int(ms.get("winStreak", 0)),
+		"losses": int(ms.get("lossStreak", 0)),
+		"trades": int(ms.get("dayTrades", 0)),
+	}))
+	if _mobile_layout:
+		stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(stats)
+	info.add_child(head)
+
+	var desc := SmaKit.muted(I18n.t(String(meta.get("effectKey", "mindset.state.calm.effect"))), 10)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(desc)
+	top.add_child(info)
+	box.add_child(top)
+
+	var bars := GridContainer.new()
+	bars.columns = 1 if _mobile_layout else 2
+	bars.add_theme_constant_override("h_separation", 10)
+	bars.add_theme_constant_override("v_separation", 4)
+	bars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for bspec in [
+		["mindset.composure", float(ms.get("composure", 72.0)), SmaUiTheme.POSITIVE],
+		["mindset.intensity", float(ms.get("intensity", 28.0)), SmaUiTheme.GOLD],
+	]:
+		var bcol := SmaKit.vbox(2)
+		bcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var blbl := SmaKit.label("%s: %d / 100" % [I18n.t(String(bspec[0])), int(roundf(float(bspec[1])))], 10, bspec[2])
+		blbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		bcol.add_child(blbl)
+		var bar := ProgressBar.new()
+		bar.max_value = 100.0
+		bar.value = float(bspec[1])
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 6
+		bcol.add_child(bar)
+		bars.add_child(bcol)
+	box.add_child(bars)
+
+	var act_row: Container = SmaKit.vbox(4) if _mobile_layout else SmaKit.flow(6)
+	var actions: Array = ms.get("actions", [])
+	for act: Dictionary in actions:
+		var aid := String(act["id"])
+		var ready := bool(act["ready"])
+		var rem := int(act["cooldownLeft"])
+		var btn_txt := I18n.t(String(act["titleKey"])) if ready else I18n.t("mindset.action.cooldown", {
+			"title": I18n.t(String(act["titleKey"])),
+			"days": rem,
+		})
+		var btn := SmaKit.button(btn_txt, func():
+			var res: Dictionary = game.apply_mindset_action(aid)
+			if bool(res.get("ok", false)):
+				refresh("mindset"), ready and sid in ["tilted", "euphoric"] and aid == "breath")
+		btn.name = "MindsetAction_" + aid
+		btn.tooltip_text = I18n.t(String(act["hintKey"]))
+		btn.disabled = not ready or game.is_story_paused() or game.is_fast_forwarding()
+		if _mobile_layout:
+			btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		SmaKit.set_small_font(btn, 10)
+		act_row.add_child(btn)
+	var pv: Dictionary = game.desk_pet_summary()
+	var can_pet := bool(pv.get("canPet", false))
+	var pet_btn := SmaKit.button("♥ " + I18n.t("visitor.pet.quickBtn" if can_pet else "visitor.pet.lobbyBtn"), func():
+		if can_pet:
+			game.pet_desk_cat()
+			refresh("office")
+		else:
+			var main := get_tree().get_first_node_in_group("main")
+			if main != null:
+				var dlg := SmaOfficePopupDialog.new()
+				main.add_child(dlg)
+				dlg.navigate_requested.connect(func(dest: String): main.navigate(dest))
+				dlg.setup(game, "visitor"))
+	pet_btn.name = "DashboardPetBtn"
+	if _mobile_layout:
+		pet_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	SmaKit.set_small_font(pet_btn, 10)
+	act_row.add_child(pet_btn)
+	box.add_child(act_row)
 	return card
 
 

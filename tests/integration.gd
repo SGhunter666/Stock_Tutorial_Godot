@@ -1216,7 +1216,8 @@ func _ready() -> void:
 	main.navigate("history")
 	await get_tree().process_frame
 	var sweep_history = main._screens["history"]
-	for scenario_id in ["2008-crisis", "2015-long", "2020-covid", "2022-hikes"]:
+	for scenario_id in ["2008-crisis", "2015-long", "2020-covid", "2022-hikes",
+			"1987-crash", "1997-asia", "2000-dotcom", "2023-banks"]:
 		await sweep_history._start_scenario(scenario_id)
 		await get_tree().process_frame
 		if sweep_history._dataset.is_empty():
@@ -1224,6 +1225,8 @@ func _ready() -> void:
 			continue
 		sweep_history._advance_day()
 		await get_tree().process_frame
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
 
 	if not SmaDisplay.MODES.has(String(Game.settings.get("displayMode", ""))):
 		failures.append("stored display mode is not supported")
@@ -2487,6 +2490,226 @@ func _check_option_a_waves_headlines_and_roster(main: SmaMain, failures: Array[S
 	Game.legacy_path = ""
 	Game.legacy = SmaEndgame.create_legacy()
 	Game.sound_requested.disconnect(sound_cb)
+	await _check_mindset_hedge_and_visitors(main, failures)
+
+
+func _check_mindset_hedge_and_visitors(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("bcd_pack.json")
+	Game.new_game("bcd-test-seed")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	var bcd_sounds: Array[String] = []
+	var bcd_cb := func(sk: String): bcd_sounds.append(sk)
+	Game.sound_requested.connect(bcd_cb)
+
+	# 1. B: Mindset system on Dashboard & Trade ticket + recovery action + save/load
+	var mst := SmaMindset.ensure_state(Game.career)
+	mst["composure"] = 24.0
+	mst["intensity"] = 66.0
+	mst["state"] = "tilted"
+	mst["lossStreak"] = 3
+	main.navigate("dashboard")
+	await get_tree().process_frame
+	if main._screens["dashboard"].find_child("DashboardMindsetCard", true, false) == null:
+		failures.append("dashboard did not render DashboardMindsetCard")
+	main.navigate("trade")
+	await get_tree().process_frame
+	var tscr: SmaTradeScreen = main._screens["trade"]
+	if tscr.find_child("TradeMindsetStrip", true, false) == null or not tscr._mindset_warn_label.visible:
+		failures.append("trade screen did not show TradeMindsetStrip tilted warning")
+	var b_res := Game.apply_mindset_action("breath")
+	if not bool(b_res.get("ok", false)) or not bcd_sounds.has("mindset_calm"):
+		failures.append("mindset breath recovery did not succeed or emit mindset_calm SFX")
+
+	# 2. C: Formal Fund Hedge Desk (Beta-neutral MKT hedge, atomic pair trade, special situation)
+	Game.career["rank"] = 5
+	Game.wallet["cash"] = 5000.0
+	var f_create := Game.create_fund({
+		"name": "Farview Hedge Desk", "strategy": "quant", "riskProfile": "balanced",
+		"aum": 1000000.0, "managementRate": 0.02, "performanceRate": 0.20,
+		"benchmarkId": "mkt", "hurdleRate": 0.0, "leverageEnabled": true, "taxProfileId": "none",
+	})
+	if not bool(f_create.get("ok", false)):
+		failures.append("could not create leveraged fund for hedge desk test")
+		Game.sound_requested.disconnect(bcd_cb)
+		return
+	Game.fund["companyCash"] = 12000.0
+	Game.fund_buy("APLA", 1000)
+	var pair_res := Game.execute_fund_pair("NVDO", "INTL", 25000.0)
+	if not bool(pair_res.get("ok", false)) or not bcd_sounds.has("hedge_exec"):
+		failures.append("atomic fund pair trade failed or missed hedge_exec SFX")
+	var exp_pre := Game.fund_exposure_summary()
+	var beta_res := Game.execute_fund_beta_hedge()
+	if not bool(beta_res.get("ok", false)) or absf(float(beta_res["betaAfter"])) >= absf(float(exp_pre["portfolioBeta"])):
+		failures.append("one-click Beta-neutral MKT hedge did not reduce absolute Beta")
+	Game.fund["hedgeOps"]["activeSpecial"] = {
+		"id": "short_raid", "ticker": "NVDO",
+		"spawnDay": Game.get_day(), "expiresDay": Game.get_day() + 4,
+	}
+
+	# 3. D: Random Floor Visitor + Interactive Desk Cat ("橘宝") + banner hotspots
+	SmaVisitors.ensure_state(Game.office)["active"] = {
+		"id": "barista", "spawnDay": Game.get_day(), "expiresDay": Game.get_day() + 1, "ticker": "NVDO",
+	}
+	if main._office_banner != null:
+		var ob: SmaPixelOfficeBanner = main._office_banner
+		var old_ob_size := ob.size
+		ob.size = Vector2(1180, 118)
+		var win_x := ob._win_x_grid()
+		if String(ob._hit_test(Vector2(210, 80)).get("zone", "")) != "coffee":
+			failures.append("adding desk cat / guest broke existing coffee hotspot at (210, 80)")
+		if String(ob._hit_test(Vector2(float((win_x + 22) * 2), 90.0)).get("zone", "")) != "pet":
+			failures.append("pixel office banner did not hit-test desk cat pet zone")
+		if String(ob._hit_test(Vector2(float((win_x + 106) * 2), 80.0)).get("zone", "")) != "guest":
+			failures.append("pixel office banner did not hit-test active floor visitor guest zone")
+		ob.size = old_ob_size
+
+	# Bilingual 390x720 mobile overflow audit with ALL new cards simultaneously visible!
+	var prev_loc: String = I18n.locale
+	var prev_size := get_window().size
+	var prev_scale := get_window().content_scale_factor
+	get_window().content_scale_factor = 1.0
+	get_window().size = Vector2i(390, 720)
+	for loc: String in ["zh_CN", "en"]:
+		I18n.set_locale(loc)
+		main.navigate("dashboard")
+		for _f in 3:
+			await get_tree().process_frame
+		if main._screens["dashboard"].find_child("DashboardVisitorCard", true, false) == null \
+				or main._screens["dashboard"].find_child("DashboardHedgeSpecial", true, false) == null:
+			failures.append("%s dashboard missing visitor or hedge special card" % loc)
+		_check_mobile_width(main._screens["dashboard"], main.size.x, loc + " dashboard B+C+D", failures)
+		main.navigate("trade")
+		for _f in 2:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["trade"], main.size.x, loc + " trade mindset", failures)
+		main.navigate("fund")
+		main._screens["fund"]._active_tab = "hedge"
+		main._screens["fund"].refresh("tab")
+		for _f in 3:
+			await get_tree().process_frame
+		if main._screens["fund"].find_child("HedgeExposureCard", true, false) == null \
+				or main._screens["fund"].find_child("PairTradeBuilderCard", true, false) == null \
+				or main._screens["fund"].find_child("FundSpecialOpCard", true, false) == null:
+			failures.append("%s fund hedge desk missing expected cards" % loc)
+		_check_mobile_width(main._screens["fund"], main.size.x, loc + " fund hedge desk", failures)
+	get_window().size = prev_size
+	get_window().content_scale_factor = prev_scale
+	I18n.set_locale(prev_loc)
+	await get_tree().process_frame
+
+	# Resolve special situation, pet/treat cat, resolve floor visitor, verify save/load persistence
+	if not bool(Game.resolve_hedge_special("squeeze_counter").get("ok", false)):
+		failures.append("failed to resolve short_raid hedge special situation")
+	if not bool(Game.pet_desk_cat().get("ok", false)) or not bcd_sounds.has("cat_purr"):
+		failures.append("pet_desk_cat failed or missed cat_purr SFX")
+	if not bool(Game.treat_desk_cat().get("ok", false)):
+		failures.append("treat_desk_cat failed with sufficient wallet cash")
+	if not bool(Game.resolve_floor_visitor("treat_floor").get("ok", false)):
+		failures.append("resolve_floor_visitor(treat_floor) failed")
+	if not bool(Game.save_game(false)) or not bool(Game.load_game()):
+		failures.append("save/load failed with mindset + hedgeOps + MKT short + visitors state")
+	else:
+		if int(Game.fund.get("hedgeOps", {}).get("pairsExecuted", 0)) != 1 \
+				or int(Game.fund.get("hedgeOps", {}).get("resolvedSpecialCount", 0)) != 1 \
+				or int(Game.office.get("visitors", {}).get("resolvedCount", 0)) != 1 \
+				or int(Game.office.get("visitors", {}).get("petCount", 0)) != 1 \
+				or int(Game.career.get("mindset", {}).get("calmActionsUsed", 0)) != 1:
+			failures.append("mindset / hedgeOps / visitors counters did not survive save/load round-trip")
+	if not bool(Game.clear_fund_mkt_hedge().get("ok", false)):
+		failures.append("clear_fund_mkt_hedge failed to unwind MKT short position")
+	Game.sound_requested.disconnect(bcd_cb)
+	await _check_expanded_history_crises(main, failures)
+
+
+func _check_expanded_history_crises(main: SmaMain, failures: Array[String]) -> void:
+	main.navigate("history")
+	await get_tree().process_frame
+	var hscr: SmaHistoryScreen = main._screens["history"]
+	hscr._back_to_list()
+	await get_tree().process_frame
+	if hscr.find_child("HistoryArchiveSummary", true, false) == null \
+			or hscr.find_child("HistoryCard_1987-crash", true, false) == null \
+			or hscr.find_child("HistoryCard_1997-asia", true, false) == null \
+			or hscr.find_child("HistoryCard_2000-dotcom", true, false) == null \
+			or hscr.find_child("HistoryCard_2023-banks", true, false) == null:
+		failures.append("history gallery missing archive summary or one of the 4 new crisis cards")
+		return
+	var hist_sounds: Array[String] = []
+	var hcb := func(sk: String): hist_sounds.append(sk)
+	Game.sound_requested.connect(hcb)
+	await hscr._start_scenario("1987-crash")
+	await get_tree().process_frame
+	if hscr.find_child("CrisisWireBanner", true, false) == null:
+		failures.append("1987-crash lab did not render CrisisWireBanner")
+	# Jump to first event -> must display non-blocking retro broadsheet headline with 1987 stamp
+	hscr._next_event()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if main._headline_banner == null or not main._headline_banner.visible \
+			or not main._headline_banner._stamp.text.begins_with("1987-"):
+		failures.append("crossing a 1987-crash event did not trigger historical broadsheet headline")
+	elif main._headline_banner.size.y > 260.0:
+		failures.append("historical headline banner stretched too tall: %.1fpx" % main._headline_banner.size.y)
+	if not (hist_sounds.has("headline_bull") or hist_sounds.has("headline_crisis") or hist_sounds.has("headline_wave")):
+		failures.append("historical crisis headline did not emit headline SFX")
+	main._headline_banner.dismiss()
+
+	# Jump directly to last bar to test completion banner, bestRecords persistence, and survival poster
+	var r87: Dictionary = Game.history.run("1987-crash")
+	r87["dayIndex"] = SmaHistoryService.bar_count(hscr._dataset) - 2
+	hscr._last_event_date = SmaHistoryService.current_date(hscr._dataset, int(r87["dayIndex"]))
+	hscr._advance_day()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if hscr._finish_banner == null or not hscr._finish_banner.visible:
+		failures.append("completing 1987-crash did not display HistoryFinishBanner")
+	if not bool(Game.history.best_record("1987-crash").get("completed", false)):
+		failures.append("completing 1987-crash did not save completed best_record")
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	hscr._open_history_poster()
+	await get_tree().process_frame
+	var poster: SmaReportPoster = null
+	for ch in main.get_children():
+		if ch is SmaReportPoster:
+			poster = ch
+	if poster == null or poster.find_child("PosterCrisisVerdict", true, false) == null:
+		failures.append("crisis survival poster missing PosterCrisisVerdict stamp line")
+	if poster != null:
+		poster.queue_free()
+		await get_tree().process_frame
+
+	# Verify bestRecords survives full career save/load
+	if not bool(Game.save_game(false)) or not bool(Game.load_game()) \
+			or not bool(Game.history.best_record("1987-crash").get("completed", false)):
+		failures.append("history crisis bestRecords did not survive career save/load round-trip")
+
+	# Bilingual 390x720 mobile overflow check on both expanded 8-scenario gallery and 1987 lab
+	var orig_loc: String = I18n.locale
+	var orig_sz := get_window().size
+	var orig_sc := get_window().content_scale_factor
+	get_window().content_scale_factor = 1.0
+	get_window().size = Vector2i(390, 720)
+	for loc: String in ["zh_CN", "en"]:
+		I18n.set_locale(loc)
+		main.navigate("history")
+		var hs: SmaHistoryScreen = main._screens["history"]
+		hs._back_to_list()
+		for _f in 3:
+			await get_tree().process_frame
+		_check_mobile_width(hs, main.size.x, loc + " history 8-crisis gallery", failures)
+		await hs._start_scenario("1987-crash")
+		for _f in 3:
+			await get_tree().process_frame
+		_check_mobile_width(hs, main.size.x, loc + " history 1987 lab", failures)
+	get_window().size = orig_sz
+	get_window().content_scale_factor = orig_sc
+	I18n.set_locale(orig_loc)
+	await get_tree().process_frame
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	Game.sound_requested.disconnect(hcb)
 
 
 func _check_wallet_and_restructure(main: SmaMain, failures: Array[String]) -> void:

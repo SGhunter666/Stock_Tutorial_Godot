@@ -16,6 +16,7 @@ const SFX_KEYS := [
 	"fund_event_open", "fund_event_win",
 	"award_fanfare", "ending_seal",
 	"skill_cast", "bond_chime",
+	"mindset_calm", "hedge_exec", "visitor_knock", "cat_purr",
 ]
 
 # Each of the A, B and C phrases is four bars. The same A phrase returns
@@ -266,6 +267,29 @@ func _build() -> void:
 		{"freq": 659.25, "start": 0.07, "duration": 0.09, "volume": 0.12, "wave": "tri"},
 		{"freq": 783.99, "start": 0.14, "duration": 0.11, "volume": 0.13, "wave": "fm"},
 		{"freq": 987.77, "start": 0.22, "duration": 0.22, "volume": 0.13, "wave": "fm"},
+	])
+	_streams["mindset_calm"] = _chip_sequence([
+		{"freq": 440.00, "start": 0.00, "duration": 0.14, "volume": 0.11, "wave": "tri"},
+		{"freq": 392.00, "start": 0.12, "duration": 0.14, "volume": 0.11, "wave": "tri"},
+		{"freq": 329.63, "start": 0.24, "duration": 0.18, "volume": 0.11, "wave": "tri"},
+		{"freq": 523.25, "start": 0.34, "duration": 0.28, "volume": 0.10, "wave": "sine"},
+	])
+	_streams["hedge_exec"] = _chip_sequence([
+		{"freq": 659.25, "start": 0.00, "duration": 0.055, "volume": 0.13, "wave": "pulse"},
+		{"freq": 493.88, "start": 0.045, "duration": 0.055, "volume": 0.12, "wave": "pulse"},
+		{"freq": 987.77, "start": 0.095, "duration": 0.130, "volume": 0.14, "wave": "fm"},
+	])
+	_streams["visitor_knock"] = _chip_sequence([
+		{"freq": 293.66, "start": 0.00, "duration": 0.035, "volume": 0.12, "wave": "tri"},
+		{"freq": 329.63, "start": 0.075, "duration": 0.035, "volume": 0.12, "wave": "tri"},
+		{"freq": 880.00, "start": 0.16, "duration": 0.10, "volume": 0.12, "wave": "fm"},
+		{"freq": 1174.66, "start": 0.24, "duration": 0.16, "volume": 0.11, "wave": "fm"},
+	])
+	_streams["cat_purr"] = _chip_sequence([
+		{"freq": 587.33, "start": 0.00, "duration": 0.06, "volume": 0.11, "wave": "tri"},
+		{"freq": 830.61, "start": 0.05, "duration": 0.08, "volume": 0.12, "wave": "tri"},
+		{"freq": 698.46, "start": 0.12, "duration": 0.11, "volume": 0.11, "wave": "tri"},
+		{"freq": 523.25, "start": 0.21, "duration": 0.13, "volume": 0.09, "wave": "sine"},
 	])
 	for index in SFX_VOICES:
 		var player := AudioStreamPlayer.new()

@@ -376,6 +376,350 @@
         }
       ],
       "dataVersion": "synthetic-v1"
+    },
+    {
+      "id": "1987-crash",
+      "fileName": "1987-crash.json",
+      "source": "Synthetic historical-regime simulation (offline educational dataset)",
+      "adjusted": false,
+      "currency": "USD",
+      "benchmark": "SMA-MKT",
+      "start": "1987-07-01",
+      "end": "1988-06-30",
+      "tickerCount": 24,
+      "barCount": 252,
+      "dataVersion": "synthetic-v1",
+      "eraTag": "1987",
+      "titleKey": "history.scenario.1987.title",
+      "subtitleKey": "history.scenario.1987.subtitle",
+      "descKey": "history.scenario.1987.desc",
+      "periodKey": "history.scenario.1987.period",
+      "difficultyKey": "history.scenario.1987.difficulty",
+      "tips": [
+        "history.scenario.1987.tip1",
+        "history.scenario.1987.tip2",
+        "history.scenario.1987.tip3"
+      ],
+      "events": [
+        {
+          "date": "1987-08-25",
+          "titleKey": "history.events.1987.e1.title",
+          "textKey": "history.events.1987.e1.text",
+          "tone": "up"
+        },
+        {
+          "date": "1987-09-04",
+          "titleKey": "history.events.1987.e2.title",
+          "textKey": "history.events.1987.e2.text",
+          "tone": "down"
+        },
+        {
+          "date": "1987-10-14",
+          "titleKey": "history.events.1987.e3.title",
+          "textKey": "history.events.1987.e3.text",
+          "tone": "down"
+        },
+        {
+          "date": "1987-10-16",
+          "titleKey": "history.events.1987.e4.title",
+          "textKey": "history.events.1987.e4.text",
+          "tone": "down"
+        },
+        {
+          "date": "1987-10-19",
+          "titleKey": "history.events.1987.e5.title",
+          "textKey": "history.events.1987.e5.text",
+          "tone": "down"
+        },
+        {
+          "date": "1987-10-20",
+          "titleKey": "history.events.1987.e6.title",
+          "textKey": "history.events.1987.e6.text",
+          "tone": "up"
+        },
+        {
+          "date": "1987-10-26",
+          "titleKey": "history.events.1987.e7.title",
+          "textKey": "history.events.1987.e7.text",
+          "tone": "down"
+        },
+        {
+          "date": "1987-12-04",
+          "titleKey": "history.events.1987.e8.title",
+          "textKey": "history.events.1987.e8.text",
+          "tone": "neutral"
+        },
+        {
+          "date": "1988-02-29",
+          "titleKey": "history.events.1987.e9.title",
+          "textKey": "history.events.1987.e9.text",
+          "tone": "up"
+        },
+        {
+          "date": "1988-06-14",
+          "titleKey": "history.events.1987.e10.title",
+          "textKey": "history.events.1987.e10.text",
+          "tone": "up"
+        }
+      ]
+    },
+    {
+      "id": "1997-asia",
+      "fileName": "1997-asia.json",
+      "source": "Synthetic historical-regime simulation (offline educational dataset)",
+      "adjusted": false,
+      "currency": "USD",
+      "benchmark": "SMA-MKT",
+      "start": "1997-06-02",
+      "end": "1998-11-30",
+      "tickerCount": 30,
+      "barCount": 378,
+      "dataVersion": "synthetic-v1",
+      "eraTag": "1997",
+      "titleKey": "history.scenario.1997.title",
+      "subtitleKey": "history.scenario.1997.subtitle",
+      "descKey": "history.scenario.1997.desc",
+      "periodKey": "history.scenario.1997.period",
+      "difficultyKey": "history.scenario.1997.difficulty",
+      "tips": [
+        "history.scenario.1997.tip1",
+        "history.scenario.1997.tip2",
+        "history.scenario.1997.tip3"
+      ],
+      "events": [
+        {
+          "date": "1997-07-02",
+          "titleKey": "history.events.1997.e1.title",
+          "textKey": "history.events.1997.e1.text",
+          "tone": "down"
+        },
+        {
+          "date": "1997-08-14",
+          "titleKey": "history.events.1997.e2.title",
+          "textKey": "history.events.1997.e2.text",
+          "tone": "down"
+        },
+        {
+          "date": "1997-10-27",
+          "titleKey": "history.events.1997.e3.title",
+          "textKey": "history.events.1997.e3.text",
+          "tone": "down"
+        },
+        {
+          "date": "1997-11-24",
+          "titleKey": "history.events.1997.e4.title",
+          "textKey": "history.events.1997.e4.text",
+          "tone": "down"
+        },
+        {
+          "date": "1997-12-03",
+          "titleKey": "history.events.1997.e5.title",
+          "textKey": "history.events.1997.e5.text",
+          "tone": "up"
+        },
+        {
+          "date": "1998-03-16",
+          "titleKey": "history.events.1997.e6.title",
+          "textKey": "history.events.1997.e6.text",
+          "tone": "up"
+        },
+        {
+          "date": "1998-08-17",
+          "titleKey": "history.events.1997.e7.title",
+          "textKey": "history.events.1997.e7.text",
+          "tone": "down"
+        },
+        {
+          "date": "1998-09-23",
+          "titleKey": "history.events.1997.e8.title",
+          "textKey": "history.events.1997.e8.text",
+          "tone": "down"
+        },
+        {
+          "date": "1998-10-15",
+          "titleKey": "history.events.1997.e9.title",
+          "textKey": "history.events.1997.e9.text",
+          "tone": "up"
+        },
+        {
+          "date": "1998-11-17",
+          "titleKey": "history.events.1997.e10.title",
+          "textKey": "history.events.1997.e10.text",
+          "tone": "up"
+        }
+      ]
+    },
+    {
+      "id": "2000-dotcom",
+      "fileName": "2000-dotcom.json",
+      "source": "Synthetic historical-regime simulation (offline educational dataset)",
+      "adjusted": false,
+      "currency": "USD",
+      "benchmark": "SMA-MKT",
+      "start": "2000-01-03",
+      "end": "2001-12-31",
+      "tickerCount": 36,
+      "barCount": 500,
+      "dataVersion": "synthetic-v1",
+      "eraTag": "2000",
+      "titleKey": "history.scenario.2000.title",
+      "subtitleKey": "history.scenario.2000.subtitle",
+      "descKey": "history.scenario.2000.desc",
+      "periodKey": "history.scenario.2000.period",
+      "difficultyKey": "history.scenario.2000.difficulty",
+      "tips": [
+        "history.scenario.2000.tip1",
+        "history.scenario.2000.tip2",
+        "history.scenario.2000.tip3"
+      ],
+      "events": [
+        {
+          "date": "2000-03-10",
+          "titleKey": "history.events.2000.e1.title",
+          "textKey": "history.events.2000.e1.text",
+          "tone": "up"
+        },
+        {
+          "date": "2000-04-03",
+          "titleKey": "history.events.2000.e2.title",
+          "textKey": "history.events.2000.e2.text",
+          "tone": "down"
+        },
+        {
+          "date": "2000-04-14",
+          "titleKey": "history.events.2000.e3.title",
+          "textKey": "history.events.2000.e3.text",
+          "tone": "down"
+        },
+        {
+          "date": "2000-09-01",
+          "titleKey": "history.events.2000.e4.title",
+          "textKey": "history.events.2000.e4.text",
+          "tone": "neutral"
+        },
+        {
+          "date": "2000-11-08",
+          "titleKey": "history.events.2000.e5.title",
+          "textKey": "history.events.2000.e5.text",
+          "tone": "down"
+        },
+        {
+          "date": "2001-01-03",
+          "titleKey": "history.events.2000.e6.title",
+          "textKey": "history.events.2000.e6.text",
+          "tone": "up"
+        },
+        {
+          "date": "2001-03-12",
+          "titleKey": "history.events.2000.e7.title",
+          "textKey": "history.events.2000.e7.text",
+          "tone": "down"
+        },
+        {
+          "date": "2001-04-18",
+          "titleKey": "history.events.2000.e8.title",
+          "textKey": "history.events.2000.e8.text",
+          "tone": "up"
+        },
+        {
+          "date": "2001-09-21",
+          "titleKey": "history.events.2000.e9.title",
+          "textKey": "history.events.2000.e9.text",
+          "tone": "down"
+        },
+        {
+          "date": "2001-12-05",
+          "titleKey": "history.events.2000.e10.title",
+          "textKey": "history.events.2000.e10.text",
+          "tone": "up"
+        }
+      ]
+    },
+    {
+      "id": "2023-banks",
+      "fileName": "2023-banks.json",
+      "source": "Synthetic historical-regime simulation (offline educational dataset)",
+      "adjusted": false,
+      "currency": "USD",
+      "benchmark": "SMA-MKT",
+      "start": "2023-01-03",
+      "end": "2023-12-29",
+      "tickerCount": 40,
+      "barCount": 250,
+      "dataVersion": "synthetic-v1",
+      "eraTag": "2023",
+      "titleKey": "history.scenario.2023.title",
+      "subtitleKey": "history.scenario.2023.subtitle",
+      "descKey": "history.scenario.2023.desc",
+      "periodKey": "history.scenario.2023.period",
+      "difficultyKey": "history.scenario.2023.difficulty",
+      "tips": [
+        "history.scenario.2023.tip1",
+        "history.scenario.2023.tip2",
+        "history.scenario.2023.tip3"
+      ],
+      "events": [
+        {
+          "date": "2023-02-02",
+          "titleKey": "history.events.2023.e1.title",
+          "textKey": "history.events.2023.e1.text",
+          "tone": "up"
+        },
+        {
+          "date": "2023-03-09",
+          "titleKey": "history.events.2023.e2.title",
+          "textKey": "history.events.2023.e2.text",
+          "tone": "down"
+        },
+        {
+          "date": "2023-03-10",
+          "titleKey": "history.events.2023.e3.title",
+          "textKey": "history.events.2023.e3.text",
+          "tone": "down"
+        },
+        {
+          "date": "2023-03-13",
+          "titleKey": "history.events.2023.e4.title",
+          "textKey": "history.events.2023.e4.text",
+          "tone": "neutral"
+        },
+        {
+          "date": "2023-03-20",
+          "titleKey": "history.events.2023.e5.title",
+          "textKey": "history.events.2023.e5.text",
+          "tone": "down"
+        },
+        {
+          "date": "2023-05-01",
+          "titleKey": "history.events.2023.e6.title",
+          "textKey": "history.events.2023.e6.text",
+          "tone": "down"
+        },
+        {
+          "date": "2023-05-25",
+          "titleKey": "history.events.2023.e7.title",
+          "textKey": "history.events.2023.e7.text",
+          "tone": "up"
+        },
+        {
+          "date": "2023-08-02",
+          "titleKey": "history.events.2023.e8.title",
+          "textKey": "history.events.2023.e8.text",
+          "tone": "down"
+        },
+        {
+          "date": "2023-10-23",
+          "titleKey": "history.events.2023.e9.title",
+          "textKey": "history.events.2023.e9.text",
+          "tone": "down"
+        },
+        {
+          "date": "2023-12-13",
+          "titleKey": "history.events.2023.e10.title",
+          "textKey": "history.events.2023.e10.text",
+          "tone": "up"
+        }
+      ]
     }
   ],
   "warmupDays": 20,

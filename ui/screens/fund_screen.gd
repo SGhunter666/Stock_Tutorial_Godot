@@ -16,6 +16,9 @@ var _optimizer_max_weight := 25
 var _optimizer_cash := 10
 var _mandate_card: Control = null
 var _mandate_ui_state: Dictionary = {}
+var _pair_long := "NVDO"
+var _pair_short := "INTL"
+var _pair_notional := 25000.0
 
 
 var _mobile_layout := false
@@ -98,9 +101,15 @@ func _refresh_page(_reason: String) -> void:
 	if boardroom_card != null:
 		boardroom_card.name = "FundBoardroomEvent"
 		_body.add_child(boardroom_card)
+	var special_card := SmaKit.build_hedge_special_card(game, func(): refresh("fund"), _mobile_layout)
+	if special_card != null:
+		special_card.name = "FundSpecialOpCard"
+		_body.add_child(special_card)
 	_render_metrics()
 	_render_tabs()
 	match _active_tab:
+		"hedge":
+			_render_hedge_desk()
 		"quant":
 			_render_plan()
 			_render_research()
@@ -473,6 +482,7 @@ func _render_tabs() -> void:
 	var group := ButtonGroup.new()
 	for spec in [
 		["overview", "fund.tab.overview"],
+		["hedge", "fund.tab.hedge"],
 		["quant", "fund.tab.quant"],
 		["clients", "fund.tab.clients"],
 		["risk", "fund.tab.risk"],
@@ -898,8 +908,12 @@ func _render_trading() -> void:
 	qty.custom_minimum_size.x = 110
 	qty.value_changed.connect(func(value): _trade_qty = int(value))
 	row.add_child(qty)
-	row.add_child(SmaKit.button(I18n.t("fund.trade.buy"), _buy, true))
-	row.add_child(SmaKit.button(I18n.t("fund.trade.sell"), _sell))
+	var btn_bar := SmaKit.flow(6)
+	btn_bar.add_child(SmaKit.button(I18n.t("fund.trade.buy"), _buy, true))
+	btn_bar.add_child(SmaKit.button(I18n.t("fund.trade.sell"), _sell))
+	btn_bar.add_child(SmaKit.button(I18n.t("fund.trade.short"), _short))
+	btn_bar.add_child(SmaKit.button(I18n.t("fund.trade.cover"), _cover))
+	row.add_child(btn_bar)
 	box.add_child(row)
 	var positions := SmaFund.position_rows(game.fund["account"], game.fund_quotes())
 	if positions.is_empty():
@@ -908,20 +922,22 @@ func _render_trading() -> void:
 		box.add_child(SmaKit.header_row(
 			["fund.trade.ticker", "fund.trade.qty", "fund.trade.avgCost",
 				"fund.trade.value", "fund.trade.pnl", "fund.trade.weight"],
-			[1.0, 0.8, 1.0, 1.0, 1.0, 0.8],
+			[1.1, 0.8, 1.0, 1.0, 1.0, 0.8],
 			[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
 				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
 		for position in positions:
 			var pnl := float(position["pnl"])
+			var pqty := int(position["qty"])
 			var weight := float(position["value"]) / maxf(1.0, float(metrics["nav"])) * 100.0
+			var tk_label := String(position["ticker"]) + (" [S]" if pqty < 0 else "")
 			box.add_child(SmaKit.data_row([
-				String(position["ticker"]), SmaFormat.num(float(position["qty"]), 0),
+				tk_label, SmaFormat.num(float(pqty), 0),
 				SmaFormat.money(float(position["avgCost"])),
 				SmaFormat.money(float(position["value"])),
 				SmaFormat.signed_money(pnl), SmaFormat.pct_plain(weight, 1),
-			], [1.0, 0.8, 1.0, 1.0, 1.0, 0.8],
-			[SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.MUTED, SmaUiTheme.TEXT,
+			], [1.1, 0.8, 1.0, 1.0, 1.0, 0.8],
+			[SmaUiTheme.WARNING if pqty < 0 else SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.MUTED, SmaUiTheme.TEXT,
 				SmaKit.value_color(pnl), SmaUiTheme.MUTED],
 			[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
 				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
@@ -937,6 +953,304 @@ func _buy() -> void:
 func _sell() -> void:
 	game.fund_sell(_selected_ticker, _trade_qty)
 	refresh()
+
+
+func _short() -> void:
+	game.fund_short(_selected_ticker, _trade_qty)
+	refresh()
+
+
+func _cover() -> void:
+	game.fund_cover(_selected_ticker, _trade_qty)
+	refresh()
+
+
+func _render_hedge_desk() -> void:
+	var quotes: Dictionary = game.fund_quotes()
+	var exp: Dictionary = game.fund_exposure_summary()
+	var blocked: bool = game.is_story_paused() or game.is_fast_forwarding() or game.is_career_suspended()
+
+	# 1. Exposure & One-Click Beta-Neutral Hedge Card
+	var exp_card := PanelContainer.new()
+	exp_card.name = "HedgeExposureCard"
+	exp_card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.ACCENT, 12, false))
+	var ebox := SmaKit.vbox(8)
+	exp_card.add_child(ebox)
+	var ettl := SmaKit.label("◆ " + I18n.t("hedge.exposure.title"), 15, SmaUiTheme.ACCENT)
+	ettl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ebox.add_child(ettl)
+	var esub := SmaKit.muted(I18n.t("hedge.exposure.subtitle"), 11)
+	esub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ebox.add_child(esub)
+
+	var pbeta := float(exp.get("portfolioBeta", 0.0))
+	if absf(pbeta) < 0.005:
+		pbeta = 0.0
+	var beta_col := SmaUiTheme.POSITIVE if absf(pbeta) <= 0.15 else (
+		SmaUiTheme.GOLD if absf(pbeta) <= 0.55 else SmaUiTheme.WARNING)
+	var kpi := GridContainer.new()
+	kpi.columns = 2 if _mobile_layout else 4
+	kpi.add_theme_constant_override("h_separation", 8)
+	kpi.add_theme_constant_override("v_separation", 6)
+	kpi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for spec in [
+		[I18n.t("hedge.kpi.gross"), SmaFormat.pct_plain(float(exp.get("grossPct", 0.0)), 1), SmaUiTheme.TEXT],
+		[I18n.t("hedge.kpi.net"), SmaFormat.pct(float(exp.get("netPct", 0.0)), 1), SmaUiTheme.INFO],
+		[I18n.t("hedge.kpi.longShort"), "%s / %s" % [
+			SmaFormat.compact(float(exp.get("longValue", 0.0))),
+			SmaFormat.compact(float(exp.get("shortValue", 0.0))),
+		], SmaUiTheme.GOLD],
+		[I18n.t("hedge.kpi.beta"), "%.2f" % pbeta, beta_col],
+	]:
+		var cell := SmaKit.card(8)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var cb := SmaKit.vbox(2)
+		cell.add_child(cb)
+		var kl := SmaKit.caption(String(spec[0]))
+		kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.add_child(kl)
+		var vl := SmaKit.label(String(spec[1]), 14, spec[2])
+		vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.add_child(vl)
+		kpi.add_child(cell)
+	ebox.add_child(kpi)
+
+	var h_act := String(exp.get("hedgeAction", "neutral"))
+	var h_qty := int(exp.get("hedgeQty", 0))
+	var mkt_short := int(exp.get("mktShortQty", 0))
+	var hedge_note_txt := I18n.t("hedge.beta.alreadyNeutral", {"beta": "%.2f" % pbeta})
+	if h_act == "short":
+		hedge_note_txt = I18n.t("hedge.beta.planShort", {
+			"qty": h_qty,
+			"price": SmaFormat.money(float(exp.get("mktPrice", 100.0))),
+			"after": "%.2f" % float(exp.get("projectedBeta", 0.0)),
+		})
+	elif h_act == "cover":
+		hedge_note_txt = I18n.t("hedge.beta.planCover", {
+			"qty": h_qty,
+			"after": "%.2f" % float(exp.get("projectedBeta", 0.0)),
+		})
+	elif bool(exp.get("cappedByLeverage", false)):
+		hedge_note_txt = I18n.t("hedge.beta.cappedFull", {
+			"limit": SmaFormat.pct_plain(float(exp.get("leverageLimitPct", 100.0)), 0),
+		})
+	var hnote := SmaKit.label(hedge_note_txt, 11, SmaUiTheme.MUTED)
+	hnote.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ebox.add_child(hnote)
+	if bool(exp.get("cappedByLeverage", false)) and h_qty > 0:
+		var cap_lbl := SmaKit.label(I18n.t("hedge.beta.cappedNote", {
+			"limit": SmaFormat.pct_plain(float(exp.get("leverageLimitPct", 100.0)), 0),
+		}), 10, SmaUiTheme.WARNING)
+		cap_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ebox.add_child(cap_lbl)
+
+	var hrow: Container = SmaKit.vbox(5) if _mobile_layout else SmaKit.flow(8)
+	var beta_btn := SmaKit.button(I18n.t("hedge.beta.execBtn"), func():
+		var res: Dictionary = game.execute_fund_beta_hedge()
+		if bool(res.get("ok", false)):
+			refresh("fund"), h_act != "neutral" and h_qty > 0)
+	beta_btn.name = "HedgeBetaBtn"
+	beta_btn.disabled = blocked or h_act == "neutral" or h_qty <= 0
+	if _mobile_layout:
+		beta_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hrow.add_child(beta_btn)
+
+	if mkt_short > 0:
+		var clr_btn := SmaKit.button(I18n.t("hedge.beta.clearBtn", {"qty": mkt_short}), func():
+			var res: Dictionary = game.clear_fund_mkt_hedge()
+			if bool(res.get("ok", false)):
+				refresh("fund"))
+		clr_btn.name = "HedgeClearMktBtn"
+		clr_btn.disabled = blocked
+		if _mobile_layout:
+			clr_btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hrow.add_child(clr_btn)
+	ebox.add_child(hrow)
+	_body.add_child(exp_card)
+
+	# 2. Atomic Pair Trade Builder Card
+	var pcard := SmaKit.card(12)
+	pcard.name = "PairTradeBuilderCard"
+	var pbox := SmaKit.vbox(8)
+	pcard.add_child(pbox)
+	var pttl := SmaKit.label("★ " + I18n.t("hedge.pair.title"), 15, SmaUiTheme.GOLD)
+	pttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pbox.add_child(pttl)
+	var psub := SmaKit.muted(I18n.t("hedge.pair.subtitle"), 11)
+	psub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pbox.add_child(psub)
+
+	var ideas: Array[Dictionary] = game.fund_suggested_pairs()
+	if not ideas.is_empty():
+		var idea_lbl := SmaKit.caption(I18n.t("hedge.pair.ideasLabel"))
+		idea_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pbox.add_child(idea_lbl)
+		var idea_row: Container = SmaKit.vbox(4) if _mobile_layout else SmaKit.flow(6)
+		for idea: Dictionary in ideas:
+			var lt := String(idea["longTicker"])
+			var st_tk := String(idea["shortTicker"])
+			var tag := "%s▲ %s / ▼ %s (%s)" % [
+				"★ " if bool(idea.get("isWave", false)) else "",
+				lt, st_tk, I18n.t(String(idea["rationaleKey"])),
+			]
+			var ibtn := SmaKit.button(tag, func():
+				_pair_long = lt
+				_pair_short = st_tk
+				refresh("pair"), lt == _pair_long and st_tk == _pair_short)
+			if _mobile_layout:
+				ibtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			SmaKit.set_small_font(ibtn, 10)
+			idea_row.add_child(ibtn)
+		pbox.add_child(idea_row)
+
+	var tickers: Array = SmaCompanyCatalog.load_companies().keys()
+	tickers.sort()
+	if not tickers.has(_pair_long):
+		_pair_long = String(tickers[0])
+	if not tickers.has(_pair_short) or _pair_short == _pair_long:
+		_pair_short = String(tickers[1 if tickers.size() > 1 else 0])
+
+	var form := GridContainer.new()
+	form.columns = 1 if _mobile_layout else 3
+	form.add_theme_constant_override("h_separation", 8)
+	form.add_theme_constant_override("v_separation", 6)
+	form.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+
+	var lcol := SmaKit.vbox(2)
+	lcol.add_child(SmaKit.label("▲ " + I18n.t("hedge.pair.longLeg"), 10, SmaUiTheme.POSITIVE))
+	var lsel := OptionButton.new()
+	lsel.clip_text = true
+	lsel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for i in tickers.size():
+		var tk := String(tickers[i])
+		lsel.add_item("%s · %s" % [tk, SmaFormat.money(float(quotes.get(tk, {}).get("last", 0.0)))])
+		if tk == _pair_long:
+			lsel.selected = i
+	lsel.item_selected.connect(func(idx: int):
+		_pair_long = String(tickers[idx])
+		refresh("pair"))
+	lcol.add_child(lsel)
+	form.add_child(lcol)
+
+	var scol := SmaKit.vbox(2)
+	scol.add_child(SmaKit.label("▼ " + I18n.t("hedge.pair.shortLeg"), 10, SmaUiTheme.NEGATIVE))
+	var ssel := OptionButton.new()
+	ssel.clip_text = true
+	ssel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for i in tickers.size():
+		var tk := String(tickers[i])
+		ssel.add_item("%s · %s" % [tk, SmaFormat.money(float(quotes.get(tk, {}).get("last", 0.0)))])
+		if tk == _pair_short:
+			ssel.selected = i
+	ssel.item_selected.connect(func(idx: int):
+		_pair_short = String(tickers[idx])
+		refresh("pair"))
+	scol.add_child(ssel)
+	form.add_child(scol)
+
+	var ncol := SmaKit.vbox(2)
+	ncol.add_child(SmaKit.label(I18n.t("hedge.pair.legSize"), 10, SmaUiTheme.MUTED))
+	var nsel := OptionButton.new()
+	nsel.clip_text = true
+	nsel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sizes := [10000.0, 25000.0, 50000.0, 100000.0]
+	for i in sizes.size():
+		nsel.add_item(SmaFormat.compact(sizes[i]))
+		if is_equal_approx(sizes[i], _pair_notional):
+			nsel.selected = i
+	nsel.item_selected.connect(func(idx: int):
+		_pair_notional = float(sizes[idx])
+		refresh("pair"))
+	ncol.add_child(nsel)
+	form.add_child(ncol)
+	pbox.add_child(form)
+
+	var cat := SmaCompanyCatalog.load_companies()
+	var lp := maxf(0.01, float(quotes.get(_pair_long, {}).get("last", 100.0)))
+	var sp := maxf(0.01, float(quotes.get(_pair_short, {}).get("last", 100.0)))
+	var lq_est := int(floorf(_pair_notional / lp))
+	var sq_est := int(floorf(_pair_notional / sp))
+	var bdiff := SmaHedgeOps.ticker_beta(_pair_long, cat) - SmaHedgeOps.ticker_beta(_pair_short, cat)
+	var prev_lbl := SmaKit.label(I18n.t("hedge.pair.preview", {
+		"long": _pair_long, "lqty": lq_est,
+		"short": _pair_short, "sqty": sq_est,
+		"bdiff": "%+.2f" % bdiff,
+	}), 11, SmaUiTheme.ACCENT)
+	prev_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pbox.add_child(prev_lbl)
+
+	var exec_pair := SmaKit.button(I18n.t("hedge.pair.execBtn", {
+		"amount": SmaFormat.compact(_pair_notional),
+	}), func():
+		var res: Dictionary = game.execute_fund_pair(_pair_long, _pair_short, _pair_notional)
+		if bool(res.get("ok", false)):
+			refresh("fund"), true)
+	exec_pair.name = "PairExecuteBtn"
+	exec_pair.disabled = blocked or _pair_long == _pair_short or lq_est <= 0 or sq_est <= 0
+	exec_pair.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	pbox.add_child(exec_pair)
+
+	var hop: Dictionary = game.fund.get("hedgeOps", {}) if typeof(game.fund.get("hedgeOps")) == TYPE_DICTIONARY else {}
+	var rec_pairs: Array = hop.get("recentPairs", [])
+	if not rec_pairs.is_empty():
+		pbox.add_child(SmaKit.separator())
+		var rcap := SmaKit.caption(I18n.t("hedge.pair.recentTitle", {"count": int(hop.get("pairsExecuted", rec_pairs.size()))}))
+		rcap.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		pbox.add_child(rcap)
+		for ri in range(rec_pairs.size() - 1, maxi(-1, rec_pairs.size() - 5), -1):
+			var rp: Dictionary = rec_pairs[ri]
+			var rlt := String(rp.get("longTicker", ""))
+			var rst := String(rp.get("shortTicker", ""))
+			var cur_l := float(quotes.get(rlt, {}).get("last", rp.get("longEntry", 0.0)))
+			var cur_s := float(quotes.get(rst, {}).get("last", rp.get("shortEntry", 0.0)))
+			var spread_pnl := (cur_l - float(rp.get("longEntry", cur_l))) * float(rp.get("longQty", 0)) \
+				+ (float(rp.get("shortEntry", cur_s)) - cur_s) * float(rp.get("shortQty", 0))
+			var rline := SmaKit.label("D%02d · ▲%s×%d / ▼%s×%d · %s" % [
+				int(rp.get("day", 0)) + 1, rlt, int(rp.get("longQty", 0)),
+				rst, int(rp.get("shortQty", 0)), SmaFormat.signed_money(spread_pnl),
+			], 10, SmaKit.value_color(spread_pnl))
+			rline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			pbox.add_child(rline)
+	_body.add_child(pcard)
+
+	# 3. Active Short Book Card
+	var scard := SmaKit.card(12)
+	scard.name = "FundShortBookCard"
+	var sbox := SmaKit.vbox(6)
+	scard.add_child(sbox)
+	sbox.add_child(SmaKit.label(I18n.t("hedge.shorts.title"), 14, SmaUiTheme.WARNING))
+	var shorts: Array = []
+	for pos_row in SmaFund.position_rows(game.fund["account"], quotes):
+		if int(pos_row["qty"]) < 0:
+			shorts.append(pos_row)
+	if shorts.is_empty():
+		var none_lbl := SmaKit.muted(I18n.t("hedge.shorts.empty"), 11)
+		none_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		sbox.add_child(none_lbl)
+	else:
+		for sr: Dictionary in shorts:
+			var stk := String(sr["ticker"])
+			var abs_q := absi(int(sr["qty"]))
+			var spnl := float(sr["pnl"])
+			var srow: Container = SmaKit.vbox(3) if _mobile_layout else SmaKit.hbox(8)
+			var slbl := SmaKit.label("▼ %s ×%d @ %s → %s (%s)" % [
+				stk, abs_q, SmaFormat.money(float(sr["avgCost"])),
+				SmaFormat.money(float(sr["last"])), SmaFormat.signed_money(spnl),
+			], 11, SmaKit.value_color(spnl))
+			slbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			slbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			srow.add_child(slbl)
+			var cbtn := SmaKit.button(I18n.t("fund.trade.cover"), func():
+				var res: Dictionary = game.fund_cover(stk, abs_q)
+				if bool(res.get("ok", false)):
+					refresh("fund"))
+			cbtn.name = "FundCover_" + stk
+			cbtn.disabled = blocked
+			SmaKit.set_small_font(cbtn, 10)
+			srow.add_child(cbtn)
+			sbox.add_child(srow)
+	_body.add_child(scard)
 
 
 func _render_plan() -> void:

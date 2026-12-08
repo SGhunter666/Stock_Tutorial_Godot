@@ -156,6 +156,7 @@ static func create_state() -> Dictionary:
 		"employees": [], "studioTeam": [], "studioBrief": {}, "quantPlan": PLAN_DEFAULT.duplicate(true),
 		"insights": [], "history": [], "events": [], "boardroom": SmaFundEvents.create_state(),
 		"staffSkills": SmaStaffSkills.create_state(),
+		"hedgeOps": SmaHedgeOps.create_state(),
 		"awards": [], "lastAwardDay": 0,
 		"closedDay": null, "closeReason": "", "seed": "academy-2026",
 	}
@@ -189,6 +190,7 @@ static func normalize_state(saved: Variant, day: int = 0, seed: String = "academ
 			state[key] = []
 	state["boardroom"] = SmaFundEvents.normalize_state(state.get("boardroom"))
 	state["staffSkills"] = SmaStaffSkills.normalize_state(state.get("staffSkills"))
+	state["hedgeOps"] = SmaHedgeOps.normalize_state(state.get("hedgeOps"))
 	state["awards"] = SmaEndgame.normalize_awards(state.get("awards"))
 	var created_d := int(state.get("createdDay", day)) if state.get("createdDay") != null else day
 	state["lastAwardDay"] = maxi(created_d, int(state.get("lastAwardDay", created_d)))
@@ -239,7 +241,7 @@ static func position_rows(account: Dictionary, quotes: Dictionary) -> Array:
 			"value": _round2(float(qty) * last),
 			"pnl": _round2((last - float(position.get("avgCost", 0.0))) * float(qty)),
 		})
-	rows.sort_custom(func(a, b): return float(a["value"]) > float(b["value"]))
+	rows.sort_custom(func(a, b): return absf(float(a["value"])) > absf(float(b["value"])))
 	return rows
 
 
@@ -461,6 +463,8 @@ static func buy(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 		return {"ok": false, "error": "fund.errorNoNav"}
 	var account: Dictionary = fund["account"]
 	var existing := int(account["positions"].get(symbol, {}).get("qty", 0))
+	if existing < 0:
+		return {"ok": false, "error": "fund.errorCoverFirst"}
 	var next_value := float(existing + quantity) * price
 	if next_value > nav * float(fund.get("maxPosition", 1.0)) + 0.000001:
 		return {"ok": false, "error": "fund.errorPositionCap"}
@@ -527,6 +531,103 @@ static func sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 	account["fees"] = _round2(float(account.get("fees", 0.0)) + fee)
 	account["realizedPnl"] = _round2(float(account.get("realizedPnl", 0.0)) + realized)
 	account["trades"].append({"ticker": symbol, "side": "sell", "qty": quantity,
+		"price": price, "fee": fee, "levy": levy, "tax": tax, "day": day})
+	if account["trades"].size() > 300:
+		account["trades"] = account["trades"].slice(account["trades"].size() - 300)
+	return {"ok": true, "price": price, "qty": quantity, "realized": _round2(realized)}
+
+
+static func short_sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
+		day: int) -> Dictionary:
+	if String(fund.get("status", "")) != "active":
+		return {"ok": false, "error": "fund.errorNotActive"}
+	var symbol := ticker.to_upper()
+	var quote: Dictionary = quotes.get(symbol, {})
+	if quote.is_empty():
+		return {"ok": false, "error": "error.unknownTicker"}
+	var quantity := int(floor(float(qty)))
+	if quantity <= 0:
+		return {"ok": false, "error": "error.qtyInvalid"}
+	var price := _round2(maxf(0.01, SmaOffice.execution_price(quote, false, float(fund.get("executionImprovementPct", 0.0)))))
+	var profile := tax_profile(String(fund.get("taxProfileId", "none")))
+	var fee := _trade_fee(fund)
+	var levy := float(quantity) * price * float(profile["levyRate"])
+	var nav := maxf(0.0, equity(fund["account"], quotes) - float(fund.get("feePayable", 0.0)))
+	if nav <= 0.0:
+		return {"ok": false, "error": "fund.errorNoNav"}
+	var account: Dictionary = fund["account"]
+	var existing := int(account["positions"].get(symbol, {}).get("qty", 0))
+	if existing > 0:
+		return {"ok": false, "error": "fund.errorSellLongFirst"}
+	var max_pos := maxf(float(fund.get("maxPosition", 0.25)), 0.85) if symbol == SmaHedgeOps.HEDGE_TICKER \
+		else float(fund.get("maxPosition", 1.0))
+	var next_abs_value := float(absi(existing) + quantity) * price
+	if next_abs_value > nav * max_pos + 0.000001:
+		return {"ok": false, "error": "fund.errorPositionCap"}
+	var holdings := 0.0
+	for row in position_rows(account, quotes):
+		holdings += absf(float(row["value"]))
+	var leverage_limit := maxf(1.0, float(fund.get("leverageLimit", 1.0)))
+	if holdings + float(quantity) * price > nav * leverage_limit + 0.000001:
+		return {"ok": false, "error": "fund.errorLeverage"}
+	var proceeds := float(quantity) * price - fee - levy
+	var position: Dictionary = account["positions"].get(symbol,
+		{"qty": 0, "avgCost": 0.0, "costBasis": 0.0})
+	var prev_abs := absi(int(position.get("qty", 0)))
+	var next_abs := prev_abs + quantity
+	var avg_short := (float(position.get("avgCost", 0.0)) * float(prev_abs) + float(quantity) * price) / float(next_abs)
+	position["qty"] = -next_abs
+	position["avgCost"] = avg_short
+	position["costBasis"] = _round2(float(position.get("costBasis", 0.0)) - proceeds)
+	position["last"] = price
+	account["positions"][symbol] = position
+	account["cash"] = _round2(float(account["cash"]) + proceeds)
+	account["fees"] = _round2(float(account.get("fees", 0.0)) + fee)
+	account["trades"].append({"ticker": symbol, "side": "short", "qty": quantity,
+		"price": price, "fee": fee, "levy": levy, "day": day})
+	if account["trades"].size() > 300:
+		account["trades"] = account["trades"].slice(account["trades"].size() - 300)
+	return {"ok": true, "price": price, "qty": quantity}
+
+
+static func cover(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
+		day: int) -> Dictionary:
+	if String(fund.get("status", "")) != "active":
+		return {"ok": false, "error": "fund.errorNotActive"}
+	var symbol := ticker.to_upper()
+	var quote: Dictionary = quotes.get(symbol, {})
+	if quote.is_empty():
+		return {"ok": false, "error": "error.unknownTicker"}
+	var account: Dictionary = fund["account"]
+	var position: Dictionary = account["positions"].get(symbol, {})
+	var cur_qty := int(position.get("qty", 0))
+	if position.is_empty() or cur_qty >= 0:
+		return {"ok": false, "error": "fund.errorNoShort"}
+	var cur_abs := absi(cur_qty)
+	var quantity: int = mini(int(floor(float(qty))), cur_abs)
+	if quantity <= 0:
+		return {"ok": false, "error": "error.qtyInvalid"}
+	var price := _round2(maxf(0.01, SmaOffice.execution_price(quote, true, float(fund.get("executionImprovementPct", 0.0)))))
+	var profile := tax_profile(String(fund.get("taxProfileId", "none")))
+	var fee := _trade_fee(fund)
+	var levy := float(quantity) * price * float(profile["levyRate"])
+	var cover_cost := float(quantity) * price + fee + levy
+	var proceeds_portion := absf(float(position.get("costBasis", -float(cur_abs) * float(position.get("avgCost", price))))) \
+		* float(quantity) / float(cur_abs)
+	var realized := proceeds_portion - cover_cost
+	var tax := maxf(0.0, realized) * float(profile["capitalGainsRate"])
+	account["cash"] = _round2(float(account["cash"]) - cover_cost - tax)
+	var rem_abs := cur_abs - quantity
+	if rem_abs <= 0:
+		account["positions"].erase(symbol)
+	else:
+		position["qty"] = -rem_abs
+		position["costBasis"] = _round2(float(position.get("costBasis", 0.0)) + proceeds_portion)
+		position["last"] = price
+		account["positions"][symbol] = position
+	account["fees"] = _round2(float(account.get("fees", 0.0)) + fee)
+	account["realizedPnl"] = _round2(float(account.get("realizedPnl", 0.0)) + realized)
+	account["trades"].append({"ticker": symbol, "side": "cover", "qty": quantity,
 		"price": price, "fee": fee, "levy": levy, "tax": tax, "day": day})
 	if account["trades"].size() > 300:
 		account["trades"] = account["trades"].slice(account["trades"].size() - 300)
@@ -832,8 +933,22 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 	var quotes: Dictionary = {}
 	for ticker in SmaCompanyCatalog.load_companies().keys():
 		quotes[String(ticker)] = exchange.quote(String(ticker))
+	var mkt_quote: Dictionary = exchange.quote(SmaHedgeOps.HEDGE_TICKER)
+	if not mkt_quote.is_empty():
+		quotes[SmaHedgeOps.HEDGE_TICKER] = mkt_quote
 	var events: Array = []
 	var account: Dictionary = fund["account"]
+	var borrow_total := 0.0
+	for tk_raw in account.get("positions", {}).keys():
+		var pos_d: Dictionary = account["positions"][tk_raw]
+		var sqty := int(pos_d.get("qty", 0))
+		if sqty < 0:
+			var slast := float(quotes.get(String(tk_raw), {}).get("last", pos_d.get("last", pos_d.get("avgCost", 0.0))))
+			borrow_total += float(absi(sqty)) * slast * 0.00012
+	if borrow_total >= 0.01:
+		var rounded_borrow := _round2(borrow_total)
+		account["cash"] = _round2(float(account.get("cash", 0.0)) - rounded_borrow)
+		account["fees"] = _round2(float(account.get("fees", 0.0)) + rounded_borrow)
 	_pay_dividends(fund, day, events)
 	_settle_fee_payable(fund)
 	if day >= int(fund["lastFeeDay"]) + FEE_INTERVAL:

@@ -73,6 +73,7 @@ func _rebuild_panel() -> void:
 		["mentor", "logo", I18n.t("office.tabMentor")],
 		["shop", "office", I18n.t("office.tabShop")],
 		["honors", "challenges", I18n.t("office.tabHonors")],
+		["visitor", "story", I18n.t("office.tabVisitors")],
 	]:
 		var tid := String(tab[0])
 		var btn := SmaKit.button(String(tab[2]), func():
@@ -96,8 +97,42 @@ func _rebuild_panel() -> void:
 		_build_shop(root)
 	elif mode == "honors":
 		_build_honors(root)
+	elif mode == "visitor":
+		_build_visitors(root)
 	else:
 		_build_mentor_diag(root)
+
+
+func _build_visitors(root: VBoxContainer) -> void:
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.y = 320 if _compact() else 420
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var box := SmaKit.vbox(10)
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(box)
+	var vcard := SmaKit.build_visitor_card(game, func(): _rebuild_panel(), _compact())
+	if vcard != null:
+		vcard.name = "PopupVisitorCard"
+		box.add_child(vcard)
+	else:
+		var empty_card := SmaKit.card(12)
+		var eb := SmaKit.vbox(4)
+		empty_card.add_child(eb)
+		eb.add_child(SmaKit.label(I18n.t("visitor.lobbyTitle"), 14, SmaUiTheme.ACCENT))
+		var note := SmaKit.muted(I18n.t("visitor.lobbyEmpty"), 11)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		eb.add_child(note)
+		var vdata: Dictionary = game.office.get("visitors", {}) if (game != null and typeof(game.office.get("visitors")) == TYPE_DICTIONARY) else {}
+		var count_lbl := SmaKit.caption(I18n.t("visitor.greetedCount", {
+			"count": int(vdata.get("resolvedCount", 0)),
+		}))
+		eb.add_child(count_lbl)
+		box.add_child(empty_card)
+	var pet_card := SmaKit.build_desk_pet_card(game, func(): _rebuild_panel(), _compact())
+	if pet_card != null:
+		box.add_child(pet_card)
+	root.add_child(scroll)
 
 
 func _build_mentor_diag(root: VBoxContainer) -> void:

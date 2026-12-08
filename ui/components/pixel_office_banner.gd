@@ -226,9 +226,22 @@ func _hit_test(pos: Vector2) -> Dictionary:
 	if coffee_rect.has_point(pos):
 		return {"zone": "coffee", "rect": coffee_rect}
 	# 5. Visiting Rival Chibi Zone in front of panoramic window
-	var vis_rect := Rect2(float((win_x + 2) * PX), float(24 * PX), float(20 * PX), size.y - float(26 * PX))
+	var vis_rect := Rect2(float((win_x + 2) * PX), float(24 * PX), float(17 * PX), size.y - float(26 * PX))
 	if vis_rect.has_point(pos):
 		return {"zone": "visitor", "rival": _current_visitor_id(), "rect": vis_rect}
+	# 6. Interactive Desk Tabby Cat ("橘宝 / Mochi") cushion beside the window
+	var pet_rect := Rect2(float((win_x + 19) * PX), float(34 * PX), float(11 * PX), size.y - float(36 * PX))
+	if win_x + 32 < w - 20 and pet_rect.has_point(pos):
+		return {"zone": "pet", "rect": pet_rect}
+	# 7. Active Random Floor Visitor encounter chibi with floating "?" bubble
+	var guest := _active_floor_guest()
+	if not guest.is_empty():
+		var gx := win_x + 102
+		var right_reserve := 136 if w >= 420 else 18
+		if gx + 16 < w - right_reserve:
+			var guest_rect := Rect2(float((gx - 2) * PX), float(20 * PX), float(18 * PX), size.y - float(22 * PX))
+			if guest_rect.has_point(pos):
+				return {"zone": "guest", "guestId": String(guest.get("id", "")), "rect": guest_rect}
 	return {"zone": ""}
 
 
@@ -255,6 +268,14 @@ func _gui_input(event: InputEvent) -> void:
 				"visitor":
 					tooltip_text = I18n.t("pixelOffice.hoverVisitor", {
 						"name": I18n.t("rivals.%s.name" % _current_visitor_id()),
+					})
+				"pet":
+					tooltip_text = I18n.t("visitor.pet.hover")
+				"guest":
+					var ginfo := _active_floor_guest()
+					var gid := String(ginfo.get("id", ""))
+					tooltip_text = I18n.t("visitor.hoverGuest", {
+						"name": I18n.t("visitor.%s.name" % gid) if gid != "" else "",
 					})
 				"ticker":
 					tooltip_text = I18n.t("pixelOffice.hoverTicker", {"ticker": sym})
@@ -284,6 +305,18 @@ func _gui_input(event: InputEvent) -> void:
 				"rival": rid,
 				"pos": get_global_transform_with_canvas() * event.position,
 				"quip": _quip_text,
+			})
+		elif z == "pet":
+			_quip_text = I18n.t("visitor.pet.quip")
+			_quip_timer = 4.2
+			queue_redraw()
+			hotspot_clicked.emit("pet", {
+				"pos": get_global_transform_with_canvas() * event.position,
+			})
+		elif z == "guest":
+			hotspot_clicked.emit("guest", {
+				"guestId": String(hit.get("guestId", "")),
+				"pos": get_global_transform_with_canvas() * event.position,
 			})
 		elif z == "mentor":
 			hotspot_clicked.emit("mentor", {"mentor": String(hit.get("mentor", "lin_lan"))})
@@ -734,10 +767,14 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 	# Left workstation (Player's desk — upgraded to Quad Rig if tier>=2 or bloomberg_rig owned)
 	var left_desk_x := maxi(26, win_x - 74)
 	_draw_workstation_left(left_desk_x, floor_y, tier >= 2 or _has_prop("bloomberg_rig"), alert)
+	_draw_mindset_pip(left_desk_x + 25, floor_y - 28)
 
 	# Rotating Visiting Rival Chibi (Gu Yan / Chen Xi / Lao Chen) in trading room!
 	if win_x + 36 < w - 30:
 		_draw_visiting_rival(win_x + 4, floor_y)
+	# Interactive Orange Tabby Desk Cat ("橘宝 / Mochi") curled beside the window
+	if win_x + 32 < w - 20:
+		_draw_desk_cat(win_x + 19, floor_y)
 
 	# Optional VIP Lounge Sofa near right floor
 	if _has_prop("vip_lounge") and w > 340:
@@ -837,6 +874,13 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 			_px(bx + 4, by + 5, 1, 1, pulse_col)
 			_px(bx + 2, by + 3, 1, 1, Color("#fde047"))
 			_px(bx + 6, by + 3, 1, 1, Color("#fde047"))
+
+	# Random Floor Visitor Encounter Chibi (with bobbing golden "?" speech bubble)
+	var guest := _active_floor_guest()
+	if not guest.is_empty():
+		var g_x := win_x + 102
+		if g_x + 16 < w - right_reserve:
+			_draw_floor_guest(g_x, floor_y, guest)
 
 	# Charging Gold Bull Statue on Pedestal in front of panoramic skyline!
 	if _has_prop("bull_statue"):
@@ -1057,7 +1101,7 @@ func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, aler
 			SmaUiTheme.ACCENT if mentor_hovered else SmaUiTheme.GOLD, false, 2.0)
 
 	# Subtle pixel hover indicator ring on hovered interactive floor zones
-	if _hover_zone in ["shop", "honors", "coffee", "visitor", "ticker"]:
+	if _hover_zone in ["shop", "honors", "coffee", "visitor", "pet", "guest", "ticker"]:
 		var h_info := _hit_test(get_local_mouse_position())
 		if h_info.has("rect"):
 			var r: Rect2 = h_info["rect"]
@@ -1114,3 +1158,102 @@ func _visitor_quip(rid: String) -> String:
 				if qk != "" and I18n.has_key(qk):
 					return "%s：%s" % [I18n.t("rivals.%s.name" % rid), I18n.t(qk)]
 	return I18n.t("pixelOffice.visitorFallback.%s" % rid)
+
+
+func _active_floor_guest() -> Dictionary:
+	if game != null and game.started and game.has_method("active_floor_visitor"):
+		return game.active_floor_visitor()
+	return {}
+
+
+func _draw_mindset_pip(px_x: int, px_y: int) -> void:
+	if game == null or not game.started or not game.has_method("mindset_summary"):
+		return
+	var ms: Dictionary = game.mindset_summary()
+	var st := String(ms.get("state", "calm"))
+	if st == "calm":
+		return
+	var bob := -1 if ((_frame / 3) % 2 == 0) else 0
+	var py := px_y + bob
+	var col := Color("#5eead4") if st == "focused" else (
+		Color("#fbbf24") if st == "euphoric" else Color("#f87171"))
+	_px(px_x, py, 7, 6, INK)
+	_px(px_x + 1, py + 1, 5, 4, Color("#0f172a"))
+	if st == "focused":
+		_px(px_x + 3, py + 1, 1, 4, col)
+		_px(px_x + 2, py + 2, 3, 2, col)
+	elif st == "euphoric":
+		_px(px_x + 3, py + 1, 1, 4, col)
+		_px(px_x + 1, py + 2, 5, 1, Color("#fef08a"))
+		_px(px_x + 2, py + 3, 3, 1, col)
+	else:
+		# Pulsing tilted alert bolt
+		var bolt_c := col if (_frame % 4) < 2 else Color("#fef08a")
+		_px(px_x + 3, py + 1, 2, 1, bolt_c)
+		_px(px_x + 2, py + 2, 3, 1, bolt_c)
+		_px(px_x + 3, py + 3, 1, 2, bolt_c)
+
+
+func _draw_desk_cat(cx: int, floor_y: int) -> void:
+	# Cozy burgundy cushion
+	_px(cx, floor_y - 3, 10, 3, INK)
+	_px(cx + 1, floor_y - 2, 8, 1, Color("#9f1239"))
+	# Tabby body + stripes
+	_px(cx + 1, floor_y - 8, 7, 5, INK)
+	_px(cx + 2, floor_y - 7, 5, 3, Color("#f59e0b"))
+	_px(cx + 3, floor_y - 7, 1, 2, Color("#b45309"))
+	_px(cx + 5, floor_y - 7, 1, 2, Color("#b45309"))
+	# Ears
+	_px(cx + 2, floor_y - 9, 1, 1, Color("#f59e0b"))
+	_px(cx + 5, floor_y - 9, 1, 1, Color("#f59e0b"))
+	# Eyes (blink cozy)
+	var eye_c := Color("#0f172a") if (_frame % 10) != 0 else Color("#b45309")
+	_px(cx + 2, floor_y - 6, 1, 1, eye_c)
+	_px(cx + 4, floor_y - 6, 1, 1, eye_c)
+	# Animated wagging tail
+	var tail_up := (_frame / 4) % 2 == 0
+	_px(cx + 8, floor_y - (7 if tail_up else 5), 1, 3, Color("#fbbf24"))
+	# Tiny pink heart when ecstatic or ready for daily pet
+	if game != null and game.started and game.has_method("desk_pet_summary"):
+		var pv: Dictionary = game.desk_pet_summary()
+		if int(pv.get("mood", 0)) >= 80 or bool(pv.get("canPet", false)):
+			var hb := -1 if ((_frame / 4) % 2 == 1) else 0
+			var hc := Color("#f472b6") if int(pv.get("mood", 0)) >= 80 else Color("#fde047")
+			_px(cx + 3, floor_y - 13 + hb, 1, 1, hc)
+			_px(cx + 5, floor_y - 13 + hb, 1, 1, hc)
+			_px(cx + 3, floor_y - 12 + hb, 3, 1, hc)
+			_px(cx + 4, floor_y - 11 + hb, 1, 1, hc)
+
+
+func _draw_floor_guest(gx: int, floor_y: int, guest: Dictionary) -> void:
+	var bob := -1 if ((_frame / 3) % 2 == 1) else 0
+	var coat := Color(String(guest.get("colorHex", "#38bdf8")))
+	var hair := Color(String(guest.get("hairHex", "#1e293b")))
+	var is_fem := bool(guest.get("female", false))
+	if is_fem:
+		var pal := {
+			"k": INK, "H": hair, "h": hair.lightened(0.24),
+			"s": Color("#fde2cc"), "w": Color("#ffffff"), "m": Color("#d97777"),
+			"B": coat, "b": coat.lightened(0.28), "t": Color("#fef08a"),
+			"C": Color("#1e293b"), "d": Color("#0f172a"),
+		}
+		_draw_sprite(gx, floor_y - 20 + bob, ANALYST_FEMALE, pal)
+	else:
+		var pal := {
+			"k": INK, "H": hair, "h": hair.lightened(0.22),
+			"s": Color("#fcd5b8"), "w": Color("#ffffff"), "m": Color("#9a5b44"),
+			"W": coat, "T": Color("#fef08a"), "d": Color("#0f172a"),
+		}
+		_draw_sprite(gx, floor_y - 19 + bob, ANALYST_MALE, pal)
+	# Floating golden "?" pixel encounter bubble
+	var bx := gx + 2
+	var by := floor_y - 30 + bob
+	_px(bx, by, 9, 8, INK)
+	_px(bx + 1, by + 1, 7, 6, Color("#fef3c7"))
+	_px(bx + 4, by + 8, 2, 1, INK)
+	_px(bx + 4, by + 7, 1, 1, Color("#fef3c7"))
+	var qcol := coat if (_frame % 4) != 0 else Color("#d97706")
+	_px(bx + 3, by + 2, 3, 1, qcol)
+	_px(bx + 5, by + 3, 1, 1, qcol)
+	_px(bx + 4, by + 4, 1, 1, qcol)
+	_px(bx + 4, by + 6, 1, 1, qcol)

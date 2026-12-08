@@ -258,7 +258,8 @@ func _build_poster_card() -> PanelContainer:
 	p_frame.add_child(p_rect)
 	left_col.add_child(p_frame)
 	var seal := SmaPixelWaxSeal.new()
-	seal.gold_edition = bool(report_data.get("goldSeal", false))
+	var is_hist_gold := is_history and String(_history_data.get("survivalGrade", "")) in ["S", "A"]
+	seal.gold_edition = bool(report_data.get("goldSeal", false)) or is_hist_gold
 	left_col.add_child(seal)
 	var mentor_cap := SmaKit.label(I18n.t("poster.mentorSign"), 11, Color("#cbd5e1"))
 	mentor_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -301,8 +302,32 @@ func _build_poster_card() -> PanelContainer:
 			String(report_data.get("date", "")),
 		]
 
-	right_col.add_child(SmaKit.label("★ " + banner_title, 22, Color("#fef08a")))
-	right_col.add_child(SmaKit.label(sub_line, 12, Color("#93c5fd")))
+	var title_lbl := SmaKit.label("★ " + banner_title, 22, Color("#fef08a"))
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right_col.add_child(title_lbl)
+	var sub_lbl := SmaKit.label(sub_line, 12, Color("#93c5fd"))
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	right_col.add_child(sub_lbl)
+	if is_history:
+		var h_grade := String(_history_data.get("survivalGrade", "C"))
+		var verd := SmaHistoryService.survival_verdict(h_grade)
+		var vcol := Color(String(verd.get("colorHex", "#fbbf24")))
+		var vparts: PackedStringArray = [
+			"%s [%s] %s" % [String(verd["badge"]), h_grade, I18n.t(String(verd["titleKey"]))],
+		]
+		var badge_str := String(_history_data.get("badge", ""))
+		if badge_str != "":
+			vparts.append(badge_str)
+		var ev_total := int(_history_data.get("eventsTotal", 0))
+		if ev_total > 0:
+			vparts.append(I18n.t("history.posterEvents", {
+				"seen": int(_history_data.get("eventsSeen", 0)),
+				"total": ev_total,
+			}))
+		var v_lbl := SmaKit.label(" · ".join(vparts), 11, vcol)
+		v_lbl.name = "PosterCrisisVerdict"
+		v_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		right_col.add_child(v_lbl)
 	if not is_history and not is_daily and report_data.get("ending") is Dictionary:
 		var ed: Dictionary = report_data["ending"]
 		var end_col := Color(String(ed.get("colorHex", "#fbbf24")))

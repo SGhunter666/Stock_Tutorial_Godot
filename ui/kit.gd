@@ -570,6 +570,246 @@ static func build_fund_event_card(game_ref: Variant, on_resolved: Callable, mobi
 	return card
 
 
+## Renders a high-drama post-fund Hedge Special Situation card (rival short raid,
+## cross-sector M&A arbitrage, factor unwind, activist proxy battle).
+static func build_hedge_special_card(game_ref: Node, on_resolved: Callable,
+		mobile: bool = false) -> Control:
+	if game_ref == null or not game_ref.has_method("active_hedge_special"):
+		return null
+	var evt: Dictionary = game_ref.active_hedge_special()
+	if evt.is_empty():
+		return null
+	var eid := String(evt.get("id", ""))
+	var ticker := String(evt.get("ticker", "APLA"))
+	var tone := String(evt.get("tone", "wave"))
+	var border := SmaUiTheme.NEGATIVE if tone == "crisis" else (
+		SmaUiTheme.POSITIVE if tone == "bull" else (
+		SmaUiTheme.GOLD if tone == "milestone" else SmaUiTheme.ACCENT))
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 12, false))
+	var box := vbox(7)
+	card.add_child(box)
+
+	var head: BoxContainer = vbox(2) if mobile else hbox(8)
+	var badge := label("⚡ " + I18n.t("hedge.special.badge"), 10, border)
+	head.add_child(badge)
+	var ttl := label(I18n.t("hedge.special.%s.title" % eid, {"ticker": ticker}), 15, SmaUiTheme.TEXT)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(ttl)
+	var left_lbl := label(I18n.t("fund.boardroom.windowBadge", {
+		"days": int(evt.get("daysLeft", 1)),
+	}), 10, SmaUiTheme.GOLD)
+	head.add_child(left_lbl)
+	box.add_child(head)
+
+	var body_lbl := muted(I18n.t("hedge.special.%s.body" % eid, {"ticker": ticker}), 11)
+	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(body_lbl)
+
+	var syn_item := String(evt.get("synergyItem", ""))
+	if syn_item != "":
+		var has_syn := bool(evt.get("hasSynergy", false))
+		var syn_lbl := label(I18n.t(
+			"hedge.special.synergyActive" if has_syn else "hedge.special.synergyLocked", {
+				"item": I18n.t("office.item.%s.title" % syn_item),
+			}), 10, SmaUiTheme.GOLD if has_syn else SmaUiTheme.DIM)
+		syn_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(syn_lbl)
+
+	var company_cash := float(game_ref.fund.get("companyCash", 0.0))
+	var grid := GridContainer.new()
+	grid.columns = 1 if mobile else 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var choices: Array = evt.get("choices", [])
+	for idx in choices.size():
+		var ch: Dictionary = choices[idx]
+		var cid := String(ch.get("id", ""))
+		var cost := float(game_ref.hedge_special_cost(eid, cid))
+		var affordable := cost <= 0.0 or company_cash + 0.001 >= cost
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.BORDER, 8, false))
+		var cb := vbox(4)
+		cell.add_child(cb)
+		var cost_txt := I18n.t("fund.boardroom.costFree") if cost <= 0.0 else I18n.t(
+			"fund.boardroom.costCompany", {"amount": SmaFormat.money(cost)})
+		var btn := button(I18n.t("hedge.special.%s.%s.label" % [eid, cid]), func():
+			var res: Dictionary = game_ref.resolve_hedge_special(cid)
+			if bool(res.get("ok", false)) and on_resolved.is_valid():
+				on_resolved.call(), idx == 0)
+		btn.name = "HedgeSpecialChoice_%s_%s" % [eid, cid]
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.disabled = not affordable or game_ref.is_story_paused() or game_ref.is_fast_forwarding()
+		cb.add_child(btn)
+		var hint_lbl := muted(I18n.t("hedge.special.%s.%s.hint" % [eid, cid]) + " · " + cost_txt, 10)
+		hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if not affordable:
+			hint_lbl.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
+		cb.add_child(hint_lbl)
+		grid.add_child(cell)
+	box.add_child(grid)
+	return card
+
+
+## Renders a snappy 2-choice random trading floor visitor encounter card.
+static func build_visitor_card(game_ref: Node, on_resolved: Callable,
+		mobile: bool = false) -> Control:
+	if game_ref == null or not game_ref.has_method("active_floor_visitor"):
+		return null
+	var vis: Dictionary = game_ref.active_floor_visitor()
+	if vis.is_empty():
+		return null
+	var vid := String(vis.get("id", ""))
+	var tk := String(vis.get("ticker", "APLA"))
+	var accent := Color(String(vis.get("colorHex", "#38bdf8")))
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, accent, 11, false))
+	var box := vbox(6)
+	card.add_child(box)
+
+	var top := hbox(10)
+	var ava := TextureRect.new()
+	ava.texture = SmaPixelArt.visitor_avatar(vid, String(vis.get("colorHex", "#38bdf8")),
+		String(vis.get("hairHex", "#1e293b")), bool(vis.get("female", false)), 3)
+	ava.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ava.custom_minimum_size = Vector2(44, 44)
+	ava.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top.add_child(ava)
+
+	var meta := vbox(2)
+	meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var kicker := label("★ " + I18n.t("visitor.badge") + " · " + I18n.t("visitor.daysLeft", {
+		"days": int(vis.get("daysLeft", 1)),
+	}), 10, accent)
+	kicker.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meta.add_child(kicker)
+	var name_lbl := label(I18n.t("visitor.%s.name" % vid), 14, SmaUiTheme.GOLD)
+	name_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meta.add_child(name_lbl)
+	var role_lbl := caption(I18n.t("visitor.%s.role" % vid))
+	role_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	meta.add_child(role_lbl)
+	top.add_child(meta)
+	box.add_child(top)
+
+	var pitch := muted(I18n.t("visitor.%s.pitch" % vid, {"ticker": tk}), 11)
+	pitch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(pitch)
+
+	var wallet_cash := float(game_ref.wallet.get("cash", 0.0))
+	var grid := GridContainer.new()
+	grid.columns = 1 if mobile else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var choices: Array = vis.get("choices", [])
+	for idx in choices.size():
+		var ch: Dictionary = choices[idx]
+		var cid := String(ch.get("id", ""))
+		var wcost := float(ch.get("walletCost", 0.0))
+		var ok_cash := wcost <= 0.0 or wallet_cash + 0.001 >= wcost
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.BORDER, 8, false))
+		var cb := vbox(3)
+		cell.add_child(cb)
+		var btn := button(I18n.t("visitor.%s.%s.label" % [vid, cid], {"ticker": tk}), func():
+			var res: Dictionary = game_ref.resolve_floor_visitor(cid)
+			if bool(res.get("ok", false)) and on_resolved.is_valid():
+				on_resolved.call(), idx == 0)
+		btn.name = "VisitorChoice_%s_%s" % [vid, cid]
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.disabled = not ok_cash or game_ref.is_story_paused() or game_ref.is_fast_forwarding()
+		cb.add_child(btn)
+		var cost_str := I18n.t("visitor.costFree") if wcost <= 0.0 else I18n.t(
+			"visitor.costWallet", {"amount": SmaFormat.money(wcost)})
+		var h_lbl := muted(I18n.t("visitor.%s.%s.hint" % [vid, cid], {"ticker": tk}) + " · " + cost_str, 10)
+		h_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if not ok_cash:
+			h_lbl.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
+		cb.add_child(h_lbl)
+		grid.add_child(cell)
+	box.add_child(grid)
+	return card
+
+
+## Renders the interactive office tabby cat ("橘宝 / Mochi") card.
+static func build_desk_pet_card(game_ref: Node, on_changed: Callable,
+		mobile: bool = false) -> Control:
+	if game_ref == null or not game_ref.has_method("desk_pet_summary"):
+		return null
+	var p: Dictionary = game_ref.desk_pet_summary()
+	var mood := int(p.get("mood", 64))
+	var tier := String(p.get("tier", "happy"))
+	var card := PanelContainer.new()
+	card.name = "DeskPetCard"
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 10, false))
+	var box := vbox(6)
+	card.add_child(box)
+
+	var top := hbox(10)
+	var ava := TextureRect.new()
+	ava.texture = SmaPixelArt.desk_cat_avatar(tier, 3)
+	ava.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ava.custom_minimum_size = Vector2(44, 44)
+	ava.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	top.add_child(ava)
+
+	var info := vbox(2)
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var ttl := label("♥ " + I18n.t("visitor.pet.title"), 13, SmaUiTheme.GOLD)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(ttl)
+	var sub := muted(I18n.t("visitor.pet.status", {
+		"mood": mood,
+		"tier": I18n.t("visitor.pet.tier." + tier),
+		"pets": int(p.get("petCount", 0)),
+	}), 10)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(sub)
+	var bar := ProgressBar.new()
+	bar.max_value = 100.0
+	bar.value = float(mood)
+	bar.show_percentage = false
+	bar.custom_minimum_size.y = 7
+	info.add_child(bar)
+	top.add_child(info)
+	box.add_child(top)
+
+	var row: Container = vbox(4) if mobile else flow(8)
+	var can_pet := bool(p.get("canPet", false))
+	var pet_btn := button(I18n.t("visitor.pet.petBtn" if can_pet else "visitor.pet.petDone"), func():
+		var res: Dictionary = game_ref.pet_desk_cat()
+		if bool(res.get("ok", false)) and on_changed.is_valid():
+			on_changed.call(), can_pet)
+	pet_btn.name = "PetCatBtn"
+	pet_btn.disabled = not can_pet
+	row.add_child(pet_btn)
+
+	var can_treat := bool(p.get("canTreat", false))
+	var tcost := float(p.get("treatCost", 30.0))
+	var has_cash := float(game_ref.wallet.get("cash", 0.0)) + 0.001 >= tcost
+	var treat_btn := button(I18n.t("visitor.pet.treatBtn" if can_treat else "visitor.pet.treatDone", {
+		"amount": SmaFormat.money(tcost),
+	}), func():
+		var res: Dictionary = game_ref.treat_desk_cat()
+		if bool(res.get("ok", false)) and on_changed.is_valid():
+			on_changed.call())
+	treat_btn.name = "TreatCatBtn"
+	treat_btn.disabled = not can_treat or not has_cash
+	row.add_child(treat_btn)
+	box.add_child(row)
+	return card
+
+
 static func _open_catalyst_research(game_ref: Node, ticker: String, financials: bool,
 		direction: String = "") -> void:
 	var main := game_ref.get_tree().get_first_node_in_group("main")

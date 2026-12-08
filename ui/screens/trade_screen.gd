@@ -70,6 +70,11 @@ var _weight_label: Label
 var _available_label: Label
 var _short_info_label: Label
 var _micro_warn_label: Label
+var _mindset_strip: PanelContainer
+var _mindset_avatar: TextureRect
+var _mindset_label: Label
+var _mindset_breath_btn: Button
+var _mindset_warn_label: Label
 var _feedback: Label
 var _intro_review: Button
 var _oco_card: PanelContainer
@@ -557,6 +562,34 @@ func _build() -> void:
 	_micro_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_micro_warn_label.visible = false
 	ticket.add_child(_micro_warn_label)
+	_mindset_strip = PanelContainer.new()
+	_mindset_strip.name = "TradeMindsetStrip"
+	var m_box := SmaKit.vbox(3)
+	_mindset_strip.add_child(m_box)
+	var m_row := SmaKit.hbox(6)
+	_mindset_avatar = TextureRect.new()
+	_mindset_avatar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_mindset_avatar.custom_minimum_size = Vector2(28, 28)
+	_mindset_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	m_row.add_child(_mindset_avatar)
+	_mindset_label = SmaKit.label("", 10, SmaUiTheme.INFO)
+	_mindset_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mindset_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	m_row.add_child(_mindset_label)
+	_mindset_breath_btn = SmaKit.button(I18n.t("mindset.quickBreath"), func():
+		if game != null and game.has_method("apply_mindset_action"):
+			game.apply_mindset_action("breath")
+			_update_mindset_strip(0.0))
+	_mindset_breath_btn.name = "TradeMindsetBreathBtn"
+	SmaKit.set_small_font(_mindset_breath_btn, 10)
+	m_row.add_child(_mindset_breath_btn)
+	m_box.add_child(m_row)
+	_mindset_warn_label = SmaKit.label("", 10, SmaUiTheme.WARNING)
+	_mindset_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mindset_warn_label.visible = false
+	m_box.add_child(_mindset_warn_label)
+	_mindset_strip.visible = false
+	ticket.add_child(_mindset_strip)
 	_submit_button = SmaKit.arcade_button(I18n.t("trade.submit"), "buy", _submit, 20 if SmaUiTheme.is_pixel() else 13)
 	_submit_button.custom_minimum_size.y = 44 if SmaUiTheme.is_pixel() else 38
 	ticket.add_child(_submit_button)
@@ -1884,6 +1917,48 @@ func _update_estimate() -> void:
 		_weight_label.text = I18n.t("trade.postWeight", {"pct": SmaFormat.pct_plain(pct, 1)})
 		_weight_label.add_theme_color_override("font_color",
 			SmaUiTheme.WARNING if pct > 25.0 else SmaUiTheme.DIM)
+		var order_w := (value / equity * 100.0) if (equity > 0.0 and _side in ["buy", "short"]) else 0.0
+		_update_mindset_strip(order_w)
+
+
+func _update_mindset_strip(order_weight_pct: float) -> void:
+	if _mindset_strip == null or game == null or not game.started:
+		return
+	if game.sandbox_mode or game.daily_sprint_active or not game.has_method("mindset_summary"):
+		_mindset_strip.visible = false
+		return
+	var ms: Dictionary = game.mindset_summary()
+	var sid := String(ms.get("state", "calm"))
+	var meta: Dictionary = ms.get("meta", {})
+	var col := Color(String(meta.get("colorHex", "#60a5fa")))
+	_mindset_strip.visible = true
+	_mindset_strip.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, col, 6, false))
+	_mindset_avatar.texture = SmaPixelArt.mindset_avatar(sid, 2)
+	_mindset_label.text = "%s %s · %d" % [
+		String(meta.get("badge", "●")),
+		I18n.t(String(meta.get("titleKey", "mindset.state.calm.title"))),
+		int(roundf(float(ms.get("composure", 72.0)))),
+	]
+	_mindset_label.add_theme_color_override("font_color", col)
+	var breath_ready := false
+	for act: Dictionary in ms.get("actions", []):
+		if String(act.get("id", "")) == "breath":
+			breath_ready = bool(act.get("ready", false))
+			break
+	_mindset_breath_btn.visible = sid in ["tilted", "euphoric"] or float(ms.get("composure", 72.0)) < 68.0
+	_mindset_breath_btn.disabled = not breath_ready or game.is_story_paused() or game.is_fast_forwarding()
+	var adv: Dictionary = game.mindset_order_advisory(order_weight_pct)
+	var akey := String(adv.get("key", ""))
+	if akey != "":
+		_mindset_warn_label.visible = true
+		_mindset_warn_label.text = I18n.t(akey)
+		var tone := String(adv.get("tone", "warn"))
+		_mindset_warn_label.add_theme_color_override("font_color",
+			SmaUiTheme.NEGATIVE if tone == "danger" else (
+			SmaUiTheme.POSITIVE if tone == "good" else SmaUiTheme.WARNING))
+	else:
+		_mindset_warn_label.visible = false
 
 
 func _on_side(side: String) -> void:

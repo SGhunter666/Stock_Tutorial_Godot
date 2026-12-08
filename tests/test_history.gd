@@ -4,8 +4,10 @@ extends "res://tests/test_base.gd"
 func run() -> void:
 	describe("history-catalog")
 	var service := SmaHistoryService.new()
-	eq(service.scenarios().size(), 4, "four historical scenarios")
+	eq(service.scenarios().size(), 8, "eight historical scenarios")
 	eq(service.scenario("2008-crisis").get("events", []).size(), 12, "2008 has curated events")
+	for new_id in ["1987-crash", "1997-asia", "2000-dotcom", "2023-banks"]:
+		eq(service.scenario(new_id).get("events", []).size(), 10, "%s has 10 curated crisis events" % new_id)
 
 	describe("history-dataset")
 	var endpoints := {
@@ -13,6 +15,10 @@ func run() -> void:
 		"2015-long": [75, 2975, 19.76, 272.68],
 		"2020-covid": [115, 253, 23.76, 31.85],
 		"2022-hikes": [115, 251, 20.14, 11.93],
+		"1987-crash": [24, 252, 30.26, 27.71],
+		"1997-asia": [30, 378, 23.74, 23.31],
+		"2000-dotcom": [36, 500, 21.43, 8.16],
+		"2023-banks": [40, 250, 28.9, 67.74],
 	}
 	for entry in service.scenarios():
 		var id: String = entry["id"]
@@ -276,3 +282,31 @@ func _short_and_dca() -> void:
 	var benchmark_trade := migrated.trade("2008-crisis", dataset,
 		{"symbol": "SMA-MKT", "side": "buy", "qty": 1})
 	eq(benchmark_trade["error"], "error.benchmarkNotTradable", "benchmark cannot be traded")
+
+	describe("history-crisis-expansion-and-records")
+	var ds87 := service.load_dataset("1987-crash")
+	var r87 := service.ensure_run("1987-crash", ds87, true)
+	var d_start := SmaHistoryService.current_date(ds87, int(r87["dayIndex"]))
+	var ninfo := service.next_event_info("1987-crash", ds87, int(r87["dayIndex"]))
+	eq(int(ninfo["totalCount"]), 10, "1987-crash exposes 10 total events")
+	check(int(ninfo["sessionsLeft"]) > 0, "1987-crash reports positive sessionsLeft to first shock")
+	var crossed := service.events_between("1987-crash", d_start, "1987-10-19")
+	eq(crossed.size(), 5, "events_between catches all 5 events through Black Monday")
+	eq(String(crossed[-1]["date"]), "1987-10-19", "latest crossed event is Black Monday")
+	var v_s := SmaHistoryService.survival_verdict("S")
+	var v_a := SmaHistoryService.survival_verdict("A")
+	var v_c := SmaHistoryService.survival_verdict("C")
+	check(bool(v_s["goldSeal"]) and bool(v_a["goldSeal"]) and not bool(v_c["goldSeal"]),
+		"gold wax seal unlocked strictly for S and A survival grades")
+	approx(SmaHistoryService.survival_score(12.0, 4.0), 106.0, 0.01, "survival_score matches formula")
+	r87["dayIndex"] = SmaHistoryService.bar_count(ds87) - 1
+	var rec := service.record_best("1987-crash", ds87, true)
+	check(bool(rec.get("completed", false)) and String(rec.get("grade", "")) in ["S", "A", "B", "C", "D"],
+		"record_best archives completed crisis survival grade")
+	eq(service.completed_count(), 1, "completed_count increments to 1")
+	var roundtrip := SmaHistoryService.new()
+	roundtrip.from_dict(service.to_dict())
+	eq(String(roundtrip.best_record("1987-crash").get("grade", "")), String(rec["grade"]),
+		"bestRecords survives to_dict/from_dict round-trip")
+	check(not migrated.to_dict().has("bestRecords"),
+		"empty bestRecords omitted from legacy save dict")

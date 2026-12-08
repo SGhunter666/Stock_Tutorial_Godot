@@ -48,6 +48,14 @@ var _event_list: VBoxContainer
 var _qty: SpinBox
 var _ticket_feedback: Label
 var _estimate_label: Label
+var _show_headlines := true
+var _last_event_date := ""
+var _finish_announced := false
+var _wire_label: Label
+var _wire_countdown: Label
+var _finish_banner: PanelContainer
+var _finish_title: Label
+var _finish_sub: Label
 
 
 func set_mobile_layout(enabled: bool) -> void:
@@ -126,8 +134,31 @@ func _rebuild_scenarios() -> void:
 	var heading := SmaKit.vbox(2)
 	heading.add_child(SmaKit.caption(I18n.t("history.scenarioEyebrow")))
 	heading.add_child(SmaKit.title(I18n.t("history.title"), 24))
-	heading.add_child(SmaKit.muted(I18n.t("history.subtitle"), 13))
+	var sub_lbl := SmaKit.muted(I18n.t("history.subtitle"), 13)
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	heading.add_child(sub_lbl)
 	_list_view.add_child(heading)
+	var total_sc: int = Game.history.scenarios().size()
+	var graded_sc: int = Game.history.graded_count()
+	var done_sc: int = Game.history.completed_count()
+	var arch := PanelContainer.new()
+	arch.name = "HistoryArchiveSummary"
+	arch.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if done_sc > 0 else SmaUiTheme.BORDER, 9, false))
+	var abox := SmaKit.vbox(3)
+	arch.add_child(abox)
+	var albl := SmaKit.label("★ " + I18n.t("history.archiveSummary", {
+		"total": total_sc, "graded": graded_sc, "done": done_sc,
+	}), 12, SmaUiTheme.GOLD if done_sc > 0 else SmaUiTheme.ACCENT)
+	albl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	abox.add_child(albl)
+	var abar := ProgressBar.new()
+	abar.max_value = float(maxi(1, total_sc))
+	abar.value = float(done_sc)
+	abar.show_percentage = false
+	abar.custom_minimum_size.y = 6
+	abox.add_child(abar)
+	_list_view.add_child(arch)
 	if _loading_id != "":
 		_list_view.add_child(SmaKit.label(I18n.t("history.loadingData",
 			{"name": I18n.t(String(Game.history.scenario(_loading_id).get("titleKey", _loading_id)))}),
@@ -154,13 +185,46 @@ func _rebuild_scenarios() -> void:
 
 
 func _scenario_card(entry: Dictionary) -> Control:
-	var card := SmaKit.card(14)
+	var sid := String(entry["id"])
+	var best: Dictionary = Game.history.best_record(sid)
+	var has_best := not best.is_empty()
+	var is_new_crisis := entry.has("eraTag")
+	var border_col := SmaUiTheme.BORDER
+	if has_best:
+		var vmeta := SmaHistoryService.survival_verdict(String(best.get("grade", "C")))
+		border_col = Color(String(vmeta.get("colorHex", "#fbbf24")))
+	elif is_new_crisis:
+		border_col = SmaUiTheme.ACCENT
+	var card := PanelContainer.new()
+	card.name = "HistoryCard_" + sid
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL, border_col, 14, false))
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	card.custom_minimum_size.y = 250
-	var box := SmaKit.vbox(8)
+	card.custom_minimum_size.y = 256
+	var box := SmaKit.vbox(7)
 	card.add_child(box)
-	box.add_child(SmaKit.label(I18n.t(String(entry["titleKey"])), 18))
-	box.add_child(SmaKit.label(I18n.t(String(entry["subtitleKey"])), 12, SmaUiTheme.ACCENT))
+	var badge_row := SmaKit.flow(8)
+	var era_txt := String(entry.get("eraTag", sid.substr(0, 4)))
+	badge_row.add_child(SmaKit.label("▪ " + era_txt, 10, SmaUiTheme.GOLD if is_new_crisis else SmaUiTheme.DIM))
+	var ev_count: int = (entry.get("events", []) as Array).size()
+	badge_row.add_child(SmaKit.caption(I18n.t("history.eventsCount", {"count": ev_count})))
+	if has_best:
+		var bg := String(best.get("grade", "C"))
+		var bmeta := SmaHistoryService.survival_verdict(bg)
+		var bcol := Color(String(bmeta.get("colorHex", "#fbbf24")))
+		var btxt := I18n.t("history.bestCompleted" if bool(best.get("completed", false)) else "history.bestGrade", {
+			"badge": String(bmeta["badge"]),
+			"grade": bg,
+			"ret": SmaFormat.pct(float(best.get("returnPct", 0.0)), 1),
+		})
+		badge_row.add_child(SmaKit.label(btxt, 10, bcol))
+	box.add_child(badge_row)
+	var title_lbl := SmaKit.label(I18n.t(String(entry["titleKey"])), 17)
+	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(title_lbl)
+	var sub_lbl := SmaKit.label(I18n.t(String(entry["subtitleKey"])), 12, SmaUiTheme.ACCENT)
+	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(sub_lbl)
 	var desc := SmaKit.muted(I18n.t(String(entry["descKey"])), 12)
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc.custom_minimum_size.y = 34
@@ -180,12 +244,15 @@ func _scenario_card(entry: Dictionary) -> Control:
 		tip.custom_minimum_size.y = 30
 		box.add_child(tip)
 	box.add_child(SmaKit.spacer(0, true))
-	var has_run := not Game.history.run(String(entry["id"])).is_empty()
+	var has_run := not Game.history.run(sid).is_empty()
 	var button := SmaKit.button(I18n.t("history.continue" if has_run else "history.start"),
-		_start_scenario.bind(String(entry["id"])), true)
+		_start_scenario.bind(sid), true)
+	button.name = "HistoryStart_" + sid
 	button.custom_minimum_size.y = 36
 	box.add_child(button)
-	box.add_child(SmaKit.caption(I18n.t("history.startHint")))
+	var hint_lbl := SmaKit.caption(I18n.t("history.startHint"))
+	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint_lbl)
 	return card
 
 
@@ -220,6 +287,8 @@ func _start_scenario(scenario_id: String) -> void:
 	_playing = false
 	_accum = 0.0
 	_ui_accum = 0.0
+	_last_event_date = SmaHistoryService.current_date(dataset, int(run_data.get("dayIndex", 0)))
+	_finish_announced = int(run_data.get("dayIndex", 0)) >= maxi(0, SmaHistoryService.bar_count(dataset) - 1)
 	_list_scroll.visible = false
 	_lab_scroll.visible = true
 	SmaKit.clear_children(_lab_view)
@@ -286,9 +355,61 @@ func _build_lab() -> void:
 	_daily_check.button_pressed = _daily_mode
 	_daily_check.toggled.connect(_on_daily_mode_toggled)
 	mode_row.add_child(_daily_check)
-	mode_row.add_child(SmaKit.muted(I18n.t("history.dailyModeHint"), 10))
+	var mode_hint := SmaKit.muted(I18n.t("history.dailyModeHint"), 10)
+	if _mobile_layout:
+		mode_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	mode_row.add_child(mode_hint)
+	var hl_check := CheckBox.new()
+	hl_check.name = "HistoryHeadlineToggle"
+	hl_check.text = I18n.t("history.headlineToggle")
+	hl_check.button_pressed = _show_headlines
+	hl_check.toggled.connect(func(v: bool): _show_headlines = v)
+	mode_row.add_child(hl_check)
 	top_box.add_child(mode_row)
 	_lab_view.add_child(top)
+
+	# Breaking Crisis News Wire strip + countdown to next historical shock
+	var wire := PanelContainer.new()
+	wire.name = "CrisisWireBanner"
+	wire.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.WARNING, 8, false))
+	var wrow: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(10)
+	_wire_label = SmaKit.label("", 11, SmaUiTheme.TEXT)
+	_wire_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wire_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	wrow.add_child(_wire_label)
+	_wire_countdown = SmaKit.label("", 10, SmaUiTheme.GOLD)
+	if _mobile_layout:
+		_wire_countdown.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	wrow.add_child(_wire_countdown)
+	var quick_poster := SmaKit.button("★ " + I18n.t("history.posterShort"), _open_history_poster)
+	quick_poster.name = "HistoryQuickPosterBtn"
+	SmaKit.set_small_font(quick_poster, 10)
+	wrow.add_child(quick_poster)
+	wire.add_child(wrow)
+	_lab_view.add_child(wire)
+
+	# End-of-crisis survival verdict callout (visible when scenario completes)
+	_finish_banner = PanelContainer.new()
+	_finish_banner.name = "HistoryFinishBanner"
+	_finish_banner.visible = false
+	_finish_banner.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 10, false))
+	var frow: BoxContainer = SmaKit.vbox(6) if _mobile_layout else SmaKit.hbox(12)
+	var fcol := SmaKit.vbox(2)
+	fcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_finish_title = SmaKit.label("", 15, SmaUiTheme.GOLD)
+	_finish_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fcol.add_child(_finish_title)
+	_finish_sub = SmaKit.muted("", 11)
+	_finish_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	fcol.add_child(_finish_sub)
+	frow.add_child(fcol)
+	var fbtn := SmaKit.button("★ " + I18n.t("history.openSurvivalPoster"), _open_history_poster, true)
+	fbtn.name = "HistoryFinishPosterBtn"
+	frow.add_child(fbtn)
+	_finish_banner.add_child(frow)
+	_lab_view.add_child(_finish_banner)
 
 	var body: BoxContainer = SmaKit.vbox(10) if _mobile_layout else SmaKit.hbox(12)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -552,9 +673,12 @@ func _on_ticker_input(event: InputEvent, symbol: String) -> void:
 # ---------------------------------------------------------------------------
 
 func _tick() -> void:
+	var prev_date := _last_event_date
 	var result: Dictionary = Game.history.advance_tick(_scenario_id, _dataset)
 	if bool(result.get("dayClosed", false)) or bool(result.get("reachedEnd", false)):
+		Game.history.record_best(_scenario_id, _dataset, bool(result.get("reachedEnd", false)))
 		Game.history_commit()
+	_check_crossed_events(prev_date, bool(result.get("reachedEnd", false)))
 	if bool(result.get("reachedEnd", false)):
 		_playing = false
 		_play_button.text = I18n.t("history.play")
@@ -603,9 +727,13 @@ func _advance_tick() -> void:
 func _advance_day() -> void:
 	_playing = false
 	_play_button.text = I18n.t("history.play")
+	var prev_date := _last_event_date
 	var result: Dictionary = Game.history.advance_day(_scenario_id, _dataset, _daily_mode)
+	var ended := bool(result.get("reachedEnd", false))
+	Game.history.record_best(_scenario_id, _dataset, ended)
 	Game.history_commit()
-	if bool(result.get("reachedEnd", false)):
+	_check_crossed_events(prev_date, ended)
+	if ended:
 		game.toast(I18n.t("history.atEnd"))
 	_update_all()
 
@@ -613,9 +741,13 @@ func _advance_day() -> void:
 func _next_event() -> void:
 	_playing = false
 	_play_button.text = I18n.t("history.play")
+	var prev_date := _last_event_date
 	var result: Dictionary = Game.history.advance_to_event(_scenario_id, _dataset, _daily_mode)
+	var ended := bool(result.get("reachedEnd", false))
+	Game.history.record_best(_scenario_id, _dataset, ended)
 	Game.history_commit()
-	if bool(result.get("reachedEnd", false)):
+	_check_crossed_events(prev_date, ended)
+	if ended:
 		game.toast(I18n.t("history.noMoreEvents"))
 	_update_all()
 
@@ -627,9 +759,71 @@ func _reset() -> void:
 	_selected_symbol = String(run_data.get("selectedTicker", ""))
 	if _selected_symbol == "" and not _dataset.get("tickers", []).is_empty():
 		_selected_symbol = String(_dataset["tickers"][0]["symbol"])
+	_last_event_date = SmaHistoryService.current_date(_dataset, int(run_data.get("dayIndex", 0)))
+	_finish_announced = false
 	Game.history_commit()
 	game.toast(I18n.t("history.resetDone"))
 	_update_all()
+
+
+func _check_crossed_events(prev_date: String, reached_end: bool) -> void:
+	if _scenario_id == "" or _dataset.is_empty():
+		return
+	var run_data := Game.history.run(_scenario_id)
+	var cur_date := SmaHistoryService.current_date(_dataset, int(run_data.get("dayIndex", 0)))
+	if cur_date == "":
+		return
+	var crossed: Array = Game.history.events_between(_scenario_id, prev_date, cur_date)
+	_last_event_date = cur_date
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main == null:
+		return
+	if reached_end and not _finish_announced:
+		_finish_announced = true
+		var s := Game.history.summary(_scenario_id, _dataset)
+		var g := String(s.get("survivalGrade", "C"))
+		var verd := SmaHistoryService.survival_verdict(g)
+		var sc_title := I18n.t(String(Game.history.scenario(_scenario_id).get("titleKey", _scenario_id)))
+		var sfx := "award_fanfare" if g in ["S", "A"] else "ending_seal"
+		Game.sound_requested.emit(sfx)
+		if _show_headlines:
+			main.show_headline({
+				"kickerKey": "headline.kicker.history",
+				"titleKey": "history.finishHeadlineTitle",
+				"bodyKey": "history.finishHeadlineBody",
+				"tone": "milestone" if g in ["S", "A", "B"] else "crisis",
+				"badge": "%s [%s] %s" % [String(verd["badge"]), g, SmaFormat.pct(float(s["returnPct"]), 1)],
+				"stamp": "%s · %s" % [cur_date, I18n.t("history.archiveStamp")],
+				"params": {
+					"scenario": sc_title,
+					"grade": g,
+					"verdict": I18n.t(String(verd["titleKey"])),
+					"ret": SmaFormat.pct(float(s["returnPct"]), 2),
+					"alpha": SmaFormat.pct(float(s["alphaPct"]), 2),
+					"dd": SmaFormat.pct_plain(float(s["maxDrawdown"]), 1),
+				},
+			})
+		return
+	if crossed.is_empty():
+		return
+	var latest: Dictionary = crossed[-1]
+	var tone_raw := String(latest.get("tone", "neutral"))
+	var hl_tone := "crisis" if tone_raw == "down" else ("bull" if tone_raw == "up" else "wave")
+	var badge_txt := I18n.t("history.wireTag.down" if tone_raw == "down" else (
+		"history.wireTag.up" if tone_raw == "up" else "history.wireTag.neutral"))
+	var sfx_key := "headline_crisis" if tone_raw == "down" else (
+		"headline_bull" if tone_raw == "up" else "headline_wave")
+	Game.sound_requested.emit(sfx_key)
+	if _show_headlines:
+		var ev_date := String(latest.get("date", cur_date))
+		main.show_headline({
+			"kickerKey": "headline.kicker.history",
+			"titleKey": String(latest.get("titleKey", "")),
+			"bodyKey": String(latest.get("textKey", "")),
+			"tone": hl_tone,
+			"badge": badge_txt,
+			"stamp": "%s · %s" % [ev_date, I18n.t("history.archiveStamp")],
+		})
 
 
 func _back_to_list() -> void:
@@ -717,6 +911,7 @@ func _open_history_poster() -> void:
 	var summary := Game.history.summary(_scenario_id, _dataset)
 	var curve := Game.history.benchmark_curve(_scenario_id, _dataset)
 	var dca := Game.history.dca_benchmark_curve(_scenario_id, _dataset, 12, curve)
+	var ev_info := Game.history.next_event_info(_scenario_id, _dataset, int(summary.get("dayIndex", 0)))
 	var report := {
 		"scenarioId": _scenario_id,
 		"scenarioTitle": I18n.t(Game.history.scenario(_scenario_id)["titleKey"]),
@@ -726,6 +921,9 @@ func _open_history_poster() -> void:
 		"maxDrawdownPct": summary["maxDrawdown"], "winRatePct": summary["winRate"],
 		"totalTrades": summary["trades"], "alphaPct": summary["alphaPct"],
 		"survivalGrade": summary["survivalGrade"],
+		"eventsSeen": int(ev_info.get("seenCount", 0)),
+		"eventsTotal": int(ev_info.get("totalCount", 0)),
+		"goldSeal": String(summary["survivalGrade"]) in ["S", "A"],
 		"benchmarkCurve": curve, "dcaCurve": dca,
 		"dcaAlphaPct": float(summary["returnPct"]) - float(dca["dcaReturnPct"]),
 	}
@@ -821,23 +1019,71 @@ func _update_events(day: int) -> void:
 	SmaKit.clear_children(_event_list)
 	var date := SmaHistoryService.current_date(_dataset, day)
 	var events: Array = Game.history.events_up_to(_scenario_id, date)
+	var info := Game.history.next_event_info(_scenario_id, _dataset, day)
+	if is_instance_valid(_wire_label):
+		if events.is_empty():
+			_wire_label.text = "▪ " + I18n.t("history.wireStandby")
+			_wire_label.add_theme_color_override("font_color", SmaUiTheme.MUTED)
+		else:
+			var lat: Dictionary = events[-1]
+			var lt := String(lat.get("tone", "neutral"))
+			var lcol := SmaUiTheme.NEGATIVE if lt == "down" else (
+				SmaUiTheme.POSITIVE if lt == "up" else SmaUiTheme.ACCENT)
+			var prefix := "⚡ " if lt == "down" else ("▲ " if lt == "up" else "◆ ")
+			_wire_label.text = "%s[%s] %s — %s" % [
+				prefix,
+				String(lat.get("date", "")),
+				I18n.t(String(lat.get("titleKey", ""))),
+				I18n.t(String(lat.get("textKey", ""))),
+			]
+			_wire_label.add_theme_color_override("font_color", lcol)
+	if is_instance_valid(_wire_countdown):
+		var sleft := int(info.get("sessionsLeft", -1))
+		var seen_c := int(info.get("seenCount", 0))
+		var tot_c := int(info.get("totalCount", 0))
+		_wire_countdown.text = I18n.t("history.wireCountdown", {
+			"days": sleft, "seen": seen_c, "total": tot_c,
+		}) if sleft > 0 else I18n.t("history.wireAllSeen", {"seen": seen_c, "total": tot_c})
+	if is_instance_valid(_finish_banner):
+		var at_end := day >= maxi(0, SmaHistoryService.bar_count(_dataset) - 1)
+		_finish_banner.visible = at_end
+		if at_end:
+			var sum_end := Game.history.summary(_scenario_id, _dataset)
+			var g_end := String(sum_end.get("survivalGrade", "C"))
+			var verd := SmaHistoryService.survival_verdict(g_end)
+			_finish_title.text = "%s [%s] %s · %s" % [
+				String(verd["badge"]), g_end, I18n.t(String(verd["titleKey"])),
+				I18n.t("history.finishBannerTitle"),
+			]
+			_finish_title.add_theme_color_override("font_color", Color(String(verd["colorHex"])))
+			_finish_sub.text = I18n.t("history.finishBannerSub", {
+				"ret": SmaFormat.pct(float(sum_end["returnPct"]), 2),
+				"alpha": SmaFormat.pct(float(sum_end["alphaPct"]), 2),
+				"dd": SmaFormat.pct_plain(float(sum_end["maxDrawdown"]), 1),
+			})
 	if events.is_empty():
 		var empty := SmaKit.muted(I18n.t("history.eventsEmpty"))
 		empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_event_list.add_child(empty)
 		return
-	var start := maxi(0, events.size() - 4)
+	var start := maxi(0, events.size() - 6)
 	for index in range(events.size() - 1, start - 1, -1):
 		var event: Dictionary = events[index]
-		var card := SmaKit.card(8)
-		var box := SmaKit.vbox(2)
-		card.add_child(box)
+		var ev_date := String(event.get("date", ""))
+		var is_fresh := ev_date == date
 		var tone_color := SmaUiTheme.MUTED
 		if String(event.get("tone", "")) == "down":
 			tone_color = SmaUiTheme.NEGATIVE
 		elif String(event.get("tone", "")) == "up":
 			tone_color = SmaUiTheme.POSITIVE
-		var headline := SmaKit.label("%s · %s" % [String(event.get("date", "")),
+		var card := PanelContainer.new()
+		card.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT if is_fresh else SmaUiTheme.PANEL,
+				tone_color if is_fresh else SmaUiTheme.BORDER, 8, false))
+		var box := SmaKit.vbox(2)
+		card.add_child(box)
+		var tag_str := " [NEW]" if is_fresh else ""
+		var headline := SmaKit.label("%s%s · %s" % [ev_date, tag_str,
 			I18n.t(String(event.get("titleKey", "")))], 12, tone_color)
 		headline.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(headline)

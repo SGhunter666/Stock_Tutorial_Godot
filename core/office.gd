@@ -270,6 +270,8 @@ static func normalize_state(saved: Variant) -> Dictionary:
 				if not by_id(sid).is_empty() and not clean.has(sid):
 					clean.append(sid)
 			state[key] = clean
+	if saved.has("visitors"):
+		state["visitors"] = SmaVisitors.normalize_state(saved.get("visitors"))
 	return state
 
 

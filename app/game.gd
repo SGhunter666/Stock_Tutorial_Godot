@@ -516,6 +516,7 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		_advance_fund()
 		_advance_mandate()
 		_advance_studio(day_after)
+		_advance_mindset_and_visitors(day_after)
 		if not _jump.is_empty():
 			_collect_jump_open_events(day_after)
 		if daily_sprint_active and day_after >= SmaDailyChallenge.SPRINT_DAYS:
@@ -1613,6 +1614,7 @@ func _finish_stock_orders(fill_start: int, reason: String = "order", save_always
 	exchange.clear_player_fills()
 	for fill in fills:
 		_record_intro_fill(fill)
+		_record_mindset_fill(fill)
 		_emit_trade_fill(fill)
 	if not fills.is_empty():
 		_sample_intro_open_loss()
@@ -2901,6 +2903,9 @@ func fund_quotes() -> Dictionary:
 		return quotes
 	for ticker in SmaCompanyCatalog.load_companies().keys():
 		quotes[String(ticker)] = exchange.quote(String(ticker))
+	var mkt_q: Dictionary = exchange.quote(SmaHedgeOps.HEDGE_TICKER)
+	if not mkt_q.is_empty():
+		quotes[SmaHedgeOps.HEDGE_TICKER] = mkt_q
 	return quotes
 
 
@@ -3202,6 +3207,23 @@ func _advance_fund() -> void:
 				I18n.t("fund.boardroom.windowBadge", {"days": SmaFundEvents.WINDOW_DAYS}),
 				"fund", {}, "fund_event_open")
 		elif String(br_res.get("expired", "")) != "":
+			br_changed = true
+		var sp_tickers: Array = SmaCompanyCatalog.load_companies().keys()
+		sp_tickers.sort()
+		var sp_res := SmaHedgeOps.advance_day(fund, day,
+			String(exchange.state.get("seed", DEFAULT_SEED)), sp_tickers)
+		var sp_spawned: Dictionary = sp_res.get("spawned", {})
+		if not sp_spawned.is_empty():
+			br_changed = true
+			var seid := String(sp_spawned["id"])
+			var stk := String(sp_spawned.get("ticker", "APLA"))
+			push_headline("headline.kicker.hedge",
+				"hedge.special.%s.title" % seid,
+				"hedge.special.%s.body" % seid,
+				String(sp_res.get("tone", "wave")),
+				"%s · %dd" % [stk, SmaHedgeOps.SPECIAL_WINDOW_DAYS],
+				"fund", {"ticker": stk}, "fund_event_open")
+		elif String(sp_res.get("expired", "")) != "":
 			br_changed = true
 		var award := SmaEndgame.evaluate_season_award(fund, wallet, fund_metrics(), fund_leaderboard(), day)
 		if not award.is_empty():
@@ -4758,3 +4780,380 @@ func _current_call_id() -> String:
 		return ""
 	var call: Variant = exchange.state["account"]["margin"].get("call", null)
 	return String(call.get("id", "")) if call != null else ""
+
+
+# ---------------------------------------------------------------------------
+# Trading Psychology ("盘感 / 心态" — SmaMindset)
+# ---------------------------------------------------------------------------
+
+func _record_mindset_fill(fill: Dictionary) -> void:
+	if exchange == null or sandbox_mode or daily_sprint_active:
+		return
+	var st := SmaMindset.ensure_state(career)
+	var tk := String(fill.get("ticker", ""))
+	var pos_map: Dictionary = exchange.state["account"].get("positions", {})
+	var pos_val := 0.0
+	if tk != "" and pos_map.has(tk):
+		var pos: Dictionary = pos_map[tk]
+		var q_last := float(exchange.quote(tk).get("last", pos.get("avgCost", 0.0)))
+		pos_val = float(pos.get("qty", 0)) * q_last
+	var prev_state := String(st.get("state", "calm"))
+	var res := SmaMindset.record_fill(st, fill, get_equity(), pos_val, get_day())
+	if bool(res.get("changed", false)) and not _fast_forward_active:
+		var next_state := String(res.get("state", "calm"))
+		if next_state in ["tilted", "euphoric"] or (next_state == "focused" and prev_state != "focused"):
+			toast_requested.emit(I18n.t("mindset.toastShift", {
+				"state": I18n.t("mindset.state.%s.title" % next_state),
+			}))
+
+
+func _advance_mindset_and_visitors(day_after: int) -> void:
+	if exchange == null or sandbox_mode or daily_sprint_active:
+		return
+	var st := SmaMindset.ensure_state(career)
+	var eq_hist: Array = exchange.state["account"].get("equityHistory", [])
+	var eq_now := get_equity()
+	var daily_ret := 0.0
+	var peak_eq := maxf(eq_now, float(exchange.state["account"].get("initialCash", START_CASH)))
+	for row in eq_hist:
+		if typeof(row) == TYPE_DICTIONARY:
+			peak_eq = maxf(peak_eq, float(row.get("equity", 0.0)))
+	if eq_hist.size() >= 2:
+		var prev_eq := float(eq_hist[eq_hist.size() - 2].get("equity", eq_now))
+		if prev_eq > 0.01:
+			daily_ret = (eq_now - prev_eq) / prev_eq * 100.0
+	var dd_pct := ((peak_eq - eq_now) / peak_eq * 100.0) if peak_eq > 0.01 else 0.0
+	SmaMindset.advance_day(st, day_after, daily_ret, dd_pct)
+
+	# Spotlight ticker comes from active theme wave hot sector when available.
+	var spotlight := "APLA"
+	var wave := active_market_theme()
+	var hot_secs: Array = wave.get("hot", [])
+	if not hot_secs.is_empty():
+		var catalog := SmaCompanyCatalog.load_companies()
+		var tkeys := catalog.keys()
+		tkeys.sort()
+		for tk_raw in tkeys:
+			var co: Dictionary = catalog[tk_raw]
+			if hot_secs.has(String(co.get("sector", ""))):
+				spotlight = String(tk_raw)
+				break
+	var v_res := SmaVisitors.advance_day(office, day_after,
+		String(exchange.state.get("seed", DEFAULT_SEED)), spotlight)
+	var spawned: Dictionary = v_res.get("spawned", {})
+	if not spawned.is_empty() and not _fast_forward_active:
+		var vid := String(spawned["id"])
+		sound_requested.emit("visitor_knock")
+		toast_requested.emit(I18n.t("visitor.toastArrived", {
+			"name": I18n.t("visitor.%s.name" % vid),
+		}))
+
+
+func mindset_summary() -> Dictionary:
+	var st := SmaMindset.ensure_state(career)
+	var has_esp := SmaOffice.is_owned(office, "espresso_bar")
+	return SmaMindset.summary(st, get_day() if exchange != null else 0, has_esp)
+
+
+func mindset_order_advisory(order_weight_pct: float) -> Dictionary:
+	var st := SmaMindset.ensure_state(career)
+	return SmaMindset.order_advisory(st, order_weight_pct)
+
+
+func apply_mindset_action(action_id: String) -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var st := SmaMindset.ensure_state(career)
+	var has_esp := SmaOffice.is_owned(office, "espresso_bar")
+	var res := SmaMindset.apply_action(st, action_id, get_day(), has_esp)
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "mindset.errorCooldown"))
+		order_rejected.emit(last_error)
+		return res
+	var base_xp := int(res.get("xp", 0))
+	var bonus_mult := 1.0 + float(SmaMindset.xp_bonus_pct(st)) / 100.0
+	var gained := SmaOffice.scaled_xp(office, int(roundf(float(base_xp) * bonus_mult)))
+	if gained > 0:
+		academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	if not _fast_forward_active:
+		sound_requested.emit("mindset_calm")
+	toast_requested.emit(I18n.t("mindset.toastAction", {
+		"action": I18n.t("mindset.action.%s.title" % action_id),
+		"state": I18n.t("mindset.state.%s.title" % String(res["state"])),
+		"xp": gained,
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("mindset")
+	return res
+
+
+# ---------------------------------------------------------------------------
+# Long/Short Hedge Fund Operations (SmaHedgeOps)
+# ---------------------------------------------------------------------------
+
+func fund_short(ticker: String, qty: int) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	var result := SmaFund.short_sell(fund, fund_quotes(), ticker, qty,
+		int(exchange.state["dayIndex"]))
+	if not bool(result.get("ok", false)):
+		last_error = String(result.get("error", "fund.errorNotActive"))
+		order_rejected.emit(last_error)
+		return result
+	if not _fast_forward_active:
+		sound_requested.emit("hedge_exec")
+	save_game(false)
+	state_changed.emit("fund")
+	return result
+
+
+func fund_cover(ticker: String, qty: int) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	var result := SmaFund.cover(fund, fund_quotes(), ticker, qty,
+		int(exchange.state["dayIndex"]))
+	if not bool(result.get("ok", false)):
+		last_error = String(result.get("error", "fund.errorNotActive"))
+		order_rejected.emit(last_error)
+		return result
+	if not _fast_forward_active:
+		sound_requested.emit("fill")
+	save_game(false)
+	state_changed.emit("fund")
+	return result
+
+
+func fund_exposure_summary() -> Dictionary:
+	if exchange == null or not is_fund_active():
+		return {}
+	return SmaHedgeOps.exposure_summary(fund, fund_quotes(), SmaCompanyCatalog.load_companies())
+
+
+func fund_suggested_pairs() -> Array[Dictionary]:
+	if exchange == null:
+		return []
+	return SmaHedgeOps.suggested_pairs(fund_quotes(), SmaCompanyCatalog.load_companies(), active_market_theme())
+
+
+func execute_fund_pair(long_ticker: String, short_ticker: String, leg_notional: float) -> Dictionary:
+	if exchange == null or not is_fund_active():
+		return {"ok": false, "error": "fund.errorNotActive"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	var res := SmaHedgeOps.execute_pair(fund, fund_quotes(), long_ticker, short_ticker,
+		leg_notional, get_day())
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "hedge.errorPairFailed"))
+		order_rejected.emit(last_error)
+		return res
+	var bonds := SmaDeskBonds.ensure_state(career)
+	SmaDeskBonds.add_affinity(bonds, "chen_xi", 2)
+	if not _fast_forward_active:
+		sound_requested.emit("hedge_exec")
+	toast_requested.emit(I18n.t("hedge.toastPair", {
+		"long": String(res["longTicker"]),
+		"short": String(res["shortTicker"]),
+		"lqty": int(res["longQty"]),
+		"sqty": int(res["shortQty"]),
+	}))
+	save_game(false)
+	state_changed.emit("fund")
+	return res
+
+
+func execute_fund_beta_hedge() -> Dictionary:
+	if exchange == null or not is_fund_active():
+		return {"ok": false, "error": "fund.errorNotActive"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	var res := SmaHedgeOps.execute_beta_hedge(fund, fund_quotes(),
+		SmaCompanyCatalog.load_companies(), get_day())
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "hedge.errorAlreadyNeutral"))
+		order_rejected.emit(last_error)
+		return res
+	var bonds := SmaDeskBonds.ensure_state(career)
+	SmaDeskBonds.add_affinity(bonds, "su_he", 2)
+	SmaMindset.adjust(SmaMindset.ensure_state(career), 4.0, -4.0, get_day(), "mindset.trigger.hedge")
+	if not _fast_forward_active:
+		sound_requested.emit("hedge_exec")
+	toast_requested.emit(I18n.t("hedge.toastBeta", {
+		"action": I18n.t("hedge.actionShort" if String(res["action"]) == "short" else "hedge.actionCover"),
+		"qty": int(res["qty"]),
+		"before": "%.2f" % float(res["betaBefore"]),
+		"after": "%.2f" % float(res["betaAfter"]),
+	}))
+	save_game(false)
+	state_changed.emit("fund")
+	return res
+
+
+func clear_fund_mkt_hedge() -> Dictionary:
+	if exchange == null or not is_fund_active():
+		return {"ok": false, "error": "fund.errorNotActive"}
+	var exp := fund_exposure_summary()
+	var sqty := int(exp.get("mktShortQty", 0))
+	if sqty <= 0:
+		return {"ok": false, "error": "fund.errorNoShort"}
+	return fund_cover(SmaHedgeOps.HEDGE_TICKER, sqty)
+
+
+func active_hedge_special() -> Dictionary:
+	if exchange == null or sandbox_mode or not is_fund_active():
+		return {}
+	return SmaHedgeOps.active_special_view(fund, get_day(), office)
+
+
+func hedge_special_cost(event_id: String, choice_id: String) -> float:
+	var def := SmaHedgeOps.special_by_id(event_id)
+	var syn := String(def.get("synergyItem", ""))
+	return SmaHedgeOps.special_cost(event_id, choice_id, syn != "" and SmaOffice.is_owned(office, syn))
+
+
+func resolve_hedge_special(choice_id: String) -> Dictionary:
+	if exchange == null or not is_fund_active():
+		return {"ok": false, "error": "fund.errorNotActive"}
+	var res := SmaHedgeOps.resolve_special(fund, wallet, choice_id, office, get_day())
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "fund.boardroom.errorChoice"))
+		order_rejected.emit(last_error)
+		return res
+	var gained_xp := SmaOffice.scaled_xp(office, int(res.get("xp", 0)))
+	if gained_xp > 0:
+		academy["xp"] = int(academy.get("xp", 0)) + gained_xp
+	res["xpGained"] = gained_xp
+	var rep_d := int(res.get("repDelta", 0))
+	if rep_d != 0:
+		career["reputation"] = maxi(0, int(career.get("reputation", 0)) + rep_d)
+	var comp_d := float(res.get("composureDelta", 0.0))
+	if comp_d != 0.0:
+		SmaMindset.adjust(SmaMindset.ensure_state(career), comp_d, -4.0, get_day(), "mindset.trigger.hedge")
+	if not _fast_forward_active:
+		sound_requested.emit("fund_event_win")
+	toast_requested.emit(I18n.t("hedge.special.toastResolved", {
+		"title": I18n.t("hedge.special.%s.title" % String(res["eventId"]), {"ticker": String(res["ticker"])}),
+		"xp": gained_xp,
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("fund")
+	return res
+
+
+# ---------------------------------------------------------------------------
+# Floor Random Visitors & Interactive Desk Cat (SmaVisitors)
+# ---------------------------------------------------------------------------
+
+func active_floor_visitor() -> Dictionary:
+	if exchange == null or not started or sandbox_mode or daily_sprint_active:
+		return {}
+	return SmaVisitors.active_view(office, get_day())
+
+
+func desk_pet_summary() -> Dictionary:
+	return SmaVisitors.pet_view(office, get_day() if exchange != null else 0)
+
+
+func pet_desk_cat() -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var res := SmaVisitors.pet_cat(office, get_day())
+	if not bool(res.get("ok", false)):
+		return res
+	SmaMindset.adjust(SmaMindset.ensure_state(career),
+		float(res["composureDelta"]), float(res["intensityDelta"]), get_day(), "mindset.trigger.pet")
+	var gained := SmaOffice.scaled_xp(office, int(res.get("xp", 10)))
+	academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	if not _fast_forward_active:
+		sound_requested.emit("cat_purr")
+	toast_requested.emit(I18n.t("visitor.pet.toastPet", {
+		"mood": int(res["mood"]),
+		"xp": gained,
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("office")
+	return res
+
+
+func treat_desk_cat() -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var res := SmaVisitors.treat_cat(office, wallet, get_day())
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "wallet.insufficient"))
+		order_rejected.emit(last_error)
+		return res
+	SmaMindset.adjust(SmaMindset.ensure_state(career),
+		float(res["composureDelta"]), float(res["intensityDelta"]), get_day(), "mindset.trigger.pet")
+	var bchar := String(res.get("bondChar", ""))
+	if bchar != "":
+		SmaDeskBonds.add_affinity(SmaDeskBonds.ensure_state(career), bchar, int(res.get("bondGain", 3)))
+	var gained := SmaOffice.scaled_xp(office, int(res.get("xp", 18)))
+	academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	if not _fast_forward_active:
+		sound_requested.emit("cat_purr")
+	toast_requested.emit(I18n.t("visitor.pet.toastTreat", {
+		"mood": int(res["mood"]),
+		"xp": gained,
+		"buddy": I18n.t("story.char.%s.name" % bchar) if bchar != "" else "",
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("office")
+	return res
+
+
+func resolve_floor_visitor(choice_id: String) -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var has_vip := SmaOffice.is_owned(office, "vip_lounge")
+	var res := SmaVisitors.resolve(office, wallet, choice_id, get_day(), get_career_rank(), has_vip)
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "visitor.errorChoice"))
+		order_rejected.emit(last_error)
+		return res
+	var gained := SmaOffice.scaled_xp(office, int(res.get("xp", 18)))
+	academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	var rep_d := int(res.get("rep", 0))
+	if rep_d > 0:
+		career["reputation"] = maxi(0, int(career.get("reputation", 0)) + rep_d)
+	var comp_d := float(res.get("composureDelta", 0.0))
+	var inten_d := float(res.get("intensityDelta", 0.0))
+	if comp_d != 0.0 or inten_d != 0.0:
+		SmaMindset.adjust(SmaMindset.ensure_state(career), comp_d, inten_d, get_day(), "mindset.trigger.visitor")
+	var td := float(res.get("trustDelta", 0.0))
+	if td != 0.0 and is_fund_active():
+		for cl in fund.get("clients", []):
+			if typeof(cl) == TYPE_DICTIONARY:
+				cl["trust"] = clampf(float(cl.get("trust", 60.0)) + td, 0.0, 100.0)
+	var bg: Dictionary = res.get("bondGains", {})
+	if not bg.is_empty():
+		var bst := SmaDeskBonds.ensure_state(career)
+		for cid_raw in bg.keys():
+			SmaDeskBonds.add_affinity(bst, String(cid_raw), int(bg[cid_raw]))
+	var vid := String(res["visitorId"])
+	if bool(res.get("headline", false)):
+		push_headline("headline.kicker.extra",
+			"visitor.reporter.headlineTitle",
+			"visitor.reporter.headlineBody",
+			"milestone", "+%d REP" % rep_d, "career", {"name": display_player_name()})
+	elif not _fast_forward_active:
+		sound_requested.emit("bond_chime")
+	toast_requested.emit(I18n.t("visitor.toastResolved", {
+		"name": I18n.t("visitor.%s.name" % vid),
+		"xp": gained,
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("office")
+	return res

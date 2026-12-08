@@ -113,7 +113,8 @@ func show_headline(payload: Dictionary, viewport_width: float = 1440.0) -> void:
 
 	_kicker.text = "▪ %s · %s" % [I18n.t("headline.masthead"), I18n.t(kicker_key)]
 	_kicker.add_theme_color_override("font_color", palette["accent"])
-	_stamp.text = "DAY %02d · %s" % [day_num, date_str]
+	var custom_stamp := String(payload.get("stamp", ""))
+	_stamp.text = custom_stamp if custom_stamp != "" else ("DAY %02d · %s" % [day_num, date_str])
 	_stamp.add_theme_color_override("font_color", palette["muted"])
 	_title.text = I18n.t(title_key, params) if title_key != "" else String(payload.get("title", ""))
 	_title.add_theme_color_override("font_color", palette["ink"])

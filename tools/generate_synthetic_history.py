@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Generate original history lab bars from the fictional issuer catalogue and scenario rules."""
 
+import argparse
 import json
 import math
 import random
@@ -39,6 +40,27 @@ SCENARIOS = {
         ("2022-06-17", -0.28), ("2022-08-15", -0.14), ("2022-10-14", -0.32),
         ("2022-11-30", -0.24), ("2022-12-30", -0.34),
     ), (("2022-03-16", "2022-12-30", 0.016),)),
+    "1987-crash": (19871, (
+        ("1987-07-01", 0.0), ("1987-08-25", 0.11), ("1987-10-13", 0.02),
+        ("1987-10-19", -0.32), ("1987-10-26", -0.36), ("1987-12-04", -0.34),
+        ("1988-03-18", -0.18), ("1988-06-30", -0.11),
+    ), (("1987-10-14", "1987-11-12", 0.042), ("1987-11-13", "1988-01-15", 0.020))),
+    "1997-asia": (19973, (
+        ("1997-06-02", 0.0), ("1997-07-15", 0.06), ("1997-10-27", -0.16),
+        ("1997-12-19", -0.24), ("1998-04-17", -0.06), ("1998-08-31", -0.38),
+        ("1998-10-08", -0.42), ("1998-11-30", -0.14),
+    ), (("1997-10-15", "1998-01-20", 0.024), ("1998-08-10", "1998-10-22", 0.031))),
+    "2000-dotcom": (20009, (
+        ("2000-01-03", 0.0), ("2000-03-10", 0.14), ("2000-05-24", -0.06),
+        ("2000-09-01", 0.06), ("2000-12-20", -0.24), ("2001-01-31", -0.13),
+        ("2001-04-04", -0.38), ("2001-05-22", -0.23), ("2001-09-21", -0.52),
+        ("2001-12-31", -0.35),
+    ), (("2000-03-13", "2000-05-30", 0.024), ("2001-02-15", "2001-10-15", 0.023))),
+    "2023-banks": (20237, (
+        ("2023-01-03", 0.0), ("2023-02-02", 0.09), ("2023-03-13", -0.04),
+        ("2023-05-04", 0.02), ("2023-07-31", 0.18), ("2023-10-27", 0.07),
+        ("2023-12-29", 0.24),
+    ), (("2023-03-08", "2023-05-08", 0.026), ("2023-09-20", "2023-11-01", 0.015))),
 }
 
 GROUPS = {
@@ -71,6 +93,14 @@ SECTOR_TILTS = {
     "2020-covid": {"technology": 0.24, "healthcare": 0.12, "energy": -0.46, "realestate": -0.18},
     "2022-hikes": {"technology": -0.22, "realestate": -0.13, "energy": 0.53,
                    "utilities": 0.21, "healthcare": 0.18, "consumer": 0.02},
+    "1987-crash": {"financials": -0.22, "technology": -0.16, "industrials": -0.12,
+                   "utilities": 0.14, "healthcare": 0.12, "consumer": 0.08},
+    "1997-asia": {"financials": -0.34, "realestate": -0.30, "materials": -0.24,
+                  "energy": -0.18, "healthcare": 0.16, "utilities": 0.14, "technology": 0.10},
+    "2000-dotcom": {"technology": -0.54, "telecom": -0.44, "communication": -0.38,
+                    "utilities": 0.24, "healthcare": 0.22, "consumer": 0.18, "energy": 0.16},
+    "2023-banks": {"financials": -0.28, "realestate": -0.18, "utilities": -0.08,
+                   "technology": 0.44, "communication": 0.34, "consumer": 0.10},
 }
 
 
@@ -144,6 +174,11 @@ def build_bars(dates: list[str], market: list[tuple], factor: list[float],
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Generate synthetic history datasets.")
+    parser.add_argument("--only", nargs="*", help="Regenerate only the specified scenario IDs.")
+    args = parser.parse_args()
+    selected = set(args.only) if args.only else None
+
     catalog_path = HISTORY / "catalog.json"
     catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
     companies = json.loads((ROOT / "data" / "companies.json").read_text(encoding="utf-8"))
@@ -151,6 +186,8 @@ def main() -> None:
     issuers.extend(EXTRA_ISSUERS)
     for scenario in catalog["scenarios"]:
         scenario_id = scenario["id"]
+        if selected is not None and scenario_id not in selected:
+            continue
         seed, anchors, stress = SCENARIOS[scenario_id]
         rng = random.Random(seed)
         days = sessions(scenario["start"], scenario["end"], scenario["barCount"], scenario["events"])

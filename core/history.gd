@@ -13,6 +13,7 @@ var catalog: Dictionary = {}
 var _datasets: Dictionary = {}
 var runs: Dictionary = {}
 var legacy_runs: Dictionary = {}
+var best_records: Dictionary = {}
 
 
 func _init() -> void:
@@ -604,6 +605,10 @@ func summary(scenario_id: String, dataset: Dictionary) -> Dictionary:
 	}
 
 
+static func survival_score(alpha_pct: float, drawdown_pct: float) -> float:
+	return _round(100.0 + alpha_pct - drawdown_pct * 1.5, 1)
+
+
 static func survival_grade(alpha_pct: float, drawdown_pct: float) -> String:
 	var score := 100.0 + alpha_pct - drawdown_pct * 1.5
 	if score >= 108.0:
@@ -613,6 +618,25 @@ static func survival_grade(alpha_pct: float, drawdown_pct: float) -> String:
 	if score >= 80.0:
 		return "B"
 	return "C" if score >= 65.0 else "D"
+
+
+static func survival_verdict(grade: String) -> Dictionary:
+	match grade:
+		"S":
+			return {"grade": "S", "badge": "★", "colorHex": "#fbbf24",
+				"titleKey": "history.verdict.S", "goldSeal": true}
+		"A":
+			return {"grade": "A", "badge": "◆", "colorHex": "#5eead4",
+				"titleKey": "history.verdict.A", "goldSeal": true}
+		"B":
+			return {"grade": "B", "badge": "▲", "colorHex": "#60a5fa",
+				"titleKey": "history.verdict.B", "goldSeal": false}
+		"C":
+			return {"grade": "C", "badge": "●", "colorHex": "#cbd5e1",
+				"titleKey": "history.verdict.C", "goldSeal": false}
+		_:
+			return {"grade": "D", "badge": "▪", "colorHex": "#f87171",
+				"titleKey": "history.verdict.D", "goldSeal": false}
 
 
 func benchmark_curve(scenario_id: String, dataset: Dictionary) -> Dictionary:
@@ -722,14 +746,140 @@ func events_up_to(scenario_id: String, date: String) -> Array:
 	return result
 
 
+func events_between(scenario_id: String, after_date: String, up_to_date: String) -> Array:
+	var result: Array = []
+	if up_to_date.is_empty() or up_to_date <= after_date:
+		return result
+	for event in scenario(scenario_id).get("events", []):
+		var d := String(event.get("date", ""))
+		if d > after_date and d <= up_to_date:
+			result.append(event)
+	return result
+
+
+func next_event_info(scenario_id: String, dataset: Dictionary, day_index: int) -> Dictionary:
+	var all_events: Array = scenario(scenario_id).get("events", [])
+	var cur_date := current_date(dataset, day_index)
+	var seen := 0
+	var next_ev: Dictionary = {}
+	for ev in all_events:
+		var ed := String(ev.get("date", ""))
+		if ed <= cur_date:
+			seen += 1
+		elif next_ev.is_empty():
+			next_ev = ev
+	var sessions_left := -1
+	if not next_ev.is_empty():
+		var target_date := String(next_ev.get("date", ""))
+		var total_bars := bar_count(dataset)
+		for idx in range(day_index + 1, total_bars):
+			if current_date(dataset, idx) >= target_date:
+				sessions_left = idx - day_index
+				break
+	return {
+		"event": next_ev,
+		"date": String(next_ev.get("date", "")),
+		"sessionsLeft": sessions_left,
+		"seenCount": seen,
+		"totalCount": all_events.size(),
+	}
+
+
+func best_record(scenario_id: String) -> Dictionary:
+	return best_records.get(scenario_id, {})
+
+
+func record_best(scenario_id: String, dataset: Dictionary, completed: bool = false) -> Dictionary:
+	if scenario(scenario_id).is_empty() or dataset.is_empty() or not runs.has(scenario_id):
+		return {}
+	var s := summary(scenario_id, dataset)
+	var alpha := float(s.get("alphaPct", 0.0))
+	var dd := float(s.get("maxDrawdown", 0.0))
+	var score := survival_score(alpha, dd)
+	var grade := String(s.get("survivalGrade", "C"))
+	var day_idx := int(s.get("dayIndex", 0))
+	var cur_date := current_date(dataset, day_idx)
+	var is_done := completed or (day_idx >= maxi(0, bar_count(dataset) - 1))
+	var seen_cnt := events_up_to(scenario_id, cur_date).size()
+	var candidate := {
+		"grade": grade,
+		"score": score,
+		"returnPct": _round(float(s.get("returnPct", 0.0)), 2),
+		"alphaPct": _round(alpha, 2),
+		"maxDrawdown": _round(dd, 2),
+		"completed": is_done,
+		"eventsSeen": seen_cnt,
+		"date": cur_date,
+	}
+	var prev: Dictionary = best_records.get(scenario_id, {})
+	if prev.is_empty():
+		best_records[scenario_id] = candidate
+	else:
+		var prev_done := bool(prev.get("completed", false))
+		var better := (is_done and not prev_done) \
+			or (is_done == prev_done and score >= float(prev.get("score", -9999.0)))
+		if better:
+			candidate["completed"] = is_done or prev_done
+			candidate["eventsSeen"] = maxi(seen_cnt, int(prev.get("eventsSeen", 0)))
+			best_records[scenario_id] = candidate
+		elif is_done and not prev_done:
+			prev["completed"] = true
+	return best_records[scenario_id]
+
+
+func completed_count() -> int:
+	var n := 0
+	for rec in best_records.values():
+		if typeof(rec) == TYPE_DICTIONARY and bool(rec.get("completed", false)):
+			n += 1
+	return n
+
+
+func graded_count() -> int:
+	return best_records.size()
+
+
+static func _normalize_best_records(raw: Variant) -> Dictionary:
+	var out := {}
+	if typeof(raw) != TYPE_DICTIONARY:
+		return out
+	for sid_raw in (raw as Dictionary).keys():
+		var sid := String(sid_raw)
+		var item: Variant = raw[sid_raw]
+		if typeof(item) != TYPE_DICTIONARY:
+			continue
+		var d: Dictionary = item
+		var grade := String(d.get("grade", "C"))
+		if grade not in ["S", "A", "B", "C", "D"]:
+			grade = "C"
+		var score_val := float(d.get("score", 80.0))
+		if not is_finite(score_val):
+			score_val = 80.0
+		out[sid] = {
+			"grade": grade,
+			"score": _round(score_val, 1),
+			"returnPct": _round(float(d.get("returnPct", 0.0)) if is_finite(float(d.get("returnPct", 0.0))) else 0.0, 2),
+			"alphaPct": _round(float(d.get("alphaPct", 0.0)) if is_finite(float(d.get("alphaPct", 0.0))) else 0.0, 2),
+			"maxDrawdown": _round(maxf(0.0, float(d.get("maxDrawdown", 0.0)) if is_finite(float(d.get("maxDrawdown", 0.0))) else 0.0), 2),
+			"completed": bool(d.get("completed", false)),
+			"eventsSeen": maxi(0, int(d.get("eventsSeen", 0))),
+			"date": String(d.get("date", "")),
+		}
+	return out
+
+
 func to_dict() -> Dictionary:
-	return {"runs": runs, "legacyRuns": legacy_runs}
+	var out := {"runs": runs, "legacyRuns": legacy_runs}
+	if not best_records.is_empty():
+		out["bestRecords"] = best_records
+	return out
 
 
 func from_dict(data: Dictionary) -> void:
 	runs = {}
 	var archived: Variant = data.get("legacyRuns", {})
 	legacy_runs = archived.duplicate(true) if archived is Dictionary else {}
+	best_records = _normalize_best_records(data.get("bestRecords", {}))
 	var saved_runs: Variant = data.get("runs", {})
 	if not saved_runs is Dictionary:
 		return

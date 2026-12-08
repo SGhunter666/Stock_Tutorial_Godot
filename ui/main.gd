@@ -1138,6 +1138,24 @@ func _on_office_hotspot(kind: String, payload: Dictionary) -> void:
 				show_toast("%s (+%d XP)" % [quip, int(vres.get("xp", 12))])
 			else:
 				show_toast(quip)
+		"pet":
+			var pres: Dictionary = Game.pet_desk_cat()
+			if bool(pres.get("ok", false)):
+				if _pixel_fx != null:
+					_pixel_fx.spawn_burst(payload.get("pos", size * 0.5), Color("#f472b6"), 10)
+			else:
+				var pdlg := SmaOfficePopupDialog.new()
+				add_child(pdlg)
+				pdlg.navigate_requested.connect(func(dest: String): navigate(dest))
+				pdlg.setup(Game, "visitor")
+		"guest":
+			_play_sound("visitor_knock")
+			if _pixel_fx != null:
+				_pixel_fx.spawn_burst(payload.get("pos", size * 0.5), SmaUiTheme.GOLD, 12)
+			var gdlg := SmaOfficePopupDialog.new()
+			add_child(gdlg)
+			gdlg.navigate_requested.connect(func(dest: String): navigate(dest))
+			gdlg.setup(Game, "visitor")
 		"ticker":
 			_play_sound("pixel_click")
 			var sym := String(payload.get("ticker", "APLA"))
