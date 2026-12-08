@@ -10,6 +10,7 @@ signal trade_filled(trade: Dictionary)
 signal order_rejected(error_key: String)
 signal story_changed
 signal toast_requested(message: String)
+signal headline_requested(payload: Dictionary)
 signal game_started
 signal game_loaded
 signal game_saved
@@ -59,6 +60,9 @@ var opening_mandate_record: Dictionary = {}
 var alerts: Dictionary = SmaAlerts.create_state()
 var office: Dictionary = SmaOffice.create_state()
 var last_close_recap: Dictionary = {}
+var last_headline: Dictionary = {}
+var _pending_headline: Dictionary = {}
+var celebrate_day := -1
 var scenario_drill_active := false
 var _pending_recap: Dictionary = {}
 var daily_sprint_active := false
@@ -261,6 +265,9 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	alerts = SmaAlerts.create_state()
 	office = SmaOffice.create_state()
 	last_close_recap = {}
+	last_headline = {}
+	_pending_headline = {}
+	celebrate_day = -1
 	_pending_recap = {}
 	intro = {"plan": {}, "receipt": {}, "review": {}, "complete": false}
 	opening_gap = {}
@@ -279,7 +286,7 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	settings["speed"] = 1
 	settings["locale"] = I18n.locale
 	save_preferences(GLOBAL_PREFERENCES)
-	settings["chartTimeframe"] = "1m"
+	settings["chartTimeframe"] = "1D"
 	settings["navMode"] = "guided"
 	selected_ticker = INTRO_TICKER
 	_last_day = 0
@@ -407,6 +414,23 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		if not sandbox_mode and day_after in [2, 4, 6, 8, 12]:
 			toast_requested.emit(I18n.t("toast.seatUpgrade.day%d" % day_after))
 			academy_changed.emit()
+		if has_opening_desk() and day_after == SmaEarnings.OPENING_PREVIEW_DAY:
+			var preview_ev := opening_preview_result()
+			if not preview_ev.is_empty():
+				var pct_val := float(preview_ev.get("pct", 0.0))
+				push_headline("headline.kicker.earnings", "headline.aplaPreview.title",
+					"headline.aplaPreview.body", "bull" if pct_val >= 0.0 else "crisis",
+					"APLA " + SmaFormat.pct(pct_val, 1), "dashboard", {
+						"pct": SmaFormat.pct(pct_val, 1),
+						"before": SmaFormat.money(float(preview_ev.get("priceBefore", 0.0))),
+						"after": SmaFormat.money(float(preview_ev.get("priceAfter", 0.0))),
+					})
+		if has_opening_desk() and SmaMarketThemes.did_rotate(day_after):
+			var wave := active_market_theme()
+			if not wave.is_empty():
+				push_headline("headline.kicker.wave", String(wave["headlineKey"]),
+					String(wave["descKey"]), String(wave.get("tone", "wave")),
+					I18n.t(String(wave["titleKey"])), "market")
 		if has_opening_desk() and day_after == FIRST_MANDATE_DAY:
 			toast_requested.emit(I18n.t("desk.inviteTitle"))
 		_check_career_recovery(day_after)
@@ -625,6 +649,11 @@ func _record_rival_activity(day: int) -> void:
 		SmaNews.publish_desk_update(exchange.state, "rivalMargin", float(gu["returnPct"]))
 		SmaAcademy.record_milestone(academy, "rivalMarginWitness")
 		toast_requested.emit(I18n.t("desk.intel.rivalMargin"))
+		push_headline("headline.kicker.flash", "headline.rivalMargin.title",
+			"headline.rivalMargin.body", "crisis",
+			SmaFormat.pct(float(gu["returnPct"]), 1), "dashboard", {
+				"ret": SmaFormat.pct(float(gu["returnPct"]), 1),
+			})
 		narrative.handle_event("rival_margin_called", {"day": day})
 		_sync_achievements()
 	else:
@@ -710,8 +739,9 @@ func accept_opening_mandate() -> Dictionary:
 		return {"ok": false, "error": "game.notStarted"}
 	if sandbox_mode or is_fund_active():
 		return {"ok": false, "error": "mandate.errorUnavailable"}
-	if mandate.get("clientId") == SmaMandate.ADVANCED_ID:
-		return accept_advanced_mandate()
+	if String(mandate.get("clientId", SmaMandate.CLIENT_ID)) != SmaMandate.CLIENT_ID \
+			and String(mandate.get("status", "none")) == "breached":
+		return accept_client_mandate(String(mandate["clientId"]))
 	var status := String(mandate.get("status", "none"))
 	if status == "none" and not opening_mandate_available():
 		return {"ok": false, "error": "mandate.errorUnavailable"}
@@ -729,24 +759,121 @@ func accept_opening_mandate() -> Dictionary:
 	return res
 
 
+func active_market_theme() -> Dictionary:
+	if exchange == null:
+		return {}
+	return SmaMarketThemes.active(get_day(), String(exchange.state.get("seed", DEFAULT_SEED)))
+
+
+func push_headline(kicker_key: String, title_key: String, body_key: String,
+		tone: String = "milestone", badge: String = "", target: String = "",
+		params: Dictionary = {}) -> void:
+	if exchange == null or sandbox_mode or daily_sprint_active:
+		return
+	var day := get_day()
+	var payload := {
+		"kickerKey": kicker_key, "titleKey": title_key, "bodyKey": body_key,
+		"tone": tone, "badge": badge, "target": target, "params": params,
+		"day": day, "date": SmaCalendar.iso_date(day),
+	}
+	if tone in ["milestone", "bull"]:
+		celebrate_day = day
+	last_headline = payload
+	if _fast_forward_active:
+		if _pending_headline.is_empty() \
+				or _headline_priority(tone) >= _headline_priority(String(_pending_headline.get("tone", "wave"))):
+			_pending_headline = payload
+		return
+	headline_requested.emit(payload)
+
+
+static func _headline_priority(tone: String) -> int:
+	match tone:
+		"crisis":
+			return 3
+		"milestone":
+			return 2
+		"bull":
+			return 2
+		_:
+			return 1
+
+
+func completed_mandate_clients() -> Array[String]:
+	var done: Array[String] = []
+	if opening_mandate_record is Dictionary and String(opening_mandate_record.get("status", "")) == "completed":
+		var rec_id := String(opening_mandate_record.get("clientId", SmaMandate.CLIENT_ID))
+		if not done.has(rec_id):
+			done.append(rec_id)
+	for raw_id in mandate.get("completedClients", []):
+		var cid := String(raw_id)
+		if not done.has(cid):
+			done.append(cid)
+	if String(mandate.get("status", "")) == "completed":
+		var cur_id := String(mandate.get("clientId", SmaMandate.CLIENT_ID))
+		if not done.has(cur_id):
+			done.append(cur_id)
+	return done
+
+
+func available_client_mandates() -> Array[Dictionary]:
+	if not has_opening_desk() or is_fund_active() or is_mandate_active():
+		return []
+	var rank := get_career_rank()
+	if rank not in [2, 3, 4]:
+		return []
+	var done := completed_mandate_clients()
+	if not done.has(SmaMandate.CLIENT_ID):
+		return []
+	return SmaMandate.roster_for_rank(rank, done)
+
+
 func advanced_mandate_available() -> bool:
-	return has_opening_desk() and get_career_rank() in [2, 3, 4] and not is_fund_active() \
-		and mandate.get("clientId") == SmaMandate.CLIENT_ID and mandate.get("status") == "completed"
+	for c: Dictionary in available_client_mandates():
+		if String(c["id"]) == SmaMandate.ADVANCED_ID:
+			return true
+	return false
 
 
 func accept_advanced_mandate() -> Dictionary:
-	var first := advanced_mandate_available()
-	var retry: bool = not sandbox_mode and not is_fund_active() and get_career_rank() in [2, 3, 4] \
-		and mandate.get("clientId") == SmaMandate.ADVANCED_ID and mandate.get("status") == "breached"
-	if not (first or retry) or is_career_suspended():
+	return accept_client_mandate(SmaMandate.ADVANCED_ID)
+
+
+func accept_client_mandate(client_id: String) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	if sandbox_mode or is_fund_active() or is_career_suspended():
 		return _reject_order("mandate.errorUnavailable")
-	var account := SmaMandate.create_state() if first else mandate
-	var result := SmaMandate.start(account, get_day(), _mandate_trust_bonus(), SmaMandate.ADVANCED_ID)
+	if client_id == SmaMandate.CLIENT_ID:
+		return accept_opening_mandate()
+	if not SmaMandate.client_ids().has(client_id):
+		return _reject_order("mandate.errorUnavailable")
+	var rank := get_career_rank()
+	var contract := SmaMandate.terms(client_id)
+	if rank not in [2, 3, 4] or rank < int(contract["minRank"]):
+		return _reject_order("mandate.errorUnavailable")
+	var done := completed_mandate_clients()
+	var is_retry: bool = String(mandate.get("clientId", "")) == client_id \
+		and String(mandate.get("status", "")) == "breached"
+	var is_new := done.has(SmaMandate.CLIENT_ID) and not is_mandate_active() and not done.has(client_id)
+	if not (is_new or is_retry):
+		return _reject_order("mandate.errorUnavailable")
+	var was_wang_done := String(mandate.get("clientId", "")) == SmaMandate.CLIENT_ID \
+		and String(mandate.get("status", "")) == "completed"
+	var account := SmaMandate.create_state() if not is_retry else mandate
+	account["completedClients"] = done.duplicate()
+	var result := SmaMandate.start(account, get_day(), _mandate_trust_bonus(), client_id)
 	if not result.get("ok", false):
 		return _reject_order(String(result["error"]))
-	if first:
+	if was_wang_done and opening_mandate_record.is_empty():
 		opening_mandate_record = mandate
-		mandate = account
+	mandate = account
+	var cdef := SmaMandate.client_def(client_id)
+	toast_requested.emit(I18n.t("mandate.toastClientSigned", {
+		"client": I18n.t(String(cdef["nameKey"])),
+		"amount": SmaFormat.money(float(contract["capital"])),
+		"days": int(contract["days"]),
+	}))
 	save_game(false)
 	state_changed.emit("mandate")
 	return result
@@ -835,11 +962,26 @@ func _advance_mandate() -> void:
 			"payout": SmaFormat.money(payout),
 			"xp": gained_xp,
 		}))
+		var cdef := SmaMandate.client_def(String(mandate.get("clientId", SmaMandate.CLIENT_ID)))
+		push_headline("headline.kicker.mandate", "headline.mandateComplete.title",
+			"headline.mandateComplete.body", "milestone",
+			"+" + SmaFormat.money(payout), "fund", {
+				"client": I18n.t(String(cdef["nameKey"])),
+				"ret": SmaFormat.pct(float(res.get("returnPct", 0.0)), 2),
+				"payout": SmaFormat.money(payout),
+			})
 	elif ev == "breached":
 		_mark_jump_event("mandateBreach")
 		toast_requested.emit(I18n.t("mandate.toastBreached", {
 			"drawdown": SmaFormat.pct_plain(float(res.get("maxDrawdownPct", 0.0)), 2),
 		}))
+		var bdef := SmaMandate.client_def(String(mandate.get("clientId", SmaMandate.CLIENT_ID)))
+		push_headline("headline.kicker.alert", "headline.mandateBreach.title",
+			"headline.mandateBreach.body", "crisis",
+			"-" + SmaFormat.pct_plain(float(res.get("maxDrawdownPct", 0.0)), 1), "fund", {
+				"client": I18n.t(String(bdef["nameKey"])),
+				"dd": SmaFormat.pct_plain(float(res.get("maxDrawdownPct", 0.0)), 2),
+			})
 	elif float(res.get("drawdownPct", 0.0)) >= SmaFastForward.MANDATE_WARNING_PCT:
 		_mark_jump_event("mandateWarning", {"pct": SmaFormat.pct_plain(float(res["drawdownPct"]), 1)})
 
@@ -1201,6 +1343,10 @@ func _end_fast_forward(cancelled: bool = false) -> void:
 		toast_requested.emit(jump_result_text(result))
 	fast_forward_progress.emit(1.0)
 	fast_forward_finished.emit()
+	if not _pending_headline.is_empty():
+		var queued := _pending_headline
+		_pending_headline = {}
+		headline_requested.emit(queued)
 	state_changed.emit("clock")
 
 
@@ -2550,6 +2696,19 @@ func _advance_career() -> void:
 		toast_requested.emit(I18n.t("toast.careerEvaluation", {
 			"grade": String(record["grade"]), "score": int(record["score"]),
 		}))
+		if grade in ["S", "A"]:
+			push_headline("headline.kicker.review", "headline.reviewHonor.title",
+				"headline.reviewHonor.body", "milestone",
+				"%s · +%s" % [grade, SmaFormat.money(bonus)], "career", {
+					"grade": grade, "score": int(record["score"]),
+					"bonus": SmaFormat.money(bonus),
+				})
+		elif grade in ["D", "F"]:
+			push_headline("headline.kicker.alert", "headline.reviewWarn.title",
+				"headline.reviewWarn.body", "crisis",
+				"%s (%d)" % [grade, int(record["score"])], "career", {
+					"grade": grade, "score": int(record["score"]),
+				})
 	SmaCareer.refresh_tasks(career, day, ctx.get("tickers", []))
 	var synced := SmaCareer.sync_certificates(career, ctx, day)
 	for certificate in synced.get("newlyEarned", []):
@@ -2679,6 +2838,12 @@ func create_fund(input: Dictionary) -> Dictionary:
 	if narrative != null:
 		narrative.set_flag("had_fund", true)
 	toast_requested.emit(I18n.t("toast.fundCreated", {"name": String(fund["name"])}))
+	push_headline("headline.kicker.fund", "headline.fundLaunch.title",
+		"headline.fundLaunch.body", "milestone",
+		SmaFormat.compact(float(fund.get("initialAum", 0.0))), "fund", {
+			"name": String(fund["name"]),
+			"aum": SmaFormat.compact(float(fund.get("initialAum", 0.0))),
+		})
 	_push_side_comment("note_fund", "story.char.su_he.name", "note.fundFiduciary")
 	save_game(false)
 	_sync_achievements()
@@ -3649,6 +3814,9 @@ func start_sandbox(cash: float, seed_value: String, difficulty: String) -> Dicti
 	alerts = SmaAlerts.create_state()
 	office = SmaOffice.create_state()
 	last_close_recap = {}
+	last_headline = {}
+	_pending_headline = {}
+	celebrate_day = -1
 	_pending_recap = {}
 	narrative = SmaStoryService.new()
 	narrative.setup(self)
@@ -3903,6 +4071,9 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	office = loaded.get("office", SmaOffice.create_state())
 	_sync_office_financial_perks()
 	last_close_recap = loaded.get("lastCloseRecap", {})
+	last_headline = {}
+	_pending_headline = {}
+	celebrate_day = -1
 	_pending_recap = {}
 	daily_sprint_active = false
 	daily_sprint_code = ""

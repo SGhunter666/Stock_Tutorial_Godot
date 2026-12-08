@@ -891,8 +891,10 @@ func _select_defaults() -> void:
 		button.button_pressed = button.text == I18n.t("trade.buy")
 	for button in _type_group.get_buttons():
 		button.button_pressed = button.text == I18n.t("trade.market")
-	for button in _timeframe_group.get_buttons():
-		button.button_pressed = button.text == "1m"
+	var default_tf: String = String(game.chart_timeframe()) if game != null else "1D"
+	_timeframe = default_tf
+	for tf in _timeframe_buttons:
+		(_timeframe_buttons[tf] as Button).set_pressed_no_signal(String(tf) == _timeframe)
 	for button in _range_group.get_buttons():
 		button.button_pressed = button.text == "60"
 	if _limit_row != null:
@@ -912,7 +914,8 @@ func refresh(reason: String = "") -> void:
 	var timeframe: String = game.chart_timeframe()
 	if _timeframe != timeframe:
 		_timeframe = timeframe
-		_timeframe_buttons[_timeframe].set_pressed_no_signal(true)
+		for tf in _timeframe_buttons:
+			(_timeframe_buttons[tf] as Button).set_pressed_no_signal(String(tf) == _timeframe)
 	var show_intro_review: bool = game.has_intro_task() and not game.intro["receipt"].is_empty()
 	if show_intro_review and not _intro_review.visible:
 		_right_scroll.set_deferred("scroll_vertical", 0)

@@ -16,6 +16,7 @@ var _list: VBoxContainer
 var _count_label: Label
 var _index_label: Label
 var _index_change: Label
+var _wave_label: Label
 var _heat_tiles: Dictionary = {}
 var _heat_buckets: Dictionary = {}
 var _sector_grid: GridContainer
@@ -80,6 +81,12 @@ func _build() -> void:
 	index_row.add_child(_index_change)
 	index_row.add_child(SmaKit.hspacer())
 	root.add_child(index_row)
+
+	_wave_label = SmaKit.label("", 11, SmaUiTheme.INFO)
+	_wave_label.name = "MarketThemeWave"
+	_wave_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_wave_label.visible = false
+	root.add_child(_wave_label)
 
 	var filters := SmaKit.flow(8)
 	_search = LineEdit.new()
@@ -471,8 +478,34 @@ func select_sector(sector: String) -> void:
 	_apply_filter()
 
 
+func _refresh_theme_wave() -> void:
+	if _wave_label == null or game == null or not game.started or not game.has_opening_desk():
+		if _wave_label != null:
+			_wave_label.visible = false
+		return
+	var wave: Dictionary = game.active_market_theme()
+	if wave.is_empty():
+		_wave_label.visible = false
+		return
+	var hot_names: PackedStringArray = []
+	for s in wave.get("hot", []):
+		hot_names.append(SmaKit.sector_label(String(s)))
+	var cold_names: PackedStringArray = []
+	for s in wave.get("cold", []):
+		cold_names.append(SmaKit.sector_label(String(s)))
+	_wave_label.text = "%s · %s（%s） | ▲ %s | ▼ %s" % [
+		I18n.t("theme.wave.badge"),
+		I18n.t(String(wave["titleKey"])),
+		I18n.t("theme.wave.daysLeft", {"days": int(wave["daysLeft"])}),
+		" / ".join(hot_names),
+		" / ".join(cold_names),
+	]
+	_wave_label.visible = true
+
+
 func refresh(_reason: String = "") -> void:
 	_next_treemap_update = 0
+	_refresh_theme_wave()
 	_update_rows()
 	_apply_filter()
 	_apply_sort()

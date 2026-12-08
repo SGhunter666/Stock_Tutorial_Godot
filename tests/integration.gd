@@ -100,17 +100,31 @@ func _ready() -> void:
 		intro_action.pressed.emit()
 	if main._current_screen != "trade" or Game.selected_ticker != "APLA":
 		failures.append("first task did not open the APLA ticket")
-	var first_chart: SmaCandleChart = main._screens["trade"]._chart
-	if first_chart.timeframe != "1m" or first_chart.candles.size() != 1:
-		failures.append("new careers do not open with a live 1m candle")
+	var first_trade: SmaTradeScreen = main._screens["trade"]
+	var first_chart: SmaCandleChart = first_trade._chart
+	if first_chart.timeframe != "1D" or first_chart.candles.size() < 20:
+		failures.append("new careers do not open with populated 1D historical candles")
 	else:
-		var opening_price := float(first_chart.candles[0]["c"])
-		await get_tree().create_timer(1.5).timeout
-		var live_second := int(Game.exchange.state["second"])
-		if live_second <= opening_second \
-				or main._clock_label.text != SmaCalendar.session_clock(live_second) \
-				or float(first_chart.candles[0]["c"]) == opening_price:
-			failures.append("clock and 1m candle did not start automatically after the opening story")
+		var pressed_tfs: Array[String] = []
+		for tf in first_trade._timeframe_buttons:
+			if (first_trade._timeframe_buttons[tf] as Button).button_pressed:
+				pressed_tfs.append(String(tf))
+		if pressed_tfs != ["1D"]:
+			failures.append("expected only 1D timeframe toggle pressed on Day 01, got %s" % [pressed_tfs])
+		Game.set_chart_timeframe("1m")
+		await get_tree().process_frame
+		if first_chart.timeframe != "1m" or first_chart.candles.size() < 1:
+			failures.append("switching Day 01 chart to 1m did not display a live 1m candle")
+		else:
+			var opening_price := float(first_chart.candles[-1]["c"])
+			await get_tree().create_timer(1.5).timeout
+			var live_second := int(Game.exchange.state["second"])
+			if live_second <= opening_second \
+					or main._clock_label.text != SmaCalendar.session_clock(live_second) \
+					or float(first_chart.candles[-1]["c"]) == opening_price:
+				failures.append("clock and 1m candle did not start automatically after the opening story")
+		Game.set_chart_timeframe("1D")
+		await get_tree().process_frame
 	Game.set_paused(true)
 	if not Game.set_intro_plan("Check the spread", "Exit below the morning range", 100.0):
 		failures.append("trade plan did not save before the fill")
@@ -887,10 +901,14 @@ func _ready() -> void:
 	var saved_drawings := Game.chart_drawings_for("APLA").duplicate(true)
 	if saved_drawings.get("trendlines", []).size() != 1:
 		failures.append("two chart clicks did not produce one persisted trend line")
+	var prev_tf := Game.chart_timeframe()
+	Game.set_chart_timeframe("1m")
+	await get_tree().process_frame
 	drawing_chart.set_vwap(true)
 	drawing_chart._ensure_series_cache()
 	if drawing_chart._vwap_cache.size() != drawing_chart.candles.size():
 		failures.append("intraday candle chart did not populate cached VWAP series")
+	Game.set_chart_timeframe(prev_tf)
 	var rate_chart := SmaLineChart.new()
 	rate_chart.set_series([3.5], SmaUiTheme.ACCENT, "rate", "2026-01-01", "2026-01-01")
 	if SmaLineChart._drawable_series(rate_chart.values).size() != 2 or rate_chart._format(3.5) != "3.5%":
@@ -2190,6 +2208,75 @@ func _check_opening_mandate_live_and_dashboard(main: SmaMain, failures: Array[St
 	await _walk_opening_dialogue(main)
 	if Game.is_mandate_active() or String(Game.mandate.get("status", "")) != "graduated":
 		failures.append("founding a formal fund did not graduate the active seed mandate")
+	await _check_option_a_waves_headlines_and_roster(main, failures)
+
+
+func _check_option_a_waves_headlines_and_roster(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("option_a_juice.json")
+	main._start_new_game()
+	await _walk_opening_dialogue(main)
+	main.navigate("trade")
+	await get_tree().process_frame
+	var trade_scr: SmaTradeScreen = main._screens["trade"]
+	if trade_scr._timeframe != "1D" or trade_scr._chart.candles.size() < 20:
+		failures.append("Day 01 trade desk did not open with populated 1D historical candles")
+	main.navigate("dashboard")
+	await get_tree().process_frame
+	if main._screens["dashboard"].find_child("DashboardThemeWave", true, false) == null:
+		failures.append("dashboard did not render active market theme wave card")
+	main.navigate("market")
+	await get_tree().process_frame
+	var mwave := main._screens["market"].find_child("MarketThemeWave", true, false) as Label
+	if mwave == null or not mwave.visible or mwave.text.is_empty():
+		failures.append("market screen did not render active theme wave strip")
+	Game.set_paused(false)
+	Game.push_headline("headline.kicker.flash", "headline.rivalMargin.title",
+		"headline.rivalMargin.body", "crisis", "-24.5%", "dashboard", {"ret": "-24.5%"})
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if main._headline_banner == null or not main._headline_banner.visible or Game.paused:
+		failures.append("newspaper headline banner failed to appear non-blockingly")
+	elif main._headline_banner.size.y > 260.0:
+		failures.append("newspaper headline banner stretched vertically too tall: %.1fpx" % main._headline_banner.size.y)
+	var close_btn := main._headline_banner.find_child("HeadlineCloseBtn", true, false) as Button
+	close_btn.pressed.emit()
+	if main._headline_banner.visible:
+		failures.append("newspaper headline banner did not dismiss cleanly")
+	Game.set_paused(true)
+	Game.mandate["clientId"] = SmaMandate.CLIENT_ID
+	Game.mandate["status"] = "completed"
+	Game.mandate["completedClients"] = [SmaMandate.CLIENT_ID]
+	Game.career["rank"] = 4
+	main.navigate("fund")
+	await get_tree().process_frame
+	var roster: Node = main._screens["fund"].find_child("MandateRoster", true, false)
+	if roster == null or main._screens["fund"].find_child("MandateSign_zhao_tech", true, false) == null \
+			or main._screens["fund"].find_child("MandateSign_fang_endow", true, false) == null:
+		failures.append("fund screen did not display expanded Rank 4 multi-client mandate roster")
+		return
+	var orig_locale: String = I18n.locale
+	var orig_size := get_window().size
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		get_window().size = Vector2i(390, 720)
+		for _f in 3:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["fund"], main.size.x, locale + " mandate roster", failures)
+		main.navigate("dashboard")
+		for _f in 2:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["dashboard"], main.size.x, locale + " dashboard wave", failures)
+		main.navigate("market")
+		for _f in 2:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["market"], main.size.x, locale + " market wave", failures)
+		main.navigate("fund")
+	get_window().size = orig_size
+	I18n.set_locale(orig_locale)
+	await get_tree().process_frame
+	if not Game.accept_client_mandate("zhao_tech").get("ok", false) \
+			or String(Game.mandate.get("clientId", "")) != "zhao_tech":
+		failures.append("could not sign Zhao Tech client mandate from expanded roster")
 
 
 func _check_wallet_and_restructure(main: SmaMain, failures: Array[String]) -> void:

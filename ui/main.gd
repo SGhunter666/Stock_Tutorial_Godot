@@ -81,6 +81,7 @@ var _ff_bar: ProgressBar
 var _ff_percent: Label
 var _ff_card: PanelContainer
 var _toast_panel: PanelContainer
+var _headline_banner: SmaHeadlineBanner
 var _toast_label: Label
 var _toast_tween: Tween
 var _pixel_fx: SmaPixelFx
@@ -267,6 +268,7 @@ func _ready() -> void:
 	Game.tick.connect(_on_tick)
 	Game.story_changed.connect(_on_story_changed)
 	Game.toast_requested.connect(show_toast)
+	Game.headline_requested.connect(show_headline)
 	Game.game_started.connect(_on_game_started)
 	Game.game_loaded.connect(_on_game_loaded)
 	Game.fast_forward_started.connect(_on_fast_forward_started)
@@ -401,6 +403,9 @@ func _build_ui() -> void:
 	add_child(_dialogue)
 	_build_fast_forward_overlay()
 	_build_toast()
+	_headline_banner = SmaHeadlineBanner.new()
+	_headline_banner.navigate_requested.connect(navigate)
+	add_child(_headline_banner)
 	_pixel_fx = SmaPixelFx.new()
 	_pixel_fx.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_pixel_fx)
@@ -1051,6 +1056,8 @@ func _on_academy_changed() -> void:
 
 
 func _on_game_started() -> void:
+	if _headline_banner != null:
+		_headline_banner.dismiss()
 	_last_xp = _current_xp()
 	if Game.has_opening_desk():
 		_group_open["research"] = false
@@ -1712,6 +1719,17 @@ func _play_sound(sound: String) -> void:
 	var audio := get_node_or_null("/root/Sfx")
 	if audio != null and audio.has_method("play"):
 		audio.play(sound)
+
+
+func show_headline(payload: Dictionary) -> void:
+	if _headline_banner == null or payload.is_empty():
+		return
+	if _start_overlay != null and _start_overlay.visible:
+		return
+	if Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active:
+		return
+	var vw := size.x if size.x > 100.0 else float(_layout_viewport().x)
+	_headline_banner.show_headline(payload, vw)
 
 
 func show_toast(message: String) -> void:

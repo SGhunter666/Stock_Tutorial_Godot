@@ -90,6 +90,9 @@ func refresh(reason: String = "") -> void:
 		_body.add_child(_render_opening_gap())
 	if game.black_friday_unlocked():
 		_body.add_child(_render_black_friday())
+	var wave_card := _render_theme_wave()
+	if wave_card != null:
+		_body.add_child(wave_card)
 	_body.add_child(_render_market_pulse())
 	_render_activity()
 	var bottom: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
@@ -689,6 +692,57 @@ func _render_portfolio() -> PanelContainer:
 	for label in _portfolio_labels:
 		box.add_child(label)
 	box.add_child(SmaKit.button(I18n.t("nav.portfolio"), _go_portfolio))
+	return card
+
+
+func _render_theme_wave() -> Control:
+	if not game.has_opening_desk():
+		return null
+	var wave: Dictionary = game.active_market_theme()
+	if wave.is_empty():
+		return null
+	var tone := String(wave.get("tone", "wave"))
+	var border := SmaUiTheme.POSITIVE if tone == "bull" else (
+		SmaUiTheme.WARNING if tone == "crisis" else SmaUiTheme.INFO)
+	var card := PanelContainer.new()
+	card.name = "DashboardThemeWave"
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 10, false))
+	var box := SmaKit.vbox(4)
+	card.add_child(box)
+	var head: BoxContainer = SmaKit.vbox(2) if _mobile_layout else SmaKit.hbox(8)
+	head.add_child(SmaKit.label(I18n.t("theme.wave.badge"), 10, border))
+	var ttl := SmaKit.label(I18n.t(String(wave["titleKey"])), 14, SmaUiTheme.TEXT)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(ttl)
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
+	head.add_child(SmaKit.caption(I18n.t("theme.wave.daysLeft", {
+		"days": int(wave["daysLeft"]),
+	})))
+	var hot_list: Array = wave.get("hot", [])
+	var first_hot := String(hot_list[0]) if not hot_list.is_empty() else ""
+	var go_btn := SmaKit.button(I18n.t("theme.wave.explore"), func():
+		var main := get_tree().get_first_node_in_group("main") as SmaMain
+		if main != null:
+			main.navigate("market")
+			if first_hot != "" and main._screens.has("market") and main._screens["market"].has_method("select_sector"):
+				main._screens["market"].select_sector(first_hot))
+	head.add_child(go_btn)
+	box.add_child(head)
+	var desc := SmaKit.muted(I18n.t(String(wave["descKey"])), 11)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(desc)
+	var hot_names: PackedStringArray = []
+	for s in hot_list:
+		hot_names.append(SmaKit.sector_label(String(s)))
+	var cold_names: PackedStringArray = []
+	for s in wave.get("cold", []):
+		cold_names.append(SmaKit.sector_label(String(s)))
+	var tags := SmaKit.flow(10)
+	tags.add_child(SmaKit.label("▲ " + I18n.t("theme.wave.hot", {"sectors": " · ".join(hot_names)}), 11, SmaUiTheme.POSITIVE))
+	tags.add_child(SmaKit.label("▼ " + I18n.t("theme.wave.cold", {"sectors": " · ".join(cold_names)}), 11, SmaUiTheme.NEGATIVE))
+	box.add_child(tags)
 	return card
 
 

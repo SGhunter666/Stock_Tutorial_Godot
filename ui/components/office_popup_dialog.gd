@@ -17,6 +17,10 @@ const PROP_ICONS := {
 	"server_rack": "prop_server",
 	"vip_lounge": "fund",
 	"bull_statue": "prop_bull",
+	"macro_globe": "macro",
+	"private_vault": "cash",
+	"quant_cluster": "prop_server",
+	"skyline_penthouse": "logo",
 }
 
 var game: Node
@@ -273,8 +277,9 @@ func _build_shop(root: VBoxContainer) -> void:
 		top.add_child(SmaKit.icon_rect(String(PROP_ICONS.get(iid, "office")), Vector2(24, 24)))
 		var titles := SmaKit.vbox(1)
 		titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var name_label := SmaKit.label(I18n.t(String(item["titleKey"])), 13,
-			SmaUiTheme.GOLD if owned else SmaUiTheme.TEXT)
+		var title_prefix := "★ " if bool(item.get("prestige", false)) else ""
+		var name_label := SmaKit.label(title_prefix + I18n.t(String(item["titleKey"])), 13,
+			SmaUiTheme.GOLD if (owned or bool(item.get("prestige", false))) else SmaUiTheme.TEXT)
 		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		titles.add_child(name_label)
 		var desc := SmaKit.muted(I18n.t(String(item["descKey"])), 10)

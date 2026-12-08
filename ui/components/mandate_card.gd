@@ -128,7 +128,8 @@ static func _build_active(game_ref: Variant, mobile: bool, show_advance: bool,
 	card.add_child(box)
 
 	var head: BoxContainer = SmaKit.vbox(2) if mobile else SmaKit.hbox(8)
-	head.add_child(_wrapped(I18n.t("mandate.auroraTitle" if game_ref.mandate.get("clientId") == SmaMandate.ADVANCED_ID else "mandate.activeTitle"), 16, SmaUiTheme.GOLD))
+	var cdef := SmaMandate.client_def(String(game_ref.mandate.get("clientId", SmaMandate.CLIENT_ID)))
+	head.add_child(_wrapped(I18n.t(String(cdef["titleKey"])), 16, SmaUiTheme.GOLD))
 	head.add_child(SmaKit.label(I18n.t("mandate.daysLeft", {
 		"left": int(m["daysLeft"]),
 		"total": int(m["durationDays"]),
@@ -311,7 +312,9 @@ static func _build_active(game_ref: Variant, mobile: bool, show_advance: bool,
 static func _build_settled(game_ref: Variant, _mobile: bool, on_changed: Callable,
 		on_navigate: Callable, on_fund_desk: bool) -> Control:
 	var m: Dictionary = game_ref.mandate_metrics()
-	var advanced: bool = game_ref.mandate.get("clientId") == SmaMandate.ADVANCED_ID
+	var cid := String(game_ref.mandate.get("clientId", SmaMandate.CLIENT_ID))
+	var cdef := SmaMandate.client_def(cid)
+	var is_wang := cid == SmaMandate.CLIENT_ID
 	var passed := String(m["status"]) == "completed"
 	var card := PanelContainer.new()
 	card.name = "OpeningMandateResult"
@@ -320,10 +323,14 @@ static func _build_settled(game_ref: Variant, _mobile: bool, on_changed: Callabl
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 12, false))
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
-	box.add_child(_wrapped(I18n.t("mandate.auroraTitle" if advanced else ("mandate.completedTitle" if passed else "mandate.breachedTitle")),
-		16, border))
+	var title_txt := I18n.t("mandate.completedTitle" if passed else "mandate.breachedTitle") if is_wang \
+		else "%s · %s" % [I18n.t(String(cdef["nameKey"])), I18n.t("mandate.statusDone" if passed else "mandate.statusBreached")]
+	box.add_child(_wrapped(title_txt, 16, border))
 	if passed:
-		box.add_child(_wrapped(I18n.t("mandate.auroraCompleted" if advanced else "mandate.completedBody", {
+		var body_key := "mandate.completedBody" if is_wang else "mandate.clientCompletedBody"
+		box.add_child(_wrapped(I18n.t(body_key, {
+			"client": I18n.t(String(cdef["nameKey"])),
+			"days": int(cdef["days"]),
 			"equity": SmaFormat.money(float(m["equity"])),
 			"ret": SmaFormat.pct(float(m["returnPct"]), 2),
 			"dd": SmaFormat.pct_plain(float(m["maxDrawdownPct"]), 2),

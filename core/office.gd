@@ -96,6 +96,46 @@ const ITEMS := [
 		"cost": 520,
 		"minRank": 3,
 	},
+	{
+		"id": "macro_globe",
+		"titleKey": "office.item.macro_globe.title",
+		"descKey": "office.item.macro_globe.desc",
+		"perkKey": "office.perk.macro_globe",
+		"cost": 680,
+		"walletPrice": 2800.0,
+		"minRank": 3,
+		"prestige": true,
+	},
+	{
+		"id": "private_vault",
+		"titleKey": "office.item.private_vault.title",
+		"descKey": "office.item.private_vault.desc",
+		"perkKey": "office.perk.private_vault",
+		"cost": 920,
+		"walletPrice": 4600.0,
+		"minRank": 4,
+		"prestige": true,
+	},
+	{
+		"id": "quant_cluster",
+		"titleKey": "office.item.quant_cluster.title",
+		"descKey": "office.item.quant_cluster.desc",
+		"perkKey": "office.perk.quant_cluster",
+		"cost": 1250,
+		"walletPrice": 7500.0,
+		"minRank": 5,
+		"prestige": true,
+	},
+	{
+		"id": "skyline_penthouse",
+		"titleKey": "office.item.skyline_penthouse.title",
+		"descKey": "office.item.skyline_penthouse.desc",
+		"perkKey": "office.perk.skyline_penthouse",
+		"cost": 1800,
+		"walletPrice": 12500.0,
+		"minRank": 6,
+		"prestige": true,
+	},
 ]
 
 
@@ -110,9 +150,15 @@ static func active_perks(state: Dictionary) -> Dictionary:
 	var has_server := is_owned(state, "server_rack")
 	var has_vip := is_owned(state, "vip_lounge")
 	var has_bull := is_owned(state, "bull_statue")
-	var bot_slots := 1 + (1 if has_server else 0) + (1 if has_bloomberg else 0)
+	var has_globe := is_owned(state, "macro_globe")
+	var has_vault := is_owned(state, "private_vault")
+	var has_cluster := is_owned(state, "quant_cluster")
+	var has_penthouse := is_owned(state, "skyline_penthouse")
+	var bot_slots := 1 + (1 if has_server else 0) + (1 if has_bloomberg else 0) \
+		+ (1 if has_cluster else 0)
 	var xp_bonus := (10 if has_espresso else 0) + (15 if has_board else 0) \
-		+ (10 if has_clocks else 0) + (15 if has_vip else 0)
+		+ (10 if has_clocks else 0) + (15 if has_vip else 0) \
+		+ (10 if has_globe else 0) + (20 if has_penthouse else 0)
 	return {
 		"botSlots": bot_slots,
 		"xpBonusPct": xp_bonus,
@@ -123,11 +169,15 @@ static func active_perks(state: Dictionary) -> Dictionary:
 		"hasGlobalEdge": has_clocks,
 		"hasVisitorBonus": has_vip,
 		"hasGoldSeal": has_bull,
-		"researchBonusPct": 10 if has_espresso else 0,
-		"executionImprovementPct": 10 if has_server else 0,
-		"redemptionGraceBonus": 1 if has_vip else 0,
-		"clientTrustBonus": 8 if has_vip else 0,
-		"privateAllocationBonusPct": 15 if has_bull else 0,
+		"hasMacroGlobe": has_globe,
+		"hasPrivateVault": has_vault,
+		"hasQuantCluster": has_cluster,
+		"hasPenthouse": has_penthouse,
+		"researchBonusPct": (10 if has_espresso else 0) + (15 if has_globe else 0),
+		"executionImprovementPct": mini(15, (10 if has_server else 0) + (5 if has_cluster else 0)),
+		"redemptionGraceBonus": (1 if has_vip else 0) + (1 if has_vault else 0),
+		"clientTrustBonus": (8 if has_vip else 0) + (6 if has_vault else 0),
+		"privateAllocationBonusPct": (15 if has_bull else 0) + (20 if has_penthouse else 0),
 	}
 
 
@@ -226,6 +276,8 @@ static func toggle_visibility(state: Dictionary, item_id: String) -> bool:
 
 
 static func price(item: Dictionary) -> float:
+	if item.has("walletPrice"):
+		return float(item["walletPrice"])
 	return float(item.get("cost", 0)) * 3.0
 
 

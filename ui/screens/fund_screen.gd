@@ -61,7 +61,7 @@ func _refresh_page(_reason: String) -> void:
 		return
 	_render_header()
 	if not game.is_fund_active():
-		if game.advanced_mandate_available():
+		if not game.available_client_mandates().is_empty():
 			_render_advanced_offer()
 		if game.get_career_rank() in [3, 4] or not game.office_staff().is_empty():
 			_render_studio()
@@ -118,16 +118,66 @@ func _refresh_page(_reason: String) -> void:
 
 
 func _render_advanced_offer() -> void:
+	var roster: Array[Dictionary] = game.available_client_mandates()
+	if roster.is_empty():
+		return
 	var card := SmaKit.card(12)
-	var box := SmaKit.vbox(6)
+	card.name = "MandateRoster"
+	var box := SmaKit.vbox(8)
 	card.add_child(box)
-	box.add_child(SmaKit.title(I18n.t("mandate.auroraTitle"), 16))
-	var text := SmaKit.muted(I18n.t("mandate.auroraOffer"), 12)
-	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(text)
-	var accept := SmaKit.button(I18n.t("mandate.auroraAccept"), func(): game.accept_advanced_mandate(), true)
-	accept.disabled = game.is_story_paused() or game.is_fast_forwarding() or game.is_career_suspended()
-	box.add_child(accept)
+	var head: BoxContainer = SmaKit.vbox(2) if _mobile_layout else SmaKit.hbox(8)
+	head.add_child(SmaKit.title(I18n.t("mandate.rosterTitle"), 16))
+	if not _mobile_layout:
+		head.add_child(SmaKit.hspacer())
+	var done_count: int = game.completed_mandate_clients().size()
+	head.add_child(SmaKit.label(I18n.t("mandate.rosterProgress", {
+		"done": done_count, "total": SmaMandate.CLIENTS.size(),
+	}), 11, SmaUiTheme.GOLD))
+	box.add_child(head)
+	var intro := SmaKit.muted(I18n.t("mandate.rosterSubtitle"), 11)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(intro)
+	var grid := GridContainer.new()
+	grid.columns = 1 if _mobile_layout else 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var blocked: bool = game.is_story_paused() or game.is_fast_forwarding() or game.is_career_suspended()
+	for spec: Dictionary in roster:
+		var cid := String(spec["id"])
+		var item := PanelContainer.new()
+		item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		item.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.BORDER, 10, false))
+		var ib := SmaKit.vbox(5)
+		item.add_child(ib)
+		var top := SmaKit.flow(6)
+		top.add_child(SmaKit.label(I18n.t(String(spec["nameKey"])), 13, SmaUiTheme.GOLD))
+		top.add_child(SmaKit.caption(I18n.t(String(spec["styleKey"]))))
+		ib.add_child(top)
+		var pitch := SmaKit.muted(I18n.t(String(spec["pitchKey"])), 11)
+		pitch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ib.add_child(pitch)
+		var terms_lbl := SmaKit.label(I18n.t("mandate.rosterTerms", {
+			"amount": SmaFormat.compact(float(spec["capital"])),
+			"days": int(spec["days"]),
+			"dd": SmaFormat.pct_plain(float(spec["drawdown"]), 0),
+			"fee": SmaFormat.money(float(spec["fee"])),
+			"perf": SmaFormat.pct_plain(float(spec["perfRate"]) * 100.0, 0),
+		}), 11, SmaUiTheme.ACCENT)
+		terms_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ib.add_child(terms_lbl)
+		var btn := SmaKit.button(I18n.t("mandate.acceptBtn", {
+			"amount": SmaFormat.compact(float(spec["capital"])),
+		}), func():
+			var res: Dictionary = game.accept_client_mandate(cid)
+			if bool(res.get("ok", false)):
+				refresh("mandate"), true)
+		btn.name = "MandateSign_" + cid
+		btn.disabled = blocked
+		ib.add_child(btn)
+		grid.add_child(item)
+	box.add_child(grid)
 	_body.add_child(card)
 
 

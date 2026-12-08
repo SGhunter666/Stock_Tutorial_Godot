@@ -1203,6 +1203,8 @@ func _refresh_session_drifts() -> void:
 				daily_drift += 0.0007
 			else:
 				daily_drift -= 0.0007
+		if bool(state.get("openingPreview", false)):
+			daily_drift += SmaMarketThemes.sector_drift(day, seed_str, sector)
 		# 2. Pre-earnings positioning ("Buy the rumor" run-up vs cautious hedging)
 		for q in [next_base_q, next_base_q + 1]:
 			var r_day := SmaFundamentals.report_day_for(String(ticker), q)

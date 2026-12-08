@@ -22,14 +22,92 @@ const MAX_TRADES := 60
 const START_TRUST := 80
 const VALID_STATUSES := ["none", "active", "completed", "breached", "graduated"]
 
+const CLIENTS := [
+	{
+		"id": CLIENT_ID, "minRank": 1,
+		"capital": CAPITAL, "drawdown": MAX_DRAWDOWN_PCT, "position": MAX_POSITION_WEIGHT,
+		"cash": MIN_CASH_WEIGHT, "fee": BASE_FEE, "perfRate": PERF_FEE_RATE,
+		"target": TARGET_RETURN_PCT, "days": DURATION_DAYS, "xp": PASS_XP,
+		"titleKey": "mandate.activeTitle", "nameKey": "mandate.client.wang.name",
+		"pitchKey": "desk.inviteBrief", "styleKey": "mandate.client.wang.style",
+	},
+	{
+		"id": "sun_clinic", "minRank": 2,
+		"capital": 90000.0, "drawdown": 9.0, "position": 0.35,
+		"cash": 0.12, "fee": 620.0, "perfRate": 0.16,
+		"target": 2.0, "days": 10, "xp": 230,
+		"titleKey": "mandate.client.sun_clinic.title", "nameKey": "mandate.client.sun_clinic.name",
+		"pitchKey": "mandate.client.sun_clinic.pitch", "styleKey": "mandate.client.sun_clinic.style",
+	},
+	{
+		"id": ADVANCED_ID, "minRank": 2,
+		"capital": ADVANCED_CAPITAL, "drawdown": 7.0, "position": 0.35,
+		"cash": 0.15, "fee": 720.0, "perfRate": PERF_FEE_RATE,
+		"target": 1.5, "days": DURATION_DAYS, "xp": 260,
+		"titleKey": "mandate.auroraTitle", "nameKey": "mandate.client.aurora.name",
+		"pitchKey": "mandate.auroraOffer", "styleKey": "mandate.client.aurora.style",
+	},
+	{
+		"id": "zhao_tech", "minRank": 3,
+		"capital": 160000.0, "drawdown": 12.0, "position": 0.45,
+		"cash": 0.10, "fee": 950.0, "perfRate": 0.20,
+		"target": 3.5, "days": 12, "xp": 320,
+		"titleKey": "mandate.client.zhao_tech.title", "nameKey": "mandate.client.zhao_tech.name",
+		"pitchKey": "mandate.client.zhao_tech.pitch", "styleKey": "mandate.client.zhao_tech.style",
+	},
+	{
+		"id": "he_family", "minRank": 3,
+		"capital": 220000.0, "drawdown": 6.0, "position": 0.30,
+		"cash": 0.18, "fee": 1400.0, "perfRate": 0.15,
+		"target": 1.8, "days": 14, "xp": 360,
+		"titleKey": "mandate.client.he_family.title", "nameKey": "mandate.client.he_family.name",
+		"pitchKey": "mandate.client.he_family.pitch", "styleKey": "mandate.client.he_family.style",
+	},
+	{
+		"id": "fang_endow", "minRank": 4,
+		"capital": 300000.0, "drawdown": 7.0, "position": 0.30,
+		"cash": 0.15, "fee": 2000.0, "perfRate": 0.18,
+		"target": 2.2, "days": 16, "xp": 420,
+		"titleKey": "mandate.client.fang_endow.title", "nameKey": "mandate.client.fang_endow.name",
+		"pitchKey": "mandate.client.fang_endow.pitch", "styleKey": "mandate.client.fang_endow.style",
+	},
+]
+
+
+static func client_ids() -> Array[String]:
+	var ids: Array[String] = []
+	for c: Dictionary in CLIENTS:
+		ids.append(String(c["id"]))
+	return ids
+
+
+static func client_def(client_id: String) -> Dictionary:
+	for c: Dictionary in CLIENTS:
+		if String(c["id"]) == client_id:
+			return c
+	return CLIENTS[0]
+
+
+static func roster_for_rank(rank: int, completed_clients: Array = []) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for c: Dictionary in CLIENTS:
+		var cid := String(c["id"])
+		if cid == CLIENT_ID:
+			continue
+		if rank >= int(c["minRank"]) and not completed_clients.has(cid):
+			out.append(c)
+	return out
+
 
 static func terms(client_id: String) -> Dictionary:
-	if client_id == ADVANCED_ID:
-		return {"capital": ADVANCED_CAPITAL, "drawdown": 7.0, "position": 0.35,
-			"cash": 0.15, "fee": 720.0, "target": 1.5, "days": DURATION_DAYS, "xp": 260}
-	return {"capital": CAPITAL, "drawdown": MAX_DRAWDOWN_PCT, "position": MAX_POSITION_WEIGHT,
-		"cash": MIN_CASH_WEIGHT, "fee": BASE_FEE, "target": TARGET_RETURN_PCT,
-		"days": DURATION_DAYS, "xp": PASS_XP}
+	var c := client_def(client_id)
+	return {
+		"capital": float(c["capital"]), "drawdown": float(c["drawdown"]),
+		"position": float(c["position"]), "cash": float(c["cash"]),
+		"fee": float(c["fee"]), "perfRate": float(c.get("perfRate", PERF_FEE_RATE)),
+		"target": float(c["target"]), "days": int(c["days"]), "xp": int(c["xp"]),
+		"minRank": int(c["minRank"]),
+	}
 
 
 static func create_state() -> Dictionary:
@@ -56,6 +134,7 @@ static func create_state() -> Dictionary:
 		"metTarget": false,
 		"attempts": 0,
 		"completedCount": 0,
+		"completedClients": [],
 	}
 
 
@@ -68,8 +147,15 @@ static func is_valid(raw: Variant) -> bool:
 	var status: Variant = data.get("status", "none")
 	if not status is String or not status in VALID_STATUSES:
 		return false
-	if data.get("clientId", CLIENT_ID) not in [CLIENT_ID, ADVANCED_ID]:
+	if String(data.get("clientId", CLIENT_ID)) not in client_ids():
 		return false
+	if data.has("completedClients"):
+		var cc: Variant = data["completedClients"]
+		if not cc is Array:
+			return false
+		for entry: Variant in cc:
+			if not entry is String or not String(entry) in client_ids():
+				return false
 	for key in ["capital", "cash", "peakEquity", "maxDrawdownPct", "feesPaid",
 			"realizedPnl", "finalEquity", "returnPct", "payout"]:
 		if data.has(key):
@@ -159,6 +245,16 @@ static func normalize_state(raw: Variant, current_day: int = 0) -> Dictionary:
 			if item is Dictionary:
 				clean_trades.append(item.duplicate())
 	out["trades"] = clean_trades
+	var clean_completed: Array = []
+	var raw_cc: Variant = data.get("completedClients", [])
+	if raw_cc is Array:
+		for entry: Variant in raw_cc:
+			var cid := String(entry)
+			if cid in client_ids() and not clean_completed.has(cid):
+				clean_completed.append(cid)
+	if status == "completed" and not clean_completed.has(out["clientId"]):
+		clean_completed.append(out["clientId"])
+	out["completedClients"] = clean_completed
 	return out
 
 
@@ -423,7 +519,8 @@ static func apply_close(mandate: Dictionary, quotes: Dictionary, day: int) -> Di
 	if day >= int(mandate.get("endDay", day)):
 		_liquidate_to_cash(mandate, quotes)
 		var profit := maxf(0.0, nav - capital)
-		var perf_fee := SmaFormat.round_to(profit * PERF_FEE_RATE, 2)
+		var perf_rate := float(contract.get("perfRate", PERF_FEE_RATE))
+		var perf_fee := SmaFormat.round_to(profit * perf_rate, 2)
 		var payout := SmaFormat.round_to(float(contract["fee"]) + perf_fee, 2)
 		var met_target := ret_pct >= float(contract["target"])
 		var xp := int(contract["xp"]) + (60 if met_target else 0)
@@ -436,6 +533,11 @@ static func apply_close(mandate: Dictionary, quotes: Dictionary, day: int) -> Di
 		mandate["metTarget"] = met_target
 		mandate["trust"] = clampi(trust + (12 if met_target else 6), 50, 100)
 		mandate["completedCount"] = int(mandate.get("completedCount", 0)) + 1
+		var done_clients: Array = mandate.get("completedClients", [])
+		var cid := String(mandate.get("clientId", CLIENT_ID))
+		if not done_clients.has(cid):
+			done_clients.append(cid)
+		mandate["completedClients"] = done_clients
 		return {
 			"changed": true, "event": "completed", "equity": nav,
 			"returnPct": ret_pct, "maxDrawdownPct": max_dd,
@@ -456,7 +558,8 @@ static func close_for_fund(mandate: Dictionary, quotes: Dictionary, day: int) ->
 	var nav := equity(mandate, quotes)
 	var ret_pct := SmaFormat.round_to((nav / capital - 1.0) * 100.0, 2)
 	var profit := maxf(0.0, nav - capital)
-	var payout := SmaFormat.round_to(profit * PERF_FEE_RATE, 2)
+	var contract := terms(String(mandate["clientId"]))
+	var payout := SmaFormat.round_to(profit * float(contract.get("perfRate", PERF_FEE_RATE)), 2)
 	_liquidate_to_cash(mandate, quotes)
 	mandate["status"] = "graduated"
 	mandate["endedDay"] = day

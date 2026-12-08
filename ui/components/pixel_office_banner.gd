@@ -417,6 +417,9 @@ func _draw() -> void:
 	# 5. Desks, monitors, plants & animated 1px-outlined chibi staff
 	_draw_floor_actors(tier, win_x, w, floor_y, alert)
 
+	# 5b. Live market-mood atmosphere (golden celebration sparkles / crisis beacon)
+	_draw_mood_atmosphere(win_x, win_total_w, floor_y, alert)
+
 	# 6. Dynamic text overlays (Banner title, scrolling colored LED quotes, Mentor tip bubble)
 	_draw_text_and_mentor_overlay(tier, win_x, win_total_w, alert)
 
@@ -838,6 +841,75 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 	# Far-right plant
 	if w - right_reserve - 16 > center_x + 56:
 		_draw_sprite(w - right_reserve - 14, floor_y - 16, PLANT_SPRITE, plant_pal)
+
+	# Late-game Prestige Office Upgrades (WP-A sinks rendered visibly!)
+	if _has_prop("private_vault") and win_x > 96:
+		var vx := 90
+		var vy := 20
+		_px(vx, vy, 14, 12, INK)
+		_px(vx + 1, vy + 1, 12, 10, Color("#475569"))
+		_px(vx + 2, vy + 2, 10, 8, Color("#0f172a"))
+		_px(vx + 3, vy + 6, 8, 3, Color("#fbbf24"))
+		_px(vx + 4, vy + 4, 6, 2, Color("#fde047"))
+		_px(vx + 6, vy + 3, 2, 1, Color("#fef9c3"))
+
+	if _has_prop("macro_globe"):
+		var gx := center_x + 84
+		if gx + 12 < w - right_reserve - 18:
+			var gy := floor_y - 18
+			_px(gx + 3, floor_y - 4, 6, 4, INK)
+			_px(gx + 4, floor_y - 3, 4, 2, Color("#d97706"))
+			_px(gx + 1, gy, 10, 10, INK)
+			_px(gx + 2, gy + 1, 8, 8, Color("#0284c7"))
+			var shift := (_frame / 4) % 4
+			_px(gx + 2 + shift, gy + 2, 3, 3, Color("#4ade80"))
+			_px(gx + 6 - (shift % 3), gy + 5, 3, 2, Color("#22c55e"))
+			_px(gx + 3, gy + 2, 2, 1, Color("#bae6fd"))
+
+	if _has_prop("quant_cluster"):
+		var qx := w - right_reserve - 54
+		if qx > center_x + 98:
+			var qy := floor_y - 29
+			_px(qx, qy, 16, 29, INK)
+			_px(qx + 1, qy + 1, 14, 27, Color("#0f172a"))
+			_px(qx + 7, qy + 1, 2, 27, Color("#1e293b"))
+			for row_i in 6:
+				var ry2 := qy + 3 + row_i * 4
+				var pulse := ((_frame + row_i) % 3) == 0
+				_px(qx + 2, ry2, 4, 2, Color("#38bdf8") if pulse else Color("#0369a1"))
+				_px(qx + 10, ry2, 4, 2, Color("#22d3ee") if not pulse else Color("#0ea5e9"))
+
+
+func _draw_mood_atmosphere(win_x: int, win_total_w: int, floor_y: int, alert: bool) -> void:
+	# Skyline Penthouse golden art-deco cornice & chandeliers
+	if _has_prop("skyline_penthouse"):
+		_px(win_x + 1, 14, win_total_w - 2, 2, Color("#f59e0b"))
+		_px(win_x + 2, 14, win_total_w - 4, 1, Color("#fef08a"))
+		var step := maxi(44, int(win_total_w / 4))
+		var lx := win_x + 22
+		while lx + 8 < win_x + win_total_w - 140:
+			_px(lx + 2, 16, 2, 3, Color("#fbbf24"))
+			_px(lx, 19, 6, 2, Color("#fef08a"))
+			lx += step
+	if game == null or not game.started:
+		return
+	var idx_chg: float = float(game.market_index_change()) if game.has_method("market_index_change") else 0.0
+	var is_celebrate: bool = (int(game.get("celebrate_day")) == game.get_day() and game.get_day() > 0) or idx_chg >= 1.2
+	var is_panic: bool = alert or idx_chg <= -1.5
+	if is_panic:
+		var blink_on := (_frame % 6) < 3
+		var bx := win_x + 4
+		_px(bx, 15, 6, 4, INK)
+		_px(bx + 1, 16, 4, 2, Color("#ef4444") if blink_on else Color("#7f1d1d"))
+		if blink_on:
+			_px(win_x + 1, 15, win_total_w - 2, 1, Color(0.94, 0.27, 0.27, 0.45))
+	elif is_celebrate:
+		var confetti_cols := [Color("#fde047"), Color("#4ade80"), Color("#38bdf8"), Color("#fb923c")]
+		var span := maxi(24, win_total_w - 148)
+		for ci in 10:
+			var cx := win_x + 6 + ((ci * 37 + _frame * 2) % span)
+			var cy := 16 + ((ci * 13 + _frame) % maxi(8, floor_y - 22))
+			_px(cx, cy, 2, 1, confetti_cols[ci % confetti_cols.size()])
 
 
 func _mentor_tip_info(alert: bool) -> Dictionary:

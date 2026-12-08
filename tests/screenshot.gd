@@ -1439,6 +1439,8 @@ func _verify_release(phone_only: bool) -> void:
 		get_window().content_scale_factor = 0.78
 		await _settle(6)
 		main._toast_panel.hide()
+		if main._headline_banner != null:
+			main._headline_banner.dismiss()
 		await _shot("dashboard", viewport)
 		get_window().content_scale_factor = scale_before
 		Game.accept_opening_mandate()
@@ -1486,14 +1488,46 @@ func _verify_release(phone_only: bool) -> void:
 		main.navigate(screen_id)
 		await _settle(5)
 		main._toast_panel.hide()
+		if main._headline_banner != null:
+			main._headline_banner.dismiss()
 		await _shot("fund_hall" if screen_id == "fund" else screen_id, viewport)
 	main.navigate("dashboard")
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
 	var poster: SmaReportPoster = main.open_poster()
 	await _settle(7)
 	await poster.capture_to_png(out_dir.path_join("diploma_poster.png"))
 	poster._close()
-	Game.set_theme("light")
+	# Extra Option A visual showcase shots (not overwriting unrelated shots)
+	Game.office["owned"] = ["espresso_bar", "lucky_cat", "research_board", "bloomberg_rig",
+		"world_clocks", "server_rack", "vip_lounge", "bull_statue",
+		"macro_globe", "private_vault", "quant_cluster", "skyline_penthouse"]
+	Game.celebrate_day = Game.get_day()
+	Game.push_headline("headline.kicker.flash", "headline.rivalMargin.title",
+		"headline.rivalMargin.body", "crisis", "-24.5%", "dashboard", {"ret": "-24.5%"})
 	await _settle(5)
+	main._toast_panel.hide()
+	await _shot("headline_extra", viewport)
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	Game.fund = SmaFund.create_state()
+	Game.career["rank"] = 4
+	Game.mandate = SmaMandate.create_state()
+	Game.mandate["status"] = "completed"
+	Game.mandate["completedClients"] = ["wang"]
+	main.navigate("fund")
+	await _settle(5)
+	main._toast_panel.hide()
+	await _shot("mandate_roster", viewport)
+	Game.set_theme("light")
+	main.navigate("dashboard")
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	Game.create_fund({"name": "远望多元策略基金"})
+	_dismiss_story()
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	await _settle(5)
+	main._toast_panel.hide()
 	await _shot("kairosoft_light", viewport)
 	Game.set_theme("pixel")
 	Game.start_daily_sprint("2026-12-08")
