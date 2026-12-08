@@ -1,0 +1,104 @@
+{
+  "id": "lin_lan_partner_talk",
+  "title": {
+    "zh_CN": "林岚支线：合伙人天台夜谈",
+    "en": "Lin Lan Side Story: Rooftop Partner Talk"
+  },
+  "start": "intro",
+  "nodes": {
+    "intro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
+      },
+      "text": {
+        "zh_CN": "从这里能看见整条金融街的夜景。还记得你第一天坐进见习工位、对着 APLA 的盘口犹豫该买多少股的时候吗？",
+        "en": "You can see the whole financial district skyline from up here. Remember your first morning at the trainee terminal, weighing how many shares of APLA to buy?"
+      },
+      "next": "vision"
+    },
+    "vision": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
+      },
+      "text": {
+        "zh_CN": "如今你已经能独当一面地管理委托专户、组建团队、直面同业竞争了。作为合伙人，你希望十年后大家提到「远望交易室」时，首先想起什么？",
+        "en": "Now you're running client mandates, leading specialists, and competing head-to-head against peer funds. As a partner, what do you want Farview remembered for ten years from now?"
+      },
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": {
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
+      },
+      "text": {
+        "zh_CN": "确立远望的长期愿景：",
+        "en": "Define Farview's long-term vision:"
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "成为穿越牛熊、年年登上金牛颁奖台的旗舰资管传奇。",
+            "en": "Become an all-weather flagship institution dominating the annual awards podium."
+          },
+          "next": "flagship_reply",
+          "effects": [
+            {"set_flag": "bond_linlan_path", "value": "flagship_titan"}
+          ]
+        },
+        {
+          "text": {
+            "zh_CN": "做一家规模克制、口碑如铁、客户敢托付一辈子的精品受托人。",
+            "en": "Stay a disciplined, high-trust boutique steward worthy of lifelong client capital."
+          },
+          "next": "boutique_reply",
+          "effects": [
+            {"set_flag": "bond_linlan_path", "value": "boutique_steward"}
+          ]
+        }
+      ]
+    },
+    "flagship_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
+      },
+      "text": {
+        "zh_CN": "很有魄力。那就去把天际云端大厅建起来，用一座座赛季奖杯和真实净值曲线说话——我会把机构人脉向你全面开放。",
+        "en": "Ambitious—I like it. Build that skyline floor and let seasonal trophies and clean net returns speak. I'll open my institutional allocator network to you."
+      },
+      "next": "outro"
+    },
+    "boutique_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
+      },
+      "text": {
+        "zh_CN": "华尔街最不缺膨胀的巨人，最稀缺的是懂得主动封盘、把受托责任放在管理费之前的掌门人。你已经真正毕业了。",
+        "en": "Wall Street overflows with bloated giants; what's rare is a manager willing to protect capacity and put fiduciary duty ahead of fee volume. You've truly graduated."
+      },
+      "next": "outro"
+    },
+    "outro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
+      },
+      "text": {
+        "zh_CN": "明天九点半开盘钟声还会照常响起。继续往前走吧，远望的合伙人。",
+        "en": "The 9:30 bell still rings tomorrow morning. Lead the floor well, partner."
+      },
+      "next": "end"
+    },
+    "end": {"type": "end"}
+  }
+}

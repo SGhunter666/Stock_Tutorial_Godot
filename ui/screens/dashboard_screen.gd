@@ -742,9 +742,15 @@ func _render_theme_wave() -> Control:
 	var cold_names: PackedStringArray = []
 	for s in wave.get("cold", []):
 		cold_names.append(SmaKit.sector_label(String(s)))
-	var tags := SmaKit.flow(10)
-	tags.add_child(SmaKit.label("▲ " + I18n.t("theme.wave.hot", {"sectors": " · ".join(hot_names)}), 11, SmaUiTheme.POSITIVE))
-	tags.add_child(SmaKit.label("▼ " + I18n.t("theme.wave.cold", {"sectors": " · ".join(cold_names)}), 11, SmaUiTheme.NEGATIVE))
+	var hot_lbl := SmaKit.label("▲ " + I18n.t("theme.wave.hot", {"sectors": " · ".join(hot_names)}), 11, SmaUiTheme.POSITIVE)
+	var cold_lbl := SmaKit.label("▼ " + I18n.t("theme.wave.cold", {"sectors": " · ".join(cold_names)}), 11, SmaUiTheme.NEGATIVE)
+	var tags: Container = SmaKit.vbox(2) if _mobile_layout else SmaKit.flow(10)
+	if _mobile_layout:
+		for tag_lbl: Label in [hot_lbl, cold_lbl]:
+			tag_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tags.add_child(hot_lbl)
+	tags.add_child(cold_lbl)
 	box.add_child(tags)
 	return card
 

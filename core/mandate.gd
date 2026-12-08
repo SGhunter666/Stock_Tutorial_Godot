@@ -74,10 +74,64 @@ const CLIENTS := [
 ]
 
 
+const RARE_TENDERS := [
+	{
+		"id": "tender_tech_wave", "minRank": 2, "rare": true,
+		"capital": 140000.0, "drawdown": 10.0, "position": 0.40,
+		"cash": 0.10, "fee": 1150.0, "perfRate": 0.22,
+		"target": 3.0, "days": 10, "xp": 340,
+		"ruleType": "sector_only", "ruleSectors": ["technology", "communication"],
+		"ruleKey": "mandate.rule.tender_tech_wave",
+		"titleKey": "mandate.tender.tender_tech_wave.title",
+		"nameKey": "mandate.tender.tender_tech_wave.name",
+		"pitchKey": "mandate.tender.tender_tech_wave.pitch",
+		"styleKey": "mandate.tender.tender_tech_wave.style",
+	},
+	{
+		"id": "tender_dividend_shield", "minRank": 2, "rare": true,
+		"capital": 180000.0, "drawdown": 5.0, "position": 0.30,
+		"cash": 0.15, "fee": 1450.0, "perfRate": 0.18,
+		"target": 1.5, "days": 12, "xp": 380,
+		"ruleType": "min_div", "ruleMinDiv": 0.015,
+		"ruleKey": "mandate.rule.tender_dividend_shield",
+		"titleKey": "mandate.tender.tender_dividend_shield.title",
+		"nameKey": "mandate.tender.tender_dividend_shield.name",
+		"pitchKey": "mandate.tender.tender_dividend_shield.pitch",
+		"styleKey": "mandate.tender.tender_dividend_shield.style",
+	},
+	{
+		"id": "tender_defensive_ex_tech", "minRank": 3, "rare": true,
+		"capital": 240000.0, "drawdown": 6.0, "position": 0.30,
+		"cash": 0.18, "fee": 1850.0, "perfRate": 0.20,
+		"target": 1.8, "days": 14, "xp": 430,
+		"ruleType": "sector_exclude", "ruleSectors": ["technology"],
+		"ruleKey": "mandate.rule.tender_defensive_ex_tech",
+		"titleKey": "mandate.tender.tender_defensive_ex_tech.title",
+		"nameKey": "mandate.tender.tender_defensive_ex_tech.name",
+		"pitchKey": "mandate.tender.tender_defensive_ex_tech.pitch",
+		"styleKey": "mandate.tender.tender_defensive_ex_tech.style",
+	},
+	{
+		"id": "tender_healthcare_alpha", "minRank": 3, "rare": true,
+		"capital": 200000.0, "drawdown": 9.0, "position": 0.35,
+		"cash": 0.12, "fee": 1600.0, "perfRate": 0.24,
+		"target": 2.5, "days": 12, "xp": 410,
+		"ruleType": "sector_only", "ruleSectors": ["healthcare", "consumer"],
+		"ruleKey": "mandate.rule.tender_healthcare_alpha",
+		"titleKey": "mandate.tender.tender_healthcare_alpha.title",
+		"nameKey": "mandate.tender.tender_healthcare_alpha.name",
+		"pitchKey": "mandate.tender.tender_healthcare_alpha.pitch",
+		"styleKey": "mandate.tender.tender_healthcare_alpha.style",
+	},
+]
+
+
 static func client_ids() -> Array[String]:
 	var ids: Array[String] = []
 	for c: Dictionary in CLIENTS:
 		ids.append(String(c["id"]))
+	for t: Dictionary in RARE_TENDERS:
+		ids.append(String(t["id"]))
 	return ids
 
 
@@ -85,7 +139,64 @@ static func client_def(client_id: String) -> Dictionary:
 	for c: Dictionary in CLIENTS:
 		if String(c["id"]) == client_id:
 			return c
+	for t: Dictionary in RARE_TENDERS:
+		if String(t["id"]) == client_id:
+			return t
 	return CLIENTS[0]
+
+
+static func is_rare_tender(client_id: String) -> bool:
+	for t: Dictionary in RARE_TENDERS:
+		if String(t["id"]) == client_id:
+			return true
+	return false
+
+
+static func active_tenders(day: int, seed_str: String, rank: int,
+		completed_clients: Array = []) -> Array[Dictionary]:
+	var cycle := SmaMarketThemes.cycle_index(day)
+	var pool: Array = []
+	for t: Dictionary in RARE_TENDERS:
+		if rank >= int(t["minRank"]) and not completed_clients.has(String(t["id"])):
+			pool.append(t)
+	if pool.size() <= 2:
+		var small: Array[Dictionary] = []
+		for p in pool:
+			small.append(p)
+		return small
+	var indices: Array = []
+	for i in pool.size():
+		indices.append(i)
+	var shuffled := SmaRng.new("%s|rare-tenders|%d" % [seed_str, cycle]).shuffled(indices)
+	var picked: Array[Dictionary] = []
+	for k in mini(2, shuffled.size()):
+		picked.append(pool[int(shuffled[k])])
+	return picked
+
+
+static func rule_check(client_id: String, company_meta: Dictionary) -> Dictionary:
+	if company_meta.is_empty():
+		return {"ok": true}
+	var spec := client_def(client_id)
+	var rtype := String(spec.get("ruleType", ""))
+	if rtype == "":
+		return {"ok": true}
+	var sector := String(company_meta.get("sector", ""))
+	match rtype:
+		"sector_only":
+			var allowed: Array = spec.get("ruleSectors", [])
+			if not allowed.has(sector):
+				return {"ok": false, "error": "mandate.errorRuleSectorOnly"}
+		"sector_exclude":
+			var banned: Array = spec.get("ruleSectors", [])
+			if banned.has(sector):
+				return {"ok": false, "error": "mandate.errorRuleSectorExclude"}
+		"min_div":
+			var min_div := float(spec.get("ruleMinDiv", 0.015))
+			var div_val := float(company_meta.get("div", 0.0))
+			if div_val + 0.00001 < min_div:
+				return {"ok": false, "error": "mandate.errorRuleMinDiv"}
+	return {"ok": true}
 
 
 static func roster_for_rank(rank: int, completed_clients: Array = []) -> Array[Dictionary]:
@@ -396,10 +507,14 @@ static func metrics(mandate: Dictionary, quotes: Dictionary, day: int) -> Dictio
 
 
 static func buy(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: int,
-		day: int, execution_improvement_pct: float = 0.0) -> Dictionary:
+		day: int, execution_improvement_pct: float = 0.0,
+		company_meta: Dictionary = {}) -> Dictionary:
 	if String(mandate.get("status", "none")) != "active":
 		return {"ok": false, "error": "mandate.errorNotActive"}
 	var symbol := ticker.to_upper()
+	var rule_res := rule_check(String(mandate.get("clientId", CLIENT_ID)), company_meta)
+	if not bool(rule_res.get("ok", true)):
+		return rule_res
 	var quote: Dictionary = quotes.get(symbol, {})
 	if quote.is_empty():
 		return {"ok": false, "error": "error.unknownTicker"}

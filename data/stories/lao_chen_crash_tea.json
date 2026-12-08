@@ -1,0 +1,104 @@
+{
+  "id": "lao_chen_crash_tea",
+  "title": {
+    "zh_CN": "老陈支线：熊市茶室抄底课",
+    "en": "Lao Chen Side Story: Tea & Bear-Market Discipline"
+  },
+  "start": "intro",
+  "nodes": {
+    "intro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "老陈 · 高股息价值派",
+        "en": "Lao Chen · Dividend Value Veteran"
+      },
+      "text": {
+        "zh_CN": "坐，先喝口热普洱。年轻人总爱在屏幕一片红的时候盯着 1 分钟 K 线心跳加速——其实好公司的自由现金流，可不会因为一小时的恐慌就蒸发。",
+        "en": "Sit down and pour a cup of hot pu-erh. Younger traders love staring at 1-minute candles while the tape bleeds—yet a sturdy firm's free cash flow doesn't vanish in one panicked hour."
+      },
+      "next": "lesson"
+    },
+    "lesson": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "老陈 · 高股息价值派",
+        "en": "Lao Chen · Dividend Value Veteran"
+      },
+      "text": {
+        "zh_CN": "不过价值投资最怕的也不是跌，而是掉进「看起来便宜、实则基本面塌方」的价值陷阱。假设一只高股息蓝筹连续回调 15%，你怎么下第一手？",
+        "en": "Still, the real threat in value investing isn't volatility—it's value traps that look cheap while cash flows erode. If a high-dividend blue chip drops 15%, what's your first move?"
+      },
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": {
+        "zh_CN": "老陈 · 高股息价值派",
+        "en": "Lao Chen · Dividend Value Veteran"
+      },
+      "text": {
+        "zh_CN": "回答老陈的逆向建仓原则：",
+        "en": "Your contrarian entry rule:"
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "先核查季报营收与股息覆盖率，确认护城河未损再分三批慢买。",
+            "en": "Verify quarterly revenue and payout coverage first, then scale in across three tranches."
+          },
+          "next": "tranche_reply",
+          "effects": [
+            {"set_flag": "bond_laochen_path", "value": "tranche_coverage"}
+          ]
+        },
+        {
+          "text": {
+            "zh_CN": "留足现金缓冲，等恐慌抛压缩量企稳后再以安全边际介入。",
+            "en": "Protect cash reserves first and wait for forced liquidation volume to dry up."
+          },
+          "next": "cash_reply",
+          "effects": [
+            {"set_flag": "bond_laochen_path", "value": "margin_of_safety"}
+          ]
+        }
+      ]
+    },
+    "tranche_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "老陈 · 高股息价值派",
+        "en": "Lao Chen · Dividend Value Veteran"
+      },
+      "text": {
+        "zh_CN": "分三批、先看覆盖率——稳当。王先生这类保守客户把养老金交给你，图的正是这份不慌不忙。",
+        "en": "Three tranches after verifying coverage—solid. Retirees like Mr. Wang entrust their savings to you for that exact steadiness."
+      },
+      "next": "outro"
+    },
+    "cash_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "老陈 · 高股息价值派",
+        "en": "Lao Chen · Dividend Value Veteran"
+      },
+      "text": {
+        "zh_CN": "哈哈，现金就是熊市里最值钱的看涨期权。不急着接第一把飞刀的人，往往能买到最舒服的筹码。",
+        "en": "Haha, cash is the finest call option in a bear market. Those who skip the first falling knife almost always get the cleanest fill."
+      },
+      "next": "outro"
+    },
+    "outro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "老陈 · 高股息价值派",
+        "en": "Lao Chen · Dividend Value Veteran"
+      },
+      "text": {
+        "zh_CN": "茶壶随时温着。等你管起机构大盘子，记得替客户守好那碗安稳饭。",
+        "en": "The kettle stays warm. When you're running institutional capital, remember to guard your clients' peace of mind."
+      },
+      "next": "end"
+    },
+    "end": {"type": "end"}
+  }
+}

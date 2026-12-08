@@ -89,7 +89,7 @@ func run() -> void:
 	describe("story-load")
 	var host := FakeHost.new()
 	var service := _make_service(host)
-	eq(service.stories.size(), 22, "twenty-two stories registered")
+	eq(service.stories.size(), 27, "twenty-seven stories registered")
 	eq(service.triggers.size(), 44, "forty-four trigger definitions registered")
 	eq(service.characters.size(), 7, "seven character portraits registered")
 	check(service.speaker_lookup.has("Lin Lan"), "english character alias registered")
@@ -199,7 +199,7 @@ func run() -> void:
 	service5.from_dict(saved)
 	eq(String(service5.flags.get("path", "")), "value", "flags survive restore")
 	check(bool(service5.seen.get("opening", false)), "seen stories survive restore")
-	eq(service5.stories.size(), 22, "stories are re-registered on load")
+	eq(service5.stories.size(), 27, "stories are re-registered on load")
 
 	describe("story-new-conditions")
 	var host8 := FakeHost.new()

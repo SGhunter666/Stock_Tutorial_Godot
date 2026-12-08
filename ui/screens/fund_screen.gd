@@ -61,7 +61,7 @@ func _refresh_page(_reason: String) -> void:
 		return
 	_render_header()
 	if not game.is_fund_active():
-		if not game.available_client_mandates().is_empty():
+		if not game.available_client_mandates().is_empty() or not game.available_rare_tenders().is_empty():
 			_render_advanced_offer()
 		if game.get_career_rank() in [3, 4] or not game.office_staff().is_empty():
 			_render_studio()
@@ -108,6 +108,7 @@ func _refresh_page(_reason: String) -> void:
 		"clients":
 			_render_clients()
 			_render_team()
+			_render_staff_skills()
 			_render_operations()
 		"risk":
 			_render_risk_model()
@@ -115,6 +116,7 @@ func _refresh_page(_reason: String) -> void:
 			_render_leaderboard()
 			_render_insights()
 		_:
+			_render_staff_skills()
 			_render_trading()
 			_render_events()
 	_body.add_child(SmaKit.muted(I18n.t("fund.note"), 10))
@@ -123,6 +125,74 @@ func _refresh_page(_reason: String) -> void:
 
 func _render_advanced_offer() -> void:
 	var roster: Array[Dictionary] = game.available_client_mandates()
+	var tenders: Array[Dictionary] = game.available_rare_tenders()
+	if roster.is_empty() and tenders.is_empty():
+		return
+	var blocked: bool = game.is_story_paused() or game.is_fast_forwarding() or game.is_career_suspended()
+	if not tenders.is_empty():
+		var tcard := PanelContainer.new()
+		tcard.name = "RareTenderRoster"
+		tcard.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 12, false))
+		var tbox := SmaKit.vbox(8)
+		tcard.add_child(tbox)
+		var wave: Dictionary = game.active_market_theme()
+		var thead: BoxContainer = SmaKit.vbox(2) if _mobile_layout else SmaKit.hbox(8)
+		var tttl := SmaKit.label(I18n.t("mandate.tenderRosterTitle"), 15, SmaUiTheme.GOLD)
+		tttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		thead.add_child(tttl)
+		thead.add_child(SmaKit.label(I18n.t("mandate.tenderWaveLeft", {
+			"days": int(wave.get("daysLeft", SmaMarketThemes.DURATION)),
+		}), 11, SmaUiTheme.WARNING))
+		tbox.add_child(thead)
+		var tsub := SmaKit.muted(I18n.t("mandate.tenderRosterSubtitle"), 11)
+		tsub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		tbox.add_child(tsub)
+		var tgrid := GridContainer.new()
+		tgrid.columns = 1 if _mobile_layout else 2
+		tgrid.add_theme_constant_override("h_separation", 10)
+		tgrid.add_theme_constant_override("v_separation", 8)
+		tgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for spec: Dictionary in tenders:
+			var tid := String(spec["id"])
+			var item := PanelContainer.new()
+			item.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			item.add_theme_stylebox_override("panel",
+				SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.GOLD, 10, false))
+			var ib := SmaKit.vbox(5)
+			item.add_child(ib)
+			var top := SmaKit.flow(6)
+			top.add_child(SmaKit.badge(I18n.t("mandate.tenderBadge"), SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD))
+			top.add_child(SmaKit.label(I18n.t(String(spec["nameKey"])), 13, SmaUiTheme.GOLD))
+			ib.add_child(top)
+			var rule_line := SmaKit.label("★ " + I18n.t(String(spec["ruleKey"])), 11, SmaUiTheme.WARNING)
+			rule_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ib.add_child(rule_line)
+			var pitch := SmaKit.muted(I18n.t(String(spec["pitchKey"])), 11)
+			pitch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ib.add_child(pitch)
+			var terms_lbl := SmaKit.label(I18n.t("mandate.rosterTerms", {
+				"amount": SmaFormat.compact(float(spec["capital"])),
+				"days": int(spec["days"]),
+				"dd": SmaFormat.pct_plain(float(spec["drawdown"]), 0),
+				"fee": SmaFormat.money(float(spec["fee"])),
+				"perf": SmaFormat.pct_plain(float(spec["perfRate"]) * 100.0, 0),
+			}), 11, SmaUiTheme.POSITIVE)
+			terms_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			ib.add_child(terms_lbl)
+			var btn := SmaKit.button(I18n.t("mandate.acceptTenderBtn", {
+				"amount": SmaFormat.compact(float(spec["capital"])),
+			}), func():
+				var res: Dictionary = game.accept_client_mandate(tid)
+				if bool(res.get("ok", false)):
+					refresh("mandate"), true)
+			btn.name = "MandateSign_" + tid
+			btn.disabled = blocked
+			ib.add_child(btn)
+			tgrid.add_child(item)
+		tbox.add_child(tgrid)
+		_body.add_child(tcard)
 	if roster.is_empty():
 		return
 	var card := SmaKit.card(12)
@@ -133,7 +203,10 @@ func _render_advanced_offer() -> void:
 	head.add_child(SmaKit.title(I18n.t("mandate.rosterTitle"), 16))
 	if not _mobile_layout:
 		head.add_child(SmaKit.hspacer())
-	var done_count: int = game.completed_mandate_clients().size()
+	var done_count := 0
+	for cid_done: String in game.completed_mandate_clients():
+		if not SmaMandate.is_rare_tender(cid_done):
+			done_count += 1
 	head.add_child(SmaKit.label(I18n.t("mandate.rosterProgress", {
 		"done": done_count, "total": SmaMandate.CLIENTS.size(),
 	}), 11, SmaUiTheme.GOLD))
@@ -149,7 +222,6 @@ func _render_advanced_offer() -> void:
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 8)
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var blocked: bool = game.is_story_paused() or game.is_fast_forwarding() or game.is_career_suspended()
 	for spec: Dictionary in roster:
 		var cid := String(spec["id"])
 		var item := PanelContainer.new()
@@ -247,6 +319,148 @@ func _render_studio() -> void:
 			warning.add_theme_color_override("font_color", SmaUiTheme.WARNING)
 		box.add_child(warning)
 	_body.add_child(card)
+	if not staff.is_empty():
+		_render_staff_skills()
+
+
+func _render_staff_skills() -> void:
+	var staff: Array = game.office_staff()
+	if staff.is_empty():
+		return
+	var ready_list: Array[String] = game.ready_staff_skills()
+	var card := PanelContainer.new()
+	card.name = "StaffSkillDeck"
+	var border := SmaUiTheme.GOLD if not ready_list.is_empty() else SmaUiTheme.BORDER
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 12, false))
+	var box := SmaKit.vbox(8)
+	card.add_child(box)
+	var head := SmaKit.flow(8)
+	head.add_child(SmaKit.label(I18n.t("staff.skill.deckTitle"), 14, SmaUiTheme.GOLD if not ready_list.is_empty() else SmaUiTheme.TEXT))
+	head.add_child(SmaKit.badge(I18n.t("staff.skill.readyCount", {
+		"ready": ready_list.size(), "total": staff.size(),
+	}), SmaUiTheme.PANEL, SmaUiTheme.POSITIVE if not ready_list.is_empty() else SmaUiTheme.MUTED))
+	if SmaStaffSkills.twap_active(game.fund, game.get_day()):
+		head.add_child(SmaKit.badge(I18n.t("staff.skill.twapBadge"), SmaUiTheme.PANEL, SmaUiTheme.GOLD))
+	box.add_child(head)
+
+	var grid := GridContainer.new()
+	grid.columns = 1 if _mobile_layout else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var busy: bool = game.is_story_paused() or game.is_fast_forwarding()
+	for member in staff:
+		if typeof(member) != TYPE_DICTIONARY:
+			continue
+		var rid := String((member as Dictionary).get("role", (member as Dictionary).get("id", "")))
+		var spec := SmaStaffSkills.skill_def(rid)
+		if spec.is_empty():
+			continue
+		var rem: int = game.staff_skill_cooldown(rid)
+		var ready := rem == 0
+		var col := Color(String(spec["colorHex"]))
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, col if ready else SmaUiTheme.BORDER, 9, false))
+		var cb := SmaKit.vbox(4)
+		cell.add_child(cb)
+		var top := SmaKit.flow(6)
+		top.add_child(SmaKit.badge("[%s] %s" % [
+			String(spec["bubble"]), I18n.t("fund.role.%s.name" % rid),
+		], SmaUiTheme.PANEL_ALT, col))
+		top.add_child(SmaKit.label(I18n.t("staff.skill.%s.title" % rid), 12,
+			SmaUiTheme.TEXT if ready else SmaUiTheme.MUTED))
+		cb.add_child(top)
+		var desc := SmaKit.muted(I18n.t("staff.skill.%s.desc" % rid, {
+			"cd": int(spec["cooldown"]),
+		}), 10)
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.add_child(desc)
+		var act_row := SmaKit.flow(6)
+		var btn_label := I18n.t("staff.skill.castBtn") if ready else I18n.t("staff.skill.cdBtn", {"days": rem})
+		var cast_btn := SmaKit.button(btn_label, func():
+			var res: Dictionary = game.activate_staff_skill(rid)
+			if bool(res.get("ok", false)):
+				refresh("staff_skill"), ready)
+		cast_btn.name = "StaffSkillBtn_" + rid
+		cast_btn.disabled = (not ready) or busy
+		act_row.add_child(cast_btn)
+		var intel: Dictionary = game.staff_skill_intel(rid)
+		if not intel.is_empty():
+			var tk := String(intel.get("ticker", intel.get("momentumTicker", "")))
+			if tk != "" and tk != "--":
+				var go_btn := SmaKit.button(I18n.t("staff.skill.openTicker", {"ticker": tk}), func():
+					var main := get_tree().get_first_node_in_group("main") as SmaMain
+					if main != null:
+						main.open_ticker(tk))
+				act_row.add_child(go_btn)
+		cb.add_child(act_row)
+		if not intel.is_empty():
+			var txt := _format_staff_intel(rid, intel)
+			if txt != "":
+				var ilbl := SmaKit.label(txt, 10, col)
+				ilbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				cb.add_child(ilbl)
+		grid.add_child(cell)
+	box.add_child(grid)
+	_body.add_child(card)
+
+
+func _format_staff_intel(rid: String, intel: Dictionary) -> String:
+	var day_num := int(intel.get("day", 0)) + 1
+	match rid:
+		"research":
+			return I18n.t("staff.skill.research.result", {
+				"day": day_num, "ticker": String(intel.get("ticker", "APLA")),
+				"sector": SmaKit.sector_label(String(intel.get("sector", "technology"))),
+				"price": SmaFormat.money(float(intel.get("last", 0.0))),
+				"chg": SmaFormat.pct(float(intel.get("changePct", 0.0)), 2),
+			})
+		"quant":
+			return I18n.t("staff.skill.quant.result", {
+				"day": day_num,
+				"mom": String(intel.get("momentumTicker", "APLA")),
+				"momPct": SmaFormat.pct(float(intel.get("momentumPct", 0.0)), 2),
+				"rev": String(intel.get("reversionTicker", "MSFY")),
+				"revPct": SmaFormat.pct(float(intel.get("reversionPct", 0.0)), 2),
+				"rebate": SmaFormat.money(float(intel.get("rebate", 0.0))),
+			})
+		"risk":
+			return I18n.t("staff.skill.risk.result", {
+				"day": day_num,
+				"ticker": String(intel.get("topTicker", "--")),
+				"weight": SmaFormat.pct_plain(float(intel.get("topWeightPct", 0.0)), 1),
+				"trust": "%+.0f" % float(intel.get("trustDelta", 0.0)),
+			})
+		"trader":
+			return I18n.t("staff.skill.trader.result", {
+				"day": day_num,
+				"until": int(intel.get("untilDay", day_num)) + 1,
+				"rebate": SmaFormat.money(float(intel.get("rebate", 0.0))),
+			})
+		"macro":
+			var hot_names: PackedStringArray = []
+			for s in intel.get("nextHot", []):
+				hot_names.append(SmaKit.sector_label(String(s)))
+			return I18n.t("staff.skill.macro.result", {
+				"day": day_num,
+				"wave": I18n.t(String(intel.get("nextTitleKey", ""))),
+				"days": int(intel.get("daysUntil", 1)),
+				"hot": " / ".join(hot_names),
+			})
+		"operations":
+			return I18n.t("staff.skill.operations.result", {
+				"day": day_num,
+				"rebate": SmaFormat.money(float(intel.get("rebate", 0.0))),
+			})
+		"compliance":
+			return I18n.t("staff.skill.compliance.result", {
+				"day": day_num,
+				"trust": "%+.0f" % float(intel.get("trustDelta", 0.0)),
+			})
+	return ""
 
 
 func _restore_scroll(pos: int) -> void:

@@ -128,13 +128,20 @@ static func _build_active(game_ref: Variant, mobile: bool, show_advance: bool,
 	card.add_child(box)
 
 	var head: BoxContainer = SmaKit.vbox(2) if mobile else SmaKit.hbox(8)
-	var cdef := SmaMandate.client_def(String(game_ref.mandate.get("clientId", SmaMandate.CLIENT_ID)))
+	var cid := String(game_ref.mandate.get("clientId", SmaMandate.CLIENT_ID))
+	var cdef := SmaMandate.client_def(cid)
 	head.add_child(_wrapped(I18n.t(String(cdef["titleKey"])), 16, SmaUiTheme.GOLD))
 	head.add_child(SmaKit.label(I18n.t("mandate.daysLeft", {
 		"left": int(m["daysLeft"]),
 		"total": int(m["durationDays"]),
 	}), 11, SmaUiTheme.INFO))
 	box.add_child(head)
+	if SmaMandate.is_rare_tender(cid):
+		var rule_lbl := _wrapped(I18n.t("mandate.activeRuleBanner", {
+			"rule": I18n.t(String(cdef.get("ruleKey", ""))),
+		}), 11, SmaUiTheme.GOLD)
+		rule_lbl.name = "MandateRuleBanner"
+		box.add_child(rule_lbl)
 
 	var kpis := GridContainer.new()
 	kpis.columns = 2 if mobile else 4

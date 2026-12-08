@@ -860,6 +860,7 @@ func _ready() -> void:
 	await _shot("fund_optimizer")
 	fund_scroll.scroll_vertical = 0
 	main._screens["fund"]._active_tab = "overview"
+	main._screens["fund"]._scroll.scroll_vertical = 0
 	main._screens["fund"].refresh("tab")
 
 	main.navigate("quant")
@@ -1505,7 +1506,10 @@ func _verify_release(phone_only: bool) -> void:
 		"world_clocks", "server_rack", "vip_lounge", "bull_statue",
 		"macro_globe", "private_vault", "quant_cluster", "skyline_penthouse"]
 	Game._sync_office_financial_perks()
-	Game.fund["companyCash"] = 12000.0
+	Game.fund["companyCash"] = 25000.0
+	for rid_shot: String in ["research", "quant", "macro", "risk"]:
+		Game.fund_hire(rid_shot)
+	Game.activate_staff_skill("macro")
 	SmaEndgame.evaluate_season_award(Game.fund, Game.wallet,
 		{"nav": 1240000.0, "totalReturn": 16.5, "drawdown": 3.2}, Game.fund_leaderboard(),
 		int(Game.fund.get("createdDay", 0)) + SmaEndgame.AWARD_INTERVAL)
@@ -1516,6 +1520,29 @@ func _verify_release(phone_only: bool) -> void:
 	if main._headline_banner != null:
 		main._headline_banner.dismiss()
 	await _shot("fund_boardroom", viewport)
+	Game.fund["boardroom"] = SmaFundEvents.create_state()
+	main._screens["fund"]._active_tab = "clients"
+	main._screens["fund"].refresh("tab")
+	await _settle(5)
+	var sd: Control = main._screens["fund"].find_child("StaffSkillDeck", true, false) as Control
+	if sd != null:
+		main._screens["fund"]._scroll.ensure_control_visible(sd)
+		await _settle(3)
+	await _shot("fund_skills", viewport)
+	main._screens["fund"]._active_tab = "overview"
+	main._screens["fund"]._scroll.scroll_vertical = 0
+	SmaDeskBonds.add_affinity(Game.career["bonds"], "lin_lan", 62)
+	SmaDeskBonds.add_affinity(Game.career["bonds"], "gu_yan", 34)
+	SmaDeskBonds.add_affinity(Game.career["bonds"], "chen_xi", 58)
+	SmaDeskBonds.mark_story_completed(Game.career["bonds"], "chen_factor_lab")
+	SmaDeskBonds.add_affinity(Game.career["bonds"], "lao_chen", 24)
+	SmaDeskBonds.add_affinity(Game.career["bonds"], "su_he", 48)
+	main.navigate("story")
+	await _settle(5)
+	main._toast_panel.hide()
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	await _shot("desk_bonds", viewport)
 	Game.career["rank"] = 6
 	SmaEndgame.record_run(Game.legacy, {
 		"playerName": Game.display_player_name(), "careerRank": 5, "fundActive": true,

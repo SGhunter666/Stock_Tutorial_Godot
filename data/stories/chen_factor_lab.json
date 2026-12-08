@@ -1,0 +1,104 @@
+{
+  "id": "chen_factor_lab",
+  "title": {
+    "zh_CN": "陈曦支线：深夜因子共研会",
+    "en": "Chen Xi Side Story: Midnight Factor Lab"
+  },
+  "start": "intro",
+  "nodes": {
+    "intro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "陈曦 · 量化多因子榜首",
+        "en": "Chen Xi · Quant Multi-Factor Lead"
+      },
+      "text": {
+        "zh_CN": "刚好你路过。我刚跑完过去 250 个交易日的样本内回测，这条动量加低波复合曲线夏普率高达 2.8——但我越看越不安。",
+        "en": "Good timing. I just finished a 250-session backtest blending momentum and low volatility—in-sample Sharpe hit 2.8, and the more I stare at it, the more suspicious I get."
+      },
+      "next": "ask"
+    },
+    "ask": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "陈曦 · 量化多因子榜首",
+        "en": "Chen Xi · Quant Multi-Factor Lead"
+      },
+      "text": {
+        "zh_CN": "市场主线每 12 个交易日就会轮动一次。如果这条曲线只是恰好记住了一段历史噪音，上线实盘的代价会很大。你会优先加哪道检验？",
+        "en": "Sector theme waves rotate every 12 sessions. If this curve simply memorized past noise, live trading will punish it fast. Which validation gate would you prioritize?"
+      },
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": {
+        "zh_CN": "陈曦 · 量化多因子榜首",
+        "en": "Chen Xi · Quant Multi-Factor Lead"
+      },
+      "text": {
+        "zh_CN": "决定联合因子库的检验重点：",
+        "en": "Choose the joint factor lab validation focus:"
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "拆成样本外滚动窗口，并把点差和滑点假设加倍再测。",
+            "en": "Split into rolling out-of-sample windows and double spread & slippage assumptions."
+          },
+          "next": "oos_reply",
+          "effects": [
+            {"set_flag": "bond_chen_path", "value": "oos_friction"}
+          ]
+        },
+        {
+          "text": {
+            "zh_CN": "按宏观状态和主线浪潮分组拆解，筛掉只在单边牛市有效的参数。",
+            "en": "Slice performance by macro regime and theme wave to drop bull-only parameters."
+          },
+          "next": "regime_reply",
+          "effects": [
+            {"set_flag": "bond_chen_path", "value": "regime_slice"}
+          ]
+        }
+      ]
+    },
+    "oos_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "陈曦 · 量化多因子榜首",
+        "en": "Chen Xi · Quant Multi-Factor Lead"
+      },
+      "text": {
+        "zh_CN": "加倍摩擦成本后，高频换手那组参数瞬间塌了一半，但稳健组依然站稳正收益。果然，活过交易成本的信号才叫 Alpha。",
+        "en": "Doubling friction cut the high-turnover parameter set in half, while the slower core stayed cleanly positive. Only signals that survive real costs deserve the name alpha."
+      },
+      "next": "outro"
+    },
+    "regime_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "陈曦 · 量化多因子榜首",
+        "en": "Chen Xi · Quant Multi-Factor Lead"
+      },
+      "text": {
+        "zh_CN": "漂亮。拆开一看，高息紧缩和避险周期里低波因子贡献了八成超额。加上浪潮权重切换后，最大回撤直接降了三分之一。",
+        "en": "Sharp call. In tightening and risk-off waves, low-vol carried eighty percent of excess return. Conditioning weights on regime cut max drawdown by a third."
+      },
+      "next": "outro"
+    },
+    "outro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "陈曦 · 量化多因子榜首",
+        "en": "Chen Xi · Quant Multi-Factor Lead"
+      },
+      "text": {
+        "zh_CN": "我把这份清洗后的研究笔记本共享给你了。以后写研报或调机器人，随时来我工位核对数据。",
+        "en": "I've shared the cleaned research notebook with your desk. Anytime you draft an investment memo or tune bots, stop by to cross-check."
+      },
+      "next": "end"
+    },
+    "end": {"type": "end"}
+  }
+}

@@ -111,7 +111,12 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 	var saved_fund: Dictionary = payload.get("fund", {})
 	if saved_fund.has("boardroom") and not SmaFundEvents.is_valid(saved_fund.get("boardroom")):
 		return {}
+	if saved_fund.has("staffSkills") and not SmaStaffSkills.is_valid(saved_fund.get("staffSkills")):
+		return {}
 	if saved_fund.has("awards") and not SmaEndgame.is_valid_awards(saved_fund.get("awards")):
+		return {}
+	var saved_career_check: Dictionary = payload.get("career", {})
+	if saved_career_check.has("bonds") and not SmaDeskBonds.is_valid(saved_career_check.get("bonds")):
 		return {}
 	for key in ["flags", "seen"]:
 		if typeof(saved_story.get(key, {})) != TYPE_DICTIONARY:

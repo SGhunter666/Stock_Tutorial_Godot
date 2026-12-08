@@ -2256,24 +2256,53 @@ func _check_option_a_waves_headlines_and_roster(main: SmaMain, failures: Array[S
 		return
 	var orig_locale: String = I18n.locale
 	var orig_size := get_window().size
+	var orig_scale := get_window().content_scale_factor
+	var orig_day := int(Game.exchange.state["dayIndex"])
+	get_window().content_scale_factor = 1.0
 	for locale: String in ["zh_CN", "en"]:
 		I18n.set_locale(locale)
 		get_window().size = Vector2i(390, 720)
+		main.navigate("fund")
 		for _f in 3:
 			await get_tree().process_frame
 		_check_mobile_width(main._screens["fund"], main.size.x, locale + " mandate roster", failures)
-		main.navigate("dashboard")
-		for _f in 2:
-			await get_tree().process_frame
-		_check_mobile_width(main._screens["dashboard"], main.size.x, locale + " dashboard wave", failures)
+		for wave_idx in SmaMarketThemes.WAVES.size():
+			Game.exchange.state["dayIndex"] = wave_idx * SmaMarketThemes.DURATION
+			main.navigate("dashboard")
+			for _f in 2:
+				await get_tree().process_frame
+			var wid := String(Game.active_market_theme().get("id", ""))
+			_check_mobile_width(main._screens["dashboard"], main.size.x,
+				"%s dashboard wave (%s)" % [locale, wid], failures)
+		Game.exchange.state["dayIndex"] = orig_day
 		main.navigate("market")
 		for _f in 2:
 			await get_tree().process_frame
 		_check_mobile_width(main._screens["market"], main.size.x, locale + " market wave", failures)
 		main.navigate("fund")
+	Game.exchange.state["dayIndex"] = orig_day
 	get_window().size = orig_size
+	get_window().content_scale_factor = orig_scale
 	I18n.set_locale(orig_locale)
 	await get_tree().process_frame
+	# Rare tender roster check before signing zhao_tech
+	var rare_list: Array[Dictionary] = Game.available_rare_tenders()
+	if rare_list.is_empty() or main._screens["fund"].find_child("RareTenderRoster", true, false) == null:
+		failures.append("fund screen did not render rotating RareTenderRoster card")
+	else:
+		var sample_tid := String(rare_list[0]["id"])
+		if not Game.accept_client_mandate(sample_tid).get("ok", false):
+			failures.append("could not sign rare institutional tender %s" % sample_tid)
+		else:
+			if not Game.save_game(false) or not Game.load_game() \
+					or String(Game.mandate.get("clientId", "")) != sample_tid:
+				failures.append("rare institutional tender %s failed save/load round-trip" % sample_tid)
+			# Restore pre-tender completed state so zhao_tech test proceeds cleanly
+			Game.mandate = SmaMandate.create_state()
+			Game.mandate["clientId"] = SmaMandate.CLIENT_ID
+			Game.mandate["status"] = "completed"
+			Game.mandate["completedClients"] = [SmaMandate.CLIENT_ID]
+			Game.opening_mandate_record = {}
 	var signed_sounds: Array[String] = []
 	var sound_cb := func(s: String): signed_sounds.append(s)
 	Game.sound_requested.connect(sound_cb)
@@ -2303,6 +2332,50 @@ func _check_option_a_waves_headlines_and_roster(main: SmaMain, failures: Array[S
 		failures.append("active fund screen did not render FundPerkStrip attribution bar")
 	if main._screens["fund"].find_child("FundBoardroomEvent", true, false) == null:
 		failures.append("active fund screen did not render live FundBoardroomEvent card")
+	# Active specialist skills check on formal fund
+	Game.fund["companyCash"] = 25000.0
+	Game.fund_hire("research")
+	Game.fund_hire("macro")
+	main._screens["fund"].refresh("hire")
+	await get_tree().process_frame
+	if main._screens["fund"].find_child("StaffSkillDeck", true, false) == null:
+		failures.append("fund screen did not render StaffSkillDeck for hired specialists")
+	else:
+		var cast_btn := main._screens["fund"].find_child("StaffSkillBtn_macro", true, false) as Button
+		if cast_btn == null or cast_btn.disabled:
+			failures.append("StaffSkillBtn_macro should be ready immediately after hiring")
+		else:
+			signed_sounds.clear()
+			cast_btn.pressed.emit()
+			await get_tree().process_frame
+			if not signed_sounds.has("skill_cast") or Game.staff_skill_intel("macro").is_empty():
+				failures.append("macro wave_forecast skill did not populate intel or emit skill_cast sound")
+	# Desk character bonds & playable side-story check
+	main.navigate("story")
+	await get_tree().process_frame
+	if main._screens["story"].find_child("DeskBondsPanel", true, false) == null:
+		failures.append("story screen did not render DeskBondsPanel")
+	else:
+		var talk_btn := main._screens["story"].find_child("BondTalk_gu_yan", true, false) as Button
+		signed_sounds.clear()
+		if talk_btn == null or talk_btn.disabled:
+			failures.append("BondTalk_gu_yan should be enabled initially")
+		else:
+			talk_btn.pressed.emit()
+			await get_tree().process_frame
+			if not signed_sounds.has("bond_chime") \
+					or SmaDeskBonds.affinity(Game.career["bonds"], "gu_yan") < SmaDeskBonds.TALK_GAIN:
+				failures.append("talking to Gu Yan did not raise affinity or emit bond_chime")
+		SmaDeskBonds.add_affinity(Game.career["bonds"], "gu_yan", 20)
+		var launch_res := Game.launch_bond_story("gu_yan")
+		if not bool(launch_res.get("ok", false)) or not Game.narrative.is_active():
+			failures.append("failed to launch playable Gu Yan bond side story")
+		else:
+			await _walk_opening_dialogue(main)
+			if not SmaDeskBonds.is_story_completed(Game.career["bonds"], "gu_yan"):
+				failures.append("completing Gu Yan side story did not record completedStories")
+	main.navigate("fund")
+	await get_tree().process_frame
 	Game.academy["units"]["u16"]["completed"] = true
 	main.navigate("quant")
 	await get_tree().process_frame
@@ -2397,6 +2470,10 @@ func _check_option_a_waves_headlines_and_roster(main: SmaMain, failures: Array[S
 		for _f in 2:
 			await get_tree().process_frame
 		_check_mobile_width(main._screens["fund"], main.size.x, locale + " fund awards", failures)
+		main.navigate("story")
+		for _f in 2:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["story"], main.size.x, locale + " story bonds", failures)
 	get_window().size = orig_size
 	I18n.set_locale(orig_locale)
 	await get_tree().process_frame

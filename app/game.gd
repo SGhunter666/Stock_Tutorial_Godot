@@ -358,6 +358,41 @@ func _on_story_finished(story_id: String) -> void:
 	_story_pause = narrative != null and narrative.is_active()
 	story_changed.emit()
 	state_changed.emit("story_finished")
+	if not sandbox_mode and not daily_sprint_active:
+		var bonds := SmaDeskBonds.ensure_state(career)
+		if story_id == "rival_margin_call":
+			SmaDeskBonds.add_affinity(bonds, "gu_yan", 6)
+		var b_res := SmaDeskBonds.mark_story_completed(bonds, story_id)
+		if bool(b_res.get("ok", false)) and bool(b_res.get("firstTime", false)):
+			var bcid := String(b_res["charId"])
+			var base_xp := 200 if bcid == "lin_lan" else 160
+			var gained_xp := SmaOffice.scaled_xp(office, base_xp)
+			academy["xp"] = int(academy.get("xp", 0)) + gained_xp
+			var cash_map := {
+				"gu_yan": 400.0, "chen_xi": 450.0, "lao_chen": 380.0,
+				"su_he": 0.0, "lin_lan": 600.0,
+			}
+			var stipend := float(cash_map.get(bcid, 0.0))
+			if stipend > 0.0:
+				SmaWallet.credit(wallet, stipend, "bond_story", get_day())
+			elif bcid == "su_he":
+				if is_fund_active():
+					for c in fund.get("clients", []):
+						if typeof(c) == TYPE_DICTIONARY:
+							c["trust"] = SmaFormat.round_to(clampf(float(c.get("trust", 65.0)) + 4.0, 0.0, 100.0), 1)
+				elif is_mandate_active():
+					mandate["trust"] = SmaFormat.round_to(clampf(float(mandate.get("trust", 80.0)) + 5.0, 0.0, 100.0), 1)
+			_sync_office_financial_perks()
+			if not _fast_forward_active:
+				sound_requested.emit("bond_chime")
+			toast_requested.emit(I18n.t("bond.storyCompleteToast", {
+				"name": I18n.t("story.char.%s.name" % bcid),
+				"gain": int(b_res["gain"]),
+				"xp": gained_xp,
+			}))
+			save_game(false)
+			academy_changed.emit()
+			state_changed.emit("bonds")
 	if story_id in ["opening", "first_trade", "day_one", "rival_margin_call"] and not sandbox_mode:
 		save_game.call_deferred(false)
 
@@ -755,11 +790,14 @@ func mandate_unlocked_tickers() -> Array[String]:
 	var out: Array[String] = []
 	if exchange == null:
 		return out
+	var active_cid := String(mandate.get("clientId", SmaMandate.CLIENT_ID)) if is_mandate_active() else ""
 	var preferred := ["APLA", "MSFY", "NVDO", "GOGL", "BRKB", "JNJX", "VISO", "CSTK", "TSLO"]
 	var companies: Dictionary = exchange.state.get("companies", {})
 	for tk in preferred:
 		if companies.has(tk) and not bool(companies[tk].get("delisted", false)) \
 				and not bool(market_lock_info(tk).get("locked", false)):
+			if active_cid != "" and not bool(SmaMandate.rule_check(active_cid, companies[tk].get("company", {})).get("ok", true)):
+				continue
 			out.append(tk)
 	var rest: Array[String] = []
 	for raw_tk in companies.keys():
@@ -767,6 +805,8 @@ func mandate_unlocked_tickers() -> Array[String]:
 		if out.has(tk) or bool(companies[tk].get("delisted", false)):
 			continue
 		if not bool(market_lock_info(tk).get("locked", false)):
+			if active_cid != "" and not bool(SmaMandate.rule_check(active_cid, companies[tk].get("company", {})).get("ok", true)):
+				continue
 			rest.append(tk)
 	rest.sort()
 	out.append_array(rest)
@@ -869,6 +909,19 @@ func available_client_mandates() -> Array[Dictionary]:
 	return SmaMandate.roster_for_rank(rank, done)
 
 
+func available_rare_tenders() -> Array[Dictionary]:
+	if exchange == null or not has_opening_desk() or is_fund_active() or is_mandate_active():
+		return []
+	var rank := get_career_rank()
+	if rank not in [2, 3, 4]:
+		return []
+	var done := completed_mandate_clients()
+	if not done.has(SmaMandate.CLIENT_ID):
+		return []
+	return SmaMandate.active_tenders(get_day(),
+		String(exchange.state.get("seed", DEFAULT_SEED)), rank, done)
+
+
 func advanced_mandate_available() -> bool:
 	for c: Dictionary in available_client_mandates():
 		if String(c["id"]) == SmaMandate.ADVANCED_ID:
@@ -897,6 +950,14 @@ func accept_client_mandate(client_id: String) -> Dictionary:
 	var is_retry: bool = String(mandate.get("clientId", "")) == client_id \
 		and String(mandate.get("status", "")) == "breached"
 	var is_new := done.has(SmaMandate.CLIENT_ID) and not is_mandate_active() and not done.has(client_id)
+	if is_new and SmaMandate.is_rare_tender(client_id):
+		var tender_listed := false
+		for t: Dictionary in available_rare_tenders():
+			if String(t["id"]) == client_id:
+				tender_listed = true
+				break
+		if not tender_listed:
+			return _reject_order("mandate.errorUnavailable")
 	if not (is_new or is_retry):
 		return _reject_order("mandate.errorUnavailable")
 	var was_wang_done := String(mandate.get("clientId", "")) == SmaMandate.CLIENT_ID \
@@ -943,7 +1004,7 @@ func mandate_buy(ticker: String, qty: int) -> Dictionary:
 		order_rejected.emit(last_error)
 		return {"ok": false, "error": last_error}
 	var res := SmaMandate.buy(mandate, fund_quotes(), symbol, qty, get_day(),
-		float(office_perks()["executionImprovementPct"]))
+		float(office_perks()["executionImprovementPct"]), company.get("company", {}))
 	if not bool(res.get("ok", false)):
 		last_error = String(res.get("error", "mandate.errorNotActive"))
 		order_rejected.emit(last_error)
@@ -1012,6 +1073,10 @@ func _advance_mandate() -> void:
 				"ret": SmaFormat.pct(float(res.get("returnPct", 0.0)), 2),
 				"payout": SmaFormat.money(payout),
 			}, "mandate_payout")
+		var m_bonds := SmaDeskBonds.ensure_state(career)
+		SmaDeskBonds.add_affinity(m_bonds, "lin_lan", 8)
+		SmaDeskBonds.add_affinity(m_bonds, "su_he", 6)
+		_sync_office_financial_perks()
 	elif ev == "breached":
 		_mark_jump_event("mandateBreach")
 		toast_requested.emit(I18n.t("mandate.toastBreached", {
@@ -1999,6 +2064,13 @@ func office_perks() -> Dictionary:
 		perks["executionImprovementPct"] = minf(15.0, float(perks["executionImprovementPct"]) + 5.0)
 	if SmaAcademy.has_license(academy, "analyst"):
 		perks["researchBonusPct"] = float(perks["researchBonusPct"]) + 25.0
+	if exchange != null and SmaStaffSkills.twap_active(fund, get_day()):
+		perks["executionImprovementPct"] = minf(15.0, float(perks["executionImprovementPct"]) + 5.0)
+	var b_perks := SmaDeskBonds.active_perks(career.get("bonds", {}))
+	perks["xpBonusPct"] = int(perks["xpBonusPct"]) + int(b_perks["xpBonusPct"])
+	perks["researchBonusPct"] = float(perks["researchBonusPct"]) + float(b_perks["researchBonusPct"])
+	perks["clientTrustBonus"] = float(perks["clientTrustBonus"]) + float(b_perks["clientTrustBonus"])
+	perks["privateAllocationBonusPct"] = float(perks["privateAllocationBonusPct"]) + float(b_perks["privateAllocationBonusPct"])
 	return perks
 
 
@@ -2240,7 +2312,7 @@ func buy_bond(bond_id: String, qty: int) -> Dictionary:
 		return _tool_lock_error("order.multiassetLocked")
 	var result := exchange.buy_bond(bond_id, qty)
 	if not bool(result.get("ok", false)):
-		last_error = String(result.get("error", "bond.errorUnknown"))
+		last_error = String(result.get("error", "deskBond.errorUnknown"))
 		order_rejected.emit(last_error)
 		return result
 	save_game(false)
@@ -2254,7 +2326,7 @@ func sell_bond(bond_id: String, qty: int) -> Dictionary:
 		return {"ok": false, "error": "game.notStarted"}
 	var result := exchange.sell_bond(bond_id, qty)
 	if not bool(result.get("ok", false)):
-		last_error = String(result.get("error", "bond.errorUnknown"))
+		last_error = String(result.get("error", "deskBond.errorUnknown"))
 		order_rejected.emit(last_error)
 		return result
 	save_game(false)
@@ -2705,6 +2777,10 @@ func submit_investment_report(input: Dictionary) -> Dictionary:
 	if cash > 0.0:
 		SmaWallet.credit(wallet, cash * (1.0 + float(office_perks()["researchBonusPct"]) / 100.0),
 			"research", get_day())
+	var rep_bonds := SmaDeskBonds.ensure_state(career)
+	SmaDeskBonds.add_affinity(rep_bonds, "chen_xi", 7)
+	SmaDeskBonds.add_affinity(rep_bonds, "lao_chen", 5)
+	_sync_office_financial_perks()
 	toast_requested.emit(I18n.t("toast.reportGraded", {
 		"score": int(result["report"]["score"]),
 		"grade": String(result["report"]["grade"]),
@@ -3150,6 +3226,10 @@ func _advance_fund() -> void:
 				String(award.get("tone", "milestone")),
 				"#%d · +%s" % [int(award["rank"]), SmaFormat.money(float(award["walletPrize"]))],
 				"fund", award_params, "award_fanfare")
+			var aw_bonds := SmaDeskBonds.ensure_state(career)
+			for bcid in SmaDeskBonds.character_ids():
+				SmaDeskBonds.add_affinity(aw_bonds, bcid, 6)
+			_sync_office_financial_perks()
 			academy_changed.emit()
 	if not events.is_empty() or bool(auto.get("executed", false)) or br_changed:
 		state_changed.emit("fund")
@@ -3208,10 +3288,167 @@ func resolve_fund_event(choice_id: String) -> Dictionary:
 			String(res["tone"]), badge, "fund", outcome_params, sound_key)
 	elif not _fast_forward_active and sound_key != "":
 		sound_requested.emit(sound_key)
+	var br_bonds := SmaDeskBonds.ensure_state(career)
+	SmaDeskBonds.add_affinity(br_bonds, "lin_lan", 5)
+	SmaDeskBonds.add_affinity(br_bonds, "su_he", 4)
+	_sync_office_financial_perks()
 	save_game(false)
 	academy_changed.emit()
 	state_changed.emit("fund")
 	return res
+
+
+# ---------------------------------------------------------------------------
+# Specialist Active Desk Skills & Character Bonds
+# ---------------------------------------------------------------------------
+
+func ready_staff_skills() -> Array[String]:
+	if exchange == null or sandbox_mode:
+		return []
+	return SmaStaffSkills.ready_roles(fund, office_staff(), get_day())
+
+
+func staff_skill_cooldown(role_id: String) -> int:
+	if exchange == null:
+		return 0
+	return SmaStaffSkills.cooldown_remaining(fund, role_id, get_day())
+
+
+func staff_skill_intel(role_id: String) -> Dictionary:
+	var st: Variant = fund.get("staffSkills", {})
+	if typeof(st) != TYPE_DICTIONARY:
+		return {}
+	var map: Variant = (st as Dictionary).get("lastIntel", {})
+	if typeof(map) != TYPE_DICTIONARY or not (map as Dictionary).has(role_id):
+		return {}
+	return ((map as Dictionary)[role_id] as Dictionary).duplicate(true)
+
+
+func activate_staff_skill(role_id: String) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	var locked: Array = []
+	for raw_tk in exchange.state.get("companies", {}).keys():
+		var tk := String(raw_tk)
+		if bool(market_lock_info(tk).get("locked", false)):
+			locked.append(tk)
+	var res := SmaStaffSkills.activate(
+		fund, wallet, mandate, office_staff(),
+		exchange.state.get("companies", {}), role_id, get_day(),
+		String(exchange.state.get("seed", DEFAULT_SEED)), locked)
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "staff.skill.errorUnknown"))
+		order_rejected.emit(last_error)
+		return res
+	var gained_xp := SmaOffice.scaled_xp(office, int(res.get("xp", 0)))
+	if gained_xp > 0:
+		academy["xp"] = int(academy.get("xp", 0)) + gained_xp
+	res["xpGained"] = gained_xp
+	var sk_bonds := SmaDeskBonds.ensure_state(career)
+	SmaDeskBonds.add_affinity(sk_bonds, "chen_xi", 3)
+	SmaDeskBonds.add_affinity(sk_bonds, "su_he", 2)
+	_sync_office_financial_perks()
+	if not _fast_forward_active:
+		sound_requested.emit("skill_cast")
+	toast_requested.emit(I18n.t("staff.skill.toastActivated", {
+		"role": I18n.t("fund.role.%s.name" % role_id),
+		"skill": I18n.t("staff.skill.%s.title" % role_id),
+		"xp": gained_xp,
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("fund")
+	return res
+
+
+func bond_context() -> Dictionary:
+	var flags: Dictionary = narrative.flags if narrative != null else {}
+	var seen: Dictionary = narrative.seen if narrative != null else {}
+	return {
+		"day": get_day(),
+		"careerRank": get_career_rank(),
+		"fundActive": is_fund_active(),
+		"mandatesDone": completed_mandate_clients().size(),
+		"reportsCount": (career.get("reports", []) as Array).size(),
+		"guMarginSeen": bool(seen.get("rival_margin_call", false)) or flags.has(SmaRivals.MARGIN_DAY),
+	}
+
+
+func desk_bond_rows() -> Array[Dictionary]:
+	var bonds := SmaDeskBonds.ensure_state(career)
+	var ctx := bond_context()
+	var day := get_day() if exchange != null else 0
+	var rows: Array[Dictionary] = []
+	for spec in SmaDeskBonds.CHARACTERS:
+		var cid := String(spec["id"])
+		var pts := SmaDeskBonds.affinity(bonds, cid)
+		var r := SmaDeskBonds.rank_for_points(pts)
+		rows.append({
+			"id": cid,
+			"colorHex": String(spec["colorHex"]),
+			"portrait": String(spec["portrait"]),
+			"storyId": String(spec["storyId"]),
+			"storyMinAffinity": int(spec["storyMinAffinity"]),
+			"perkKey": String(spec["perkKey"]),
+			"points": pts,
+			"rank": r,
+			"perkActive": r >= 3,
+			"talkCooldown": SmaDeskBonds.talk_cooldown_remaining(bonds, cid, day),
+			"storyUnlocked": SmaDeskBonds.can_launch_story(bonds, cid, ctx),
+			"storyDone": SmaDeskBonds.is_story_completed(bonds, cid),
+		})
+	return rows
+
+
+func talk_to_character(char_id: String) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	var bonds := SmaDeskBonds.ensure_state(career)
+	var res := SmaDeskBonds.talk(bonds, char_id, get_day())
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "deskBond.errorUnknown"))
+		order_rejected.emit(last_error)
+		return res
+	var gained_xp := SmaOffice.scaled_xp(office, int(res.get("xp", 0)))
+	if gained_xp > 0:
+		academy["xp"] = int(academy.get("xp", 0)) + gained_xp
+	res["xpGained"] = gained_xp
+	_sync_office_financial_perks()
+	if not _fast_forward_active:
+		sound_requested.emit("bond_chime")
+	toast_requested.emit(I18n.t("bond.talkToast", {
+		"name": I18n.t("story.char.%s.name" % char_id),
+		"gain": int(res["gain"]),
+		"quote": I18n.t(String(res["quoteKey"])),
+	}))
+	if bool(res.get("rankedUp", false)):
+		push_headline("headline.kicker.bond", "bond.rankUp.title", "bond.rankUp.body",
+			"milestone", "Lv.%d" % int(res["rank"]), "story", {
+				"name": I18n.t("story.char.%s.name" % char_id),
+				"rank": int(res["rank"]),
+				"rankTitle": I18n.t("bond.rank.%d" % int(res["rank"])),
+			}, "bond_chime")
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("bonds")
+	return res
+
+
+func launch_bond_story(char_id: String) -> Dictionary:
+	if exchange == null or narrative == null:
+		return {"ok": false, "error": "game.notStarted"}
+	if narrative.is_active():
+		return {"ok": false, "error": "bond.errorStoryBusy"}
+	var spec := SmaDeskBonds.character_def(char_id)
+	if spec.is_empty():
+		return {"ok": false, "error": "deskBond.errorUnknown"}
+	var bonds := SmaDeskBonds.ensure_state(career)
+	var done := SmaDeskBonds.is_story_completed(bonds, char_id)
+	if not done and not SmaDeskBonds.can_launch_story(bonds, char_id, bond_context()):
+		return {"ok": false, "error": "bond.errorStoryLocked"}
+	var sid := String(spec["storyId"])
+	var started_ok := narrative.start_replay(sid) if done else narrative.start_story(sid)
+	return {"ok": started_ok, "storyId": sid, "replay": done}
 
 
 func tax_estimate(config: Dictionary) -> Dictionary:

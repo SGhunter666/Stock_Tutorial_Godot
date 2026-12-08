@@ -1,0 +1,104 @@
+{
+  "id": "su_he_stress_test",
+  "title": {
+    "zh_CN": "苏禾支线：流动性红线沙盘",
+    "en": "Su He Side Story: Liquidity Redline Drill"
+  },
+  "start": "intro",
+  "nodes": {
+    "intro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾 · 风控合规官",
+        "en": "Su He · Risk & Compliance Officer"
+      },
+      "text": {
+        "zh_CN": "别紧张，今天不是来开合规罚单的。我整理了三份历史上倒闭对冲基金的真实赎回时间表——它们倒下前两天，账面估值甚至还是正的。",
+        "en": "Relax—this isn't a compliance citation. I pulled three postmortems of collapsed hedge funds. Two days before shutting down, two of them still showed positive paper NAV."
+      },
+      "next": "explain"
+    },
+    "explain": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾 · 风控合规官",
+        "en": "Su He · Risk & Compliance Officer"
+      },
+      "text": {
+        "zh_CN": "杀死基金的往往不是一次看错方向，而是「净值回撤 + 集中赎回 + 盘口流动性枯竭」三件事在同一周撞车。你打算把哪一项写进远望的铁律？",
+        "en": "Funds rarely die from one wrong call. They break when drawdown, clustered redemptions, and thin order books collide in the same week. What becomes Farview's iron rule?"
+      },
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": {
+        "zh_CN": "苏禾 · 风控合规官",
+        "en": "Su He · Risk & Compliance Officer"
+      },
+      "text": {
+        "zh_CN": "签发远望风控备忘录：",
+        "en": "Sign Farview's risk committee memo:"
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "硬性保留高流动性现金垫层，宁可少赚尾部 2%，绝不折价甩卖。",
+            "en": "Enforce a hard liquid cash cushion—forgo the last 2% upside rather than fire-sell."
+          },
+          "next": "buffer_reply",
+          "effects": [
+            {"set_flag": "bond_suhe_path", "value": "cash_buffer"}
+          ]
+        },
+        {
+          "text": {
+            "zh_CN": "建立主动透明披露机制，在回撤触及一半红线前提前沟通 LP。",
+            "en": "Institute proactive transparency—brief LPs before drawdowns reach half the limit."
+          },
+          "next": "comms_reply",
+          "effects": [
+            {"set_flag": "bond_suhe_path", "value": "lp_transparency"}
+          ]
+        }
+      ]
+    },
+    "buffer_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾 · 风控合规官",
+        "en": "Su He · Risk & Compliance Officer"
+      },
+      "text": {
+        "zh_CN": "这是我最想听到的签字意见。风控不是为了束缚交易员的手脚，而是让你在别人被迫强平时，手里还有从容买入的资格。",
+        "en": "That's the exact clause I hoped you'd sign. Risk limits aren't handcuffs—they're what let you buy calmly while forced sellers hit the bid."
+      },
+      "next": "outro"
+    },
+    "comms_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾 · 风控合规官",
+        "en": "Su He · Risk & Compliance Officer"
+      },
+      "text": {
+        "zh_CN": "出资人真正恐慌的从来不是正常波动，而是失联和惊喜。提前把归因摊在桌面上，能挡掉一半非理性赎回。",
+        "en": "Allocators rarely panic over normal swings—they panic over silence and surprises. Putting attribution on the table early prevents half of emotional redemptions."
+      },
+      "next": "outro"
+    },
+    "outro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾 · 风控合规官",
+        "en": "Su He · Risk & Compliance Officer"
+      },
+      "text": {
+        "zh_CN": "备忘录已归档。说句题外话——和你搭档做风控，比盯着顾言省心多了。",
+        "en": "Memo logged. Off the record—running risk alongside your desk is far calmer than chasing Gu Yan."
+      },
+      "next": "end"
+    },
+    "end": {"type": "end"}
+  }
+}

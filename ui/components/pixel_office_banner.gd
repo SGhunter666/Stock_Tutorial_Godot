@@ -176,6 +176,8 @@ func _hired_staff_ids() -> Array[String]:
 		for emp in game.office_staff():
 			if typeof(emp) == TYPE_DICTIONARY:
 				var rid := String(emp.get("id", ""))
+				if rid == "":
+					rid = String(emp.get("role", ""))
 				if rid != "" and not ids.has(rid):
 					ids.append(rid)
 	return ids
@@ -799,11 +801,14 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 		"operations": Color("#94a3b8"),
 		"compliance": Color("#14b8a6"),
 	}
-	var spec_x := third_x + 64
-	for s_idx in mini(hired.size(), 3):
+	var ready_skills: Array[String] = game.ready_staff_skills() if (game != null and game.started and game.has_method("ready_staff_skills")) else []
+	var spec_x := third_x + 60
+	var max_draw := mini(hired.size(), 5)
+	var step_x := 18 if max_draw <= 3 else 15
+	for s_idx in max_draw:
 		var role_id := hired[s_idx]
-		var draw_sx := spec_x + s_idx * 20
-		if draw_sx + 16 >= w - right_reserve - 16:
+		var draw_sx := spec_x + s_idx * step_x
+		if draw_sx + 14 >= w - right_reserve - 16:
 			break
 		var coat_c: Color = role_colors.get(role_id, Color("#3b82f6"))
 		var s_pal := {
@@ -818,6 +823,20 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 			"d": Color("#0f172a"),
 		}
 		_draw_sprite(draw_sx, floor_y - 19, ANALYST_MALE, s_pal)
+		if ready_skills.has(role_id):
+			var bob := -1 if ((_frame / 3 + s_idx) % 2 == 0) else 0
+			var bx := draw_sx + 1
+			var by := floor_y - 29 + bob
+			_px(bx, by, 9, 7, INK)
+			_px(bx + 1, by + 1, 7, 5, Color("#fef9c3"))
+			_px(bx + 4, by + 7, 2, 1, INK)
+			_px(bx + 4, by + 6, 1, 1, Color("#fef9c3"))
+			# Pulsing pixel "!" / skill indicator in role accent color
+			var pulse_col := coat_c if ((_frame + s_idx) % 4 != 0) else Color("#d97706")
+			_px(bx + 4, by + 2, 1, 2, pulse_col)
+			_px(bx + 4, by + 5, 1, 1, pulse_col)
+			_px(bx + 2, by + 3, 1, 1, Color("#fde047"))
+			_px(bx + 6, by + 3, 1, 1, Color("#fde047"))
 
 	# Charging Gold Bull Statue on Pedestal in front of panoramic skyline!
 	if _has_prop("bull_statue"):

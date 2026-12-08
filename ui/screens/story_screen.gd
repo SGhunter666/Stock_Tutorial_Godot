@@ -9,6 +9,8 @@ const CHAPTER_ORDER := [
 	"earnings_paradox", "short_mirror", "leverage_night", "options_expiry",
 	"client_trust", "wang_letter", "crisis_eve", "black_friday",
 	"graduation", "graduation_unfunded", "epilogue",
+	"gu_comeback", "chen_factor_lab", "lao_chen_crash_tea",
+	"su_he_stress_test", "lin_lan_partner_talk",
 ]
 const CHARACTER_ORDER := ["lin_lan", "gu_yan", "su_he", "zhou_heng", "chen_xi", "wang", "lao_chen"]
 const DECISION_FLAGS := [
@@ -20,6 +22,7 @@ const DECISION_FLAGS := [
 
 var _active_box: VBoxContainer
 var _objective_box: VBoxContainer
+var _bonds_box: VBoxContainer
 var _rivals_box: VBoxContainer
 var _catalog_box: VBoxContainer
 var _flags_box: VBoxContainer
@@ -67,6 +70,14 @@ func _build() -> void:
 	_objective_box = SmaKit.vbox(6)
 	objective_card.add_child(_objective_box)
 	root.add_child(objective_card)
+
+	var bonds_card := PanelContainer.new()
+	bonds_card.name = "DeskBondsPanel"
+	bonds_card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 12, false))
+	_bonds_box = SmaKit.vbox(8)
+	bonds_card.add_child(_bonds_box)
+	root.add_child(bonds_card)
 
 	var rivals_card := SmaKit.card(12)
 	_rivals_box = SmaKit.vbox(6)
@@ -154,6 +165,116 @@ func _refresh_page(_reason: String) -> void:
 	_update_characters()
 	_update_notes()
 	_update_report_card()
+	_update_bonds()
+
+
+func _update_bonds() -> void:
+	if _bonds_box == null:
+		return
+	SmaKit.clear_children(_bonds_box)
+	var rows: Array[Dictionary] = game.desk_bond_rows()
+	var done_stories := 0
+	for r: Dictionary in rows:
+		if bool(r["storyDone"]):
+			done_stories += 1
+	var head := SmaKit.flow(8)
+	head.add_child(SmaKit.label(I18n.t("bond.panelTitle"), 15, SmaUiTheme.GOLD))
+	head.add_child(SmaKit.badge(I18n.t("bond.storyProgress", {
+		"done": done_stories, "total": rows.size(),
+	}), SmaUiTheme.PANEL, SmaUiTheme.ACCENT))
+	_bonds_box.add_child(head)
+	var sub := SmaKit.muted(I18n.t("bond.panelSubtitle"), 11)
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_bonds_box.add_child(sub)
+
+	var grid := GridContainer.new()
+	grid.columns = 1 if _mobile_layout else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var story_busy: bool = game.narrative != null and game.narrative.is_active()
+	for r: Dictionary in rows:
+		var cid := String(r["id"])
+		var col := Color(String(r["colorHex"]))
+		var rank_num := int(r["rank"])
+		var pts := int(r["points"])
+		var cd := int(r["talkCooldown"])
+		var unlocked := bool(r["storyUnlocked"])
+		var s_done := bool(r["storyDone"])
+		var perk_on := bool(r["perkActive"])
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, col if (perk_on or (unlocked and not s_done)) else SmaUiTheme.BORDER, 9, false))
+		var cb := SmaKit.vbox(5)
+		cell.add_child(cb)
+
+		var top := SmaKit.hbox(8)
+		var portrait_path := String(r["portrait"])
+		if ResourceLoader.exists(portrait_path):
+			var p_frame := PanelContainer.new()
+			p_frame.custom_minimum_size = Vector2(44, 44)
+			p_frame.add_theme_stylebox_override("panel",
+				SmaUiTheme.panel_style(Color("#091120"), col, 2, false))
+			var tex := TextureRect.new()
+			tex.texture = load(portrait_path)
+			tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+			tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			tex.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			p_frame.add_child(tex)
+			top.add_child(p_frame)
+		var meta := SmaKit.vbox(2)
+		meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var name_row := SmaKit.flow(6)
+		name_row.add_child(SmaKit.label(I18n.t("story.char.%s.name" % cid), 13, col))
+		name_row.add_child(SmaKit.badge("Lv.%d · %s" % [
+			rank_num, I18n.t("bond.rank.%d" % rank_num),
+		], SmaUiTheme.PANEL_ALT, col))
+		meta.add_child(name_row)
+		meta.add_child(SmaKit.caption(I18n.t("bond.pointsLabel", {
+			"pts": pts, "max": SmaDeskBonds.MAX_AFFINITY,
+		})))
+		var bar := ProgressBar.new()
+		bar.max_value = float(SmaDeskBonds.MAX_AFFINITY)
+		bar.value = float(pts)
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 6
+		meta.add_child(bar)
+		top.add_child(meta)
+		cb.add_child(top)
+
+		var perk_txt := I18n.t("bond.perkActive" if perk_on else "bond.perkLocked", {
+			"perk": I18n.t(String(r["perkKey"])),
+		})
+		var plbl := SmaKit.label(perk_txt, 10, SmaUiTheme.POSITIVE if perk_on else SmaUiTheme.MUTED)
+		plbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.add_child(plbl)
+
+		var actions := SmaKit.flow(6)
+		var talk_lbl := I18n.t("bond.talkBtn", {"gain": SmaDeskBonds.TALK_GAIN}) if cd == 0 \
+			else I18n.t("bond.talkCooldown", {"days": cd})
+		var talk_btn := SmaKit.button(talk_lbl, func():
+			var res: Dictionary = game.talk_to_character(cid)
+			if bool(res.get("ok", false)):
+				refresh("bonds"))
+		talk_btn.name = "BondTalk_" + cid
+		talk_btn.disabled = cd > 0 or story_busy
+		actions.add_child(talk_btn)
+
+		var st_lbl := I18n.t("bond.storyReplayBtn") if s_done else (
+			I18n.t("bond.storyPlayBtn") if unlocked else I18n.t("bond.storyLockBtn", {
+				"pts": int(r["storyMinAffinity"]),
+			}))
+		var st_btn := SmaKit.button(st_lbl, func():
+			var res: Dictionary = game.launch_bond_story(cid)
+			if bool(res.get("ok", false)):
+				refresh("bonds"), unlocked and not s_done)
+		st_btn.name = "BondStory_" + cid
+		st_btn.disabled = story_busy or (not unlocked and not s_done)
+		actions.add_child(st_btn)
+		cb.add_child(actions)
+		grid.add_child(cell)
+	_bonds_box.add_child(grid)
 
 
 func _update_objective() -> void:

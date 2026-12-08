@@ -1,0 +1,104 @@
+{
+  "id": "gu_comeback",
+  "title": {
+    "zh_CN": "顾言支线：爆仓之后的复盘夜",
+    "en": "Gu Yan Side Story: The Night After the Call"
+  },
+  "start": "intro",
+  "nodes": {
+    "intro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
+      },
+      "text": {
+        "zh_CN": "收盘快两小时了，整个楼层就剩我们两张屏幕还亮着。以前我觉得止损是胆小鬼写的条款——直到杠杆把我最看好的一波主线打穿。",
+        "en": "Two hours after the close and ours are the only screens still lit. I used to think stop-losses were written for cowards—until leverage forced me out of my highest-conviction wave."
+      },
+      "next": "confess"
+    },
+    "confess": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
+      },
+      "text": {
+        "zh_CN": "苏禾把我的回撤曲线打印出来贴在了白板最右边。我不想放弃动量风格，但我想活到下一个周期。你会怎么帮我改这套仓位模型？",
+        "en": "Su He pinned my drawdown curve right across the far side of the whiteboard. I won't abandon momentum, yet I want to survive into the next cycle. How would you rebuild my sizing?"
+      },
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": {
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
+      },
+      "text": {
+        "zh_CN": "给顾言的东山再起方案：",
+        "en": "Your comeback blueprint for Gu Yan:"
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "把单笔最大风险锁死在净值的 1.5%，按波动率动态缩杠杆。",
+            "en": "Cap single-trade risk at 1.5% of equity and scale leverage down when volatility spikes."
+          },
+          "next": "vol_reply",
+          "effects": [
+            {"set_flag": "bond_gu_path", "value": "vol_scaled"}
+          ]
+        },
+        {
+          "text": {
+            "zh_CN": "保留进攻锋芒，但约定未来十个交易日无杠杆正面较量夏普率。",
+            "en": "Keep the aggression, and challenge him to a 10-session unlevered Sharpe duel."
+          },
+          "next": "duel_reply",
+          "effects": [
+            {"set_flag": "bond_gu_path", "value": "sharpe_duel"}
+          ]
+        }
+      ]
+    },
+    "vol_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
+      },
+      "text": {
+        "zh_CN": "按波动率缩杠杆……说实话，听起来像陈曦会写进代码的东西。行，我把新模板存进席位了。下次主线浪潮来的时候，咱们看看谁跑得更稳。",
+        "en": "Volatility-scaled sizing... honestly sounds like something Chen Xi would code. Deal—I'll load the cap into my desk ticket. Let's see who compounds cleaner on the next wave."
+      },
+      "next": "outro"
+    },
+    "duel_reply": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
+      },
+      "text": {
+        "zh_CN": "哈，不加杠杆比夏普率？你比苏禾还狠——但我就吃这一套。一言为定，赢的人请全交易室喝手冲。",
+        "en": "Ha, an unlevered Sharpe duel? Tougher than Su He—and right up my alley. You're on. Winner buys pour-over for the whole floor."
+      },
+      "next": "outro"
+    },
+    "outro": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
+      },
+      "text": {
+        "zh_CN": "谢了，搭档。真跌到谷底时，肯陪着逐笔翻交割单的人没几个。",
+        "en": "Thanks, partner. When you hit a trough, almost nobody stays late to walk through the fill tape with you."
+      },
+      "next": "end"
+    },
+    "end": {"type": "end"}
+  }
+}
