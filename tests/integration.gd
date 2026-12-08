@@ -2347,6 +2347,68 @@ func _check_option_a_waves_headlines_and_roster(main: SmaMain, failures: Array[S
 		if not Game.save_game(false) or not Game.load_game() \
 				or int(Game.fund.get("boardroom", {}).get("resolvedCount", 0)) != 1:
 			failures.append("boardroom resolvedCount did not survive save/load")
+	# Endgame: seasonal fund awards, multi-ending codex, poster badge, and NG+ legacy archive
+	var award_day := int(Game.fund.get("createdDay", 0)) + SmaEndgame.AWARD_INTERVAL
+	Game.exchange.state["dayIndex"] = award_day
+	var s1_award := SmaEndgame.evaluate_season_award(Game.fund, Game.wallet,
+		{"nav": 1200000.0, "totalReturn": 14.0, "drawdown": 2.5}, Game.fund_leaderboard(), award_day)
+	if s1_award.is_empty() or SmaEndgame.total_fund_trophies(Game.fund) < 1:
+		failures.append("seasonal fund award failed to award trophy")
+	if not Game.save_game(false) or not Game.load_game() or Game.fund_awards().size() != 1:
+		failures.append("seasonal fund award did not survive save/load")
+	main.navigate("fund")
+	await get_tree().process_frame
+	if main._screens["fund"].find_child("FundAwardsCabinet", true, false) == null:
+		failures.append("fund screen did not render FundAwardsCabinet")
+	var poster: SmaReportPoster = main.open_poster()
+	await get_tree().process_frame
+	if poster.find_child("PosterEndingLine", true, false) == null:
+		failures.append("report poster did not display multi-ending title line")
+	poster._close()
+	Game.legacy_path = _test_dir.path_join("legacy.json")
+	Game.legacy = SmaEndgame.create_legacy()
+	main.navigate("career")
+	main._screens["career"]._active_tab = "legacy"
+	main._screens["career"].refresh("tab")
+	await get_tree().process_frame
+	if main._screens["career"].find_child("CareerEndingPreview", true, false) == null \
+			or main._screens["career"].find_child("EndingCodexGrid", true, false) == null \
+			or main._screens["career"].find_child("LegacyHallOfFame", true, false) == null:
+		failures.append("career legacy tab failed to render ending preview, codex, or Hall of Fame")
+	var arch_btn := main._screens["career"].find_child("ArchiveEndingBtn", true, false) as Button
+	if arch_btn == null or arch_btn.disabled:
+		failures.append("ArchiveEndingBtn should be enabled once formal fund is active")
+	else:
+		arch_btn.pressed.emit()
+		await get_tree().process_frame
+		Game.load_legacy()
+		if int(Game.legacy.get("cycle", 0)) != 1 or (Game.legacy.get("unlockedEndings", []) as Array).is_empty():
+			failures.append("archiving career ending did not persist to legacy.json")
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		get_window().size = Vector2i(390, 720)
+		main.navigate("career")
+		main._screens["career"]._active_tab = "legacy"
+		main._screens["career"].refresh("tab")
+		for _f in 2:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["career"], main.size.x, locale + " career legacy", failures)
+		main.navigate("fund")
+		for _f in 2:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["fund"], main.size.x, locale + " fund awards", failures)
+	get_window().size = orig_size
+	I18n.set_locale(orig_locale)
+	await get_tree().process_frame
+	Game.new_game_preset("crisis_gauntlet")
+	await _walk_opening_dialogue(main)
+	if not is_equal_approx(float(Game.exchange.state["account"]["initialCash"]), 80000.0) \
+			or not is_equal_approx(Game.exchange.fee_bps, 1.5) \
+			or int(Game.career.get("ngCycle", 0)) != 1 \
+			or float(Game.wallet["cash"]) <= SmaWallet.STARTING_CASH:
+		failures.append("NG+ crisis_gauntlet preset did not apply pure $80k cash, 1.5 bps fee, cycle, and legacy wallet grant")
+	Game.legacy_path = ""
+	Game.legacy = SmaEndgame.create_legacy()
 	Game.sound_requested.disconnect(sound_cb)
 
 

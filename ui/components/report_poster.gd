@@ -303,6 +303,23 @@ func _build_poster_card() -> PanelContainer:
 
 	right_col.add_child(SmaKit.label("★ " + banner_title, 22, Color("#fef08a")))
 	right_col.add_child(SmaKit.label(sub_line, 12, Color("#93c5fd")))
+	if not is_history and not is_daily and report_data.get("ending") is Dictionary:
+		var ed: Dictionary = report_data["ending"]
+		var end_col := Color(String(ed.get("colorHex", "#fbbf24")))
+		var end_txt := "%s [%s] %s" % [
+			String(ed.get("badge", "★")),
+			String(ed.get("tier", "C")),
+			I18n.t(String(ed.get("titleKey", "ending.steady_apprentice.title"))),
+		]
+		var trophies := int(report_data.get("trophies", 0))
+		if trophies > 0:
+			end_txt += " · " + I18n.t("poster.trophies", {"count": trophies})
+		var ng_cycle := int(report_data.get("ngCycle", 0))
+		if ng_cycle > 0:
+			end_txt += " · NG+%d" % ng_cycle
+		var elbl := SmaKit.label(end_txt, 11, end_col)
+		elbl.name = "PosterEndingLine"
+		right_col.add_child(elbl)
 
 	var eq_val := float(daily_data.get("equity", report_data.get("equity", 100000.0)))
 	var dd_val := float(daily_data.get("maxDrawdownPct", report_data.get("maxDrawdownPct", 0.0)))

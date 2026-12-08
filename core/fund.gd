@@ -155,6 +155,7 @@ static func create_state() -> Dictionary:
 		"lastPayrollDay": 0, "lastCapitalDay": 0, "clients": [], "candidates": [],
 		"employees": [], "studioTeam": [], "studioBrief": {}, "quantPlan": PLAN_DEFAULT.duplicate(true),
 		"insights": [], "history": [], "events": [], "boardroom": SmaFundEvents.create_state(),
+		"awards": [], "lastAwardDay": 0,
 		"closedDay": null, "closeReason": "", "seed": "academy-2026",
 	}
 
@@ -186,6 +187,9 @@ static func normalize_state(saved: Variant, day: int = 0, seed: String = "academ
 		if typeof(state[key]) != TYPE_ARRAY:
 			state[key] = []
 	state["boardroom"] = SmaFundEvents.normalize_state(state.get("boardroom"))
+	state["awards"] = SmaEndgame.normalize_awards(state.get("awards"))
+	var created_d := int(state.get("createdDay", day)) if state.get("createdDay") != null else day
+	state["lastAwardDay"] = maxi(created_d, int(state.get("lastAwardDay", created_d)))
 	return state
 
 

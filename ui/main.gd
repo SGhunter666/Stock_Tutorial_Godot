@@ -1520,11 +1520,34 @@ func _show_start_overlay() -> void:
 	for id: String in preset_ids:
 		preset_choices.add_item(I18n.t("start.preset." + id))
 	preset_choices.selected = maxi(0, preset_ids.find(_career_preset))
-	preset_choices.item_selected.connect(func(index: int): _career_preset = preset_ids[index])
+	var preset_desc := SmaKit.caption(I18n.t("start.presetDesc." + _career_preset))
+	preset_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preset_choices.item_selected.connect(func(index: int):
+		_career_preset = preset_ids[index]
+		preset_desc.text = I18n.t("start.presetDesc." + _career_preset))
 	preset_box.add_child(preset_choices)
+	preset_box.add_child(preset_desc)
 	preset_box.hide()
 	preset_button.toggled.connect(preset_box.set_visible)
 	box.add_child(preset_box)
+
+	var leg_cycle := int(Game.legacy.get("cycle", 0))
+	var leg_endings := (Game.legacy.get("unlockedEndings", []) as Array).size()
+	if leg_cycle > 0 or leg_endings > 0:
+		var leg_panel := PanelContainer.new()
+		leg_panel.name = "StartLegacyBadge"
+		leg_panel.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 8, false))
+		var leg_lbl := SmaKit.label(I18n.t("start.legacyBanner", {
+			"cycle": leg_cycle,
+			"done": leg_endings,
+			"total": SmaEndgame.ENDINGS.size(),
+			"trophies": int(Game.legacy.get("totalTrophies", 0)),
+			"bonus": SmaFormat.money(SmaEndgame.ng_plus_wallet_bonus(Game.legacy)),
+		}), 11, SmaUiTheme.GOLD)
+		leg_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		leg_panel.add_child(leg_lbl)
+		box.add_child(leg_panel)
 
 	var cta_row := SmaKit.adaptive_stack(mobile, 8)
 	var new_game := SmaKit.arcade_button("▶ " + I18n.t("start.new_game"), "buy", _start_new_game, 17 if mobile else 20)

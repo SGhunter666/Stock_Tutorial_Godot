@@ -56,6 +56,8 @@ func _refresh_page(_reason: String) -> void:
 		"certs":
 			_render_certificates(data)
 			_render_ladder(data)
+		"legacy":
+			_render_legacy()
 		_:
 			_render_current(data)
 			_render_evaluations(data)
@@ -75,6 +77,7 @@ func _render_tabs() -> void:
 		["promotion", "career.tab.promotion"],
 		["tasks", "career.tab.tasks"],
 		["certs", "career.tab.certs"],
+		["legacy", "career.tab.legacy"],
 	]:
 		var tab_id := String(spec[0])
 		var btn := SmaKit.toggle(I18n.t(String(spec[1])), group)
@@ -569,3 +572,220 @@ func _render_ladder(data: Dictionary) -> void:
 		}) if float(rank["salary"]) > 0.0 else I18n.t("career.noSalary"), 10))
 		box.add_child(line)
 	_body.add_child(card)
+
+
+func _render_legacy() -> void:
+	var snap: Dictionary = game.ending_snapshot()
+	var ending: Dictionary = game.current_ending()
+	var codex: Array[Dictionary] = game.ending_codex()
+	var leg: Dictionary = game.legacy
+	var can_archive: bool = game.can_archive_ending()
+	var end_col := Color(String(ending.get("colorHex", "#fbbf24")))
+
+	var hero := PanelContainer.new()
+	hero.name = "CareerEndingPreview"
+	hero.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, end_col, 12, false))
+	var hbox_body := SmaKit.vbox(8)
+	hero.add_child(hbox_body)
+
+	var head: BoxContainer = SmaKit.vbox(3) if _mobile_layout else SmaKit.hbox(8)
+	var tier_pill := SmaKit.badge(
+		"%s %s" % [String(ending.get("badge", "★")), I18n.t("legacy.tierBadge", {"tier": String(ending["tier"])})],
+		SmaUiTheme.PANEL, end_col)
+	tier_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(tier_pill)
+	var ttl := SmaKit.label(I18n.t(String(ending["titleKey"])), 17, end_col)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ttl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(ttl)
+	var cur_preset := String(snap.get("presetId", "standard"))
+	var ng_cycle := int(snap.get("ngCycle", 0))
+	var mode_txt := I18n.t("legacy.runTag", {
+		"cycle": ng_cycle + 1,
+		"preset": I18n.t("start.presetShort." + cur_preset),
+	})
+	var mode_pill := SmaKit.badge(mode_txt, SmaUiTheme.PANEL, SmaUiTheme.ACCENT)
+	mode_pill.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(mode_pill)
+	hbox_body.add_child(head)
+
+	var epilogue := SmaKit.muted(I18n.t(String(ending["epilogueKey"])), 12)
+	epilogue.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hbox_body.add_child(epilogue)
+
+	var meta_txt := I18n.t("legacy.previewStats", {
+		"day": int(snap["day"]) + 1,
+		"ret": SmaFormat.pct(float(snap["netReturnPct"]), 2),
+		"dd": SmaFormat.pct_plain(float(snap["maxDrawdownPct"]), 2),
+		"mandates": int(snap["mandatesDone"]),
+		"trophies": int(snap["trophies"]),
+		"boardroom": int(snap["boardroomResolved"]),
+	})
+	var meta_lbl := SmaKit.caption(meta_txt)
+	meta_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hbox_body.add_child(meta_lbl)
+
+	var controls := SmaKit.flow(8)
+	var poster_btn := SmaKit.button(I18n.t("legacy.openPoster"), func():
+		var main := get_tree().get_first_node_in_group("main") as SmaMain
+		if main != null:
+			main.open_poster())
+	controls.add_child(poster_btn)
+
+	var archive_btn := SmaKit.button(I18n.t("legacy.archiveOnly"), func():
+		var res: Dictionary = game.archive_career_ending(false)
+		if bool(res.get("ok", false)):
+			refresh("legacy"))
+	archive_btn.name = "ArchiveEndingBtn"
+	archive_btn.disabled = not can_archive
+	controls.add_child(archive_btn)
+	hbox_body.add_child(controls)
+
+	var ng_row: Container = SmaKit.vbox(6) if _mobile_layout else SmaKit.hbox(8)
+	var picker := OptionButton.new()
+	picker.name = "NgPresetPicker"
+	picker.clip_text = true
+	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_BEGIN
+	var preset_ids: Array = Game.CAREER_PRESETS.keys()
+	for pid: String in preset_ids:
+		picker.add_item(I18n.t("start.preset." + pid))
+	picker.selected = maxi(0, preset_ids.find("crisis_gauntlet"))
+	ng_row.add_child(picker)
+	var ng_btn := SmaKit.button(I18n.t("legacy.startNgPlus"), func():
+		var chosen := String(preset_ids[maxi(0, picker.selected)])
+		_confirm_ng_plus(chosen, ending), true)
+	ng_btn.name = "StartNgPlusBtn"
+	ng_btn.disabled = not can_archive
+	ng_row.add_child(ng_btn)
+	hbox_body.add_child(ng_row)
+
+	var bonus_now := SmaEndgame.ng_plus_wallet_bonus(leg)
+	var hint_txt := I18n.t("legacy.unlockHint", {"days": SmaEndgame.MIN_ARCHIVE_DAY}) if not can_archive \
+		else I18n.t("legacy.ngHint", {"bonus": SmaFormat.money(bonus_now)})
+	var hint_lbl := SmaKit.muted(hint_txt, 10)
+	hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	hbox_body.add_child(hint_lbl)
+	_body.add_child(hero)
+
+	# 6-Ending Collector's Codex
+	var codex_card := SmaKit.card(12)
+	codex_card.name = "EndingCodexGrid"
+	var cbox := SmaKit.vbox(8)
+	codex_card.add_child(cbox)
+	var unlocked_count := (leg.get("unlockedEndings", []) as Array).size()
+	var chead := SmaKit.flow(8)
+	chead.add_child(SmaKit.label(I18n.t("legacy.codexTitle"), 15))
+	chead.add_child(SmaKit.badge(
+		I18n.t("legacy.codexProgress", {"done": unlocked_count, "total": SmaEndgame.ENDINGS.size()}),
+		SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD))
+	cbox.add_child(chead)
+
+	var grid := GridContainer.new()
+	grid.columns = 1 if _mobile_layout else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for entry: Dictionary in codex:
+		var ec := Color(String(entry["colorHex"]))
+		var qualified := bool(entry["qualified"])
+		var archived := bool(entry["archived"])
+		var is_cur := bool(entry["isCurrent"])
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT,
+				ec if (is_cur or archived) else SmaUiTheme.BORDER, 9, false))
+		var cb := SmaKit.vbox(4)
+		cell.add_child(cb)
+		var top := SmaKit.flow(6)
+		top.add_child(SmaKit.label("%s [%s] %s" % [
+			String(entry["badge"]), String(entry["tier"]), I18n.t(String(entry["titleKey"])),
+		], 12, ec if (qualified or archived) else SmaUiTheme.MUTED))
+		var status_key := "legacy.status.archived" if archived else (
+			"legacy.status.current" if is_cur else (
+			"legacy.status.qualified" if qualified else "legacy.status.locked"))
+		var status_col := SmaUiTheme.GOLD if archived else (
+			SmaUiTheme.POSITIVE if qualified else SmaUiTheme.DIM)
+		top.add_child(SmaKit.label(I18n.t(status_key, {"pct": int(entry["progressPct"])}), 11, status_col))
+		cb.add_child(top)
+		var req := SmaKit.muted(I18n.t(String(entry["reqKey"])), 10)
+		req.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.add_child(req)
+		var bar := ProgressBar.new()
+		bar.max_value = 100.0
+		bar.value = 100.0 if archived else float(entry["progressPct"])
+		bar.show_percentage = false
+		bar.custom_minimum_size.y = 6
+		cb.add_child(bar)
+		grid.add_child(cell)
+	cbox.add_child(grid)
+	_body.add_child(codex_card)
+
+	# Cross-Save Legacy KPIs & Hall of Fame
+	var hof_card := SmaKit.card(12)
+	hof_card.name = "LegacyHallOfFame"
+	var hbox2 := SmaKit.vbox(8)
+	hof_card.add_child(hbox2)
+	hbox2.add_child(SmaKit.label(I18n.t("legacy.hofTitle"), 15))
+	var kpi := GridContainer.new()
+	kpi.columns = 2 if _mobile_layout else 4
+	kpi.add_theme_constant_override("h_separation", 8)
+	kpi.add_theme_constant_override("v_separation", 6)
+	for spec in [
+		[I18n.t("legacy.kpi.cycles"), "%d" % int(leg.get("cycle", 0)), SmaUiTheme.GOLD],
+		[I18n.t("legacy.kpi.trophies"), "%d" % int(leg.get("totalTrophies", 0)), SmaUiTheme.ACCENT],
+		[I18n.t("legacy.kpi.bestReturn"), SmaFormat.pct(float(leg.get("bestReturnPct", 0.0)), 2),
+			SmaKit.value_color(float(leg.get("bestReturnPct", 0.0)))],
+		[I18n.t("legacy.kpi.ngBonus"), "+" + SmaFormat.money(bonus_now), SmaUiTheme.POSITIVE],
+	]:
+		var box_card := SmaKit.card(8)
+		var kb := SmaKit.vbox(2)
+		box_card.add_child(kb)
+		kb.add_child(SmaKit.caption(String(spec[0])))
+		kb.add_child(SmaKit.label(String(spec[1]), 14, spec[2]))
+		kpi.add_child(box_card)
+	hbox2.add_child(kpi)
+	var hof: Array = leg.get("hallOfFame", [])
+	if hof.is_empty():
+		var empty_lbl := SmaKit.muted(I18n.t("legacy.hofEmpty"), 11)
+		empty_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		hbox2.add_child(empty_lbl)
+	else:
+		for run: Dictionary in hof:
+			var eid := String(run.get("endingId", "steady_apprentice"))
+			var edef := SmaEndgame.ending_def(eid)
+			var row_txt := I18n.t("legacy.hofRow", {
+				"cycle": int(run.get("cycle", 1)),
+				"name": String(run.get("playerName", "Trader")),
+				"tier": String(edef["tier"]),
+				"ending": I18n.t("ending.%s.title" % eid),
+				"preset": I18n.t("start.presetShort." + String(run.get("presetId", "standard"))),
+				"days": int(run.get("day", 1)),
+				"ret": SmaFormat.pct(float(run.get("returnPct", 0.0)), 2),
+				"dd": SmaFormat.pct_plain(float(run.get("maxDrawdownPct", 0.0)), 1),
+				"trophies": int(run.get("trophies", 0)),
+			})
+			var rlbl := SmaKit.muted(row_txt, 10)
+			rlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			hbox2.add_child(rlbl)
+	_body.add_child(hof_card)
+
+
+func _confirm_ng_plus(preset_id: String, ending: Dictionary) -> void:
+	var dlg := ConfirmationDialog.new()
+	dlg.title = I18n.t("legacy.confirmTitle")
+	dlg.dialog_text = I18n.t("legacy.confirmBody", {
+		"ending": I18n.t(String(ending["titleKey"])),
+		"tier": String(ending["tier"]),
+		"preset": I18n.t("start.preset." + preset_id),
+	})
+	dlg.ok_button_text = I18n.t("legacy.startNgPlus")
+	dlg.get_cancel_button().text = I18n.t("start.cancel")
+	dlg.canceled.connect(dlg.queue_free)
+	dlg.confirmed.connect(func():
+		dlg.queue_free()
+		game.archive_career_ending(true, preset_id))
+	add_child(dlg)
+	dlg.popup_centered()

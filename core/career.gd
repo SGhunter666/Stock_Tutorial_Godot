@@ -129,6 +129,7 @@ static func create_state(day: int = 0) -> Dictionary:
 		"taskSeq": 1, "reportSeq": 1, "evalSeq": 1,
 		"tasks": [], "reports": [], "evaluations": [], "certificates": [],
 		"riskReview": new_risk_review(), "reputation": 0,
+		"presetId": "standard", "ngCycle": 0,
 		"history": [{"rank": 1, "day": day}],
 	}
 
@@ -232,6 +233,9 @@ static func normalize_state(saved: Variant, day: int = 0) -> Dictionary:
 	if saved_review is Dictionary and valid_risk_review(saved_review):
 		state["riskReview"].merge(saved_review, true)
 	state["reputation"] = maxi(0, int(data.get("reputation", 0)))
+	var pid := String(data.get("presetId", "standard"))
+	state["presetId"] = pid if SmaEndgame.PRESET_IDS.has(pid) else "standard"
+	state["ngCycle"] = maxi(0, int(data.get("ngCycle", 0)))
 	var history: Variant = data.get("history", [])
 	state["history"] = history if typeof(history) == TYPE_ARRAY and not history.is_empty() \
 		else [{"rank": rank, "day": current_day}]

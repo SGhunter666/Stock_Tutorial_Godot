@@ -3,16 +3,21 @@ extends Node
 ## fast-forward. No career rank, trade balance or session clock is injected.
 
 const ExamFixture := preload("res://tests/test_licenses_studio.gd")
-const TARGET_SESSIONS := 45
+const DEFAULT_TARGET_SESSIONS := 45
 const PARTICIPATING_STOCKS := ["APLA", "MSFY", "NVDO", "GOGL", "TSLX", "ORCL", "NETX"]
 
 var _dir := "/tmp/farview-autoplay"
+var _target_sessions := DEFAULT_TARGET_SESSIONS
+var _boardroom_resolved := 0
 var _started_at := 0
 var _checkpoints: Array[Dictionary] = []
 var _failure := ""
 
 
 func _ready() -> void:
+	var sess_env := OS.get_environment("SMA_AUTOPLAY_SESSIONS")
+	if sess_env.is_valid_int():
+		_target_sessions = maxi(DEFAULT_TARGET_SESSIONS, int(sess_env))
 	var override := OS.get_environment("SMA_AUTOPLAY_DIR")
 	if not override.is_empty():
 		_dir = override
@@ -21,6 +26,8 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(_dir)
 	Game.set_process(false)
 	Game.settings_path = ""
+	Game.legacy_path = _dir.path_join("legacy.json")
+	Game.legacy = SmaEndgame.create_legacy()
 	Game.save_path = _dir.path_join("career.json")
 	_started_at = Time.get_ticks_msec()
 	await get_tree().process_frame
@@ -133,8 +140,32 @@ func _play_career() -> bool:
 		return _fail("Formal fund launch or transfer of studio researcher")
 	if not _walk_dialogue() or not _checkpoint("rank_05_fund_founder") or not _black_friday():
 		return false
-	if not _forward_to(TARGET_SESSIONS) or not _checkpoint("session_45"):
+	if not _forward_to(DEFAULT_TARGET_SESSIONS) or not _checkpoint("session_45"):
 		return false
+	if _target_sessions > DEFAULT_TARGET_SESSIONS:
+		if not _forward_to(_target_sessions, true):
+			return false
+		if _target_sessions >= 88 and Game.fund_awards().is_empty():
+			return _fail("Long-run autoplay did not trigger Season 1 fund awards")
+		if _target_sessions >= 60 and _boardroom_resolved < 1:
+			return _fail("Long-run autoplay did not spawn/resolve any fund boardroom event")
+		var ed := Game.current_ending()
+		var fm := Game.fund_metrics()
+		_checkpoints.append({
+			"stage": "session_%d_endgame" % _target_sessions,
+			"day": Game.get_day() + 1,
+			"equity": Game.get_equity(),
+			"wallet": float(Game.wallet["cash"]),
+			"fundNav": float(fm.get("nav", 0.0)),
+			"fundReturnPct": float(fm.get("totalReturn", 0.0)),
+			"fundAwards": Game.fund_awards().size(),
+			"fundTrophies": SmaEndgame.total_fund_trophies(Game.fund),
+			"boardroomResolved": _boardroom_resolved,
+			"themeCycle": int(Game.active_market_theme().get("cycle", 0)),
+			"endingId": String(ed.get("id", "")),
+			"endingTier": String(ed.get("tier", "")),
+			"balancesFiniteAndNonnegative": true,
+		})
 	if not SmaReportPoster.write_headless_png(Game.graduation_report(), _dir.path_join("battle-poster.png")):
 		return _fail("Battle poster export")
 	var before := Game.get_equity()
@@ -142,6 +173,13 @@ func _play_career() -> bool:
 	if not Game.save_game(false) or not Game.load_game() or not is_equal_approx(Game.get_equity(), before) \
 			or not is_equal_approx(float(Game.wallet["cash"]), cash) or not SmaBlackFriday.is_complete(Game.black_friday):
 		return _fail("Career save/reload round trip")
+	if _target_sessions > DEFAULT_TARGET_SESSIONS:
+		var archived := Game.archive_career_ending(false)
+		if not bool(archived.get("ok", false)) or int(Game.legacy.get("cycle", 0)) != 1:
+			return _fail("Long-run ending archive failed")
+		Game.load_legacy()
+		if int(Game.legacy.get("cycle", 0)) != 1:
+			return _fail("Legacy file reload failed")
 	return _legacy_round_trip(before) and _checkpoint("save_and_legacy_verified")
 
 
@@ -163,7 +201,7 @@ func _walk_dialogue() -> bool:
 	return _fail("Dialogue queue did not clear")
 
 
-func _forward_to(day: int) -> bool:
+func _forward_to(day: int, handle_boardroom: bool = false) -> bool:
 	while Game.get_day() < day:
 		if not _walk_dialogue() or not Game.jump_to_next_event(mini(5, day - Game.get_day())):
 			return _fail("Jump button unavailable")
@@ -174,9 +212,22 @@ func _forward_to(day: int) -> bool:
 			Game._process_fast_forward()
 		if Game.is_fast_forwarding() or Game.get_day() <= before:
 			return _fail("Fast-forward did not finish a session")
+		if handle_boardroom and Game.is_fund_active():
+			var br := Game.active_fund_event()
+			if not br.is_empty():
+				var choices: Array = br.get("choices", [])
+				if choices.size() >= 2:
+					var mid_id := String(choices[1]["id"])
+					if Game.fund_event_cost(String(br["id"]), mid_id) <= float(Game.fund.get("companyCash", 0.0)):
+						if bool(Game.resolve_fund_event(mid_id).get("ok", false)):
+							_boardroom_resolved += 1
+					else:
+						var free_id := String(choices[choices.size() - 1]["id"])
+						if bool(Game.resolve_fund_event(free_id).get("ok", false)):
+							_boardroom_resolved += 1
 		if not _audit():
 			return false
-		print("AUTOPLAY SESSION ", Game.get_day(), " / ", TARGET_SESSIONS)
+		print("AUTOPLAY SESSION ", Game.get_day(), " / ", _target_sessions)
 	return _walk_dialogue()
 
 

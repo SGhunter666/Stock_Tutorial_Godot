@@ -111,6 +111,8 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 	var saved_fund: Dictionary = payload.get("fund", {})
 	if saved_fund.has("boardroom") and not SmaFundEvents.is_valid(saved_fund.get("boardroom")):
 		return {}
+	if saved_fund.has("awards") and not SmaEndgame.is_valid_awards(saved_fund.get("awards")):
+		return {}
 	for key in ["flags", "seen"]:
 		if typeof(saved_story.get(key, {})) != TYPE_DICTIONARY:
 			return {}

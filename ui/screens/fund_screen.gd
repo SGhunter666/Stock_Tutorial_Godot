@@ -494,7 +494,53 @@ func _render_metrics() -> void:
 	if perk_strip != null:
 		perk_strip.name = "FundPerkStrip"
 		_body.add_child(perk_strip)
+	_render_awards_banner()
 	_render_risk(metrics)
+
+
+func _render_awards_banner() -> void:
+	var awards: Array = game.fund_awards()
+	var days_left: int = game.days_until_fund_award()
+	var next_season := awards.size() + 1
+	var trophies := SmaEndgame.total_fund_trophies(game.fund)
+	var panel := PanelContainer.new()
+	panel.name = "FundAwardsCabinet"
+	var border := SmaUiTheme.GOLD if trophies > 0 else SmaUiTheme.BORDER
+	panel.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 8, false))
+	var box := SmaKit.vbox(4)
+	panel.add_child(box)
+	var head := SmaKit.flow(6)
+	var heading := I18n.t("fund.award.cabinetTitle", {"trophies": trophies, "seasons": awards.size()})
+	head.add_child(SmaKit.label(heading, 11, SmaUiTheme.GOLD if trophies > 0 else SmaUiTheme.ACCENT))
+	var next_key := "fund.award.nextAnnual" if next_season % 4 == 0 else "fund.award.nextSeason"
+	head.add_child(SmaKit.badge(I18n.t(next_key, {"season": next_season, "days": days_left}),
+		SmaUiTheme.PANEL, SmaUiTheme.INFO))
+	box.add_child(head)
+	if awards.is_empty():
+		var hint := SmaKit.muted(I18n.t("fund.award.emptyHint", {"interval": SmaEndgame.AWARD_INTERVAL}), 10)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(hint)
+	else:
+		var recent: Array = awards.slice(maxi(0, awards.size() - 4))
+		recent.reverse()
+		for rec: Dictionary in recent:
+			var badge_names: PackedStringArray = []
+			for b in rec.get("badges", []):
+				badge_names.append(I18n.t("fund.award.badge.%s" % String(b)))
+			var tag := ("Y%d" % int(int(rec["season"]) / 4)) if bool(rec.get("annual", false)) \
+				else ("S%d" % int(rec["season"]))
+			var line := SmaKit.muted(I18n.t("fund.award.row", {
+				"tag": tag,
+				"day": int(rec.get("day", 0)) + 1,
+				"rank": int(rec.get("rank", 1)),
+				"total": int(rec.get("totalPeers", 6)),
+				"badges": " · ".join(badge_names),
+				"prize": SmaFormat.money(float(rec.get("walletPrize", 0.0))),
+			}), 10)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(line)
+	_body.add_child(panel)
 
 
 func _build_perk_strip(mandate_only: bool) -> Control:
@@ -1233,6 +1279,13 @@ func _event_text(event: Dictionary) -> String:
 			return I18n.t("fund.event.boardroom", {
 				"title": I18n.t("fund.boardroom.%s.title" % eid),
 				"choice": I18n.t("fund.boardroom.%s.%s.label" % [eid, cid]),
+			})
+		"award":
+			return I18n.t("fund.event.award", {
+				"season": int(event.get("season", 1)),
+				"rank": int(event.get("rank", 1)),
+				"award": I18n.t("fund.award.badge.%s" % String(event.get("badge", "season_review"))),
+				"amount": SmaFormat.money(float(event.get("amount", 0.0))),
 			})
 		"closed":
 			return I18n.t("fund.event.closed", {

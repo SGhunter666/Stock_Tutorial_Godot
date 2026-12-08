@@ -1499,11 +1499,16 @@ func _verify_release(phone_only: bool) -> void:
 	await poster.capture_to_png(out_dir.path_join("diploma_poster.png"))
 	poster._close()
 	# Extra Option A visual showcase shots (not overwriting unrelated shots)
+	Game.legacy_path = out_dir.path_join("legacy.json")
+	Game.legacy = SmaEndgame.create_legacy()
 	Game.office["owned"] = ["espresso_bar", "lucky_cat", "research_board", "bloomberg_rig",
 		"world_clocks", "server_rack", "vip_lounge", "bull_statue",
 		"macro_globe", "private_vault", "quant_cluster", "skyline_penthouse"]
 	Game._sync_office_financial_perks()
 	Game.fund["companyCash"] = 12000.0
+	SmaEndgame.evaluate_season_award(Game.fund, Game.wallet,
+		{"nav": 1240000.0, "totalReturn": 16.5, "drawdown": 3.2}, Game.fund_leaderboard(),
+		int(Game.fund.get("createdDay", 0)) + SmaEndgame.AWARD_INTERVAL)
 	SmaFundEvents.spawn_specific(Game.fund, "lp_roadshow", Game.get_day())
 	main.navigate("fund")
 	await _settle(5)
@@ -1511,7 +1516,24 @@ func _verify_release(phone_only: bool) -> void:
 	if main._headline_banner != null:
 		main._headline_banner.dismiss()
 	await _shot("fund_boardroom", viewport)
+	Game.career["rank"] = 6
+	SmaEndgame.record_run(Game.legacy, {
+		"playerName": Game.display_player_name(), "careerRank": 5, "fundActive": true,
+		"blackFridayDone": true, "maxDrawdownPct": 4.6, "mandatesDone": 3,
+		"netReturnPct": 14.8, "equity": 114800.0, "fundAum": 1350000.0,
+		"trophies": 2, "day": 84, "date": "2026-05-04", "presetId": "standard",
+	})
+	main.navigate("career")
+	main._screens["career"]._active_tab = "legacy"
+	main._screens["career"].refresh("tab")
+	await _settle(5)
+	main._toast_panel.hide()
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	await _shot("career_legacy", viewport)
+	Game.legacy = SmaEndgame.create_legacy()
 	Game.fund["boardroom"] = SmaFundEvents.create_state()
+	Game.fund["awards"] = []
 	main.navigate("dashboard")
 	await _settle(3)
 	Game.celebrate_day = Game.get_day()

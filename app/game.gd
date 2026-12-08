@@ -35,6 +35,9 @@ const CAREER_PRESETS := {
 	"standard": {"seed": DEFAULT_SEED, "cash": START_CASH},
 	"bootstrap": {"seed": "farview-bootstrap", "cash": 30000.0},
 	"whipsaw": {"seed": "farview-whipsaw", "cash": START_CASH},
+	"crisis_gauntlet": {"seed": "farview-crisis-1", "cash": 80000.0, "feeBps": 1.5},
+	"high_rates": {"seed": "farview-rates-99", "cash": START_CASH},
+	"iron_fiduciary": {"seed": "farview-fiduciary", "cash": 60000.0, "feeBps": 1.2, "walletStart": 1000.0},
 }
 const SPEEDS := [1, 5, 10, 30, 60]
 const AUTOSAVE_SECONDS := 20.0
@@ -46,6 +49,7 @@ const FIRST_MANDATE_DAY := 4 # Day 05 in the trading room.
 const FIRST_MANDATE_CAPITAL := 50000.0
 const FIRST_MANDATE_DRAWDOWN := 8.0
 const DAILY_RECORDS_PATH := "user://saves/daily_records.json"
+const LEGACY_PATH := "user://saves/legacy.json"
 
 var exchange: SmaExchange = null
 var narrative: SmaStoryService = null
@@ -71,6 +75,8 @@ var daily_sprint_code := ""
 var shared_daily_code := ""
 var daily_records: Array = []
 var daily_records_path := DAILY_RECORDS_PATH
+var legacy: Dictionary = SmaEndgame.create_legacy()
+var legacy_path := LEGACY_PATH
 var intro: Dictionary = {}
 var opening_gap: Dictionary = {}
 var opening_gap_active := false
@@ -122,6 +128,7 @@ func _ready() -> void:
 	# The headless suites exercise game lifecycle without touching player preferences.
 	if DisplayServer.get_name() == "headless":
 		settings_path = ""
+		legacy_path = ""
 	_load_preferences()
 	achievement_unlocked.connect(Platform.sync_achievements)
 	academy = SmaAcademy.create_state()
@@ -129,6 +136,21 @@ func _ready() -> void:
 	shared_daily_code = SmaDailyChallenge.shared_date(SmaWebIo.query_param("daily"))
 	var saved_daily := SmaSaveService.read(daily_records_path)
 	daily_records = SmaDailyChallenge.normalize_records(saved_daily.get("records", []))
+	load_legacy()
+
+
+func load_legacy() -> void:
+	if legacy_path.is_empty():
+		legacy = SmaEndgame.create_legacy()
+		return
+	legacy = SmaEndgame.normalize_legacy(SmaSaveService.read(legacy_path))
+
+
+func _save_legacy() -> void:
+	if legacy_path.is_empty():
+		return
+	SmaSaveService.write(legacy, legacy_path)
+	SmaWebIo.flush_idb()
 
 
 func _load_preferences() -> void:
@@ -239,8 +261,24 @@ func _advance_live_clock(delta: float) -> void:
 # ---------------------------------------------------------------------------
 
 func new_game_preset(id: String) -> void:
-	var preset: Dictionary = CAREER_PRESETS.get(id, CAREER_PRESETS["standard"])
+	var preset_id := id if CAREER_PRESETS.has(id) else "standard"
+	var preset: Dictionary = CAREER_PRESETS[preset_id]
+	var fee_bps_val := float(preset.get("feeBps", SmaExchange.FEE_BPS))
 	new_game(String(preset["seed"]), float(preset["cash"]))
+	if exchange != null:
+		exchange.fee_bps = fee_bps_val
+	career["presetId"] = preset_id
+	var ng_cycle := int(legacy.get("cycle", 0))
+	career["ngCycle"] = ng_cycle
+	if preset.has("walletStart"):
+		var start_w := maxf(0.0, float(preset["walletStart"]))
+		wallet["cash"] = SmaFormat.round_to(start_w, 2)
+		wallet["lifetimeEarned"] = SmaFormat.round_to(start_w, 2)
+	var ng_bonus := SmaEndgame.ng_plus_wallet_bonus(legacy)
+	if ng_cycle > 0 and ng_bonus > 0.0:
+		SmaWallet.credit(wallet, ng_bonus, "legacy_bonus", 0)
+	save_game(false)
+	state_changed.emit("new_game")
 
 
 func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CASH) -> void:
@@ -3089,6 +3127,30 @@ func _advance_fund() -> void:
 				"fund", {}, "fund_event_open")
 		elif String(br_res.get("expired", "")) != "":
 			br_changed = true
+		var award := SmaEndgame.evaluate_season_award(fund, wallet, fund_metrics(), fund_leaderboard(), day)
+		if not award.is_empty():
+			br_changed = true
+			var award_xp := SmaOffice.scaled_xp(office, int(award.get("xp", 0)))
+			if award_xp > 0:
+				academy["xp"] = int(academy.get("xp", 0)) + award_xp
+			var pbadge := String(award.get("primaryBadge", "season_review"))
+			var award_params := {
+				"season": int(award["season"]),
+				"rank": int(award["rank"]),
+				"total": int(award["totalPeers"]),
+				"award": I18n.t("fund.award.badge.%s" % pbadge),
+				"prize": SmaFormat.money(float(award["walletPrize"])),
+				"ret": SmaFormat.pct(float(award["fundReturnPct"]), 2),
+				"xp": award_xp,
+			}
+			toast_requested.emit(I18n.t("fund.award.toast", award_params))
+			var title_k := "fund.award.headline.annualTitle" if bool(award.get("annual", false)) \
+				else "fund.award.headline.title"
+			push_headline("headline.kicker.awards", title_k, "fund.award.headline.body",
+				String(award.get("tone", "milestone")),
+				"#%d · +%s" % [int(award["rank"]), SmaFormat.money(float(award["walletPrize"]))],
+				"fund", award_params, "award_fanfare")
+			academy_changed.emit()
 	if not events.is_empty() or bool(auto.get("executed", false)) or br_changed:
 		state_changed.emit("fund")
 
@@ -4148,6 +4210,9 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	academy = loaded["academy"]
 	challenges = loaded["challenges"]
 	career = loaded["career"]
+	var loaded_preset := String(career.get("presetId", "standard"))
+	var preset_cfg: Dictionary = CAREER_PRESETS.get(loaded_preset, CAREER_PRESETS["standard"])
+	exchange.fee_bps = float(preset_cfg.get("feeBps", SmaExchange.FEE_BPS))
 	wallet = loaded["wallet"]
 	_sync_career_margin_limit()
 	quant = loaded["quant"]
@@ -4258,6 +4323,119 @@ func delete_save_slot(slot: int) -> void:
 	state_changed.emit("slot")
 
 
+func fund_awards() -> Array:
+	if fund.is_empty() or typeof(fund.get("awards")) != TYPE_ARRAY:
+		return []
+	return (fund["awards"] as Array).duplicate(true)
+
+
+func days_until_fund_award() -> int:
+	if exchange == null or not is_fund_active():
+		return SmaEndgame.AWARD_INTERVAL
+	return SmaEndgame.days_until_next_award(fund, get_day())
+
+
+func _prestige_items_owned() -> int:
+	var count := 0
+	for item in SmaOffice.ITEMS:
+		if bool(item.get("prestige", false)) and SmaOffice.is_owned(office, String(item["id"])):
+			count += 1
+	return count
+
+
+func ending_snapshot() -> Dictionary:
+	var equity_now := get_equity()
+	var start_cash := float(exchange.state["account"].get("initialCash", START_CASH)) \
+		if exchange != null else START_CASH
+	var eq_hist: Array = exchange.state["account"].get("equityHistory", []) if exchange != null else []
+	var peak := start_cash
+	var max_dd := 0.0
+	for point in eq_hist:
+		var val := float(point.get("equity", start_cash))
+		peak = maxf(peak, val)
+		if peak > 0.0:
+			max_dd = maxf(max_dd, (peak - val) / peak * 100.0)
+	if equity_now > 0.0:
+		peak = maxf(peak, equity_now)
+		max_dd = maxf(max_dd, (peak - equity_now) / peak * 100.0)
+	var active_f := is_fund_active()
+	var fm: Dictionary = fund_metrics() if active_f else {}
+	var bots_summary: Dictionary = quant_bots_summary() if exchange != null else {}
+	var live_bots := (bots_summary.get("bots", []) as Array).size()
+	var perks := office_perks()
+	return {
+		"playerName": display_player_name(),
+		"day": get_day(),
+		"date": SmaCalendar.iso_date(get_day()),
+		"presetId": String(career.get("presetId", "standard")),
+		"ngCycle": int(career.get("ngCycle", 0)),
+		"careerRank": int(career.get("rank", 1)),
+		"equity": equity_now,
+		"netReturnPct": SmaFormat.round_to(trading_return_pct(), 2),
+		"maxDrawdownPct": SmaFormat.round_to(max_dd, 2),
+		"fundActive": active_f,
+		"fundAum": float(fm.get("nav", 0.0)) if active_f else 0.0,
+		"fundReturnPct": float(fm.get("totalReturn", 0.0)) if active_f else 0.0,
+		"avgTrust": SmaEndgame.average_client_trust(fund) if active_f else 0.0,
+		"trophies": SmaEndgame.total_fund_trophies(fund),
+		"hasGoldPodium": SmaEndgame.has_award_badge(fund, "gold_podium"),
+		"hasIronShield": SmaEndgame.has_award_badge(fund, "iron_shield"),
+		"boardroomResolved": int(fund.get("boardroom", {}).get("resolvedCount", 0)),
+		"blackFridayDone": SmaBlackFriday.is_complete(black_friday),
+		"mandatesDone": completed_mandate_clients().size(),
+		"prestigeCount": _prestige_items_owned(),
+		"hasQuantCluster": bool(perks.get("hasQuantCluster", false)),
+		"liveBots": live_bots,
+		"quantPlanEnabled": bool(fund.get("quantPlan", {}).get("enabled", false)),
+	}
+
+
+func current_ending() -> Dictionary:
+	return SmaEndgame.evaluate_ending(ending_snapshot())
+
+
+func ending_codex() -> Array[Dictionary]:
+	return SmaEndgame.evaluate_all_progress(ending_snapshot(), legacy)
+
+
+func can_archive_ending() -> bool:
+	if exchange == null or sandbox_mode or daily_sprint_active:
+		return false
+	return SmaEndgame.can_archive_career(ending_snapshot())
+
+
+func archive_career_ending(start_ng_plus: bool = false, next_preset: String = "standard") -> Dictionary:
+	if not can_archive_ending():
+		return {"ok": false, "error": "legacy.errorTooEarly"}
+	var snap := ending_snapshot()
+	var recorded := SmaEndgame.record_run(legacy, snap)
+	_save_legacy()
+	var ending: Dictionary = recorded["ending"]
+	var title := I18n.t(String(ending["titleKey"]))
+	if start_ng_plus:
+		var chosen := next_preset if CAREER_PRESETS.has(next_preset) else "standard"
+		new_game_preset(chosen)
+		sound_requested.emit("ending_seal")
+		toast_requested.emit(I18n.t("legacy.ngStartedToast", {
+			"cycle": int(recorded["cycle"]),
+			"ending": title,
+			"bonus": SmaFormat.money(float(recorded["nextWalletBonus"])),
+		}))
+	else:
+		celebrate_day = get_day()
+		toast_requested.emit(I18n.t("legacy.archivedToast", {
+			"ending": title,
+			"cycle": int(recorded["cycle"]),
+		}))
+		push_headline("headline.kicker.ending", String(ending["titleKey"]),
+			String(ending["epilogueKey"]), "milestone",
+			"%s · NG+%d" % [String(ending["tier"]), int(recorded["cycle"])],
+			"career", {}, "ending_seal")
+		state_changed.emit("career")
+	recorded["ok"] = true
+	return recorded
+
+
 func graduation_report() -> Dictionary:
 	var equity_now := get_equity()
 	var start_cash := float(exchange.state["account"].get("initialCash", START_CASH)) \
@@ -4319,6 +4497,12 @@ func graduation_report() -> Dictionary:
 		"decisions": flags_map.duplicate(true),
 		"fundActive": is_fund_active(),
 		"fundName": String(fund.get("name", "")) if is_fund_active() else "",
+		"fundAum": float(fund_metrics().get("nav", 0.0)) if is_fund_active() else 0.0,
+		"trophies": SmaEndgame.total_fund_trophies(fund),
+		"boardroomResolved": int(fund.get("boardroom", {}).get("resolvedCount", 0)),
+		"presetId": String(career.get("presetId", "standard")),
+		"ngCycle": int(career.get("ngCycle", 0)),
+		"ending": current_ending(),
 	}
 
 
