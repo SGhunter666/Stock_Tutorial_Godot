@@ -4,7 +4,7 @@ class_name SmaStoryScreen
 extends SmaScreen
 
 const CHAPTER_ORDER := [
-	"opening", "first_trade", "day_one", "dividend", "rival_mania",
+	"opening", "first_trade", "day_one", "dividend", "rival_mania", "rival_margin_call",
 	"diversify", "tilt_intervention", "bailout_rescue", "research", "macro_shock",
 	"earnings_paradox", "short_mirror", "leverage_night", "options_expiry",
 	"client_trust", "wang_letter", "crisis_eve", "black_friday",

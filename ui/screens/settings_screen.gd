@@ -121,6 +121,16 @@ func _render_simulation() -> void:
 			refresh())
 		row.add_child(button)
 	box.add_child(row)
+	var jump_row := SmaKit.adaptive_stack(_mobile_layout, 6)
+	jump_row.add_child(SmaKit.label(I18n.t("jump.settings"), 11))
+	var jump_select := OptionButton.new()
+	jump_select.name = "JumpMoveThreshold"
+	for threshold: float in SmaFastForward.MOVE_OPTIONS:
+		jump_select.add_item(I18n.t("jump.off") if threshold == 0.0 else SmaFormat.pct_plain(threshold, 0))
+	jump_select.select(SmaFastForward.MOVE_OPTIONS.find(float(game.settings["ffStopDailyMovePct"])))
+	jump_select.item_selected.connect(func(index): game.set_jump_daily_move(SmaFastForward.MOVE_OPTIONS[index]))
+	jump_row.add_child(jump_select)
+	box.add_child(jump_row)
 	var layout_row := SmaKit.adaptive_stack(_mobile_layout, 6)
 	layout_row.add_child(SmaKit.label(I18n.t("settings.layoutTitle"), 11))
 	var layout_select := OptionButton.new()

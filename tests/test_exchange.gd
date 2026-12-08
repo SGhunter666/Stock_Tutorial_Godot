@@ -405,3 +405,22 @@ func _check_intraday_quotes() -> void:
 	var next: Dictionary = SmaMinuteSeries.candles(legacy, "1m", date, 60, 100.0).back()
 	check(next["o"] == next["c"] and next["h"] == next["l"] and next["v"] == 5,
 		"the first quote at a minute boundary starts flat even if trades arrived first")
+
+	describe("empty-book-null-quote-safety")
+	var empty_ex := SmaExchange.new("null-quote-check", 100000.0, 1.0)
+	var apla_cs: Dictionary = empty_ex.state["companies"]["APLA"]
+	var ref_last := float(apla_cs["last"])
+	empty_ex.state["quotes"]["APLA"] = {"last": ref_last, "bid": null, "ask": null}
+	var null_rng := SmaRng.new("force-limit-branch")
+	for side_flag in [1.05, 0.95]:
+		apla_cs["ema"] = ref_last * side_flag
+		for _i in 30:
+			var sim_order: Variant = empty_ex._choose_simulated_order("APLA", null_rng)
+			if sim_order is Dictionary and sim_order.get("type") == "limit":
+				check(is_finite(float(sim_order["limitPrice"])) and float(sim_order["limitPrice"]) > 0.0,
+					"simulated limit order survives null bid/ask quotes")
+				break
+	approx(SmaOffice.execution_price({"last": 125.0, "bid": null, "ask": null}, true, 10.0),
+		125.0, 0.001, "execution_price buy falls back to last when ask is null")
+	approx(SmaOffice.execution_price({"last": 125.0, "bid": null, "ask": null}, false, 10.0),
+		125.0, 0.001, "execution_price sell falls back to last when bid is null")

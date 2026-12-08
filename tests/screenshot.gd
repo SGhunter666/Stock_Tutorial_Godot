@@ -4,6 +4,7 @@ extends Node
 ##   godot --path godot res://tests/screenshot.tscn
 
 const DEFAULT_OUT_DIR := "/tmp/sma_shots"
+const RivalFixture := preload("res://tests/rival_fixture.gd")
 
 var out_dir := DEFAULT_OUT_DIR
 var main: Node
@@ -11,9 +12,28 @@ var main: Node
 
 func _ready() -> void:
 	var override := OS.get_environment("SMA_SHOT_DIR")
+	var verification := OS.get_environment("SMA_VERIFY_WP")
+	if verification.is_empty() and FileAccess.file_exists("res://.godot/sma-shot-job.json"):
+		var job: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://.godot/sma-shot-job.json"))
+		if job is Dictionary:
+			verification = String(job.get("workPackage", ""))
+			override = String(job.get("outDir", override))
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification in ["1", "2", "3", "4", "4-phone", "5-phone", "6"]:
+		if verification == "1":
+			await _verify_opening_brand()
+		elif verification == "2":
+			await _verify_event_jump()
+		elif verification == "3":
+			await _verify_rival_floor()
+		elif verification.begins_with("4"):
+			await _verify_operating_wallet(verification == "4-phone")
+		else:
+			await _verify_release(verification == "5-phone")
+		get_tree().quit()
+		return
 	Game.save_path = "user://saves/screenshot.json"
 	SmaSaveService.clear(Game.save_path)
 	var scene: PackedScene = load("res://ui/main.tscn")
@@ -1202,6 +1222,287 @@ func _capture_beta12_showcase() -> void:
 		SmaSaveService.clear(Game.DAILY_RECORDS_PATH)
 
 
+func _verify_opening_brand() -> void:
+	var scene := _verification_scene()
+	main = scene.instantiate()
+	add_child(main)
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		await _settle(4)
+		await _shot("wp1_start_" + locale)
+	Game.new_game()
+	_dismiss_story()
+	Game.set_paused(true)
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		main.navigate("options")
+		await _settle(4)
+		await _shot("wp1_office_" + locale)
+	main.queue_free()
+	await get_tree().process_frame
+	var phone := _verification_phone(scene)
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		for screen: String in ["options", "futures"]:
+			main.navigate(screen)
+			await _settle(4)
+			await _shot("wp1_%s_%s" % [screen, locale], phone)
+
+
+func _verification_scene() -> PackedScene:
+	Game.save_path = out_dir.path_join("screenshot-career.json")
+	Game.settings_path = out_dir.path_join("screenshot-settings.json")
+	Game.daily_records_path = out_dir.path_join("screenshot-daily.json")
+	Game.settings["displayMode"] = "windowed"
+	return load("res://ui/main.tscn")
+
+
+func _verification_phone(scene: PackedScene) -> Window:
+	var phone := Window.new()
+	phone.size = Vector2i(390, 720)
+	phone.unresizable = true
+	add_child(phone)
+	main = scene.instantiate()
+	phone.add_child(main)
+	return phone
+
+
+func _verify_event_jump() -> void:
+	var scene := _verification_scene()
+	Game.new_game()
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.set_process(false)
+	var phone := _verification_phone(scene)
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		main.navigate("dashboard")
+		var company: Dictionary = Game.exchange.state["companies"]["APLA"]
+		var price := float(company["last"])
+		Game.add_price_alert("APLA", "above", price * 1.02)
+		company["last"] = price * 1.15
+		var jump := main._topbar.find_child("JumpToEvent", true, false) as Button
+		jump.pressed.emit()
+		await _settle(4)
+		await _shot("wp2_cancel_" + locale, phone)
+		Game._process_fast_forward()
+		await _settle(4)
+		await _shot("wp2_stop_" + locale, phone)
+		var dashboard: SmaDashboardScreen = main._screens["dashboard"]
+		var recap := dashboard.find_child("JumpResult", true, false) as Control
+		if recap != null:
+			main._toast_panel.hide()
+			dashboard._scroll.ensure_control_visible(recap)
+			await _settle(4)
+			await _shot("wp2_recap_" + locale, phone)
+		company["last"] = price
+		Game.exchange.state["quotes"].erase("APLA")
+		main.navigate("settings")
+		await _settle(4)
+		var settings: SmaSettingsScreen = main._screens["settings"]
+		var threshold := settings.find_child("JumpMoveThreshold", true, false) as Control
+		settings._scroll.ensure_control_visible(threshold)
+		await _settle(4)
+		await _shot("wp2_settings_" + locale, phone)
+
+
+func _verify_rival_floor() -> void:
+	var scene := _verification_scene()
+	main = scene.instantiate()
+	add_child(main)
+	Game.new_game()
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.set_show_pixel_office(true)
+	Game.set_theme("pixel")
+	RivalFixture.close_with_selloff(Game)
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		await _settle(4)
+		main._dialogue._finish_typewriter()
+		await _shot("wp3_dialogue_" + locale)
+	_dismiss_story()
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		main.navigate("dashboard")
+		var banner: SmaPixelOfficeBanner = main._office_banner
+		var index := banner._intel.find_custom(func(card: Dictionary): return card["tipKey"] == "desk.intel.rivalMargin")
+		banner._intel_elapsed = maxi(0, index) * banner.INTEL_SECONDS
+		main._toast_panel.hide()
+		await _settle(4)
+		await _shot("wp3_intel_" + locale)
+		main.navigate("news")
+		var news: SmaNewsScreen = main._screens["news"]
+		news._filter = "desk"
+		news.refresh("shot")
+		await _settle(4)
+		await _shot("wp3_news_" + locale)
+
+
+func _verify_operating_wallet(phone_only: bool) -> void:
+	var scene := _verification_scene()
+	Game.new_game("wp4-operating-wallet")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.set_process(false)
+	Game.set_theme("pixel")
+	Game.set_show_pixel_office(true)
+	Game.career["rank"] = 3
+	Game.wallet["monthlyRent"] = SmaWallet.rent_for_rank(3)
+	Game.purchase_office_item("espresso_bar")
+	SmaWallet.credit(Game.wallet, 440.0, "mandate", 14)
+	Game.exchange.state["dayIndex"] = 42
+	Game.career["lastEvalDay"] = 21
+	Game.career["salaryPaidDay"] = 21
+	Game.career["riskReview"]["consecutive"] = 1
+	Game.exchange.state["account"]["equityHistory"] = [
+		{"day": 21, "equity": 100000.0}, {"day": 41, "equity": 82000.0},
+	]
+	Game._advance_career()
+	if phone_only:
+		var phone := _verification_phone(scene)
+		await _wallet_shots("phone", phone)
+		return
+	main = scene.instantiate()
+	add_child(main)
+	await _wallet_shots("desktop", get_viewport())
+
+
+func _wallet_shots(layout: String, viewport: Viewport) -> void:
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		var suffix := "_%s_%s" % [layout, locale]
+		main.navigate("dashboard")
+		await _settle(6)
+		main._toast_panel.hide()
+		await _shot("wp4_home" + suffix, viewport)
+		main._on_office_hotspot("shop", {})
+		await _settle(6)
+		await _shot("wp4_shop" + suffix, viewport)
+		for child in main.get_children():
+			if child is SmaOfficePopupDialog:
+				child._close()
+		main.navigate("career")
+		await _settle(6)
+		await _shot("wp4_review" + suffix, viewport)
+		if layout == "phone":
+			Game.office["owned"].append("bull_statue")
+			var poster: SmaReportPoster = main.open_poster()
+			await _settle(6)
+			await _shot("wp4_poster" + suffix, viewport)
+			poster._close()
+			Game.office["owned"].erase("bull_statue")
+
+
+func _verify_release(phone_only: bool) -> void:
+	var scene := _verification_scene()
+	Game.settings_path = ""
+	var viewport: Viewport = get_viewport()
+	if phone_only:
+		viewport = _verification_phone(scene)
+	else:
+		main = scene.instantiate()
+		add_child(main)
+	Game.set_theme("pixel")
+	I18n.set_locale("zh_CN")
+	await _settle(4)
+	if not phone_only:
+		await _shot("title_screen", viewport)
+	if not phone_only:
+		Game.new_game_preset("standard")
+		Game.set_paused(true)
+		await _settle(6)
+		main._dialogue._finish_typewriter()
+		await _settle(3)
+		await _shot("portrait_anim", viewport)
+	else:
+		Game.new_game_preset("standard")
+	Game.set_paused(true)
+	_dismiss_story()
+	if not phone_only:
+		Game.submit_order({"ticker": "APLA", "type": "market", "side": "buy", "qty": 24})
+		_dismiss_story()
+		main._pixel_fx.hide()
+		Game.toggle_watch("APLA")
+		Game.toggle_watch("MSFY")
+		Game.add_price_alert("APLA", "above", float(Game.exchange.quote("APLA")["last"]) * 1.05)
+		main.navigate("trade")
+		await _settle(6)
+		main._toast_panel.hide()
+		await _shot("trade", viewport)
+		while Game.get_day() < Game.FIRST_MANDATE_DAY:
+			Game._advance_steps(SmaExchange.SESSION_SECONDS, false)
+			_dismiss_story()
+		Game.last_close_recap = {}
+		main.navigate("dashboard")
+		var scale_before := get_window().content_scale_factor
+		get_window().content_scale_factor = 0.78
+		await _settle(6)
+		main._toast_panel.hide()
+		await _shot("dashboard", viewport)
+		get_window().content_scale_factor = scale_before
+		Game.accept_opening_mandate()
+		Game.mandate_buy("APLA", 12)
+		Game.mandate_buy("MSFY", 10)
+		Game.purchase_office_item("espresso_bar")
+		main._on_office_hotspot("shop", {})
+		await _settle(5)
+		main._toast_panel.hide()
+		await _shot("renovation_shop", viewport)
+		for child in main.get_children():
+			if child is SmaOfficePopupDialog:
+				child._close()
+	Game.career["rank"] = 3
+	Game.fund_hire("research")
+	var suffix := "_phone" if phone_only else ""
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		main._pixel_fx.hide()
+		var language := "_en" if locale == "en" else ""
+		main.navigate("academy")
+		await _settle(5)
+		main._toast_panel.hide()
+		await _shot("license_center" + suffix + language, viewport)
+		if phone_only:
+			var academy_screen: SmaAcademyScreen = main._screens["academy"]
+			academy_screen._open_license_exam("seat")
+			await _settle(5)
+			await _shot("license_exam" + suffix + language, viewport)
+			for child in main.get_children():
+				if child is SmaQuizDialog:
+					child._close()
+		main.navigate("fund")
+		await _settle(5)
+		main._toast_panel.hide()
+		await _shot("mini_studio" + suffix + language, viewport)
+	if phone_only:
+		return
+	I18n.set_locale("zh_CN")
+	main._pixel_fx.hide()
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	Game.create_fund({"name": "远望多元策略基金"})
+	_dismiss_story()
+	for screen_id: String in ["fund", "market", "portfolio", "watchlist", "screener", "earnings"]:
+		main.navigate(screen_id)
+		await _settle(5)
+		main._toast_panel.hide()
+		await _shot("fund_hall" if screen_id == "fund" else screen_id, viewport)
+	main.navigate("dashboard")
+	var poster: SmaReportPoster = main.open_poster()
+	await _settle(7)
+	await poster.capture_to_png(out_dir.path_join("diploma_poster.png"))
+	poster._close()
+	Game.set_theme("light")
+	await _settle(5)
+	await _shot("kairosoft_light", viewport)
+	Game.set_theme("pixel")
+	Game.start_daily_sprint("2026-12-08")
+	_dismiss_story()
+	main.navigate("challenges")
+	await _settle(6)
+	await _shot("daily_sprint", viewport)
+
+
 func _dismiss_story() -> void:
 	for i in 24:
 		if Game.narrative == null or not Game.narrative.is_active():
@@ -1219,9 +1520,12 @@ func _settle(frames: int) -> void:
 	await get_tree().create_timer(0.12).timeout
 
 
-func _shot(name: String) -> void:
+func _shot(name: String, viewport: Viewport = null) -> void:
 	await RenderingServer.frame_post_draw
-	var image := get_viewport().get_texture().get_image()
+	var target := get_viewport() if viewport == null else viewport
+	var image := target.get_texture().get_image()
+	if viewport is Window and viewport != get_viewport():
+		image.resize(390, 720, Image.INTERPOLATE_NEAREST)
 	var path := "%s/%s.png" % [out_dir, name]
 	image.save_png(path)
 	print("SHOT ", path, " ", image.get_width(), "x", image.get_height())

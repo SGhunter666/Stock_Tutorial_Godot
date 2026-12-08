@@ -14,9 +14,12 @@ var _poster_card: PanelContainer
 var _status_label: Label
 var _saved_user_path := ""
 var _history_data := {}
+var _compact_preview := false
 
 
 class SmaPixelWaxSeal extends Control:
+	var gold_edition := false
+
 	func _init() -> void:
 		custom_minimum_size = Vector2(136, 38)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -26,6 +29,10 @@ class SmaPixelWaxSeal extends Control:
 		var red_body := Color("#b91c1c")
 		var red_sh := Color("#7f1d1d")
 		var gold := Color("#fef08a")
+		if gold_edition:
+			red_hi = Color("#fde68a")
+			red_body = Color("#b45309")
+			red_sh = Color("#78350f")
 		# Ribbon tails
 		draw_rect(Rect2(12, 10, 22, 18), ink)
 		draw_rect(Rect2(14, 12, 18, 14), Color("#1d4ed8"))
@@ -41,7 +48,8 @@ class SmaPixelWaxSeal extends Control:
 		draw_rect(Rect2(sx + 6, 8, 72, 20), gold, false, 2.0)
 		var font := SmaUiTheme.pixel_font_10()
 		if font != null:
-			draw_string(font, Vector2(sx + 8, 22), "★ SMA SEAL ★",
+			var caption := "GOLD SEAL" if gold_edition else "FARVIEW"
+			draw_string(font, Vector2(sx + 8, 22), caption,
 				HORIZONTAL_ALIGNMENT_CENTER, 68, 10, gold)
 
 
@@ -64,6 +72,10 @@ static func write_headless_png(report: Dictionary, target_path: String) -> bool:
 	img.fill_rect(Rect2i(0, 0, 6, h), Color("#fbbf24"))
 	img.fill_rect(Rect2i(w - 6, 0, 6, h), Color("#b45309"))
 	img.fill_rect(Rect2i(24, 96, w - 48, h - 136), Color("#060d18"))
+	if report.get("goldSeal", false):
+		img.fill_rect(Rect2i(w - 112, 28, 72, 46), Color("#b45309"))
+		img.fill_rect(Rect2i(w - 107, 33, 62, 36), Color("#fbbf24"))
+		img.fill_rect(Rect2i(w - 100, 40, 48, 22), Color("#fde68a"))
 	var ret := float(report.get("netReturnPct", 0.0))
 	var bar_col := SmaUiTheme.crt_value_color(ret)
 	if report.has("benchmarkCurve"):
@@ -152,19 +164,40 @@ func _build() -> void:
 	center.add_child(outer)
 
 	_poster_card = _build_poster_card()
-	outer.add_child(_poster_card)
+	_compact_preview = get_viewport_rect().size.x < 950.0
+	var preview: Control
+	if _compact_preview:
+		outer.custom_minimum_size.x = get_viewport_rect().size.x - 20.0
+		preview = Control.new()
+		preview.custom_minimum_size.y = get_viewport_rect().size.y * 0.55
+		preview.add_child(_poster_card)
+		outer.add_child(preview)
+		preview.resized.connect(_fit_poster_preview.bind(preview))
+		_fit_poster_preview.call_deferred(preview)
+	else:
+		outer.add_child(_poster_card)
 
 	var ctrl_bar := SmaKit.modal_card(10)
-	var ctrl_row := SmaKit.hbox(10)
+	var ctrl_row: BoxContainer = SmaKit.vbox(6) if _compact_preview else SmaKit.hbox(10)
 	ctrl_bar.add_child(ctrl_row)
 	_status_label = SmaKit.label(I18n.t("poster.generating"), 12, SmaUiTheme.ACCENT)
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.clip_text = true
 	ctrl_row.add_child(_status_label)
+	var actions := SmaKit.hbox(6)
 	var dl_key := "poster.saveBrowser" if SmaWebIo.is_web() else "poster.saveDesktop"
-	ctrl_row.add_child(SmaKit.arcade_button(I18n.t(dl_key), "buy", _save_to_desktop))
-	ctrl_row.add_child(SmaKit.button(I18n.t("common.close"), _close))
+	actions.add_child(SmaKit.arcade_button(I18n.t(dl_key), "buy", _save_to_desktop))
+	actions.add_child(SmaKit.button(I18n.t("common.close"), _close))
+	ctrl_row.add_child(actions)
 	outer.add_child(ctrl_bar)
+
+
+func _fit_poster_preview(preview: Control) -> void:
+	var full_size := _poster_card.get_combined_minimum_size()
+	var fit := minf(preview.size.x / full_size.x, preview.size.y / full_size.y)
+	_poster_card.size = full_size
+	_poster_card.scale = Vector2.ONE * fit
+	_poster_card.position = (preview.size - full_size * fit) * 0.5
 
 
 func _build_poster_card() -> PanelContainer:
@@ -180,7 +213,7 @@ func _build_poster_card() -> PanelContainer:
 	# 1. Crest Header (always bright-on-navy inside the gold certificate frame)
 	var head := SmaKit.hbox(10)
 	head.add_child(SmaKit.icon_rect("logo", Vector2(26, 26)))
-	var brand := SmaKit.label("FARVIEW TRADING ACADEMY · 远望交易学院", 13, Color("#fbbf24"))
+	var brand := SmaKit.label(I18n.t("app.title"), 13, Color("#fbbf24"))
 	head.add_child(brand)
 	head.add_child(SmaKit.hspacer())
 	var is_daily := not daily_data.is_empty()
@@ -224,7 +257,9 @@ func _build_poster_card() -> PanelContainer:
 	p_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	p_frame.add_child(p_rect)
 	left_col.add_child(p_frame)
-	left_col.add_child(SmaPixelWaxSeal.new())
+	var seal := SmaPixelWaxSeal.new()
+	seal.gold_edition = bool(report_data.get("goldSeal", false))
+	left_col.add_child(seal)
 	var mentor_cap := SmaKit.label(I18n.t("poster.mentorSign"), 11, Color("#cbd5e1"))
 	mentor_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left_col.add_child(mentor_cap)
@@ -274,10 +309,10 @@ func _build_poster_card() -> PanelContainer:
 	var tr_cnt := int(daily_data.get("trades", report_data.get("totalTrades", 0)))
 	var fourth_title := I18n.t("poster.scoreLabel") if is_daily else I18n.t("story.report.honors")
 	var fourth_val := "%d (%s)" % [int(daily_data.get("score", 0)), String(daily_data.get("grade", "B"))] \
-		if is_daily else "%d/%d · %d★" % [
-			int(report_data.get("unitsDone", 0)),
-			int(report_data.get("unitsTotal", 32)),
+		if is_daily else "%d/%d★ · %d" % [
 			int(report_data.get("achievementsCount", 0)),
+			int(report_data.get("achievementsTotal", SmaAcademy.ACHIEVEMENTS.size())),
+			int(report_data.get("certificatesCount", 0)),
 		]
 	if is_history:
 		fourth_title = I18n.t("history.survivalGrade")
@@ -328,8 +363,8 @@ func _build_poster_card() -> PanelContainer:
 	var foot := SmaKit.hbox(8)
 	foot.add_child(SmaKit.label(I18n.t("poster.footerNote"), 10, Color("#88a8cc")))
 	foot.add_child(SmaKit.hspacer())
-	foot.add_child(SmaKit.label("Stock Market Academy · %s" % String(
-		ProjectSettings.get_setting("application/config/version", "dev")), 10, Color("#fbbf24")))
+	foot.add_child(SmaKit.label("%s · %s" % [I18n.t("app.title"),
+		String(ProjectSettings.get_setting("application/config/version", "dev"))], 10, Color("#fbbf24")))
 	right_col.add_child(foot)
 
 	return card
@@ -345,7 +380,8 @@ func _auto_export_initial() -> void:
 	_saved_user_path = directory.path_join("farview_poster_%s.png" % suffix)
 	var ok := await capture_to_png(_saved_user_path)
 	if _status_label != null and is_instance_valid(_status_label):
-		_status_label.text = I18n.t("poster.savedPath", {"path": _saved_user_path}) if ok \
+		var path := _saved_user_path.get_file() if _compact_preview else _saved_user_path
+		_status_label.text = I18n.t("poster.savedPath", {"path": path}) if ok \
 			else I18n.t("toast.saveFailed")
 
 
@@ -369,10 +405,7 @@ func _crop_poster_image() -> Image:
 func capture_to_png(target_path: String) -> bool:
 	if DisplayServer.get_name() == "headless":
 		return write_headless_png(report_data, target_path)
-	await get_tree().process_frame
-	await get_tree().process_frame
-	await RenderingServer.frame_post_draw
-	var cropped := _crop_poster_image()
+	var cropped := await _render_poster_image()
 	if cropped == null:
 		return write_headless_png(report_data, target_path)
 	var global_target := ProjectSettings.globalize_path(target_path) \
@@ -384,14 +417,35 @@ func capture_to_png(target_path: String) -> bool:
 	return ok
 
 
+func _render_poster_image() -> Image:
+	if not _compact_preview:
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		return _crop_poster_image()
+	var viewport := SubViewport.new()
+	viewport.transparent_bg = true
+	viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	add_child(viewport)
+	var poster := _build_poster_card()
+	viewport.add_child(poster)
+	var dimensions := poster.get_combined_minimum_size().ceil()
+	viewport.size = Vector2i(dimensions)
+	poster.size = dimensions
+	await get_tree().process_frame
+	await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	var result := viewport.get_texture().get_image()
+	viewport.queue_free()
+	return result
+
+
 func _save_to_desktop() -> void:
 	var tag := String(daily_data.get("code", "Slot%d" % (int(game.active_slot) if game != null else 1)))
 	if not _history_data.is_empty():
 		tag = "History_%s" % String(_history_data["scenarioId"])
 	if SmaWebIo.is_web():
-		await get_tree().process_frame
-		await RenderingServer.frame_post_draw
-		var cropped := _crop_poster_image()
+		var cropped := await _render_poster_image()
 		var buf := cropped.save_png_to_buffer() if cropped != null else PackedByteArray()
 		var fname := "Farview_Poster_%s.png" % tag
 		var ok_web := SmaWebIo.download_bytes(buf, fname, "image/png")

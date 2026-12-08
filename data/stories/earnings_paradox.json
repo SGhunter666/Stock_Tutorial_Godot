@@ -9,8 +9,8 @@
     "shock": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "这市场疯了吧？！营收同比增长两成、EPS 明明超出华尔街一致预期，结果开盘冲高两分钟就一路砸出长上影大阴线！好财报凭什么暴跌？！",
@@ -33,8 +33,8 @@
     "lin_lan_guidance": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "还不止如此。翻开财报中心的管理层指引（Guidance）和毛利率细项看看：上季度的利润只是后视镜，下季度指引下调、毛利率滑坡、或是资本开支（CapEx）激增吞噬自由现金流，任何一项都会触发机构估值模型重算。",
@@ -57,8 +57,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "经历首个财报季的‘预期差洗礼’后，你在财报季的交易准则是：",
@@ -108,8 +108,8 @@
     "guidance_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "当你开始问‘市场已经把多少好消息计入价格（Priced In）了’，你就真正跨过了散户与专业投资者的分水岭。",

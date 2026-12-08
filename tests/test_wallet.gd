@@ -1,0 +1,70 @@
+extends "res://tests/test_base.gd"
+
+
+func run() -> void:
+	describe("wallet-operating-cash")
+	var wallet := SmaWallet.create_state()
+	var office := SmaOffice.create_state()
+	var trading_account := {"cash": 100000.0}
+	eq(wallet["cash"], 1500.0, "new career wallet starts at 1500")
+	var purchase := SmaOffice.purchase_with_wallet(office, wallet, "espresso_bar", 1, 0)
+	check(purchase.get("ok", false), "espresso bar uses operating dollars")
+	eq(wallet["cash"], 1140.0, "price is debited once")
+	eq(trading_account["cash"], 100000.0, "trading account is untouched")
+	eq(SmaOffice.active_perks(office)["researchBonusPct"], 10, "espresso boosts research")
+	check(not SmaOffice.purchase_with_wallet(office, wallet, "espresso_bar", 1, 0)["ok"],
+		"already-owned equipment cannot charge twice")
+	eq(wallet["ledger"].size(), 1, "one purchase records one ledger entry")
+	check(not SmaOffice.purchase_with_wallet(office, wallet, "server_rack", 1, 0)["ok"], "rank gate remains")
+	check(SmaWallet.is_valid(wallet, 0), "current wallet is valid")
+	var corrupt := wallet.duplicate(true)
+	corrupt["debt"] = INF
+	check(not SmaWallet.is_valid(corrupt, 0), "nonfinite debt is rejected")
+	corrupt = wallet.duplicate(true)
+	corrupt["ledger"][0]["day"] = 1
+	check(not SmaWallet.is_valid(corrupt, 0), "future entries are rejected")
+
+	describe("wallet-rent-interest-and-debt")
+	wallet = SmaWallet.create_state(5)
+	check(SmaWallet.charge(wallet, 3500.0, "office", 0), "wallet can spend its exact balance")
+	eq(SmaWallet.settle_rent(wallet, 5, 21), 1, "first monthly charge")
+	eq(wallet["cash"], 0.0, "operating wallet does not go negative")
+	eq(wallet["debt"], 1200.0, "rent becomes debt when cash is unavailable")
+	eq(SmaWallet.settle_rent(wallet, 5, 21), 0, "checkpoint does not double bill")
+	eq(SmaWallet.settle_rent(wallet, 5, 42), 1, "second monthly charge")
+	eq(wallet["debt"], 2412.0, "1 percent interest on prior debt")
+	SmaWallet.credit(wallet, 2500.0, "salary", 42)
+	eq(wallet["debt"], 0.0, "income clears debt first")
+	eq(wallet["cash"], 88.0, "remainder stays in operating wallet")
+	eq(wallet["lifetimeEarned"], 2500.0, "income counter includes debt repayment")
+	eq(wallet["lifetimeSpent"], 5912.0, "spend includes rent and interest")
+	eq(SmaWallet.create_state(3, 25)["lastRentDay"], 21, "migration avoids charging past rent")
+	var preserved := SmaOffice.normalize_state({"owned": ["server_rack"], "hidden": ["server_rack"]})
+	check(SmaOffice.is_owned(preserved, "server_rack"), "migrated equipment remains owned")
+	check(not SmaOffice.is_displayed(preserved, "server_rack"), "migrated visibility remains intact")
+
+	describe("wallet-review-consequences")
+	var career := SmaCareer.create_state()
+	career["rank"] = 3
+	eq(SmaCareer.apply_review_consequences(career, "A", 21), 750.0, "A earns a wallet bonus")
+	eq(SmaCareer.apply_review_consequences(career, "F", 42), 0.0, "F earns no bonus")
+	eq(career["riskReview"]["status"], "watch", "first failed cycle starts observation")
+	eq(career["riskReview"]["untilDay"], 63, "watch lasts one cycle")
+	SmaCareer.apply_review_consequences(career, "D", 63)
+	eq(career["riskReview"]["status"], "pending", "consecutive failures require a decision")
+	check(SmaCareer.resolve_restructure(career, false, 63, 1), "restructure can resume career")
+	eq(career["rank"], 2, "restart reduces rank by one")
+	eq(career["riskReview"]["status"], "watch", "restart operates under observation")
+	check(not SmaCareer.resolve_restructure(career, false, 63, 1), "decision is idempotent")
+	check(SmaCareer.request_restructure(career), "later failure can reopen the decision")
+	check(SmaCareer.resolve_restructure(career, true, 68, 1), "player can settle their career")
+	eq(career["riskReview"]["status"], "retired", "retired state persists")
+
+	describe("wallet-execution-and-trust")
+	var quote := {"last": 100.0, "bid": 99.0, "ask": 101.0}
+	approx(SmaOffice.execution_price(quote, true, 10.0), 100.9, 0.0001, "improved ask")
+	approx(SmaOffice.execution_price(quote, false, 10.0), 99.1, 0.0001, "improved bid")
+	approx(SmaOffice.execution_price(quote, true, 100.0), 100.85, 0.0001, "improvement capped at 15 percent")
+	var mandate := SmaMandate.create_state()
+	check(SmaMandate.start(mandate, 5, 8.0)["ok"], "mandate accepts trust bonus")
+	eq(float(mandate["trust"]), float(SmaMandate.START_TRUST) + 8.0, "client trust starts eight points higher")

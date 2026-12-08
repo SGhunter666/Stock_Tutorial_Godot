@@ -14,6 +14,16 @@ const XP_PER_LEVEL := 150
 const PASS_SCORE := 80
 const TEST_OUT_SCORE := 85
 const SCHOLARSHIP_CASH := 500.0
+const LICENSES := {
+	"seat": {"units": ["u1", "u2", "u3", "u4"], "tools": ["order.limit"]},
+	"analyst": {"units": ["u5", "u6", "u8", "u11", "u12"]},
+	"credit": {"units": ["u16", "u17", "u18", "u19", "u20"],
+		"tools": ["trade.short", "trade.margin", "order.stop", "market.depth"]},
+	"options": {"units": ["u21", "u22", "u23", "u24", "u25", "u26", "u27", "u28"],
+		"tools": ["options.trade", "options.sell"]},
+	"hedge": {"units": ["u29", "u30", "u31", "u32"], "tools": ["trade.futures"]},
+	"steward": {"units": ["b1", "b2", "b3", "b4", "b5", "b6"], "required": 2},
+}
 
 const TOOL_RULES := {
 	"order.limit": {"unitId": "u4", "sectionId": "s3"},
@@ -61,6 +71,9 @@ const MULTIASSET_UNLOCK_DAY := 6
 ## Single source of truth for the achievement gallery. Categories are only a
 ## display hint; evaluation lives in evaluate_achievements().
 const ACHIEVEMENTS := [
+	{"id": "rivalMarginWitness", "category": "career", "localOnly": true},
+	{"id": "wangSafe", "category": "career", "localOnly": true},
+	{"id": "blackFridayProfit", "category": "career", "localOnly": true},
 	{"id": "observer", "category": "learning"},
 	{"id": "firstPractice", "category": "learning"},
 	{"id": "academyInitiate", "category": "learning"},
@@ -150,6 +163,7 @@ static func create_state() -> Dictionary:
 		"xp": 0,
 		"xpAwards": {},
 		"achievements": [],
+		"licenses": {},
 		"inspectedTickers": [],
 		"glossaryOpened": [],
 		"demosCompleted": {},
@@ -183,6 +197,11 @@ static func normalize_state(saved: Variant) -> Dictionary:
 	state["xp"] = int(data.get("xp", 0))
 	state["xpAwards"] = data.get("xpAwards", {})
 	state["achievements"] = data.get("achievements", [])
+	var saved_licenses: Variant = data.get("licenses", {})
+	if saved_licenses is Dictionary:
+		for id: String in LICENSES:
+			if saved_licenses.get(id, false) == true:
+				state["licenses"][id] = true
 	state["inspectedTickers"] = data.get("inspectedTickers", [])
 	state["glossaryOpened"] = data.get("glossaryOpened", [])
 	state["demosCompleted"] = data.get("demosCompleted", {})
@@ -205,6 +224,52 @@ static func normalize_state(saved: Variant) -> Dictionary:
 		progress["testedOut"] = bool(raw.get("testedOut", false))
 		state["units"][unit_id] = progress
 	return state
+
+
+static func has_license(state: Dictionary, id: String) -> bool:
+	if not LICENSES.has(id):
+		return false
+	if state.get("licenses", {}).get(id, false) == true:
+		return true
+	var spec: Dictionary = LICENSES[id]
+	var complete := 0
+	for unit_id: String in spec["units"]:
+		if is_unit_complete(state, unit_id):
+			complete += 1
+	return complete >= int(spec.get("required", spec["units"].size()))
+
+
+static func build_license_exam(id: String) -> Dictionary:
+	if not LICENSES.has(id):
+		return {}
+	var groups: Array = []
+	for unit_id: String in LICENSES[id]["units"]:
+		var questions: Array = build_quiz(unit_id).get("questions", [])
+		for question: Dictionary in questions:
+			question["id"] = "%s:%s" % [unit_id, question["id"]]
+		groups.append(SmaRng.new("license:%s:%s" % [id, unit_id]).shuffled(questions))
+	var selected: Array = []
+	for round_index in 6:
+		for questions: Array in groups:
+			if round_index < questions.size() and selected.size() < 20:
+				selected.append(questions[round_index])
+	if selected.size() < 20:
+		for unit_id: String in LICENSES[id]["units"]:
+			for question: Dictionary in build_quiz(unit_id, 2)["questions"]:
+				if question["type"] == "numeric" and selected.size() < 20:
+					question["id"] = "%s:variant:%s" % [unit_id, question["id"]]
+					selected.append(question)
+	return {"licenseId": id, "questions": selected, "passScore": TEST_OUT_SCORE}
+
+
+static func submit_license_exam(state: Dictionary, id: String, answers: Dictionary) -> Dictionary:
+	var exam := build_license_exam(id)
+	if exam.is_empty():
+		return {}
+	var grade := grade_quiz(exam, answers)
+	if grade["passed"]:
+		state["licenses"][id] = true
+	return grade
 
 
 static func ensure_unit(state: Dictionary, unit_id: String) -> Dictionary:
@@ -1045,7 +1110,7 @@ static func grade_quiz(session: Dictionary, answers: Dictionary) -> Dictionary:
 		var correct := false
 		var expected: Variant = question.get("correctIds", [])
 		if String(question["type"]) == "numeric":
-			var parsed := float(given) if given != null and str(given) != "" else NAN
+			var parsed := float(given) if given != null and str(given).is_valid_float() else NAN
 			expected = question.get("answer", 0.0)
 			correct = is_finite(parsed) \
 				and absf(parsed - float(expected)) <= float(question.get("tolerance", 0.01))
@@ -1127,6 +1192,9 @@ static func evaluate_achievements(state: Dictionary, snapshot: Dictionary) -> Ar
 		"taxLearner": bool(milestones.get("tax", false)),
 		"quantResearcher": bool(milestones.get("quant", false)),
 		"historian": bool(milestones.get("history", false)),
+		"rivalMarginWitness": bool(milestones.get("rivalMarginWitness", false)),
+		"wangSafe": bool(milestones.get("wangSafe", false)),
+		"blackFridayProfit": bool(milestones.get("blackFridayProfit", false)),
 	}
 	for achievement_id in checks.keys():
 		if bool(checks[achievement_id]) and not state["achievements"].has(achievement_id):
@@ -1210,6 +1278,8 @@ static func market_lock_info(state: Dictionary, ticker: String, sector: String,
 		is_etf: bool = false, day: int = 0) -> Dictionary:
 	if state.is_empty() or typeof(state.get("units")) != TYPE_DICTIONARY:
 		return {"locked": false, "ticker": ticker}
+	if not is_etf and sector in ["healthcare", "industrials"] and has_license(state, "seat"):
+		return {"locked": false, "ticker": ticker}
 	var unlock_day := ETF_UNLOCK_DAY if is_etf else int(SECTOR_UNLOCK_DAYS.get(sector, 0))
 	if unlock_day > 0 and day >= unlock_day:
 		return {"locked": false, "ticker": ticker}
@@ -1263,6 +1333,9 @@ static func is_tool_unlocked(state: Dictionary, tool_id: String, day: int = 0) -
 	var auto_day := int(TOOL_UNLOCK_DAYS.get(tool_id, -1))
 	if auto_day >= 0 and day >= auto_day:
 		return true
+	for id: String in LICENSES:
+		if tool_id in LICENSES[id].get("tools", []) and has_license(state, id):
+			return true
 	var rule: Dictionary = TOOL_RULES.get(tool_id, {})
 	if rule.is_empty():
 		return true

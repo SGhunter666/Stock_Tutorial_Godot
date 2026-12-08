@@ -23,8 +23,10 @@ var _header_stats: Label
 var _overall_label: Label
 var _drill_header_btn: Button
 var _retry_unit := ""
+var _show_licenses := true
 var _mobile_layout := false
 var _body_split: BoxContainer
+var _title: Label
 var _subtitle: Label
 var _left_card: PanelContainer
 
@@ -40,11 +42,15 @@ func set_mobile_layout(enabled: bool) -> void:
 		_left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_BEGIN
 	_sync_title_wrap()
 	if built:
+		if game != null and game.started and _show_licenses:
+			_render_library_page()
 		SmaKit.set_touch_targets(self, enabled)
 		SmaKit.set_mobile_wrap(self, enabled)
 
 
 func _sync_title_wrap() -> void:
+	if _title != null:
+		_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _mobile_layout else TextServer.AUTOWRAP_OFF
 	if _subtitle != null:
 		_subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _mobile_layout else TextServer.AUTOWRAP_OFF
 
@@ -58,12 +64,12 @@ func _build() -> void:
 
 	var header := SmaKit.flow(14)
 	var title_box := SmaKit.vbox(2)
-	title_box.add_child(SmaKit.caption(I18n.t("academy.courseEyebrow")))
-	title_box.add_child(SmaKit.title(I18n.t("academy.title"), 22))
-	_subtitle = SmaKit.muted(I18n.t("academy.subtitle"), 12)
+	_title = SmaKit.title(I18n.t("license.center"), 22)
+	title_box.add_child(_title)
+	_subtitle = SmaKit.muted(I18n.t("license.subtitle"), 12)
 	title_box.add_child(_subtitle)
 	_sync_title_wrap()
-	header.add_child(title_box)
+	root.add_child(title_box)
 	var level_box := SmaKit.vbox(1)
 	level_box.add_child(SmaKit.caption(I18n.t("academy.levelLabel")))
 	_header_stats = SmaKit.label("—", 15)
@@ -78,6 +84,10 @@ func _build() -> void:
 	header.add_child(_drill_header_btn)
 	header.add_child(SmaKit.button(I18n.t("academy.glossaryButton"), func(): _open_glossary("")))
 	root.add_child(header)
+	var tabs := SmaKit.flow(8)
+	tabs.add_child(SmaKit.button(I18n.t("license.tab"), func(): _switch_library(true), true))
+	tabs.add_child(SmaKit.button(I18n.t("license.library"), func(): _switch_library(false)))
+	root.add_child(tabs)
 
 	_body_split = BoxContainer.new()
 	_body_split.vertical = _mobile_layout
@@ -107,7 +117,7 @@ func refresh(_reason: String = "") -> void:
 		return
 	_refresh_header()
 	_refresh_unit_list()
-	_render_unit()
+	_render_library_page()
 	SmaKit.set_touch_targets(self, _mobile_layout)
 	SmaKit.set_mobile_wrap(self, _mobile_layout)
 
@@ -215,6 +225,8 @@ func _on_unit_input(event: InputEvent, unit_id: String) -> void:
 
 
 func _select_unit(unit_id: String) -> void:
+	_show_licenses = false
+	_left_card.show()
 	_selected_unit = unit_id
 	var entry := SmaAcademy.unit(unit_id)
 	_selected_section = ""
@@ -227,6 +239,54 @@ func _select_unit(unit_id: String) -> void:
 		_selected_section = String(entry["sections"][0]["id"])
 	_refresh_unit_list()
 	_render_unit()
+
+
+func _switch_library(licenses: bool) -> void:
+	_show_licenses = licenses
+	refresh("section")
+	(_content.get_parent() as ScrollContainer).scroll_vertical = 0
+
+
+func _render_library_page() -> void:
+	_left_card.visible = not _show_licenses
+	if not _show_licenses:
+		_render_unit()
+		return
+	SmaKit.clear_children(_content)
+	var cards := GridContainer.new()
+	cards.columns = 1 if _mobile_layout else 2
+	cards.add_theme_constant_override("v_separation", 8)
+	cards.add_theme_constant_override("h_separation", 8)
+	_content.add_child(cards)
+	for id: String in SmaAcademy.LICENSES:
+		var card := SmaKit.card(12)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var box := SmaKit.vbox(5)
+		card.add_child(box)
+		cards.add_child(card)
+		var title := SmaKit.label(I18n.t("license.%s.title" % id), 15)
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(title)
+		var benefit := SmaKit.muted(I18n.t("license.%s.benefit" % id), 12)
+		benefit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(benefit)
+		var earned := SmaAcademy.has_license(game.academy, id)
+		var action := SmaKit.button(I18n.t("license.earned" if earned else "license.exam"),
+			_open_license_exam.bind(id), not earned)
+		action.name = "LicenseExam_" + id
+		action.disabled = earned or game.sandbox_mode
+		box.add_child(action)
+
+
+func _open_license_exam(id: String) -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main == null:
+		return
+	var dialog := SmaQuizDialog.new()
+	main.add_child(dialog)
+	dialog.retry_requested.connect(func(_target: String): _open_license_exam.call_deferred(id))
+	dialog.closed.connect(func(): refresh("license"))
+	dialog.setup(game, id, SmaAcademy.build_license_exam(id), true)
 
 
 func _render_unit() -> void:
@@ -684,10 +744,10 @@ func _render_achievements() -> void:
 		11, SmaUiTheme.ACCENT))
 	box.add_child(head)
 	box.add_child(SmaKit.muted(I18n.t("academy.achievementsSubtitle"), 11))
-	for category in ["learning", "trading", "career"]:
+	for category in ["career", "trading", "learning"]:
 		box.add_child(SmaKit.caption(I18n.t("achievement.category.%s" % category)))
 		var grid := GridContainer.new()
-		grid.columns = 3
+		grid.columns = 1 if _mobile_layout else 3
 		grid.add_theme_constant_override("h_separation", 14)
 		grid.add_theme_constant_override("v_separation", 6)
 		for definition in SmaAcademy.ACHIEVEMENTS:

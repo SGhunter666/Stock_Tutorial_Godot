@@ -14,6 +14,8 @@ var _retry := 0.0
 static func achievement_api_names() -> Dictionary:
 	var names := {}
 	for achievement: Dictionary in SmaAcademy.ACHIEVEMENTS:
+		if bool(achievement.get("localOnly", false)):
+			continue
 		var id := String(achievement["id"])
 		names[id] = "ACH_" + id.to_upper()
 	return names

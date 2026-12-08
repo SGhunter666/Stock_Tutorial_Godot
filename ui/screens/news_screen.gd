@@ -95,6 +95,7 @@ func _render_filters() -> void:
 		["macro", "news.kind.macro"],
 		["company", "news.kind.company"],
 		["catalyst", "news.kind.catalyst"],
+		["desk", "news.kind.desk"],
 	]:
 		var id := String(spec[0])
 		var btn := SmaKit.toggle(I18n.t(String(spec[1])))
@@ -158,6 +159,11 @@ func _render_earnings_calendar() -> void:
 	var box := SmaKit.vbox(5)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("news.calendar.title"), 13))
+	var perks: Dictionary = game.office_perks()
+	if game.office_fomc_tomorrow():
+		var alert := SmaKit.label(I18n.t("desk.intel.fomcTomorrow"), 12, SmaUiTheme.WARNING)
+		alert.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(alert)
 	for row in rows:
 		var names: Array = []
 		for ticker in row.get("tickers", []):
@@ -169,11 +175,26 @@ func _render_earnings_calendar() -> void:
 		var tickers_text := ", ".join(PackedStringArray(shown))
 		if extra > 0:
 			tickers_text += " " + I18n.t("news.calendar.more", {"count": extra})
-		box.add_child(SmaKit.muted(I18n.t("news.calendar.row", {
+		var calendar_line := SmaKit.muted(I18n.t("news.calendar.row", {
 			"date": SmaCalendar.iso_date(int(row.get("day", 0))),
 			"period": String(row.get("periodLabel", "")),
 			"tickers": tickers_text,
-		}), 10))
+		}), 10)
+		calendar_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(calendar_line)
+		if perks["hasJournalBoost"]:
+			var quarter := int(row["quarter"])
+			for ticker: String in row["tickers"].slice(0, 4):
+				var last := SmaEarnings.historical_event(ticker, quarter - 1, String(game.exchange.state["seed"]))
+				if last.is_empty() or int(last.get("day", 0)) > game.get_day():
+					continue
+				var details := SmaKit.muted(I18n.t("wallet.earningsResearch", {
+					"ticker": ticker, "estimate": SmaFormat.money(SmaEarnings.expected_eps(ticker, quarter)),
+					"surprise": SmaFormat.pct(float(last["surprisePct"]), 1),
+					"move": SmaFormat.pct(float(last["pct"]), 1),
+				}), 10)
+				details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				box.add_child(details)
 	_body.add_child(card)
 
 

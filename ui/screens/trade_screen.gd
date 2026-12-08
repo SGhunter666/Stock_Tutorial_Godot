@@ -919,7 +919,8 @@ func refresh(reason: String = "") -> void:
 		_select_mobile_tab("order")
 	_intro_review.visible = show_intro_review
 	if show_intro_review:
-		_intro_review.text = I18n.t("nav.dashboard" if game.has_opening_desk() else "intro.openReview")
+		var review_key := "intro.openReview" if game.intro["review"].is_empty() else "objective.goDashboard"
+		_intro_review.text = I18n.t("nav.dashboard" if game.has_opening_desk() else review_key)
 	var lock: Dictionary = game.market_lock_info(ticker)
 	var locked := bool(lock.get("locked", false))
 	if _lock_card != null:
@@ -969,6 +970,10 @@ func refresh(reason: String = "") -> void:
 			I18n.t("company.dividendYield"), float(live_fin.get("dividendYieldPct", 0.0)),
 			I18n.t("company.marketCap"), SmaFormat.compact(float(live_fin.get("marketCap", 0.0))),
 		]
+		if raw_pe != null and float(raw_pe) > 0.0 and SmaAcademy.has_license(game.academy, "analyst"):
+			var percentile := _peer_pe_percentile(ticker, String(company.get("sector", "")), float(raw_pe))
+			if percentile >= 0:
+				_profile_label.text += " · " + I18n.t("license.peRank", {"pct": percentile})
 	else:
 		var financials: Dictionary = company.get("financials", {})
 		var dividend_yield := float(financials.get("dividendPerShare", 0.0)) / maxf(0.01, last) * 100.0
@@ -986,6 +991,10 @@ func refresh(reason: String = "") -> void:
 		_signed_num(float(sensitivity["rates"])),
 		_signed_num(float(sensitivity["energy"])),
 	]
+	if SmaAcademy.has_license(game.academy, "hedge"):
+		var rate_sensitivity := float(sensitivity["rates"])
+		var hint := "license.ratesHeadwind" if rate_sensitivity < 0.0 else "license.ratesTailwind"
+		_sensitivity_label.text += " · " + I18n.t(hint)
 	_update_quote_numbers(quote)
 	if _order_type == "limit" and _ticket_ticker != ticker:
 		_limit.set_value_no_signal(maxf(0.01, SmaFormat.round_to(last, 2)))
@@ -1013,6 +1022,27 @@ func refresh(reason: String = "") -> void:
 	_update_available()
 	_update_estimate()
 	_update_oco(ticker, last)
+
+
+func _peer_pe_percentile(ticker: String, sector: String, own_pe: float) -> int:
+	var count := 0
+	var lower := 0.0
+	for peer: String in game.exchange.state["companies"]:
+		var entry: Dictionary = game.exchange.state["companies"][peer]
+		if peer == ticker or entry.get("delisted", false) or entry.get("isEtf", false) \
+				or entry.get("company", {}).get("sector") != sector:
+			continue
+		var valuation := SmaFundamentals.live_valuation(peer, float(entry["last"]), game.get_day(),
+			float(entry.get("splitFactor", 1.0)))
+		var pe: Variant = valuation.get("pe")
+		if pe == null or float(pe) <= 0.0:
+			continue
+		count += 1
+		if is_equal_approx(float(pe), own_pe):
+			lower += 0.5
+		elif float(pe) < own_pe:
+			lower += 1.0
+	return int(roundf(100.0 * lower / count)) if count > 0 else -1
 
 
 func _update_quote_numbers(quote: Dictionary) -> void:
@@ -1060,9 +1090,15 @@ func _update_quote_numbers(quote: Dictionary) -> void:
 				var fv := float(comp.get("fairValue", last))
 				var gap := (fv - last) / maxf(0.01, last) * 100.0
 				var tone_key := "trade.deskBull" if gap >= 4.0 else ("trade.deskBear" if gap <= -4.0 else "trade.deskNeutral")
+				var sector := String(comp["company"].get("sector", ""))
+				var sector_flow := float(game.exchange.state["sectorFactors"].get(sector, 0.0))
+				var flow_key := "wallet.flowNeutral"
+				if absf(sector_flow) >= 0.00045:
+					flow_key = "wallet.flowIn" if sector_flow > 0.0 else "wallet.flowOut"
 				_desk_sentiment_label.text = I18n.t("trade.deskSentiment", {
 					"tone": I18n.t(tone_key),
 					"gap": SmaFormat.pct(gap, 1),
+					"sector": SmaKit.sector_label(sector), "flow": I18n.t(flow_key),
 				})
 				_desk_sentiment_label.add_theme_color_override("font_color",
 					SmaKit.value_color(gap) if absf(gap) >= 4.0 else SmaUiTheme.ACCENT)

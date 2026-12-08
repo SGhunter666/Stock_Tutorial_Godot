@@ -7,6 +7,8 @@ var _scroll: ScrollContainer
 var _portfolio_labels: Array[Label] = []
 var _index_labels: Array[Label] = []
 var _mover_rows: Array[HBoxContainer] = []
+var _mandate_card: Control = null
+var _mandate_ui_state: Dictionary = {}
 var _mobile_layout := false
 
 
@@ -38,19 +40,39 @@ func refresh(reason: String = "") -> void:
 	_portfolio_labels.clear()
 	_index_labels.clear()
 	_mover_rows.clear()
+	_mandate_card = null
 	if game == null or not game.started:
 		return
 	var opening_desk: bool = game.has_opening_desk()
 	var has_gap: bool = game.opening_gap_unlocked()
+	var day: int = game.get_day()
+	var show_mandate: bool = game.show_opening_mandate_card()
+	var mandate_active: bool = game.is_mandate_active()
 	_render_header()
+	if game.career["riskReview"]["status"] == "pending":
+		_body.add_child(SmaKit.button(I18n.t("wallet.reviewPending"), func():
+			var main := get_tree().get_first_node_in_group("main")
+			if main != null:
+				main.navigate("career"), true))
 	if reason == "nav":
 		_scroll.set_deferred("scroll_vertical", 0)
-	if opening_desk and game.get_day() <= game.FIRST_MANDATE_DAY:
+	if show_mandate and day == game.FIRST_MANDATE_DAY:
+		_mandate_card = _render_mandate_invite()
+		_body.add_child(_mandate_card)
+	elif opening_desk and day < game.FIRST_MANDATE_DAY:
 		_body.add_child(_render_opening_desk())
 	else:
 		_body.add_child(_render_objective())
 	if not game.last_close_recap.is_empty():
 		_body.add_child(_render_close_recap())
+	if show_mandate and mandate_active and day > game.FIRST_MANDATE_DAY:
+		_mandate_card = _render_mandate_invite()
+		_body.add_child(_mandate_card)
+	if not opening_desk or day >= game.FIRST_MANDATE_DAY:
+		var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"), _mobile_layout)
+		if mkt_evt_card != null:
+			mkt_evt_card.name = "DashboardMarketEvent"
+			_body.add_child(mkt_evt_card)
 	var standings: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var rivals := _render_rivals()
 	rivals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -59,8 +81,9 @@ func refresh(reason: String = "") -> void:
 	portfolio.custom_minimum_size.x = 0 if _mobile_layout else 300
 	standings.add_child(portfolio)
 	_body.add_child(standings)
-	if opening_desk and game.get_day() > game.FIRST_MANDATE_DAY:
-		_body.add_child(_render_mandate_invite())
+	if show_mandate and not mandate_active and day > game.FIRST_MANDATE_DAY:
+		_mandate_card = _render_mandate_invite()
+		_body.add_child(_mandate_card)
 	if not game.intro.is_empty():
 		_body.add_child(_render_intro())
 	if has_gap:
@@ -98,12 +121,28 @@ func _render_header() -> void:
 	title_box.add_child(SmaKit.muted(SmaCalendar.iso_date(game.get_day()), 12))
 	if _mobile_layout:
 		greeting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_body.add_child(title_box)
+	var bsum: Dictionary = game.quant_bots_summary()
+	if int(bsum.get("count", 0)) <= 0:
+		_body.add_child(title_box)
+		return
+	var header: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(10)
+	header.add_child(title_box)
+	if not _mobile_layout:
+		header.add_child(SmaKit.hspacer())
+	var bpnl := float(bsum.get("totalPnl", 0.0))
+	var bbtn := SmaKit.button(I18n.t("bots.dashboardChip", {
+		"active": int(bsum.get("activeCount", 0)),
+		"pnl": SmaFormat.signed_money(bpnl),
+	}), func():
+		var m := get_tree().get_first_node_in_group("main")
+		if m != null and m.has_method("navigate"):
+			m.navigate("quant"))
+	bbtn.name = "DashboardBotChip"
+	header.add_child(bbtn)
+	_body.add_child(header)
 
 
 func _render_opening_desk() -> Control:
-	if game.opening_mandate_available():
-		return _render_mandate_invite()
 	var card := SmaKit.card(14)
 	card.name = "OpeningDesk"
 	var box := SmaKit.vbox(6)
@@ -160,21 +199,18 @@ func _render_opening_desk() -> Control:
 
 
 func _render_mandate_invite() -> Control:
-	var card := SmaKit.card(14)
-	card.name = "OpeningMandateInvite"
-	var box := SmaKit.vbox(6)
-	card.add_child(box)
-	box.add_child(SmaKit.label(I18n.t("desk.inviteTitle"), 18, SmaUiTheme.ACCENT))
-	_add_intro_text(box, I18n.t("desk.inviteBrief"))
-	_add_intro_text(box, I18n.t("desk.inviteTerms", {
-		"amount": SmaFormat.money(game.FIRST_MANDATE_CAPITAL),
-		"drawdown": SmaFormat.pct_plain(game.FIRST_MANDATE_DRAWDOWN, 0),
-	}))
-	if game.get_day() == game.FIRST_MANDATE_DAY:
-		var advance := SmaKit.button(I18n.t("desk.nextSession"), game.step_day, true)
-		advance.disabled = game.is_story_paused() or game.is_fast_forwarding()
-		box.add_child(advance)
-	return card
+	return SmaMandateCard.build(
+		game,
+		_mobile_layout,
+		true,
+		func(): refresh("mandate"),
+		func(target: String):
+			var main := get_tree().get_first_node_in_group("main") as SmaMain
+			if main != null:
+				main.navigate(target),
+		false,
+		_mandate_ui_state,
+	)
 
 
 func show_first_trade_review() -> void:
@@ -183,15 +219,32 @@ func show_first_trade_review() -> void:
 		_scroll.ensure_control_visible.call_deferred(card)
 
 
+func show_rival_leaderboard() -> void:
+	_scroll_to_rival_leaderboard.call_deferred()
+
+
+func _scroll_to_rival_leaderboard() -> void:
+	var card := _body.find_child("RivalLeaderboard", true, false) as Control
+	if card != null and _scroll.is_ancestor_of(card) and is_visible_in_tree():
+		_scroll.ensure_control_visible(card)
+
+
 func _render_close_recap() -> Control:
 	var r: Dictionary = game.last_close_recap
 	var card := PanelContainer.new()
 	var border_col := SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT
 	card.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border_col, 10, false))
-	var row: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(12)
 	var body := SmaKit.vbox(5)
 	card.add_child(body)
+	if r.has("jump"):
+		var jump := SmaKit.label(game.jump_result_text(r["jump"]), 13, SmaUiTheme.ACCENT)
+		jump.name = "JumpResult"
+		jump.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(jump)
+	if not r.has("nextDay"):
+		return card
+	var row: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(12)
 	body.add_child(row)
 	var pnl := float(r.get("pnl", 0.0))
 	var pct := float(r.get("pnlPct", 0.0))
@@ -287,6 +340,7 @@ func _seat_next_unlock_text(day: int) -> String:
 
 func _render_rivals() -> Control:
 	var card := SmaKit.card(12)
+	card.name = "RivalLeaderboard"
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
 	var head: BoxContainer = SmaKit.vbox(3) if _mobile_layout else SmaKit.hbox(8)
@@ -631,7 +685,7 @@ func _render_portfolio() -> PanelContainer:
 	card.add_child(box)
 	box.add_child(SmaKit.caption(I18n.t("dashboard.portfolioEyebrow")))
 	_portfolio_labels.assign([SmaKit.label("", 26), SmaKit.label("", 12),
-		SmaKit.muted("", 11), SmaKit.muted("", 11)])
+		SmaKit.muted("", 11), SmaKit.muted("", 11), SmaKit.label("", 12, SmaUiTheme.GOLD)])
 	for label in _portfolio_labels:
 		box.add_child(label)
 	box.add_child(SmaKit.button(I18n.t("nav.portfolio"), _go_portfolio))
@@ -677,15 +731,18 @@ func on_tick() -> void:
 		return
 	var account: Dictionary = game.exchange.state["account"]
 	var equity: float = game.get_equity()
-	var initial := float(account.get("initialCash", 100000.0))
-	var ret := (equity / initial - 1.0) * 100.0 if initial > 0.0 else 0.0
+	var ret: float = game.trading_return_pct()
 	_portfolio_labels[0].text = SmaFormat.money(equity)
 	_portfolio_labels[1].text = "%s %s" % [SmaFormat.pct(ret, 2), I18n.t("dashboard.sinceStart")]
 	_portfolio_labels[1].add_theme_color_override("font_color", SmaKit.value_color(ret))
 	_portfolio_labels[2].text = I18n.t("dashboard.cashLine", {
 		"value": SmaFormat.money(float(account["cash"]))})
+	_portfolio_labels[4].text = I18n.t("wallet.cashLine", {
+		"value": SmaFormat.money(float(game.wallet["cash"]))})
 	_portfolio_labels[3].text = I18n.t("dashboard.positionsLine", {
 		"value": account["positions"].size()})
+	if _mandate_card != null:
+		SmaMandateCard.update_live(_mandate_card, game)
 	var index_change: float = game.market_index_change()
 	_index_labels[0].text = SmaFormat.num(game.market_index(), 2)
 	_index_labels[1].text = SmaFormat.pct(index_change, 2)

@@ -9,8 +9,8 @@
     "taunt": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "喂，看见仪表盘上的远望同期实盘榜了吗？NVDO、CONB 加 TSLO，2.2 倍融资满上！你们还在那儿一分钱一分钱算限价单价差，我的净值曲线已经起飞了。",
@@ -33,8 +33,8 @@
     "gu_yan_laugh": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "量化模型永远算不出牛市的想象力！在趋势最强的时候不敢重仓，等老了拿每年 4% 的红利养老吗？怎么样，要不要跟上我的节奏干一票大的？",
@@ -57,8 +57,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "面对同期榜单上的短期暴利诱惑，你的实盘应对原则是：",
@@ -120,8 +120,8 @@
     "selective_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "可以进攻，但永远给自己留好退路。盯紧仪表盘上的同期实盘榜吧——等市场第一次真正变天的时候，你会亲眼看到杠杆这把双刃剑是怎么挥向它主人的。",

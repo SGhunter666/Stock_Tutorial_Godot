@@ -21,8 +21,8 @@
     "gu_yan_lottery": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "彩票？只要标的在收盘前拉升 1.5%，我手里这批 0.05 美元的虚值 Call 就会暴涨到 1.50，整整三十倍的赔率！用微不足道的权利金博取三十倍收益，这是小资金弯道超车的唯一科学路径！",
@@ -33,8 +33,8 @@
     "lin_lan_truth": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "期权不是彩票，它把风险、时间和波动率拆成不同的维度。机构投资者很少只赌方向，他们持有现货，卖出备兑看涨期权（Covered Call），像房东收租一样把时间价值变成现金流。你的期权思路是什么？",
@@ -45,8 +45,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "关于期权交易的主导逻辑：",
@@ -96,8 +96,8 @@
     "covered_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "这是很成熟的机构视角。你开始让概率站在自己这一边，克制对暴利的幻想，用结构化现金流平滑净值。你已经迈过了业余交易员最难的一道门槛。",
@@ -120,8 +120,8 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "打开期权链与 Greeks 指标面板。无论你做买方还是卖方，永远清楚自己在交易什么——是方向、是波动率、还是时间。",

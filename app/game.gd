@@ -16,6 +16,7 @@ signal game_saved
 signal fast_forward_started
 signal fast_forward_progress(value: float)
 signal fast_forward_finished
+signal fast_forward_stopped(result: Dictionary)
 signal academy_changed
 signal layout_changed
 signal theme_changed
@@ -28,6 +29,11 @@ signal price_alert_triggered(count: int)
 const SAVE_VERSION := 1
 const DEFAULT_SEED := "academy-2026"
 const START_CASH := 100000.0
+const CAREER_PRESETS := {
+	"standard": {"seed": DEFAULT_SEED, "cash": START_CASH},
+	"bootstrap": {"seed": "farview-bootstrap", "cash": 30000.0},
+	"whipsaw": {"seed": "farview-whipsaw", "cash": START_CASH},
+}
 const SPEEDS := [1, 5, 10, 30, 60]
 const AUTOSAVE_SECONDS := 20.0
 const MAX_STEPS_PER_FRAME := 240
@@ -45,8 +51,11 @@ var academy: Dictionary = {}
 var history: SmaHistoryService = null
 var challenges: Dictionary = SmaChallenges.create_state()
 var career: Dictionary = SmaCareer.create_state()
+var wallet: Dictionary = SmaWallet.create_state()
 var quant: Dictionary = SmaQuant.default_config()
 var fund: Dictionary = SmaFund.create_state()
+var mandate: Dictionary = SmaMandate.create_state()
+var opening_mandate_record: Dictionary = {}
 var alerts: Dictionary = SmaAlerts.create_state()
 var office: Dictionary = SmaOffice.create_state()
 var last_close_recap: Dictionary = {}
@@ -72,7 +81,8 @@ var settings := {"locale": "zh_CN", "speed": 1, "layout": "beginner", "navMode":
 	"chartPixelStepped": true, "fontScale": "comfortable",
 	"colorScheme": "intl", "playerName": "", "displayMode": "windowed",
 	"windowPreset": "auto", "uiScale": "auto",
-	"masterVolume": 0.8, "musicVolume": 0.22, "sfxVolume": 0.75, "muted": false}
+	"masterVolume": 0.8, "musicVolume": 0.22, "sfxVolume": 0.75, "muted": false,
+	"ffStopDailyMovePct": SmaFastForward.DEFAULT_MOVE_PCT}
 var sandbox_mode := false
 var sandbox_config := {"cash": 100000.0, "seed": "sandbox-2026",
 	"difficulty": "normal", "commission": 1.0}
@@ -98,10 +108,12 @@ var _story_pause := false
 var _fast_forward_remaining := 0
 var _fast_forward_total := 1
 var _fast_forward_active := false
+var _jump: Dictionary = {}
 var _settling_session := false
 
 
 func _ready() -> void:
+	academy_changed.connect(_sync_license_perks)
 	# The headless suites exercise game lifecycle without touching player preferences.
 	if DisplayServer.get_name() == "headless":
 		settings_path = ""
@@ -198,7 +210,7 @@ func _advance_live_clock(delta: float) -> void:
 	if _fast_forward_active:
 		_process_fast_forward()
 		return
-	if paused or _story_pause:
+	if paused or _story_pause or is_career_suspended():
 		return
 	_accum += delta * float(speed)
 	_ui_accum += delta
@@ -221,21 +233,31 @@ func _advance_live_clock(delta: float) -> void:
 # Game lifecycle
 # ---------------------------------------------------------------------------
 
-func new_game(seed_value: String = DEFAULT_SEED) -> void:
+func new_game_preset(id: String) -> void:
+	var preset: Dictionary = CAREER_PRESETS.get(id, CAREER_PRESETS["standard"])
+	new_game(String(preset["seed"]), float(preset["cash"]))
+
+
+func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CASH) -> void:
 	if not started and SmaSaveService.exists(save_path + ".bak"):
 		_keep_save_backup = _decode_save(SmaSaveService.read(save_path)).is_empty()
 	sandbox_mode = false
 	daily_sprint_active = false
 	daily_sprint_code = ""
+	_fast_forward_active = false
+	_jump.clear()
 	chart_drawings = {}
-	exchange = SmaExchange.new(seed_value, START_CASH)
+	exchange = SmaExchange.new(seed_value, initial_cash)
 	exchange.state["openingPreview"] = true
 	academy = SmaAcademy.create_state()
 	history = SmaHistoryService.new()
 	challenges = SmaChallenges.create_state()
 	career = SmaCareer.create_state()
+	wallet = SmaWallet.create_state()
 	quant = SmaQuant.default_config()
 	fund = SmaFund.create_state()
+	mandate = SmaMandate.create_state()
+	opening_mandate_record = {}
 	alerts = SmaAlerts.create_state()
 	office = SmaOffice.create_state()
 	last_close_recap = {}
@@ -249,6 +271,7 @@ func new_game(seed_value: String = DEFAULT_SEED) -> void:
 	narrative = SmaStoryService.new()
 	narrative.setup(self)
 	narrative.load_content()
+	narrative.set_flag("operating_career", true)
 	_connect_narrative()
 	started = true
 	paused = false
@@ -289,7 +312,7 @@ func _on_story_finished(story_id: String) -> void:
 	_story_pause = narrative != null and narrative.is_active()
 	story_changed.emit()
 	state_changed.emit("story_finished")
-	if story_id in ["opening", "first_trade", "day_one"] and not sandbox_mode:
+	if story_id in ["opening", "first_trade", "day_one", "rival_margin_call"] and not sandbox_mode:
 		save_game.call_deferred(false)
 
 
@@ -325,9 +348,16 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		if not exchange.last_player_fills.is_empty():
 			for fill in exchange.last_player_fills:
 				_record_intro_fill(fill)
+				_mark_jump_event("orderFill", {"ticker": String(fill.get("ticker", ""))})
 			fills.append_array(exchange.last_player_fills)
 		if track_intro_risk:
 			_sample_intro_open_loss()
+		if not _jump.is_empty():
+			var call := _current_call_id()
+			if not call.is_empty() and call != call_before:
+				_mark_jump_event("margin")
+			if not _jump["events"].is_empty():
+				break
 	exchange.clear_player_fills()
 	var day_after := int(exchange.state["dayIndex"])
 	var session_closed := day_after != _last_day
@@ -372,19 +402,26 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 			toast_requested.emit(I18n.t("toast.earningsToday", {
 				"count": earnings_count}))
 		_finalize_session_recap(day_after, paid)
+		_record_rival_activity(day_after)
 		run_quant_bots_step(-1, false)
 		if not sandbox_mode and day_after in [2, 4, 6, 8, 12]:
 			toast_requested.emit(I18n.t("toast.seatUpgrade.day%d" % day_after))
 			academy_changed.emit()
 		if has_opening_desk() and day_after == FIRST_MANDATE_DAY:
 			toast_requested.emit(I18n.t("desk.inviteTitle"))
+		_check_career_recovery(day_after)
 		if narrative != null:
 			narrative.handle_event("day_closed", {"day": day_after})
 		academy_sync_practice()
 		_check_challenges()
 		_advance_career()
 		_advance_fund()
+		_advance_mandate()
+		_advance_studio(day_after)
+		if not _jump.is_empty():
+			_collect_jump_open_events(day_after)
 		if daily_sprint_active and day_after >= SmaDailyChallenge.SPRINT_DAYS:
+			_mark_jump_event("dailySprint")
 			paused = true
 			var sprint_res := record_daily_sprint()
 			toast_requested.emit(I18n.t("daily.completedToast", {
@@ -396,6 +433,7 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 	if call_after != call_before and not call_after.is_empty():
 		toast_requested.emit(I18n.t("toast.margin_call"))
 		margin_call_triggered.emit()
+		_check_career_recovery(day_after)
 		if narrative != null:
 			narrative.handle_event("margin_call", {"id": call_after})
 	if not fills.is_empty():
@@ -573,6 +611,27 @@ func _record_intro_close() -> void:
 	SmaIntroController.record_close(self)
 
 
+func _record_rival_activity(day: int) -> void:
+	if exchange == null or narrative == null or sandbox_mode or daily_sprint_active:
+		return
+	var start_cash := maxf(1.0, float(exchange.state["account"].get("initialCash", START_CASH)))
+	var player_return := (get_equity() / start_cash - 1.0) * 100.0
+	var gu := SmaRivals.gu_yan_snapshot(exchange.state, start_cash)
+	var activity := SmaRivals.next_activity(gu, player_return, day, narrative.flags)
+	if activity.is_empty():
+		return
+	narrative.set_flag(String(activity["flag"]), day)
+	if activity["kind"] == "margin":
+		SmaNews.publish_desk_update(exchange.state, "rivalMargin", float(gu["returnPct"]))
+		SmaAcademy.record_milestone(academy, "rivalMarginWitness")
+		toast_requested.emit(I18n.t("desk.intel.rivalMargin"))
+		narrative.handle_event("rival_margin_called", {"day": day})
+		_sync_achievements()
+	else:
+		SmaNews.publish_desk_update(exchange.state, "rivalLead", float(activity["leadPct"]))
+	state_changed.emit("rival")
+
+
 func has_opening_desk() -> bool:
 	return not sandbox_mode and exchange != null and exchange.state.get("openingPreview", false)
 
@@ -592,7 +651,197 @@ func opening_preview_result() -> Dictionary:
 
 
 func opening_mandate_available() -> bool:
-	return has_opening_desk() and get_day() >= FIRST_MANDATE_DAY
+	return has_opening_desk() and get_day() >= FIRST_MANDATE_DAY and not is_fund_active() \
+		and String(mandate.get("status", "none")) == "none" \
+		and (narrative == null or not bool(narrative.seen.get("client_trust", false)))
+
+
+func is_mandate_active() -> bool:
+	return not sandbox_mode and exchange != null \
+		and String(mandate.get("status", "none")) == "active"
+
+
+func has_mandate_record() -> bool:
+	return not sandbox_mode and exchange != null \
+		and String(mandate.get("status", "none")) in ["active", "completed", "breached"]
+
+
+func show_opening_mandate_card() -> bool:
+	return not sandbox_mode and exchange != null and not is_fund_active() \
+		and (opening_mandate_available() or has_mandate_record())
+
+
+func mandate_metrics() -> Dictionary:
+	if exchange == null:
+		return {}
+	return SmaMandate.metrics(mandate, fund_quotes(), get_day())
+
+
+func mandate_positions() -> Array:
+	if exchange == null:
+		return []
+	return SmaMandate.position_rows(mandate, fund_quotes())
+
+
+func mandate_unlocked_tickers() -> Array[String]:
+	var out: Array[String] = []
+	if exchange == null:
+		return out
+	var preferred := ["APLA", "MSFY", "NVDO", "GOGL", "BRKB", "JNJX", "VISO", "CSTK", "TSLO"]
+	var companies: Dictionary = exchange.state.get("companies", {})
+	for tk in preferred:
+		if companies.has(tk) and not bool(companies[tk].get("delisted", false)) \
+				and not bool(market_lock_info(tk).get("locked", false)):
+			out.append(tk)
+	var rest: Array[String] = []
+	for raw_tk in companies.keys():
+		var tk := String(raw_tk)
+		if out.has(tk) or bool(companies[tk].get("delisted", false)):
+			continue
+		if not bool(market_lock_info(tk).get("locked", false)):
+			rest.append(tk)
+	rest.sort()
+	out.append_array(rest)
+	return out
+
+
+func accept_opening_mandate() -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	if sandbox_mode or is_fund_active():
+		return {"ok": false, "error": "mandate.errorUnavailable"}
+	if mandate.get("clientId") == SmaMandate.ADVANCED_ID:
+		return accept_advanced_mandate()
+	var status := String(mandate.get("status", "none"))
+	if status == "none" and not opening_mandate_available():
+		return {"ok": false, "error": "mandate.errorUnavailable"}
+	var res := SmaMandate.start(mandate, get_day(), _mandate_trust_bonus())
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "mandate.errorUnavailable"))
+		order_rejected.emit(last_error)
+		return res
+	toast_requested.emit(I18n.t("mandate.toastSigned", {
+		"amount": SmaFormat.money(SmaMandate.CAPITAL),
+		"days": SmaMandate.DURATION_DAYS,
+	}))
+	save_game(false)
+	state_changed.emit("mandate")
+	return res
+
+
+func advanced_mandate_available() -> bool:
+	return has_opening_desk() and get_career_rank() in [2, 3, 4] and not is_fund_active() \
+		and mandate.get("clientId") == SmaMandate.CLIENT_ID and mandate.get("status") == "completed"
+
+
+func accept_advanced_mandate() -> Dictionary:
+	var first := advanced_mandate_available()
+	var retry: bool = not sandbox_mode and not is_fund_active() and get_career_rank() in [2, 3, 4] \
+		and mandate.get("clientId") == SmaMandate.ADVANCED_ID and mandate.get("status") == "breached"
+	if not (first or retry) or is_career_suspended():
+		return _reject_order("mandate.errorUnavailable")
+	var account := SmaMandate.create_state() if first else mandate
+	var result := SmaMandate.start(account, get_day(), _mandate_trust_bonus(), SmaMandate.ADVANCED_ID)
+	if not result.get("ok", false):
+		return _reject_order(String(result["error"]))
+	if first:
+		opening_mandate_record = mandate
+		mandate = account
+	save_game(false)
+	state_changed.emit("mandate")
+	return result
+
+
+func _mandate_trust_bonus() -> float:
+	var base := 65.0 if mandate.get("status") == "breached" else float(SmaMandate.START_TRUST)
+	return float(office_perks()["clientTrustBonus"]) \
+		+ (base * 0.15 if SmaAcademy.has_license(academy, "steward") else 0.0)
+
+
+func mandate_buy(ticker: String, qty: int) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	var symbol := ticker.to_upper()
+	var company: Dictionary = exchange.state.get("companies", {}).get(symbol, {})
+	if company.is_empty() or bool(company.get("delisted", false)):
+		last_error = "error.unknownTicker"
+		order_rejected.emit(last_error)
+		return {"ok": false, "error": last_error}
+	if bool(market_lock_info(symbol).get("locked", false)):
+		last_error = "mandate.errorLockedTicker"
+		order_rejected.emit(last_error)
+		return {"ok": false, "error": last_error}
+	var res := SmaMandate.buy(mandate, fund_quotes(), symbol, qty, get_day(),
+		float(office_perks()["executionImprovementPct"]))
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "mandate.errorNotActive"))
+		order_rejected.emit(last_error)
+		return res
+	var fill: Dictionary = res["trade"]
+	toast_requested.emit(I18n.t("mandate.toastBought", {
+		"ticker": symbol, "qty": int(fill["qty"]),
+		"price": SmaFormat.money(float(fill["price"])),
+	}))
+	save_game(false)
+	state_changed.emit("mandate")
+	return res
+
+
+func mandate_sell(ticker: String, qty: int) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	var symbol := ticker.to_upper()
+	var res := SmaMandate.sell(mandate, fund_quotes(), symbol, qty, get_day(),
+		float(office_perks()["executionImprovementPct"]))
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "mandate.errorNoPosition"))
+		order_rejected.emit(last_error)
+		return res
+	var fill: Dictionary = res["trade"]
+	toast_requested.emit(I18n.t("mandate.toastSold", {
+		"ticker": symbol, "qty": int(fill["qty"]),
+		"price": SmaFormat.money(float(fill["price"])),
+	}))
+	save_game(false)
+	state_changed.emit("mandate")
+	return res
+
+
+func _advance_mandate() -> void:
+	if exchange == null or sandbox_mode or daily_sprint_active:
+		return
+	var res := SmaMandate.apply_close(mandate, fund_quotes(), get_day())
+	if not bool(res.get("changed", false)):
+		return
+	var ev := String(res.get("event", ""))
+	if ev == "completed":
+		_mark_jump_event("mandateComplete")
+		if mandate.get("clientId") == SmaMandate.CLIENT_ID and mandate["attempts"] == 1:
+			SmaAcademy.record_milestone(academy, "wangSafe")
+			_sync_achievements()
+		var payout := float(res.get("payout", 0.0))
+		SmaWallet.credit(wallet, payout, "mandate", get_day())
+		var gained_xp := SmaOffice.scaled_xp(office, int(res.get("xp", 0)))
+		if gained_xp > 0:
+			academy["xp"] = int(academy.get("xp", 0)) + gained_xp
+			mandate["xpAwarded"] = gained_xp
+			academy_changed.emit()
+		toast_requested.emit(I18n.t("mandate.toastCompleted", {
+			"ret": SmaFormat.pct(float(res.get("returnPct", 0.0)), 2),
+			"payout": SmaFormat.money(payout),
+			"xp": gained_xp,
+		}))
+	elif ev == "breached":
+		_mark_jump_event("mandateBreach")
+		toast_requested.emit(I18n.t("mandate.toastBreached", {
+			"drawdown": SmaFormat.pct_plain(float(res.get("maxDrawdownPct", 0.0)), 2),
+		}))
+	elif float(res.get("drawdownPct", 0.0)) >= SmaFastForward.MANDATE_WARNING_PCT:
+		_mark_jump_event("mandateWarning", {"pct": SmaFormat.pct_plain(float(res["drawdownPct"]), 1)})
 
 
 func _check_price_alerts() -> void:
@@ -619,6 +868,7 @@ func _check_price_alerts() -> void:
 		int(exchange.state["dayIndex"]), int(exchange.state["second"]))
 	if triggered.is_empty():
 		return
+	_mark_jump_event("priceAlert", {"ticker": String(triggered[0].get("ticker", ""))})
 	if triggered.size() == 1:
 		var alert: Dictionary = triggered[0]
 		toast_requested.emit(I18n.t("toast.priceAlert", {
@@ -789,14 +1039,14 @@ func _apply_ui_scale(window: Window, window_size: Vector2i) -> void:
 
 
 func toggle_pause() -> void:
-	if not started or opening_gap_active or _story_pause or _fast_forward_active:
+	if not started or opening_gap_active or _story_pause or _fast_forward_active or is_career_suspended():
 		return
 	paused = not paused
 	state_changed.emit("clock")
 
 
 func set_paused(value: bool) -> void:
-	if not started or opening_gap_active:
+	if not started or opening_gap_active or (not value and is_career_suspended()):
 		return
 	paused = value
 	state_changed.emit("clock")
@@ -811,6 +1061,8 @@ func record_scenario_drill(run: Dictionary) -> bool:
 func step_minute() -> void:
 	if not started or opening_gap_active or black_friday_active or scenario_drill_active or _story_pause or exchange == null or _fast_forward_active:
 		return
+	if is_career_suspended():
+		return
 	paused = true
 	_advance_steps(60)
 	tick.emit()
@@ -818,14 +1070,94 @@ func step_minute() -> void:
 
 
 func step_day() -> void:
-	if not started or opening_gap_active or black_friday_active or scenario_drill_active or _story_pause or exchange == null or _fast_forward_active:
+	if not _can_fast_forward():
 		return
+	_start_fast_forward(1)
+
+
+func jump_to_next_event(max_days: int = SmaFastForward.MAX_JUMP_DAYS) -> bool:
+	if not _can_fast_forward():
+		return false
+	var limit := SmaFastForward.day_limit(max_days)
+	_jump = {
+		"startDay": get_day(), "startEquity": get_equity(), "limit": limit, "events": {},
+		"marketEvent": String(active_market_event().get("id", "")),
+		"promotion": bool(career_progress().get("ready", false)),
+		"rivalMargin": is_rival_gu_margin_called(),
+	}
+	_start_fast_forward(limit)
+	return true
+
+
+func _can_fast_forward() -> bool:
+	return started and exchange != null and not (_fast_forward_active or _story_pause \
+		or opening_gap_active or black_friday_active or scenario_drill_active or is_career_suspended())
+
+
+func _start_fast_forward(days: int) -> void:
 	paused = true
-	_fast_forward_total = maxi(1, SmaExchange.SESSION_SECONDS - int(exchange.state["second"]))
+	_fast_forward_total = days * SmaExchange.SESSION_SECONDS - int(exchange.state["second"])
 	_fast_forward_remaining = _fast_forward_total
 	_fast_forward_active = true
 	fast_forward_started.emit()
 	fast_forward_progress.emit(0.0)
+
+
+func cancel_fast_forward() -> void:
+	if _fast_forward_active:
+		_end_fast_forward(true)
+
+
+func set_jump_daily_move(threshold: float) -> void:
+	if SmaFastForward.is_move_setting(threshold):
+		settings["ffStopDailyMovePct"] = threshold
+		save_game(false)
+
+
+func _mark_jump_event(reason: String, params: Dictionary = {}) -> void:
+	if not _jump.is_empty() and not _jump["events"].has(reason):
+		_jump["events"][reason] = params
+
+
+func _collect_jump_open_events(day: int) -> void:
+	if has_opening_desk() and day == SmaEarnings.OPENING_PREVIEW_DAY:
+		_mark_jump_event("openingPreview")
+	if day == FIRST_MANDATE_DAY and opening_mandate_available():
+		_mark_jump_event("openingMandate")
+	var tracked := watchlist()
+	for account: Variant in [exchange.state["account"], fund.get("account"), mandate]:
+		if not account is Dictionary:
+			continue
+		for key in ["positions", "shorts"]:
+			for ticker in account.get(key, {}):
+				if not tracked.has(ticker):
+					tracked.append(ticker)
+	for event: Dictionary in exchange.news_today():
+		if event.get("kind") == "earnings" and tracked.has(event.get("ticker")):
+			_mark_jump_event("earnings", {"ticker": String(event["ticker"])})
+	if day % SmaCalendar.QUARTER_DAYS == 0:
+		for ticker in tracked:
+			var company: Dictionary = exchange.state["companies"].get(ticker, {})
+			if not bool(company.get("delisted", false)) and not bool(company.get("isEtf", false)) \
+					and float(company.get("company", {}).get("financials", {}).get("dividendPerShare", 0.0)) > 0.0:
+				_mark_jump_event("dividend", {"ticker": String(ticker)})
+	var market_event := String(active_market_event().get("id", ""))
+	if not market_event.is_empty() and market_event != _jump["marketEvent"]:
+		_mark_jump_event("marketEvent")
+	_jump["marketEvent"] = market_event
+	if not last_close_recap.get("catalysts", []).is_empty():
+		_mark_jump_event("catalyst")
+	if not exchange.state.get("optionSettlements", []).is_empty():
+		_mark_jump_event("optionExpiry")
+	if not _jump["rivalMargin"] and is_rival_gu_margin_called():
+		_mark_jump_event("rivalMargin")
+	var promotion := bool(career_progress().get("ready", false))
+	if promotion and not _jump["promotion"]:
+		_mark_jump_event("promotion")
+	_jump["promotion"] = promotion
+	var move := float(last_close_recap.get("pnlPct", 0.0))
+	if SmaFastForward.meets_daily_move(move, float(settings["ffStopDailyMovePct"])):
+		_mark_jump_event("dailyMove", {"pct": SmaFormat.pct(move)})
 
 
 func _process_fast_forward() -> void:
@@ -834,23 +1166,52 @@ func _process_fast_forward() -> void:
 		return
 	# Chunking keeps the window responsive; skipping quote-only 1m samples
 	# (which finalize_day discards) keeps full-day fast-forward fast and exact.
-	var chunk := mini(1200, _fast_forward_remaining)
+	var start_day := get_day()
+	var start_second := int(exchange.state["second"])
+	var left_today := SmaExchange.SESSION_SECONDS - start_second
+	var chunk := mini(mini(1200, left_today), _fast_forward_remaining)
 	if chunk > 0:
 		_advance_steps(chunk, false)
-		_fast_forward_remaining -= chunk
+		var elapsed := (get_day() - start_day) * SmaExchange.SESSION_SECONDS \
+			+ int(exchange.state["second"]) - start_second
+		_fast_forward_remaining -= elapsed
 	var progress := 1.0 - float(_fast_forward_remaining) / float(maxi(1, _fast_forward_total))
 	fast_forward_progress.emit(progress)
-	tick.emit()
-	if _fast_forward_remaining <= 0 or _story_pause:
+	if _jump.is_empty():
+		tick.emit()
+	if _story_pause:
+		_mark_jump_event("story")
+	if _fast_forward_remaining <= 0 or _story_pause or is_career_suspended() \
+			or (not _jump.is_empty() and not _jump["events"].is_empty()):
 		_end_fast_forward()
 
 
-func _end_fast_forward() -> void:
+func _end_fast_forward(cancelled: bool = false) -> void:
+	var result: Dictionary = {}
+	if not _jump.is_empty():
+		result = SmaFastForward.result(_jump["events"], get_day() - int(_jump["startDay"]),
+			get_equity() - float(_jump["startEquity"]), int(_jump["limit"]), cancelled)
+		_jump.clear()
 	_fast_forward_active = false
 	_fast_forward_remaining = 0
+	if not result.is_empty():
+		last_close_recap["jump"] = result
+		save_game(false)
+		fast_forward_stopped.emit(result)
+		toast_requested.emit(jump_result_text(result))
 	fast_forward_progress.emit(1.0)
 	fast_forward_finished.emit()
 	state_changed.emit("clock")
+
+
+func jump_result_text(result: Dictionary) -> String:
+	return I18n.t("jump.summary", {"days": int(result["daysAdvanced"]),
+		"reason": I18n.t(String(result["stopReasonKey"]), result["stopParams"]),
+		"pnl": SmaFormat.signed_money(float(result["equityDelta"]))})
+
+
+func is_jumping_to_event() -> bool:
+	return not _jump.is_empty()
 
 
 func is_fast_forwarding() -> bool:
@@ -966,6 +1327,8 @@ func _reject_order(error: String) -> Dictionary:
 
 
 func _execute_stock_order(params: Dictionary, bot_trade: bool = false) -> Dictionary:
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
 	var ticker := String(params.get("ticker", "")).to_upper()
@@ -1056,6 +1419,8 @@ func buy_option(ticker: String, option_type: String, strike: float, expiry_day: 
 		qty: int) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
 	var lock_error := _market_lock_error(ticker)
 	if not lock_error.is_empty():
 		return lock_error
@@ -1078,6 +1443,8 @@ func buy_option(ticker: String, option_type: String, strike: float, expiry_day: 
 func close_option(key: String, qty: int) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
 	var result := exchange.close_option(key, qty)
 	if not bool(result.get("ok", false)):
 		last_error = String(result.get("error", "error.noOptionPosition"))
@@ -1236,6 +1603,8 @@ func available_futures_cash() -> float:
 func open_future(ticker: String, expiry_days: int, side: String, qty: int) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
 	var lock_error := _market_lock_error(ticker)
 	if not lock_error.is_empty():
 		return lock_error
@@ -1257,6 +1626,8 @@ func open_future(ticker: String, expiry_days: int, side: String, qty: int) -> Di
 func close_future(key: String, qty: int) -> Dictionary:
 	if not started or exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
 	var result := exchange.close_future(key, qty)
 	if not bool(result.get("ok", false)):
 		last_error = String(result.get("error", "error.noFuturesPosition"))
@@ -1350,6 +1721,38 @@ func active_market_event() -> Dictionary:
 	return SmaMarketEvents.active_event(exchange.state, academy)
 
 
+func desk_intelligence() -> Array[Dictionary]:
+	if exchange == null or not started:
+		return []
+	var event := active_market_event()
+	var kind := String(event.get("kind", ""))
+	var catalysts: Array = last_close_recap.get("catalysts", [])
+	var catalyst_key := ""
+	if kind in ["short_report", "short_squeeze", "fomc"]:
+		catalyst_key = kind
+	var pending_redemption := false
+	for request: Dictionary in fund.get("redemptions", []):
+		if request.get("status", "pending") == "pending":
+			pending_redemption = true
+			break
+	var flags: Dictionary = narrative.flags if narrative != null else {}
+	var drawdown := 0.0
+	if is_mandate_active():
+		drawdown = float(mandate_metrics().get("drawdownPct", 0.0))
+	return SmaOffice.intelligence({
+		"marketEvent": (not event.is_empty() and not event.get("resolved", false)) or not catalysts.is_empty(),
+		"marketKind": catalyst_key,
+		"fomcTomorrow": office_fomc_tomorrow(),
+		"careerRisk": is_career_suspended() and career["riskReview"]["status"] == "pending",
+		"fundRedemption": pending_redemption,
+		"mandateWarning": drawdown >= SmaFastForward.MANDATE_WARNING_PCT,
+		"promotion": bool(career_progress().get("ready", false)),
+		"fundSetup": fund_unlocked() and not is_fund_active(),
+		"rivalMargin": int(flags.get(SmaRivals.MARGIN_DAY, -99)) >= get_day() - 1,
+		"rivalLead": int(flags.get(SmaRivals.LEAD_DAY, -99)) >= get_day() - 1,
+	})
+
+
 func has_pending_market_event() -> bool:
 	if exchange == null or sandbox_mode:
 		return false
@@ -1400,7 +1803,67 @@ func resolve_market_event(choice_id: String) -> Dictionary:
 
 
 func office_perks() -> Dictionary:
-	return SmaOffice.active_perks(office)
+	var perks := SmaOffice.active_perks(office)
+	var staff := office_staff()
+	if SmaFund.has_staff(staff, "quant"):
+		perks["botSlots"] = int(perks["botSlots"]) + 1
+	if SmaFund.has_staff(staff, "trader"):
+		perks["executionImprovementPct"] = minf(15.0, float(perks["executionImprovementPct"]) + 5.0)
+	if SmaAcademy.has_license(academy, "analyst"):
+		perks["researchBonusPct"] = float(perks["researchBonusPct"]) + 25.0
+	return perks
+
+
+func office_staff() -> Array:
+	return fund.get("employees", []) if is_fund_active() else fund.get("studioTeam", [])
+
+
+func _advance_studio(day: int) -> void:
+	if is_fund_active() or sandbox_mode:
+		return
+	var team := office_staff()
+	SmaFund.advance_studio_payroll(team, wallet, day)
+	if day % 5 != 0 or not SmaFund.has_staff(team, "research"):
+		return
+	var calendar := earnings_calendar(1)
+	if calendar.is_empty() or calendar[0]["tickers"].is_empty():
+		return
+	var ticker := String(calendar[0]["tickers"][0])
+	var quote := exchange.quote(ticker)
+	var data := SmaFundamentals.live_valuation(ticker, float(quote.get("last", 0.0)), day,
+		float(exchange.state["companies"].get(ticker, {}).get("splitFactor", 1.0)))
+	fund["studioBrief"] = {"ticker": ticker, "reportDay": int(calendar[0]["day"]),
+		"pe": data.get("pe")}
+	state_changed.emit("fund")
+
+
+func studio_concentration() -> Dictionary:
+	if exchange == null:
+		return {}
+	var largest := {"ticker": "", "weight": 0.0}
+	var equity := maxf(1.0, get_equity())
+	for ticker: String in exchange.state["account"]["positions"]:
+		var weight := get_position_qty(ticker) * float(exchange.quote(ticker).get("last", 0.0)) / equity
+		if weight > float(largest["weight"]):
+			largest = {"ticker": ticker, "weight": weight}
+	return largest
+
+
+func office_fomc_tomorrow() -> bool:
+	if exchange == null or sandbox_mode or not office_perks()["hasGlobalEdge"]:
+		return false
+	var tomorrow := exchange.state.duplicate()
+	tomorrow["dayIndex"] = get_day() + 1
+	var event := SmaMarketEvents.active_event(tomorrow, academy)
+	return event.get("kind") == "fomc" and not event.get("resolved", false) \
+		and event.get("id") != active_market_event().get("id")
+
+
+func _sync_office_financial_perks() -> void:
+	var perks := office_perks()
+	for key in ["executionImprovementPct", "redemptionGraceBonus", "clientTrustBonus", "privateAllocationBonusPct"]:
+		fund[key] = perks[key]
+	fund["stewardTrust"] = SmaAcademy.has_license(academy, "steward")
 
 
 func claim_office_interaction(kind: String) -> Dictionary:
@@ -1941,7 +2404,8 @@ func career_context() -> Dictionary:
 		"day": int(exchange.state["dayIndex"]),
 		"equity": exchange.equity(),
 		"initialCash": float(account.get("initialCash", START_CASH)),
-		"careerIncome": float(account.get("careerIncome", 0.0)),
+		"careerIncome": float(account.get("careerIncome", 0.0)) + float(wallet["lifetimeEarned"]),
+		"operatingWallet": not sandbox_mode,
 		"trades": account.get("trades", []).size(),
 		"optionTrades": account.get("optionTrades", []).size(),
 		"futuresTrades": account.get("futuresTrades", []).size(),
@@ -1955,6 +2419,14 @@ func career_progress() -> Dictionary:
 	return SmaCareer.progress(career, career_context())
 
 
+func trading_return_pct() -> float:
+	if exchange == null:
+		return 0.0
+	var initial := float(exchange.state["account"].get("initialCash", START_CASH))
+	var capital := float(career["riskReview"]["capital"])
+	return 100.0 * (get_equity() - capital - initial) / maxf(1.0, initial)
+
+
 func promote_career() -> Dictionary:
 	var result := SmaCareer.promote(career, career_context(),
 		int(exchange.state["dayIndex"]) if exchange != null else 0)
@@ -1963,6 +2435,7 @@ func promote_career() -> Dictionary:
 		order_rejected.emit(last_error)
 		return result
 	var rank: Dictionary = result.get("rank", {})
+	wallet["monthlyRent"] = SmaWallet.rent_for_rank(int(rank["number"]))
 	toast_requested.emit(I18n.t("toast.careerPromoted", {
 		"rank": I18n.t(String(rank.get("titleKey", ""))),
 		"xp": int(result.get("xp", 0)),
@@ -2033,10 +2506,8 @@ func submit_investment_report(input: Dictionary) -> Dictionary:
 		return result
 	var cash := float(result.get("cash", 0.0))
 	if cash > 0.0:
-		var account: Dictionary = exchange.state["account"]
-		account["cash"] = SmaFormat.round_to(float(account["cash"]) + cash, 2)
-		account["careerIncome"] = SmaFormat.round_to(
-			float(account.get("careerIncome", 0.0)) + cash, 2)
+		SmaWallet.credit(wallet, cash * (1.0 + float(office_perks()["researchBonusPct"]) / 100.0),
+			"research", get_day())
 	toast_requested.emit(I18n.t("toast.reportGraded", {
 		"score": int(result["report"]["score"]),
 		"grade": String(result["report"]["grade"]),
@@ -2049,20 +2520,33 @@ func submit_investment_report(input: Dictionary) -> Dictionary:
 
 
 func _advance_career() -> void:
-	if exchange == null:
+	if exchange == null or sandbox_mode:
 		return
 	var day := int(exchange.state["dayIndex"])
 	var ctx := career_context()
-	var account: Dictionary = exchange.state["account"]
-	var salary := SmaCareer.apply_salary(account, career, day)
+	var salary := SmaCareer.salary_due(career, day)
 	if bool(salary.get("paid", false)):
+		SmaWallet.credit(wallet, float(salary["amount"]), "salary", day)
 		toast_requested.emit(I18n.t("toast.careerSalary", {
 			"amount": SmaFormat.money(float(salary["amount"])),
 			"rank": I18n.t(String(SmaCareer.rank_def(int(career["rank"]))["titleKey"])),
 		}))
+	var rent_due := SmaWallet.settle_rent(wallet, get_career_rank(), day)
+	if rent_due > 0 and float(wallet["debt"]) > 0.0:
+		toast_requested.emit(I18n.t("wallet.overdue"))
 	var evaluation := SmaCareer.evaluate(career, ctx, day)
 	if bool(evaluation.get("due", false)):
+		_mark_jump_event("careerReview")
 		var record: Dictionary = evaluation["evaluation"]
+		var grade := String(record["grade"])
+		var bonus := SmaCareer.apply_review_consequences(career, grade, day)
+		SmaWallet.credit(wallet, bonus, "bonus", day)
+		_sync_career_margin_limit()
+		if String(career["riskReview"]["status"]) == "pending":
+			paused = true
+			toast_requested.emit(I18n.t("wallet.reviewPending"))
+		elif String(career["riskReview"]["status"]) == "watch":
+			toast_requested.emit(I18n.t("wallet.reviewWatch"))
 		toast_requested.emit(I18n.t("toast.careerEvaluation", {
 			"grade": String(record["grade"]), "score": int(record["score"]),
 		}))
@@ -2072,9 +2556,53 @@ func _advance_career() -> void:
 		toast_requested.emit(I18n.t("toast.certificateEarned", {
 			"names": String(certificate.get("id", "")),
 		}))
-	if bool(salary.get("paid", false)) or bool(evaluation.get("due", false)) \
+	if rent_due > 0 or bool(salary.get("paid", false)) or bool(evaluation.get("due", false)) \
 			or not synced.get("newlyEarned", []).is_empty():
 		state_changed.emit("career")
+
+
+func is_career_suspended() -> bool:
+	return not sandbox_mode and String(career.get("riskReview", {}).get("status", "normal")) in ["pending", "retired"]
+
+
+func _check_career_recovery(day: int) -> void:
+	if not has_opening_desk() or day < 2:
+		return
+	var starting_cash := float(exchange.state["account"].get("initialCash", START_CASH))
+	if get_equity() >= starting_cash * 0.58 or not SmaCareer.request_restructure(career):
+		return
+	paused = true
+	_mark_jump_event("careerReview")
+	_sync_career_margin_limit()
+	if not _settling_session:
+		save_game(false)
+	toast_requested.emit(I18n.t("wallet.reviewPending"))
+	state_changed.emit("career")
+
+
+func _sync_career_margin_limit() -> void:
+	if exchange == null:
+		return
+	var review: Dictionary = career["riskReview"]
+	exchange.state["observedUntilDay"] = int(review["untilDay"]) if review["status"] == "watch" else 0
+
+
+func resolve_career_review(retire: bool) -> bool:
+	if exchange == null or not SmaCareer.resolve_restructure(career, retire, get_day(),
+			SmaFund.RANK_REQUIREMENT if is_fund_active() else 1):
+		return false
+	wallet["monthlyRent"] = SmaWallet.rent_for_rank(get_career_rank())
+	if not retire:
+		career["lastEvalDay"] = get_day()
+		var target := float(exchange.state["account"].get("initialCash", START_CASH)) * 0.65
+		var capital := SmaFormat.round_to(maxf(0.0, maxf(target - get_equity(), -get_cash())), 2)
+		if capital > 0.0:
+			career["riskReview"]["capital"] = float(career["riskReview"]["capital"]) + capital
+			exchange.apply_cash_adjustment(capital, "career_restart_capital")
+	_sync_career_margin_limit()
+	save_game(false)
+	state_changed.emit("career")
+	return true
 
 
 func fund_unlocked() -> bool:
@@ -2132,12 +2660,22 @@ func create_fund(input: Dictionary) -> Dictionary:
 		float(input.get("managementRate", 0.02)), float(input.get("performanceRate", 0.2)),
 		benchmark_id, float(input.get("hurdleRate", 0.0)),
 		bool(input.get("leverageEnabled", false)), String(input.get("taxProfileId", "none")),
-		int(exchange.state["dayIndex"]), String(exchange.state["seed"]), benchmark_start)
+		int(exchange.state["dayIndex"]), String(exchange.state["seed"]), benchmark_start,
+		SmaAcademy.has_license(academy, "steward"), float(office_perks()["clientTrustBonus"]))
 	if not bool(result.get("ok", false)):
 		last_error = String(result.get("error", "fund.errorName"))
 		order_rejected.emit(last_error)
 		return result
+	SmaFund.transfer_studio_team(fund, result["fund"])
 	fund = result["fund"]
+	_sync_office_financial_perks()
+	var grad := SmaMandate.close_for_fund(mandate, fund_quotes(), int(exchange.state["dayIndex"]))
+	if bool(grad.get("graduated", false)):
+		var grad_payout := float(grad.get("payout", 0.0))
+		SmaWallet.credit(wallet, grad_payout, "mandate", get_day())
+		toast_requested.emit(I18n.t("mandate.toastGraduated", {
+			"payout": SmaFormat.money(grad_payout),
+		}))
 	if narrative != null:
 		narrative.set_flag("had_fund", true)
 	toast_requested.emit(I18n.t("toast.fundCreated", {"name": String(fund["name"])}))
@@ -2153,6 +2691,8 @@ func create_fund(input: Dictionary) -> Dictionary:
 func fund_buy(ticker: String, qty: int) -> Dictionary:
 	if exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
 	var result := SmaFund.buy(fund, fund_quotes(), ticker, qty,
 		int(exchange.state["dayIndex"]))
 	if not bool(result.get("ok", false)):
@@ -2167,6 +2707,8 @@ func fund_buy(ticker: String, qty: int) -> Dictionary:
 func fund_sell(ticker: String, qty: int) -> Dictionary:
 	if exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
 	var result := SmaFund.sell(fund, fund_quotes(), ticker, qty,
 		int(exchange.state["dayIndex"]))
 	if not bool(result.get("ok", false)):
@@ -2179,13 +2721,15 @@ func fund_sell(ticker: String, qty: int) -> Dictionary:
 
 
 func fund_hire(role_id: String) -> Dictionary:
-	var result := SmaFund.hire(fund, role_id)
+	var result := SmaFund.hire(fund, role_id) if is_fund_active() \
+		else SmaFund.hire_studio(fund, wallet, role_id, get_career_rank(), get_day())
 	if not bool(result.get("ok", false)):
 		last_error = String(result.get("error", "fund.errorUnknownRole"))
 		order_rejected.emit(last_error)
 		return result
 	toast_requested.emit(I18n.t("toast.fundHired", {
 		"role": I18n.t(String(result["role"]["nameKey"]))}))
+	_sync_office_financial_perks()
 	save_game(false)
 	state_changed.emit("fund")
 	return result
@@ -2198,6 +2742,8 @@ func fund_fire(role_id: String) -> Dictionary:
 		order_rejected.emit(last_error)
 		return result
 	toast_requested.emit(I18n.t("toast.fundFired"))
+	_sync_office_financial_perks()
+	_reconcile_quant_bots()
 	save_game(false)
 	state_changed.emit("fund")
 	return result
@@ -2232,9 +2778,10 @@ func fund_settle_redemption(client_id: String) -> Dictionary:
 func fund_withdraw_company_cash() -> Dictionary:
 	if exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
-	var result := SmaFund.withdraw_company_cash(fund, exchange.state["account"])
+	var result := SmaFund.take_company_profit(fund)
 	if not bool(result.get("ok", false)):
 		return result
+	SmaWallet.credit(wallet, float(result["amount"]), "fund", get_day())
 	toast_requested.emit(I18n.t("toast.fundCashWithdrawn", {
 		"amount": SmaFormat.money(float(result["amount"]))}))
 	save_game(false)
@@ -2323,11 +2870,18 @@ func _advance_fund() -> void:
 	if exchange == null or String(fund.get("status", "none")) != "active":
 		return
 	var day := int(exchange.state["dayIndex"])
+	var previous_fee_day := int(fund.get("lastFeeDay", 0))
+	var previous_risk_days := int(fund.get("riskBreachDays", 0))
 	var result := SmaFund.advance_day(fund, exchange, day)
+	if int(fund.get("lastFeeDay", 0)) > previous_fee_day:
+		_mark_jump_event("fundMonth")
+	if int(fund.get("riskBreachDays", 0)) > previous_risk_days:
+		_mark_jump_event("fundWarning")
 	var events: Array = result.get("events", [])
 	for event in events:
 		var event_type := String(event.get("type", ""))
 		if event_type == "redemptionRequest":
+			_mark_jump_event("fundRedemption")
 			toast_requested.emit(I18n.t("toast.fundRedemptionRequest", {
 				"name": String(event.get("name", ""))}))
 			if narrative != null:
@@ -2585,7 +3139,7 @@ func _award_unit_scholarship(unit_id: String) -> void:
 		return
 	milestones[key] = true
 	academy["milestones"] = milestones
-	exchange.apply_cash_adjustment(SmaAcademy.SCHOLARSHIP_CASH, key)
+	SmaWallet.credit(wallet, SmaAcademy.SCHOLARSHIP_CASH, "scholarship", get_day())
 	toast_requested.emit(I18n.t("toast.unitScholarship", {
 		"amount": SmaFormat.money(SmaAcademy.SCHOLARSHIP_CASH),
 	}))
@@ -2641,6 +3195,28 @@ func academy_submit_quiz(unit_id: String, session: Dictionary, answers: Dictiona
 			narrative.handle_event("unit_completed", {"unit_id": unit_id})
 	save_game(false)
 	return {"grade": grade, "record": record, "achievements": achievements}
+
+
+func academy_submit_license(id: String, answers: Dictionary) -> Dictionary:
+	if not started or sandbox_mode:
+		return {"grade": {}}
+	var grade := SmaAcademy.submit_license_exam(academy, id, answers)
+	if grade.get("passed", false):
+		academy_changed.emit()
+		save_game(false)
+	return {"grade": grade}
+
+
+func _sync_license_perks() -> void:
+	if exchange == null or sandbox_mode:
+		return
+	exchange.state["licensedStocks"] = SmaAcademy.has_license(academy, "seat")
+	exchange.state["licensedOptions"] = SmaAcademy.has_license(academy, "options")
+	exchange.state["licensedBorrow"] = SmaAcademy.has_license(academy, "credit")
+	if exchange.state["licensedStocks"] and not academy["milestones"].get("seatLicenseGrant", false):
+		SmaWallet.credit(wallet, 500.0, "seatLicense", get_day())
+		academy["milestones"]["seatLicenseGrant"] = true
+	_sync_office_financial_perks()
 
 
 func academy_submit_test_out(unit_id: String, session: Dictionary,
@@ -2704,8 +3280,8 @@ func side_comments() -> Array:
 ## Global objective tracker across all 4 acts, giving one clear next step
 ## plus optional active-challenge progress and path-tailored hint.
 func current_objective() -> Dictionary:
-	if has_opening_desk():
-		return _desk_objective()
+	var opening_desk := has_opening_desk()
+	var day := get_day()
 	var path_flag := String(narrative.flags.get("path", "")) if narrative != null else ""
 	var path_hint := ""
 	if path_flag == "value":
@@ -2713,7 +3289,18 @@ func current_objective() -> Dictionary:
 	elif path_flag == "momentum":
 		path_hint = I18n.t("objective.pathHint.momentum")
 	var challenge_info := challenge_progress() if exchange != null else {}
-	if has_intro_task():
+	if opening_desk and SmaBlackFriday.is_complete(black_friday):
+		return {
+			"act": 4, "actKey": "objective.act4",
+			"title": I18n.t("desk.masteryTitle"),
+			"detail": I18n.t("desk.masteryDetail"),
+			"target": "fund", "button": I18n.t("objective.goFund"),
+			"pathHint": path_hint, "challenge": challenge_info,
+		}
+	if opening_desk and (day < FIRST_MANDATE_DAY \
+			or (day == FIRST_MANDATE_DAY and opening_mandate_available())):
+		return _desk_objective()
+	if not opening_desk and has_intro_task():
 		var needs_first_fill: bool = intro["receipt"].is_empty()
 		var intro_button := "objective.goTrade"
 		if not needs_first_fill:
@@ -2726,7 +3313,7 @@ func current_objective() -> Dictionary:
 			"button": I18n.t(intro_button),
 			"pathHint": path_hint, "challenge": challenge_info,
 		}
-	if opening_gap_unlocked() and not SmaOpeningGap.is_complete(opening_gap):
+	if not opening_desk and opening_gap_unlocked() and not SmaOpeningGap.is_complete(opening_gap):
 		return {
 			"act": 1, "actKey": "objective.act1",
 			"title": I18n.t("objective.gap.title"),
@@ -2735,7 +3322,7 @@ func current_objective() -> Dictionary:
 			"button": I18n.t("gap.start" if opening_gap.is_empty() else "gap.resume"),
 			"pathHint": path_hint, "challenge": challenge_info,
 		}
-	if not is_unit_complete("u4"):
+	if not opening_desk and not is_unit_complete("u4"):
 		return {
 			"act": 1, "actKey": "objective.act1",
 			"title": I18n.t("objective.core.title"),
@@ -2744,7 +3331,27 @@ func current_objective() -> Dictionary:
 			"button": I18n.t("objective.goAcademy"),
 			"pathHint": path_hint, "challenge": challenge_info,
 		}
-	if int(career.get("rank", 1)) < 5 and not is_fund_active():
+	if not fund_unlocked() and not is_fund_active():
+		if is_mandate_active():
+			var mm := mandate_metrics()
+			return {
+				"act": 2, "actKey": "objective.act2",
+				"title": I18n.t("mandate.objectiveTitle"),
+				"detail": I18n.t("mandate.objectiveDetail", {
+					"days": int(mm.get("daysLeft", 0)),
+					"drawdown": SmaFormat.pct_plain(SmaMandate.MAX_DRAWDOWN_PCT, 0),
+				}),
+				"target": "fund", "button": I18n.t("mandate.openDesk"),
+				"pathHint": path_hint, "challenge": challenge_info,
+			}
+		if opening_desk:
+			return {
+				"act": 2, "actKey": "objective.act2",
+				"title": I18n.t("desk.careerTitle"),
+				"detail": I18n.t("desk.careerDetail"),
+				"target": "career", "button": I18n.t("nav.career"),
+				"pathHint": path_hint, "challenge": challenge_info,
+			}
 		return {
 			"act": 2, "actKey": "objective.act2",
 			"title": I18n.t("objective.tracks.title"),
@@ -2795,10 +3402,10 @@ func current_objective() -> Dictionary:
 
 func _desk_objective() -> Dictionary:
 	var day := get_day()
-	var target := "career"
-	var title := "desk.careerTitle"
-	var detail := "desk.careerDetail"
-	var button := "nav.career"
+	var target := "dashboard"
+	var title := "desk.inviteTitle"
+	var detail := "desk.inviteBrief"
+	var button := "nav.dashboard"
 	var ticker := ""
 	if day < SmaEarnings.OPENING_PREVIEW_DAY:
 		title = "desk.previewTitle"
@@ -2809,18 +3416,6 @@ func _desk_objective() -> Dictionary:
 	elif day < FIRST_MANDATE_DAY:
 		title = "desk.resultTitle"
 		detail = "desk.waitForClient"
-		target = "dashboard"
-		button = "nav.dashboard"
-	elif day == FIRST_MANDATE_DAY:
-		title = "desk.inviteTitle"
-		detail = "desk.inviteBrief"
-		target = "dashboard"
-		button = "nav.dashboard"
-	elif fund_unlocked() or is_fund_active():
-		title = "desk.fundTitle"
-		detail = "desk.fundDetail"
-		target = "fund"
-		button = "nav.fund"
 	return {
 		"act": 1, "actKey": "desk.objective",
 		"title": I18n.t(title),
@@ -2873,7 +3468,8 @@ func rival_leaderboard() -> Array:
 	if exchange == null:
 		return []
 	var start_cash := float(exchange.state["account"].get("initialCash", START_CASH))
-	return SmaRivals.leaderboard(exchange.state, exchange.equity(), start_cash)
+	var comparison_equity := exchange.equity() - float(career["riskReview"]["capital"])
+	return SmaRivals.leaderboard(exchange.state, comparison_equity, start_cash)
 
 
 func is_rival_gu_ahead() -> bool:
@@ -2936,7 +3532,10 @@ func get_day() -> int:
 
 
 func localize(value: Variant) -> String:
-	return I18n.resolve(value)
+	var text := I18n.resolve(value)
+	if exchange != null and text.contains("{initialCash}"):
+		return text.replace("{initialCash}", SmaFormat.money(float(exchange.state["account"]["initialCash"])))
+	return text
 
 
 func story_add_cash(amount: float, memo: String = "story") -> void:
@@ -3042,8 +3641,11 @@ func start_sandbox(cash: float, seed_value: String, difficulty: String) -> Dicti
 	history = SmaHistoryService.new()
 	challenges = SmaChallenges.create_state()
 	career = SmaCareer.create_state()
+	wallet = SmaWallet.create_state()
 	quant = SmaQuant.default_config()
 	fund = SmaFund.create_state()
+	mandate = SmaMandate.create_state()
+	opening_mandate_record = {}
 	alerts = SmaAlerts.create_state()
 	office = SmaOffice.create_state()
 	last_close_recap = {}
@@ -3089,10 +3691,11 @@ func office_available_rp() -> int:
 
 
 func purchase_office_item(item_id: String) -> Dictionary:
-	var result := SmaOffice.purchase(office, item_id, academy, career, get_trade_count())
+	var result := SmaOffice.purchase_with_wallet(office, wallet, item_id, get_career_rank(), get_day())
 	if not bool(result.get("ok", false)):
 		last_error = String(result.get("error", "office.errorUnknown"))
 		return result
+	_sync_office_financial_perks()
 	if started and not sandbox_mode:
 		save_game(false)
 	state_changed.emit("office")
@@ -3284,14 +3887,21 @@ func _decode_save(payload: Dictionary) -> Dictionary:
 
 
 func _apply_loaded_save(loaded: Dictionary) -> void:
+	_fast_forward_active = false
+	_jump.clear()
 	exchange = loaded["exchange"]
 	academy = loaded["academy"]
 	challenges = loaded["challenges"]
 	career = loaded["career"]
+	wallet = loaded["wallet"]
+	_sync_career_margin_limit()
 	quant = loaded["quant"]
 	fund = loaded["fund"]
+	mandate = loaded.get("mandate", SmaMandate.create_state())
+	opening_mandate_record = loaded.get("openingMandateRecord", {})
 	alerts = loaded["alerts"]
 	office = loaded.get("office", SmaOffice.create_state())
+	_sync_office_financial_perks()
 	last_close_recap = loaded.get("lastCloseRecap", {})
 	_pending_recap = {}
 	daily_sprint_active = false
@@ -3304,9 +3914,12 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	scenario_drill_active = false
 	history = loaded["history"]
 	narrative = loaded["narrative"]
+	if exchange.state.get("openingPreview", false):
+		narrative.set_flag("operating_career", true)
 	_connect_narrative()
 	chart_drawings = loaded.get("chartDrawings", {})
 	var saved_settings: Dictionary = loaded["settings"]
+	settings["ffStopDailyMovePct"] = SmaFastForward.DEFAULT_MOVE_PCT
 	for key in saved_settings:
 		if key not in GLOBAL_PREFERENCES:
 			settings[key] = saved_settings[key]
@@ -3341,7 +3954,8 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	alerts["alerts"] = kept_alerts
 	started = true
 	sandbox_mode = false
-	paused = false
+	_sync_license_perks()
+	paused = is_career_suspended()
 	var saved_speed := int(settings.get("speed", 1))
 	speed = saved_speed if SPEEDS.has(saved_speed) else 1
 	_accum = 0.0
@@ -3390,7 +4004,7 @@ func graduation_report() -> Dictionary:
 	var equity_now := get_equity()
 	var start_cash := float(exchange.state["account"].get("initialCash", START_CASH)) \
 		if exchange != null else START_CASH
-	var net_return := ((equity_now - start_cash) / start_cash * 100.0) if start_cash > 0.0 else 0.0
+	var net_return := trading_return_pct()
 	var rev: Dictionary = review_summary() if exchange != null else {}
 	var overall := SmaAcademy.overall_progress(academy)
 	var branches_done := 0
@@ -3426,6 +4040,7 @@ func graduation_report() -> Dictionary:
 		"startEquity": start_cash,
 		"equity": equity_now,
 		"netReturnPct": SmaFormat.round_to(net_return, 2),
+		"goldSeal": bool(office_perks()["hasGoldSeal"]),
 		"maxDrawdownPct": SmaFormat.round_to(max_dd, 2),
 		"winRatePct": float(rev.get("winRatePct", 0.0)),
 		"totalTrades": get_trade_count(),

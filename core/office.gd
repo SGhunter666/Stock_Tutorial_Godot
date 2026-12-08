@@ -1,9 +1,33 @@
 ## Pure logic for Kairosoft-style Pixel Trading Office renovation & furnishings.
-## Renovation Points (RP) are derived deterministically from Academy XP, trades,
-## career rank, certificates, and achievements — never touching the trading cash
-## ledger so portfolio return % and career equity gates remain 100% pure.
+## Career purchases use the operating wallet. Legacy RP helpers preserve the
+## original calculation for migrated saves and callers.
 class_name SmaOffice
 extends RefCounted
+
+const INTELLIGENCE := [
+	["marketEvent", "news", "chen_xi", "!"],
+	["fomcTomorrow", "news", "chen_xi", "!"],
+	["fundRedemption", "fund", "su_he", "$"],
+	["mandateWarning", "fund", "su_he", "$"],
+	["careerRisk", "career", "su_he", "!"],
+	["promotion", "career", "lin_lan", "★"],
+	["fundSetup", "fund", "lin_lan", "★"],
+	["rivalMargin", "dashboard", "gu_yan", "⚡"],
+	["rivalLead", "dashboard", "gu_yan", "⚡"],
+]
+
+
+static func intelligence(context: Dictionary) -> Array[Dictionary]:
+	var cards: Array[Dictionary] = []
+	for spec: Array in INTELLIGENCE:
+		if bool(context.get(spec[0], false)):
+			cards.append({"tipKey": "desk.intel." + spec[0], "page": spec[1],
+				"char": spec[2], "prefix": spec[3]})
+	var kind := String(context.get("marketKind", ""))
+	if kind in ["short_report", "short_squeeze", "fomc"]:
+		cards.append({"tipKey": "desk.intel.%s.data" % kind, "page": "news", "char": "chen_xi", "prefix": "!"})
+		cards.append({"tipKey": "desk.intel.%s.value" % kind, "page": "news", "char": "lao_chen", "prefix": "!"})
+	return cards
 
 const STARTER_RP := 160
 
@@ -99,6 +123,11 @@ static func active_perks(state: Dictionary) -> Dictionary:
 		"hasGlobalEdge": has_clocks,
 		"hasVisitorBonus": has_vip,
 		"hasGoldSeal": has_bull,
+		"researchBonusPct": 10 if has_espresso else 0,
+		"executionImprovementPct": 10 if has_server else 0,
+		"redemptionGraceBonus": 1 if has_vip else 0,
+		"clientTrustBonus": 8 if has_vip else 0,
+		"privateAllocationBonusPct": 15 if has_bull else 0,
 	}
 
 
@@ -194,3 +223,35 @@ static func toggle_visibility(state: Dictionary, item_id: String) -> bool:
 		return true
 	hidden.append(item_id)
 	return false
+
+
+static func price(item: Dictionary) -> float:
+	return float(item.get("cost", 0)) * 3.0
+
+
+static func purchase_with_wallet(state: Dictionary, wallet: Dictionary, item_id: String,
+		rank: int, day: int) -> Dictionary:
+	var def := by_id(item_id)
+	if def.is_empty():
+		return {"ok": false, "error": "office.errorUnknown"}
+	if is_owned(state, item_id):
+		return {"ok": false, "error": "office.errorOwned"}
+	if rank < int(def["minRank"]):
+		return {"ok": false, "error": "office.errorRank"}
+	if not SmaWallet.charge(wallet, price(def), "office", day):
+		return {"ok": false, "error": "wallet.officeTooExpensive"}
+	state["owned"].append(item_id)
+	return {"ok": true, "item": def, "remainingCash": float(wallet["cash"])}
+
+
+static func execution_price(quote: Dictionary, buy: bool, improvement_pct: float) -> float:
+	var raw_last: Variant = quote.get("last")
+	var last := float(raw_last) if typeof(raw_last) in [TYPE_INT, TYPE_FLOAT] else 0.0
+	var raw_bid: Variant = quote.get("bid")
+	var bid := float(raw_bid) if typeof(raw_bid) in [TYPE_INT, TYPE_FLOAT] else last
+	var raw_ask: Variant = quote.get("ask")
+	var ask := float(raw_ask) if typeof(raw_ask) in [TYPE_INT, TYPE_FLOAT] else last
+	var quoted := ask if buy else bid
+	if ask <= bid or bid <= 0.0:
+		return quoted
+	return lerpf(quoted, (bid + ask) * 0.5, clampf(improvement_pct / 100.0, 0.0, 0.15))

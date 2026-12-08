@@ -21,8 +21,8 @@
     "gu_yan_pitch": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "王老师，何必那么悲观！看看这位新经理的策略回测，年化收益超过 35%！远望交易学院的量化动量系统全行业顶尖，只要大势在，跑赢通胀轻轻松松！放心把规模交给这位经理，绝不让您吃亏！",
@@ -45,8 +45,8 @@
     "lin_lan_anchor": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "从给自己下单，到替别人管理资金，这是业余散户和职业掌舵人的真正分界线。王先生问的是一个底线问题。你是远望一期的拟任经理，你给委托人什么承诺？",
@@ -57,8 +57,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "向客户王先生进行风险沟通与路演承诺：",
@@ -148,8 +148,8 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "去基金管理大厅查看远望一期的净值与客户份额。从今往后，每一个数字跳动，背后都连着一个家庭的期望与尊严。",

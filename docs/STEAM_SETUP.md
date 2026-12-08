@@ -1,4 +1,10 @@
-# Steamworks 提交指南 · Stock Market Academy v1.0.0
+# Steamworks 提交指南 · 远望交易室 / Farview Trading Floor v1.0.0
+
+## 商店展示
+
+《远望交易室》是一款 16-bit 像素风的单机交易与经营模拟游戏。从首单和种子专户起步，考取执照、组织团队，并带领自己的基金穿越流动性危机。
+
+建议 Steam 标签为 **Simulation / Strategy / Management / Pixel Graphics / Economy**。商店截图覆盖标题页、交易室、业绩预告、工坊、执照、工作室、立绘与战报。[截图目录](screenshots/)
 
 ## 构建与 SteamPipe
 

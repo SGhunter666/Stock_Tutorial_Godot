@@ -489,8 +489,7 @@ func _update_equity_curve() -> void:
 	if values.is_empty():
 		values.append(float(account.get("initialCash", current_equity)))
 	values.append(current_equity)
-	var initial := float(account.get("initialCash", 100000.0))
-	var total_ret := (current_equity / initial - 1.0) * 100.0 if initial > 0.0 else 0.0
+	var total_ret: float = game.trading_return_pct()
 	var line_color := SmaKit.value_color(total_ret) if absf(total_ret) > 0.001 else SmaUiTheme.ACCENT
 	_equity_chart.set_series(values, line_color, "money",
 		SmaCalendar.iso_date(start_day), SmaCalendar.iso_date(game.get_day()))

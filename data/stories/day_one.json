@@ -9,20 +9,20 @@
     "intro": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
-        "zh_CN": "第一天收盘。APLA 的预告快到了。先看看今晚留下了多少仓位，明天还有一次调整机会。",
-        "en": "First close. APLA's update is approaching. Check what you carried overnight. You'll have another session to adjust."
+        "zh_CN": "第一天收盘了。先看看隔夜留下了多少仓位。APLA 发布预告前，还有一个交易日可以调整。",
+        "en": "The first session has closed. Check what you carried overnight. You have one more session to adjust before APLA's update."
       },
       "next": "gu_yan_object"
     },
     "gu_yan_object": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "我想留仓等消息。开盘那一下，手快也追不回来。",
@@ -33,49 +33,43 @@
     "lin_calm": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
-        "zh_CN": "这笔交易可以留仓，也可以减掉。先决定你要承担多少风险。",
-        "en": "You can hold or trim the position. Decide how much risk you want to carry."
+        "zh_CN": "可以留仓、减仓，也可以空仓等消息。先决定你想承担多少风险。",
+        "en": "You can hold, cut your exposure, or wait in cash. Decide how much risk you're willing to carry."
       },
       "next": "accept"
     },
     "accept": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
-        "zh_CN": "接不接这个任务？",
-        "en": "Do you accept the assignment?"
+        "zh_CN": "你打算怎么把握这次预告前的风险？",
+        "en": "How will you handle risk ahead of the update?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "接受。先控制风险，再谈收益。",
-            "en": "Accept. Risk first, return second."
+            "zh_CN": "先定好仓位和风险预算。",
+            "en": "I'll set my position size and risk budget first."
           },
           "next": "accept_line",
           "effects": [
             {
               "set_flag": "mission_day1",
               "value": "accepted"
-            },
-            {
-              "toast": {
-                "zh_CN": "打开仪表盘，查看首笔交易的收盘复盘。",
-                "en": "Open the dashboard to review your first trade at the close."
-              }
             }
           ]
         },
         {
           "text": {
-            "zh_CN": "拒绝。我有自己的节奏与判断。",
-            "en": "Decline. I have my own process and judgment."
+            "zh_CN": "我会按自己的交易规则决定。",
+            "en": "I'll follow my own trading rules."
           },
           "next": "decline_line",
           "effects": [
@@ -90,20 +84,20 @@
     "accept_line": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
-        "zh_CN": "很好。先在仪表盘完成首笔交易的收盘复盘。明天的每一笔交易，都要能回答“这笔仓位为什么存在”。",
-        "en": "Good. Complete your first trade's closing review on the dashboard. Tomorrow, be ready to explain why you opened each position."
+        "zh_CN": "开盘后去交易室看看。已经下过单的话，首单复盘也在那里。",
+        "en": "Check the trading floor after the open. If you've placed a trade, you can review it there as well."
       },
       "next": "end"
     },
     "decline_line": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "可以。但请把你的规则白纸黑字写下来，并在每个收盘时对照。没有书面规则的自由，通常只是随机情绪的另一种包装。",

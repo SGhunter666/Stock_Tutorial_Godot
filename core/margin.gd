@@ -51,7 +51,8 @@ static func borrow_fee_rate(company: Dictionary) -> float:
 static func current_borrow_fee(state: Dictionary, ticker: String) -> float:
 	var company: Dictionary = state.get("companies", {}).get(ticker, {}).get("company", SmaCompanyCatalog.get_company(ticker))
 	var effect := SmaMarketCatalysts.effect_for(state, ticker)
-	return borrow_fee_rate(company) + float(effect.get("borrowAdd", 0.0))
+	var base := borrow_fee_rate(company) + float(effect.get("borrowAdd", 0.0))
+	return maxf(0.0001, base * 0.85) if state.get("licensedBorrow", false) else base
 
 
 ## Estimated market-wide short interest (% of float) for squeeze-risk education.
@@ -142,10 +143,8 @@ static func reserved_requirement(state: Dictionary, exclude_order_id: String = "
 			continue
 		var action := String(order.get("action", "openLong"))
 		var ratio := 0.0
-		if action == "openShort":
-			ratio = INITIAL_SHORT
-		elif action == "openLong":
-			ratio = INITIAL_LONG
+		if action in ["openShort", "openLong"]:
+			ratio = _initial_ratio(state, action)
 		if ratio <= 0.0:
 			continue
 		var remaining := int(order.get("qty", 0)) - int(order.get("filledQty", 0))
@@ -181,7 +180,9 @@ static func margin_snapshot(state: Dictionary, exclude_order_id: String = "") ->
 	var short_value: float = values[1]
 	var cash := float(account.get("cash", 0.0))
 	var equity := _round2(cash + long_value - short_value)
-	var base_initial := INITIAL_LONG * long_value + INITIAL_SHORT * short_value
+	var long_initial := _initial_ratio(state, "openLong")
+	var short_initial := _initial_ratio(state, "openShort")
+	var base_initial := long_initial * long_value + short_initial * short_value
 	var reserved := reserved_requirement(state, exclude_order_id)
 	var initial_requirement := _round2(base_initial + reserved)
 	var maintenance_requirement := _round2(
@@ -204,8 +205,8 @@ static func margin_snapshot(state: Dictionary, exclude_order_id: String = "") ->
 		"initialRequirement": initial_requirement,
 		"maintenanceRequirement": maintenance_requirement,
 		"maintenanceExcess": maintenance_excess,
-		"buyingPower": _round2(maxf(0.0, (equity - initial_requirement) / INITIAL_LONG)),
-		"shortPower": _round2(maxf(0.0, (equity - initial_requirement) / INITIAL_SHORT)),
+		"buyingPower": _round2(maxf(0.0, (equity - initial_requirement) / long_initial)),
+		"shortPower": _round2(maxf(0.0, (equity - initial_requirement) / short_initial)),
 		"borrowedCash": _round2(maxf(0.0, -cash)),
 		"marginRate": live_margin_rate(state),
 		"accruedInterest": _round2(float(margin.get("accruedInterest", 0.0))),
@@ -219,9 +220,14 @@ static func margin_snapshot(state: Dictionary, exclude_order_id: String = "") ->
 static func can_open_position(state: Dictionary, action: String, gross: float,
 		fee: float = 0.0, exclude_order_id: String = "") -> bool:
 	var snapshot := margin_snapshot(state, exclude_order_id)
-	var ratio := INITIAL_SHORT if action == "openShort" else INITIAL_LONG
+	var ratio := _initial_ratio(state, action)
 	var required := float(snapshot["initialRequirement"]) + ratio * gross + 1e-9
 	return float(snapshot["equity"]) - fee >= required
+
+
+static func _initial_ratio(state: Dictionary, action: String) -> float:
+	var standard := INITIAL_SHORT if action == "openShort" else INITIAL_LONG
+	return maxf(0.8, standard) if int(state.get("dayIndex", 0)) < int(state.get("observedUntilDay", 0)) else standard
 
 
 ## Charges central-bank-linked debit interest and stock-specific short borrow fees.

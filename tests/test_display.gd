@@ -129,6 +129,8 @@ func run() -> void:
 		"supported UI scale modes")
 	approx(SmaDisplay.resolve_ui_scale("auto", Vector2i(1440, 900)), 1.0, 0.001,
 		"auto keeps the authored scale at the base size")
+	approx(SmaDisplay.resolve_ui_scale("auto", Vector2i(1440, 899)), 1.0, 0.001,
+		"auto tolerates 1px OS frame rounding below base height")
 	approx(SmaDisplay.resolve_ui_scale("auto", Vector2i(1280, 720)), 1.1, 0.001,
 		"auto enlarges the UI under the base size")
 	approx(SmaDisplay.resolve_ui_scale("1.1", Vector2i(1280, 720)), 1.1, 0.001,

@@ -21,8 +21,8 @@
     "gu_yan_mock": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "还在算一年前的折旧与负债率？K 线上资金进出的痕迹清清楚楚，成交量突破就是买入信号。写几十页估值报告，不过是给客户看的安慰剂。",
@@ -45,8 +45,8 @@
     "lin_lan_frame": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "财报是过去，价格是预期。职业分析师的任务，是评估市场预期与企业内在价值之间的偏差。你的第一份研报，核心分析框架是什么？",
@@ -57,8 +57,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "确立研报核心分析框架：",
@@ -108,8 +108,8 @@
     "val_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "扎实的根基。永远不要给出一个绝对精确的目标价，市场不相信算命。给出悲观、中性、乐观的三档情景，算出你的安全边际有多厚。",
@@ -132,8 +132,8 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "打开公司的财报与基本面界面，把你的判断落入文字。写下来的东西，收盘后市场会一条一条替你验证。",

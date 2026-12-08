@@ -16,6 +16,9 @@ func run() -> void:
 	eq(names.size(), 30, "maps all 30 academy achievements")
 	for row: Dictionary in SmaAcademy.ACHIEVEMENTS:
 		var id: String = row["id"]
+		if row.get("localOnly", false):
+			check(not names.has(id), id + " is stored in the career only")
+			continue
 		eq(names.get(id), "ACH_" + id.to_upper(), id + " has a stable Steam API name")
 	var bridge := SmaPlatformBridge.new()
 	eq(bridge.preferred_locale(), "", "an unavailable Steam client leaves locale selection to the OS")

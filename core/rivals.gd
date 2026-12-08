@@ -49,6 +49,21 @@ const RIVALS := [
 		"color": "#a0a0a0",
 	},
 ]
+const LEAD_SPREAD_PCT := 4.0
+const LEAD_FIRST_DAY := 3
+const LEAD_DAY := "gu_live_lead_day"
+const MARGIN_DAY := "gu_live_margin_day"
+
+
+static func next_activity(gu: Dictionary, player_return: float, day: int, flags: Dictionary) -> Dictionary:
+	if bool(gu.get("marginCalled", false)):
+		if not flags.has(MARGIN_DAY) and int(gu.get("marginCallDay", -1)) == day - 1:
+			return {"kind": "margin", "flag": MARGIN_DAY, "day": day}
+		return {}
+	var lead := float(gu.get("returnPct", 0.0)) - player_return
+	if day >= LEAD_FIRST_DAY and lead >= LEAD_SPREAD_PCT and not flags.has(LEAD_DAY):
+		return {"kind": "lead", "flag": LEAD_DAY, "day": day, "leadPct": lead}
+	return {}
 
 
 static func leaderboard(state: Dictionary, player_equity: float,
@@ -110,8 +125,13 @@ static func simulate_rival(state: Dictionary, rival_def: Dictionary,
 	var companies: Dictionary = state.get("companies", {})
 	var day := int(state.get("dayIndex", 0))
 	var day0_iso := SmaCalendar.iso_date(0)
+	var raw_basket: Array = rival_def.get("basket", [])
+	if String(rival_def.get("id", "")) == "gu_yan" and bool(state.get("openingPreview", false)):
+		var preview_ticker := SmaEarnings.OPENING_PREVIEW_TICKER
+		if not raw_basket.has(preview_ticker):
+			raw_basket = [preview_ticker] + raw_basket
 	var basket: Array = []
-	for raw_t in rival_def.get("basket", []):
+	for raw_t in raw_basket:
 		var t := String(raw_t)
 		if companies.has(t):
 			basket.append(t)

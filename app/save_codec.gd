@@ -20,8 +20,11 @@ static func build_payload(host: Node, save_version: int) -> Dictionary:
 		"history": host.history.to_dict() if host.history != null else {},
 		"challenges": host.challenges,
 		"career": host.career,
+		"wallet": host.wallet,
 		"quant": host.quant,
 		"fund": host.fund,
+		"mandate": host.mandate,
+		"openingMandateRecord": host.opening_mandate_record,
 		"alerts": host.alerts,
 		"office": host.office,
 		"lastCloseRecap": host.last_close_recap,
@@ -35,7 +38,7 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 	if payload.get("version") != save_version \
 			or typeof(payload.get("exchange")) != TYPE_DICTIONARY:
 		return {}
-	for key in ["settings", "academy", "challenges", "career", "quant", "fund",
+	for key in ["settings", "academy", "challenges", "career", "wallet", "quant", "fund", "mandate",
 			"alerts", "office", "history", "narrative", "intro", "openingGap", "blackFriday",
 			"lastCloseRecap"]:
 		if typeof(payload.get(key, {})) != TYPE_DICTIONARY:
@@ -49,6 +52,11 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 	for key in ["speed", "masterVolume", "musicVolume", "sfxVolume"]:
 		if typeof(saved_settings.get(key, 0)) not in [TYPE_INT, TYPE_FLOAT]:
 			return {}
+	if not SmaFastForward.is_move_setting(saved_settings.get("ffStopDailyMovePct", SmaFastForward.DEFAULT_MOVE_PCT)):
+		return {}
+	var saved_recap: Dictionary = payload.get("lastCloseRecap", {})
+	if saved_recap.has("jump") and not SmaFastForward.is_valid_result(saved_recap["jump"]):
+		return {}
 	if typeof(payload.get("selectedTicker", "")) != TYPE_STRING:
 		return {}
 	var saved_intro: Dictionary = payload.get("intro", {})
@@ -91,8 +99,21 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 	var saved_bf: Dictionary = payload.get("blackFriday", {})
 	if not SmaBlackFriday.is_valid(saved_bf):
 		return {}
+	var saved_mandate: Dictionary = payload.get("mandate", {})
+	var opening_record: Variant = payload.get("openingMandateRecord", {})
+	if not SmaMandate.is_valid(saved_mandate) or not SmaMandate.is_valid(opening_record):
+		return {}
+	if not opening_record.is_empty() and (opening_record.get("clientId") != SmaMandate.CLIENT_ID \
+			or opening_record.get("status") != "completed" or saved_mandate.get("clientId") != SmaMandate.ADVANCED_ID):
+		return {}
 	for key in ["flags", "seen"]:
 		if typeof(saved_story.get(key, {})) != TYPE_DICTIONARY:
+			return {}
+	var saved_flags: Dictionary = saved_story.get("flags", {})
+	for key in [SmaRivals.LEAD_DAY, SmaRivals.MARGIN_DAY]:
+		var activity_day: Variant = saved_flags.get(key, 0)
+		if typeof(activity_day) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(activity_day)) \
+				or float(activity_day) < 0.0 or float(activity_day) != floorf(float(activity_day)):
 			return {}
 	for key in ["history", "queue"]:
 		if typeof(saved_story.get(key, [])) != TYPE_ARRAY:
@@ -116,6 +137,16 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 	if engine == null:
 		return {}
 	var saved_day := int(engine.state["dayIndex"])
+	var saved_career: Dictionary = payload.get("career", {})
+	var risk_review: Variant = saved_career.get("riskReview", {})
+	if not risk_review is Dictionary or not SmaCareer.valid_risk_review(risk_review):
+		return {}
+	var career := SmaCareer.normalize_state(saved_career, saved_day)
+	var wallet: Dictionary = payload.get("wallet", {})
+	if not SmaWallet.is_valid(wallet, saved_day):
+		return {}
+	if wallet.is_empty():
+		wallet = SmaWallet.create_state(int(career["rank"]), saved_day)
 	var history_service := SmaHistoryService.new()
 	history_service.from_dict(saved_history)
 	var story_service := SmaStoryService.new()
@@ -129,9 +160,12 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		"exchange": engine, "history": history_service, "narrative": story_service,
 		"academy": SmaAcademy.normalize_state(saved_academy),
 		"challenges": SmaChallenges.normalize_state(payload.get("challenges", {})),
-		"career": SmaCareer.normalize_state(payload.get("career", {}), saved_day),
+		"career": career, "wallet": wallet,
 		"quant": SmaQuant.normalize_config(saved_quant),
 		"fund": SmaFund.normalize_state(payload.get("fund", {}), saved_day, String(engine.state["seed"])),
+		"mandate": SmaMandate.normalize_state(saved_mandate, saved_day),
+		"openingMandateRecord": SmaMandate.normalize_state(opening_record, saved_day) \
+			if not opening_record.is_empty() else {},
 		"alerts": SmaAlerts.normalize_state(payload.get("alerts", {})),
 		"office": SmaOffice.normalize_state(payload.get("office", {})),
 		"lastCloseRecap": payload.get("lastCloseRecap", {}),

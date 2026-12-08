@@ -10,11 +10,12 @@ var game: Node
 var unit_id: String
 var session: Dictionary
 var _content: VBoxContainer
-var _footer: HBoxContainer
+var _footer: Container
 var _feedback: Label
 var _answers: Dictionary = {}
 var _controls: Dictionary = {}
 var _submitted := false
+var _compact := false
 var test_out_mode := false
 
 
@@ -26,6 +27,7 @@ func setup(game_ref: Node, target_unit: String, quiz_session: Dictionary,
 	test_out_mode = is_test_out
 	_build()
 	render_questions()
+	SmaKit.mobile_page(self, _compact)
 
 
 func _build() -> void:
@@ -40,26 +42,35 @@ func _build() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := SmaKit.modal_card(20)
-	panel.custom_minimum_size = Vector2(880, 640)
+	var viewport := get_viewport_rect().size
+	_compact = viewport.x < 920.0
+	panel.custom_minimum_size = Vector2(minf(880.0, viewport.x - 16.0), minf(640.0, viewport.y - 16.0))
 	center.add_child(panel)
 	var root := SmaKit.vbox(12)
 	panel.add_child(root)
-	var header := SmaKit.hbox(12)
-	header.add_child(SmaKit.label(I18n.t("quiz.testOutTitle" if test_out_mode else "quiz.title"), 20))
+	var header: Container = SmaKit.flow(8) if _compact else SmaKit.hbox(12)
+	var title_key := "license.examTitle" if session.has("licenseId") \
+		else ("quiz.testOutTitle" if test_out_mode else "quiz.title")
+	header.add_child(SmaKit.label(I18n.t(title_key), 20))
 	var unit_title := I18n.t(String(SmaAcademy.unit(unit_id).get("titleKey", unit_id)))
+	if session.has("licenseId"):
+		unit_title = I18n.t("license.%s.title" % unit_id)
 	header.add_child(SmaKit.muted(unit_title, 13))
 	header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.button(I18n.t("common.close"), _close))
 	root.add_child(header)
 	var pass_target := SmaAcademy.TEST_OUT_SCORE if test_out_mode else int(session.get("passScore", 80))
-	root.add_child(SmaKit.muted(I18n.t("quiz.testOutSubtitle" if test_out_mode else "quiz.subtitle",
+	var subtitle_key := "license.examSubtitle" if session.has("licenseId") \
+		else ("quiz.testOutSubtitle" if test_out_mode else "quiz.subtitle")
+	root.add_child(SmaKit.muted(I18n.t(subtitle_key,
 		{"pass": pass_target})))
 	root.add_child(SmaKit.separator())
-	var scroll := SmaKit.scroll(470)
+	var scroll := SmaKit.scroll(int(minf(470.0, viewport.y - 240.0)))
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if _compact else ScrollContainer.SCROLL_MODE_AUTO
 	_content = SmaKit.vbox(14)
 	scroll.add_child(_content)
 	root.add_child(scroll)
-	_footer = SmaKit.hbox(10)
+	_footer = SmaKit.flow(8) if _compact else SmaKit.hbox(10)
 	_feedback = SmaKit.muted("")
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_footer.add_child(_feedback)
@@ -105,6 +116,8 @@ func render_questions() -> void:
 				var base := I18n.t(String(option["key"]), SmaAcademy.formatted_params(question))
 				check.set_meta("base_text", base)
 				check.text = base if SmaUiTheme.is_pixel() else ("○ " + base)
+				if _compact:
+					check.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				SmaKit.set_small_font(check, 13)
 				check.toggled.connect(_on_multi_toggled.bind(check))
 				box.add_child(check)
@@ -119,6 +132,8 @@ func render_questions() -> void:
 				var base := I18n.t(String(option["key"]), SmaAcademy.formatted_params(question))
 				check.set_meta("base_text", base)
 				check.text = base if SmaUiTheme.is_pixel() else ("○ " + base)
+				if _compact:
+					check.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 				check.button_group = group
 				SmaKit.set_small_font(check, 13)
 				check.toggled.connect(_on_single_toggled.bind(question_id, String(option["key"]), check))
@@ -162,7 +177,7 @@ func _submit() -> void:
 		var kind := String(entry["type"])
 		if kind == "numeric":
 			var text := String(entry["control"].text).strip_edges()
-			if text == "":
+			if not text.is_valid_float():
 				_feedback.text = I18n.t("quiz.answerAll")
 				return
 			answers[question_id] = float(text)
@@ -181,10 +196,16 @@ func _submit() -> void:
 				return
 			answers[question_id] = _answers[question_id]
 	_submitted = true
-	var outcome: Dictionary = game.academy_submit_test_out(unit_id, session, answers) if test_out_mode \
-		else game.academy_submit_quiz(unit_id, session, answers)
+	var outcome: Dictionary
+	if session.has("licenseId"):
+		outcome = game.academy_submit_license(unit_id, answers)
+	elif test_out_mode:
+		outcome = game.academy_submit_test_out(unit_id, session, answers)
+	else:
+		outcome = game.academy_submit_quiz(unit_id, session, answers)
 	_feedback.text = ""
 	_render_result(outcome)
+	SmaKit.mobile_page(self, _compact)
 
 
 func _render_result(outcome: Dictionary) -> void:

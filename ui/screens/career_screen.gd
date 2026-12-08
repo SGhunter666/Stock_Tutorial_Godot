@@ -46,6 +46,7 @@ func _refresh_page(_reason: String) -> void:
 		return
 	var data: Dictionary = game.career_progress()
 	_render_header(data)
+	_render_wallet(data)
 	_render_stats(data)
 	_render_tabs()
 	match _active_tab:
@@ -118,6 +119,56 @@ func _render_stats(data: Dictionary) -> void:
 	grid.add_child(_stat("career.xpLabel", SmaFormat.num(float(game.academy.get("xp", 0)), 0),
 		I18n.t("career.xpSub")))
 	_body.add_child(grid)
+
+
+func _render_wallet(data: Dictionary) -> void:
+	var card := SmaKit.card(12)
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	var wallet: Dictionary = game.wallet
+	var line := SmaKit.flow(8)
+	line.add_child(SmaKit.label(I18n.t("wallet.cashLine", {
+		"value": SmaFormat.money(float(wallet["cash"]))}), 16, SmaUiTheme.GOLD))
+	line.add_child(SmaKit.label(I18n.t("wallet.rentDebt", {
+		"rent": SmaFormat.money(float(wallet["monthlyRent"])),
+		"debt": SmaFormat.money(float(wallet["debt"]))}), 11, SmaUiTheme.MUTED))
+	box.add_child(line)
+	var evaluations: Array = data["evaluations"]
+	if not evaluations.is_empty():
+		var result: Dictionary = evaluations[0]
+		var grade := String(result["grade"])
+		var details := SmaKit.label(I18n.t("wallet.result", {
+			"date": SmaCalendar.iso_date(int(result["day"])), "grade": grade,
+			"score": int(result["score"]),
+		}), 13, SmaUiTheme.POSITIVE if grade in ["S", "A", "B"] else SmaUiTheme.WARNING)
+		details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(details)
+	var review: Dictionary = game.career["riskReview"]
+	var status := String(review["status"])
+	if status != "normal":
+		var note := SmaKit.label(I18n.t("wallet.review%s" % status.capitalize()), 12, SmaUiTheme.WARNING)
+		note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(note)
+	if status == "pending":
+		var actions := SmaKit.flow(6)
+		actions.add_child(SmaKit.button(I18n.t("wallet.restart"), func():
+			game.resolve_career_review(false), true))
+		actions.add_child(SmaKit.button(I18n.t("wallet.retire"), func():
+			if game.resolve_career_review(true):
+				var main := get_tree().get_first_node_in_group("main")
+				if main != null:
+					main.open_poster()))
+		box.add_child(actions)
+	var ledger: Array = wallet["ledger"]
+	if not ledger.is_empty():
+		var recent := SmaKit.flow(5)
+		for entry: Dictionary in ledger.slice(0, 3):
+			recent.add_child(SmaKit.badge(I18n.t("wallet.entry", {
+				"kind": I18n.t("wallet.ledger." + String(entry["kind"])),
+				"amount": SmaFormat.signed_money(float(entry["amount"])),
+			}), SmaUiTheme.PANEL_ALT, SmaKit.value_color(float(entry["amount"]))))
+		box.add_child(recent)
+	_body.add_child(card)
 
 
 func _stat(label_key: String, value: String, sub: String) -> PanelContainer:

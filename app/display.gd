@@ -29,8 +29,9 @@ static func resolve_ui_scale(value: String, window_size: Vector2i) -> float:
 	var mode := normalise_ui_scale(value)
 	if mode == "auto":
 		# Small windows lose physical text size under canvas scaling; a mild
-		# 110% UI scale keeps the chart and labels readable.
-		return 1.1 if window_size.x < BASE_SIZE.x or window_size.y < BASE_SIZE.y else 1.0
+		# 110% UI scale keeps the chart and labels readable. Allow minor OS
+		# chrome rounding (e.g. 1440x899 on macOS) to keep 1.0 desktop layout.
+		return 1.1 if window_size.x < BASE_SIZE.x - 16 or window_size.y < BASE_SIZE.y - 24 else 1.0
 	var requested := float(mode)
 	var max_scale := 1.1
 	if window_size.x >= 1600 and window_size.y >= 1000:

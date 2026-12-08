@@ -21,8 +21,8 @@
     "lin_lan_truth": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "七年来，学院里一直有传言，说我当年看错宏观周期，才导致旧基金清盘。今天我可以把真相说出来：那一年我没有看错趋势。市场只需要再多三天，就会证明我的判断是对的。",
@@ -33,8 +33,8 @@
     "lin_lan_choice": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "但我把每一分钱都加上了三倍杠杆。我的保证金撑不到那三天。与其等着被强制平仓，我选择主动清盘，把每一分能找回的现金还给数百个普通家庭。那年我不是输给市场，也不是输给判断——我输给了杠杆，和那个以为只要看对方向就能扛住一切的自己。",
@@ -57,8 +57,8 @@
     "lin_lan_verdict": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "你已经完成了全部 32 个单元的学业考验，也经历了一轮完整的市场周期。你向学院证明：活下来，比赚得快更重要。远望学院全体导师准予你最高荣誉毕业。告诉我，你的掌舵之路通向何方？",
@@ -69,8 +69,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "确立未来的职业掌舵方向：",
@@ -142,8 +142,8 @@
     "manager_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "王先生在台下带头起立鼓掌。我走上前，把一枚刻着远望罗盘的掌舵人印章交到你手中：“从今天起，远望一期的这艘大船，交给你了。”",
@@ -190,8 +190,8 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "答辩委员会一致通过。祝贺你，交易员，愿你在任何狂风巨浪面前，心中永远有一张清醒的航海图。",

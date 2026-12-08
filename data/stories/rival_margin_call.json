@@ -1,0 +1,37 @@
+{
+  "id": "rival_margin_call",
+  "title": {
+    "zh_CN": "顾言的追加保证金通知",
+    "en": "Gu Yan’s Margin Call"
+  },
+  "start": "gu",
+  "nodes": {
+    "gu": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
+      },
+      "text": {
+        "zh_CN": "收盘前那一波把我的保证金打穿了。仓位已经缩下去，明天我得重新算还能承担多少风险。",
+        "en": "That last drop took out my margin buffer. The desk cut my exposure. Tomorrow I’ll work out what my account can still carry."
+      },
+      "next": "su"
+    },
+    "su": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾 · 风控合规官",
+        "en": "Su He · Risk & Compliance"
+      },
+      "text": {
+        "zh_CN": "降杠杆后，他的仓位少了一半以上。看看实盘风云榜，今天的回撤和明天的风险已经写在账上了。",
+        "en": "He’s carrying less than half his former leverage. Check the leaderboard for the drawdown and the exposure he takes into tomorrow."
+      },
+      "next": "end"
+    },
+    "end": {
+      "type": "end"
+    }
+  }
+}

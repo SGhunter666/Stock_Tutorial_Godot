@@ -1,6 +1,8 @@
 extends Node
 
 const GapStage := SmaOpeningGap.Stage
+const RivalFixture := preload("res://tests/rival_fixture.gd")
+const LicenseFixture := preload("res://tests/test_licenses_studio.gd")
 
 var _test_dir := ProjectSettings.globalize_path("res://.godot/sma-integration-%d" % OS.get_process_id())
 
@@ -1287,6 +1289,11 @@ func _ready() -> void:
 	_check_poster_colors(failures)
 	await _check_steam_desktop(main, failures)
 	await _check_opening_desk_career(main, failures)
+	await _check_opening_preview_without_trade(main, failures)
+	await _check_opening_mandate_live_and_dashboard(main, failures)
+	await _check_rival_crash_and_intelligence(main, failures)
+	await _check_wallet_and_restructure(main, failures)
+	await _check_license_studio_integration(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -2012,6 +2019,270 @@ func _check_opening_desk_career(main: SmaMain, failures: Array[String]) -> void:
 	var loaded := Game._decode_save(legacy)
 	if loaded.is_empty() or loaded["exchange"].state.get("openingPreview", true):
 		failures.append("old careers should load without an unscheduled opening preview")
+	var next := main._screens["dashboard"].find_child("OpeningMandateNext", true, false) as Button
+	if next == null:
+		failures.append("opening mandate did not link to the career requirements")
+		return
+	next.pressed.emit()
+	if main._current_screen != "career" or Game.is_fund_active():
+		failures.append("opening mandate did not lead to the career screen")
+	main.navigate("dashboard")
+	if not await _advance_opening_desk(main, failures):
+		return
+	var objective := Game.current_objective()
+	if objective["act"] != 2 or objective["target"] != "career":
+		failures.append("the first five sessions did not hand off to the career objective")
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	main.navigate("dashboard")
+	next = main._screens["dashboard"].find_child("OpeningMandateNext", true, false) as Button
+	if next == null:
+		failures.append("the mandate disappeared before a fund was founded")
+		return
+	next.pressed.emit()
+	if main._current_screen != "fund" or Game.current_objective()["target"] != "fund":
+		failures.append("the mandate did not lead to the fund setup once eligible")
+	if not Game.create_fund({"name": "Opening Desk Test"}).get("ok", false):
+		failures.append("could not found a fund from the mandate's career path")
+		return
+	await _walk_opening_dialogue(main)
+	main.navigate("dashboard")
+	if Game.opening_mandate_available() \
+			or main._screens["dashboard"].find_child("OpeningMandateInvite", true, false) != null \
+			or Game.current_objective()["target"] != "black_friday":
+		failures.append("the opening invitation or goal displaced the active fund's crisis objective")
+
+
+func _check_opening_preview_without_trade(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("opening_desk_cash.json")
+	main._start_new_game()
+	await _walk_opening_dialogue(main)
+	var original_size := get_window().size
+	var original_locale: String = I18n.locale
+	for locale: String in ["zh_CN", "en"]:
+		get_window().size = Vector2i(390, 720)
+		I18n.set_locale(locale)
+		await get_tree().process_frame
+		_check_mobile_width(main._topbar, main.size.x, locale + " event jump toolbar", failures)
+	get_window().size = original_size
+	I18n.set_locale(original_locale)
+	var company: Dictionary = Game.exchange.state["companies"]["APLA"]
+	var original_price := float(company["last"])
+	var alert := Game.add_price_alert("APLA", "above", original_price * 1.02)
+	if not alert.get("ok", false):
+		failures.append("could not set up a price alert for event jump")
+		return
+	company["last"] = original_price * 1.15
+	if not await _jump_using_topbar(main, failures):
+		return
+	var alert_stop: Dictionary = Game.last_close_recap.get("jump", {})
+	if Game.get_day() != 0 or alert_stop.get("stopReasonKey") != "jump.reason.priceAlert" \
+			or alert_stop.get("stopParams", {}).get("ticker") != "APLA":
+		failures.append("event jump did not stop intraday at the price alert")
+	company["last"] = original_price
+	Game.exchange.state["quotes"].erase("APLA")
+	var jump := main._topbar.find_child("JumpToEvent", true, false) as Button
+	jump.pressed.emit()
+	var cancel := main._ff_overlay.find_child("JumpCancel", true, false) as Button
+	cancel.pressed.emit()
+	if Game.is_fast_forwarding() or Game.last_close_recap["jump"]["stopReasonKey"] != "jump.reason.cancelled":
+		failures.append("cancel did not finish an in-progress event jump")
+	while Game.get_day() < SmaEarnings.OPENING_PREVIEW_DAY:
+		var before := Game.get_day()
+		if not await _jump_using_topbar(main, failures):
+			return
+		if Game.get_day() <= before or Game.get_day() > SmaEarnings.OPENING_PREVIEW_DAY:
+			failures.append("event jump passed the opening preview or failed to advance")
+			return
+		await _walk_opening_dialogue(main)
+	var preview_stop: Dictionary = Game.last_close_recap.get("jump", {})
+	if preview_stop.get("stopReasonKey") not in ["jump.reason.openingPreview", "jump.reason.story"] \
+			or main._screens["dashboard"].find_child("JumpResult", true, false) == null:
+		failures.append("the trading floor did not recap why the jump stopped at the preview")
+	var saved := SmaSaveService.read(Game.save_path)
+	saved["settings"].erase("ffStopDailyMovePct")
+	saved["lastCloseRecap"].erase("jump")
+	if Game._decode_save(saved).is_empty():
+		failures.append("old saves without jump fields stopped loading")
+	saved["settings"]["ffStopDailyMovePct"] = "3.0"
+	if not Game._decode_save(saved).is_empty():
+		failures.append("save codec accepted a text-only jump threshold")
+	var result := main._screens["dashboard"].find_child("OpeningPreviewPnl", true, false) as Label
+	if Game.get_trade_count() != 0 or not Game.intro["receipt"].is_empty() \
+			or Game.opening_preview_result().is_empty() or Game.intro["openingPreviewShares"] != 0 \
+			or result == null or result.text != I18n.t("desk.resultFlat"):
+		failures.append("waiting in cash did not reach the preview with zero position impact")
+
+
+func _check_opening_mandate_live_and_dashboard(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("opening_mandate_live.json")
+	main._start_new_game()
+	await _walk_opening_dialogue(main)
+	var gu := SmaRivals.gu_yan_snapshot(Game.exchange.state, Game.START_CASH)
+	if not gu["holdings"].has("APLA"):
+		failures.append("Gu Yan's displayed holdings did not include APLA in opening desk career")
+		return
+	while Game.get_day() < Game.FIRST_MANDATE_DAY:
+		if not await _advance_opening_desk(main, failures):
+			return
+	var dashboard: SmaDashboardScreen = main._screens["dashboard"]
+	if dashboard.find_child("DashboardMarketEvent", true, false) == null:
+		failures.append("dashboard did not restore the live market event card on Day 05")
+	var dep := Game.deploy_quant_bot("APLA", "ma_cross", 10000.0, 6.0)
+	if bool(dep.get("ok", false)):
+		dashboard.refresh("bot")
+		if dashboard.find_child("DashboardBotChip", true, false) == null:
+			failures.append("dashboard header did not display active quant bot chip")
+		Game.remove_quant_bot(int(dep["bot"]["id"]))
+		dashboard.refresh("bot")
+	var personal_cash_before := float(Game.exchange.state["account"]["cash"])
+	var accept := dashboard.find_child("OpeningMandateAccept", true, false) as Button
+	if accept == null or not accept.is_visible_in_tree():
+		failures.append("Day 05 mandate card did not offer a sign button")
+		return
+	accept.pressed.emit()
+	await get_tree().process_frame
+	if not Game.is_mandate_active() or Game.is_fund_active():
+		failures.append("signing Mr. Wang's mandate did not start an independent active mandate")
+		return
+	var buy_res := Game.mandate_buy("APLA", 25)
+	if not bool(buy_res.get("ok", false)):
+		failures.append("could not buy APLA inside Mr. Wang's mandate account")
+		return
+	if not is_equal_approx(float(Game.exchange.state["account"]["cash"]), personal_cash_before):
+		failures.append("buying inside Mr. Wang's mandate mutated personal account cash")
+	dashboard.refresh("mandate")
+	var original_locale: String = I18n.locale
+	var original_size := get_window().size
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		get_window().size = Vector2i(390, 720)
+		for frame in 3:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["dashboard"], main.size.x, locale + " active mandate", failures)
+		main.navigate("fund")
+		for frame in 2:
+			await get_tree().process_frame
+		_check_mobile_width(main._screens["fund"], main.size.x, locale + " fund screen mandate", failures)
+		main.navigate("dashboard")
+	get_window().size = original_size
+	I18n.set_locale(original_locale)
+	await get_tree().process_frame
+	if not Game.load_game() or not Game.is_mandate_active() \
+			or int(Game.mandate["positions"].get("APLA", {}).get("qty", 0)) != 25:
+		failures.append("active mandate holdings did not survive save/reload")
+	var bad_save := SmaSaveService.read(Game.save_path)
+	bad_save["mandate"] = {"status": "invalid_state"}
+	if not Game._decode_save(bad_save).is_empty():
+		failures.append("save codec accepted an invalid mandate status")
+	var active_save := SmaSaveService.read(Game.save_path)
+	Game.mandate["endDay"] = Game.get_day() + 1
+	Game.exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+	if not await _jump_using_topbar(main, failures):
+		return
+	if Game.mandate.get("status") != "completed" \
+			or Game.last_close_recap.get("jump", {}).get("stopReasonKey") != "jump.reason.mandateComplete":
+		failures.append("event jump did not stop on mandate maturity")
+	Game._apply_loaded_save(Game._decode_save(active_save))
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	if not Game.create_fund({"name": "Graduated Desk Fund"}).get("ok", false):
+		failures.append("could not found formal fund while seed mandate was active")
+		return
+	await _walk_opening_dialogue(main)
+	if Game.is_mandate_active() or String(Game.mandate.get("status", "")) != "graduated":
+		failures.append("founding a formal fund did not graduate the active seed mandate")
+
+
+func _check_wallet_and_restructure(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("wallet_career.json")
+	main._start_new_game()
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	var starting_equity := Game.get_equity()
+	var purchase := Game.purchase_office_item("espresso_bar")
+	if not purchase.get("ok", false) or not is_equal_approx(float(Game.wallet["cash"]), 1140.0) \
+			or not is_equal_approx(starting_equity, Game.get_equity()):
+		failures.append("shop purchase did not debit only the operating wallet")
+	var legacy := Game._decode_save(SmaSaveService.read(Game.save_path))
+	var payload := SmaSaveService.read(Game.save_path)
+	payload.erase("wallet")
+	payload["career"].erase("riskReview")
+	payload["career"]["rank"] = 3
+	var migrated := Game._decode_save(payload)
+	if migrated.is_empty() or not SmaOffice.is_owned(migrated["office"], "espresso_bar") \
+			or not is_equal_approx(float(migrated["wallet"]["cash"]), 2500.0):
+		failures.append("v1.0.0 wallet migration lost furniture or seeded the wrong balance")
+	payload["wallet"] = {"cash": -1.0}
+	if not Game._decode_save(payload).is_empty():
+		failures.append("negative operating cash was accepted by save validation")
+	if legacy.is_empty() or not is_equal_approx(float(legacy["wallet"]["cash"]), 1140.0):
+		failures.append("saved wallet did not restore its debited balance")
+	Game.exchange.state["dayIndex"] = 5
+	var signed_mandate := Game.accept_opening_mandate()
+	Game.exchange.state["dayIndex"] = 15
+	Game._advance_mandate()
+	if not signed_mandate.get("ok", false) or Game.mandate["status"] != "completed" \
+			or not is_equal_approx(float(Game.wallet["cash"]), 1140.0 + SmaMandate.BASE_FEE) \
+			or not is_equal_approx(Game.get_equity(), starting_equity):
+		failures.append("completed mandate did not credit only the operating wallet")
+	Game.exchange.state["dayIndex"] = 21
+	Game.career["rank"] = 2
+	Game._advance_career()
+	var booked_kinds: Array = Game.wallet["ledger"].map(func(entry: Dictionary): return entry["kind"])
+	if "salary" not in booked_kinds or "rent" not in booked_kinds \
+			or not is_equal_approx(Game.get_equity(), starting_equity):
+		failures.append("monthly salary or rent touched the trading account")
+	Game.exchange.state["account"]["cash"] = 50000.0
+	Game._check_career_recovery(21)
+	if not Game.is_career_suspended() or Game.jump_to_next_event():
+		failures.append("restructuring did not pause the trading clock")
+	var return_before := Game.trading_return_pct()
+	if not Game.resolve_career_review(false) or not is_equal_approx(Game.get_equity(), 65000.0) \
+			or not is_equal_approx(Game.trading_return_pct(), return_before) \
+			or not Game.load_game() or Game.career["riskReview"]["status"] != "watch":
+		failures.append("restart capital, trading return or restored restriction was incorrect")
+
+
+func _check_license_studio_integration(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("license_studio.json")
+	Game.new_game()
+	await _walk_opening_dialogue(main)
+	var exam := SmaAcademy.build_license_exam("seat")
+	var outcome := Game.academy_submit_license("seat", LicenseFixture.exam_answers(exam))
+	if not outcome["grade"].get("passed", false) or not is_equal_approx(float(Game.wallet["cash"]), 2000.0):
+		failures.append("license exam did not pay the one-time $500 wallet grant")
+	Game.academy_submit_license("seat", LicenseFixture.exam_answers(exam))
+	if not is_equal_approx(float(Game.wallet["cash"]), 2000.0):
+		failures.append("repeated exam improperly paid the seat grant again")
+	Game.submit_order({"ticker": "APLA", "type": "market", "side": "buy", "qty": 50})
+	var fills: Array = Game.exchange.state["account"]["trades"]
+	if fills.is_empty():
+		failures.append("licensed stock order did not fill")
+	else:
+		var fill: Dictionary = fills.back()
+		var gross := float(fill["price"]) * int(fill["qty"])
+		var fee := maxf(0.01, SmaFormat.round_to(gross * Game.exchange.fee_bps * 0.9 / 10000.0, 2))
+		if not is_equal_approx(float(fill["fee"]), fee):
+			failures.append("licensed stock fill charged the wrong fee")
+	await _walk_opening_dialogue(main)
+	Game.career["rank"] = 3
+	main.navigate("fund")
+	await get_tree().process_frame
+	var studio: Node = main._screens["fund"]
+	var hire := studio.find_child("StudioHire_quant", true, false) as Button
+	var before := main._office_banner._hired_staff_ids().size()
+	if hire == null or hire.disabled:
+		failures.append("studio hiring action missing")
+	else:
+		hire.pressed.emit()
+		if main._office_banner._hired_staff_ids().size() != before + 1 or Game.office_perks()["botSlots"] != 2:
+			failures.append("studio hire did not add one office specialist and bot slot")
+	if not Game.load_game() or Game.office_staff().size() != 1:
+		failures.append("studio team did not survive reload")
+	Game.career["rank"] = 5
+	var wallet_before := float(Game.wallet["cash"])
+	if not Game.create_fund({"name": "Integration Fund"}).get("ok", false) \
+			or Game.office_staff().size() != 1 or not is_equal_approx(wallet_before, float(Game.wallet["cash"])):
+		failures.append("studio team transfer lost staff or charged wallet again")
 
 
 func _walk_opening_dialogue(main: SmaMain) -> void:
@@ -2024,6 +2295,63 @@ func _walk_opening_dialogue(main: SmaMain) -> void:
 		else:
 			main._dialogue._continue.pressed.emit()
 		await get_tree().process_frame
+
+
+func _check_rival_crash_and_intelligence(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("rival_desk.json")
+	main._start_new_game()
+	await _walk_opening_dialogue(main)
+	RivalFixture.close_with_selloff(Game)
+	if not Game.is_rival_gu_margin_called() or Game.narrative.active_id != "rival_margin_call" \
+			or not Game.academy["achievements"].has("rivalMarginWitness"):
+		failures.append("a 12% basket fall did not produce Gu Yan's real call, story and achievement")
+		return
+	var entries := Game.news_items().filter(func(item: Dictionary): return item.get("template") == "rivalMargin")
+	if entries.size() != 1:
+		failures.append("the rival call did not create exactly one news headline")
+	await _walk_opening_dialogue(main)
+	await get_tree().process_frame
+	if not Game.load_game() or Game.is_story_paused():
+		failures.append("a completed rival dialogue did not stay dismissed after reloading")
+		return
+	Game._record_rival_activity(Game.get_day())
+	var restored := Game.news_items().filter(func(item: Dictionary): return item.get("template") == "rivalMargin")
+	if restored.size() != 1 or Game.is_story_paused():
+		failures.append("a restored margin call repeated its headline or dialogue")
+	var original_size := get_window().size
+	get_window().size = Vector2i(1440, 900)
+	Game.set_show_pixel_office(true)
+	Game.set_theme("pixel")
+	main.navigate("portfolio")
+	await get_tree().process_frame
+	var banner := main._office_banner
+	var index := banner._intel.find_custom(func(card: Dictionary): return card["tipKey"] == "desk.intel.rivalMargin")
+	if index < 0 or not banner.is_visible_in_tree():
+		failures.append("the office did not expose its current rival intelligence")
+	else:
+		banner._intel_elapsed = index * banner.INTEL_SECONDS
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_LEFT
+		click.pressed = true
+		click.position = Vector2(banner.size.x - 140.0, banner.size.y - 40.0)
+		banner._gui_input(click)
+		if main._current_screen != "dashboard":
+			failures.append("clicking the rival intelligence did not open the leaderboard")
+	get_window().size = original_size
+
+
+func _jump_using_topbar(main: SmaMain, failures: Array[String]) -> bool:
+	var jump := main._topbar.find_child("JumpToEvent", true, false) as Button
+	if jump == null or jump.disabled:
+		failures.append("the trading toolbar has no usable event jump")
+		return false
+	jump.pressed.emit()
+	for frame in 1200:
+		await get_tree().process_frame
+		if not Game.is_fast_forwarding():
+			return true
+	failures.append("event jump did not finish within the test budget")
+	return false
 
 
 func _advance_opening_desk(main: SmaMain, failures: Array[String]) -> bool:
@@ -2838,6 +3166,18 @@ func _check_black_friday(main: SmaMain, failures: Array[String]) -> void:
 	if not Game.load_game() or not SmaBlackFriday.is_complete(Game.black_friday) \
 			or Game.display_player_name() != "林小望":
 		failures.append("black friday state or playerName did not survive save/load")
+	var capstone_progress: Dictionary = Game.academy["units"].get("u32", {})
+	Game.academy["units"].erase("u32")
+	if not Game.has_opening_desk() or Game.is_unit_complete("u32") \
+			or Game.current_objective()["target"] != "fund":
+		failures.append("Black Friday handoff without u32: opening=%s capstone=%s target=%s" % [
+			Game.has_opening_desk(), Game.is_unit_complete("u32"), Game.current_objective()["target"]])
+	var new_career: bool = Game.exchange.state.get("openingPreview", false)
+	Game.exchange.state["openingPreview"] = false
+	if Game.current_objective()["target"] != "academy":
+		failures.append("a legacy career must still offer the u32 graduation goal")
+	Game.exchange.state["openingPreview"] = new_career
+	Game.academy["units"]["u32"] = capstone_progress
 	var report := Game.graduation_report()
 	if String(report.get("playerName", "")) != "林小望" or float(report.get("equity", 0.0)) <= 0.0:
 		failures.append("graduation report card did not compute expected fields")

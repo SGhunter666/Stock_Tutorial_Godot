@@ -5,6 +5,10 @@
 class_name SmaPixelOfficeBanner
 extends Control
 
+const INTEL_SECONDS := 5.0
+var _intel_elapsed := 0.0
+var _intel: Array[Dictionary] = []
+
 signal hotspot_clicked(kind: String, payload: Dictionary)
 
 const PX := 2
@@ -102,7 +106,6 @@ const TRADER_SEATED := [
 ]
 
 var game: Node
-var _screen_id := "market"
 var _anim_accum := 0.0
 var _frame := 0
 var _tape_scroll := 0.0
@@ -131,15 +134,7 @@ func _init() -> void:
 
 func setup(game_ref: Node) -> void:
 	game = game_ref
-	_refresh_tape()
-	queue_redraw()
-
-
-func set_screen(screen_id: String) -> void:
-	if _screen_id == screen_id:
-		return
-	_screen_id = screen_id
-	queue_redraw()
+	refresh_state()
 
 
 func _process(delta: float) -> void:
@@ -152,6 +147,7 @@ func _process(delta: float) -> void:
 		return
 	if game != null and bool(game.settings.get("reducedMotion", false)):
 		return
+	_intel_elapsed += delta
 	_anim_accum += delta
 	_tape_scroll += delta * 38.0
 	if _anim_accum >= 0.16:
@@ -159,6 +155,7 @@ func _process(delta: float) -> void:
 		_frame = (_frame + 1) % 16
 		if _frame % 8 == 0:
 			_refresh_tape()
+			_refresh_intelligence()
 		queue_redraw()
 
 
@@ -176,7 +173,7 @@ func _has_prop(prop_id: String) -> bool:
 func _hired_staff_ids() -> Array[String]:
 	var ids: Array[String] = []
 	if game != null and ("fund" in game) and typeof(game.fund) == TYPE_DICTIONARY:
-		for emp in game.fund.get("employees", []):
+		for emp in game.office_staff():
 			if typeof(emp) == TYPE_DICTIONARY:
 				var rid := String(emp.get("id", ""))
 				if rid != "" and not ids.has(rid):
@@ -194,10 +191,13 @@ func _hit_test(pos: Vector2) -> Dictionary:
 		return {"zone": "shop", "rect": shop_rect}
 	# 1. Right-corner Mentor Avatar + Speech Bubble
 	if size.x >= 840.0:
-		var m_rect := Rect2(size.x - 266.0, size.y - 68.0, 258.0, 56.0)
-		if m_rect.has_point(pos):
+		var avatar := Rect2(size.x - 62.0, size.y - 66.0, 52.0, 52.0)
+		var bubble := Rect2(size.x - 320.0, size.y - 62.0, 258.0, 44.0)
+		if avatar.has_point(pos) or bubble.has_point(pos):
 			var info := _mentor_tip_info(_is_alert_state())
-			return {"zone": "mentor", "mentor": String(info["char"]), "rect": m_rect}
+			if bubble.has_point(pos) and info.has("page"):
+				return {"zone": "intel", "page": String(info["page"]), "rect": bubble}
+			return {"zone": "mentor", "mentor": String(info["char"]), "rect": avatar}
 	# 2. Top LED Stock Ticker Strip
 	var led_left := float((win_x + 2) * PX)
 	var led_right := float((win_x + win_total_w - 2) * PX)
@@ -224,7 +224,7 @@ func _hit_test(pos: Vector2) -> Dictionary:
 	if coffee_rect.has_point(pos):
 		return {"zone": "coffee", "rect": coffee_rect}
 	# 5. Visiting Rival Chibi Zone in front of panoramic window
-	var vis_rect := Rect2(float((win_x + 4) * PX), float(24 * PX), float(34 * PX), size.y - float(26 * PX))
+	var vis_rect := Rect2(float((win_x + 2) * PX), float(24 * PX), float(20 * PX), size.y - float(26 * PX))
 	if vis_rect.has_point(pos):
 		return {"zone": "visitor", "rival": _current_visitor_id(), "rect": vis_rect}
 	return {"zone": ""}
@@ -244,6 +244,8 @@ func _gui_input(event: InputEvent) -> void:
 					tooltip_text = I18n.t("office.hoverShop")
 				"mentor":
 					tooltip_text = I18n.t("pixelOffice.hoverMentor")
+				"intel":
+					tooltip_text = I18n.t("desk.intel.click")
 				"honors":
 					tooltip_text = I18n.t("pixelOffice.hoverHonors")
 				"coffee":
@@ -283,6 +285,8 @@ func _gui_input(event: InputEvent) -> void:
 			})
 		elif z == "mentor":
 			hotspot_clicked.emit("mentor", {"mentor": String(hit.get("mentor", "lin_lan"))})
+		elif z == "intel":
+			hotspot_clicked.emit("intel", {"page": String(hit["page"])})
 		elif z == "honors":
 			hotspot_clicked.emit("honors", {})
 		elif z == "ticker":
@@ -291,7 +295,17 @@ func _gui_input(event: InputEvent) -> void:
 
 func refresh_state() -> void:
 	_refresh_tape()
+	_refresh_intelligence()
 	queue_redraw()
+
+
+func _refresh_intelligence() -> void:
+	if game == null:
+		return
+	var items: Array[Dictionary] = game.desk_intelligence()
+	if items != _intel:
+		_intel = items
+		_intel_elapsed = 0.0
 
 
 func _refresh_tape() -> void:
@@ -718,7 +732,7 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 
 	# Rotating Visiting Rival Chibi (Gu Yan / Chen Xi / Lao Chen) in trading room!
 	if win_x + 36 < w - 30:
-		_draw_visiting_rival(win_x + 12, floor_y)
+		_draw_visiting_rival(win_x + 4, floor_y)
 
 	# Optional VIP Lounge Sofa near right floor
 	if _has_prop("vip_lounge") and w > 340:
@@ -750,7 +764,7 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 
 	# Center analyst desk in front of panoramic window (Lin Lan + Gu Yan / Hired Staff)
 	var hired := _hired_staff_ids()
-	var center_x := win_x + 16
+	var center_x := win_x + 26
 	if center_x + 48 < w - 20:
 		var show_second := (tier >= 2 or not hired.is_empty()) and (center_x + 92 < w - 24)
 		_draw_center_analysts(center_x, floor_y, show_second, alert)
@@ -828,33 +842,18 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 
 func _mentor_tip_info(alert: bool) -> Dictionary:
 	if alert:
-		return {"char": "gu_yan", "tip": I18n.t("pixelOffice.alert")}
-	match _screen_id:
-		"options", "futures":
-			return {"char": "lao_chen", "tip": I18n.t("pixelOffice.tipOptions")}
-		"quant", "screener", "statements", "earnings":
-			return {"char": "chen_xi", "tip": I18n.t("pixelOffice.tipQuant")}
-		"academy", "challenges":
-			return {"char": "lin_lan", "tip": I18n.t("pixelOffice.tipAcademy")}
-		"career", "fund":
-			return {"char": "su_he", "tip": I18n.t("pixelOffice.tipFund")}
-		"portfolio", "tax", "multiasset", "etf":
-			return {"char": "gu_yan", "tip": I18n.t("pixelOffice.tipPortfolio")}
-		"trade":
-			if game != null and game.started and game.has_intro_task():
-				return {"char": "lin_lan", "tip": I18n.t("pixelOffice.tipIntro")}
-			return {"char": "lin_lan", "tip": I18n.t("pixelOffice.tipTrade")}
-	if game != null and game.started:
-		if game.has_intro_task():
-			return {"char": "lin_lan", "tip": I18n.t("pixelOffice.tipIntro")}
-		if game.is_fund_active():
-			return {"char": "su_he", "tip": I18n.t("pixelOffice.tipFund")}
-		if game.exchange != null:
-			var idx_chg := float(game.market_index_change())
-			if idx_chg >= 0.8:
-				return {"char": "lin_lan", "tip": I18n.t("pixelOffice.tipBull")}
-			if idx_chg <= -0.8:
-				return {"char": "gu_yan", "tip": I18n.t("pixelOffice.tipBear")}
+		var personal: bool = game.exchange.state["account"]["margin"].get("call") != null
+		return {"char": "su_he", "page": "portfolio" if personal else "fund",
+			"tip": I18n.t("desk.intel.margin" if personal else "desk.intel.fundRisk")}
+	if not _intel.is_empty():
+		var index := int(_intel_elapsed / INTEL_SECONDS) % _intel.size()
+		var item := _intel[index].duplicate()
+		item["tip"] = "[%s] %s" % [item["prefix"], I18n.t(item["tipKey"])]
+		return item
+	if game != null and game.started and game.exchange != null:
+		var daily_move: float = game.market_index_change()
+		return {"char": "chen_xi", "page": "market",
+			"tip": I18n.t("desk.intel.market", {"pct": SmaFormat.pct(daily_move)})}
 	return {"char": "lin_lan", "tip": I18n.t("pixelOffice.tipDefault")}
 
 
@@ -927,18 +926,18 @@ func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, aler
 	# 3. Mentor Pixel Tip Bubble + Chibi Portrait Avatar in bottom-right corner (Reference B!)
 	if size.x >= 840.0:
 		var info := _mentor_tip_info(alert)
-		var tip_text := _quip_text if _quip_text != "" else String(info["tip"])
+		var tip_text := _quip_text if _quip_text != "" and not alert and _intel.is_empty() else String(info["tip"])
 		var tex := _load_portrait(String(info["char"]))
 		var avatar_size := 48.0
 		var avatar_x := size.x - avatar_size - 12.0
 		var avatar_y := size.y - avatar_size - 16.0
-		var bubble_w := 196.0
+		var bubble_w := 250.0
 		var bubble_h := 40.0
 		var bubble_x := avatar_x - bubble_w - 8.0
 		var bubble_y := avatar_y + 4.0
 
 		# Cream speech bubble with crisp 2px pixel outline
-		var mentor_hovered := _hover_zone == "mentor"
+		var mentor_hovered := _hover_zone in ["mentor", "intel"]
 		draw_rect(Rect2(bubble_x - 2, bubble_y - 2, bubble_w + 4, bubble_h + 4),
 			SmaUiTheme.ACCENT if mentor_hovered else INK)
 		draw_rect(Rect2(bubble_x, bubble_y, bubble_w, bubble_h),

@@ -21,8 +21,8 @@
     "gu_yan_ruin": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "……没了。全没了。在情景里，我的高倍杠杆组合开盘第一秒就直接穿仓，系统按最差价格自动强平……净值暴跌了 65%……昨天指标还在创新高……怎么会这样？！",
@@ -80,8 +80,8 @@
     "lin_lan_anchor": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "七年前，我也坐在这个座位上。满屏红色，警报不停，电话里全是客户焦急的声音。压力测试把你放回同样的位置：你手里握着的不是几串代码，是别人很多年的积蓄。告诉我，你守什么？",
@@ -92,8 +92,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "面对流动性危机与客户挤兑风暴的生死抉择：",
@@ -187,8 +187,8 @@
     "protect_lin": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "我轻轻点头：“你做到了我七年前没能做到的事。市场可以拿走一时的收益，但只要守住对客户的底线，你就还有资格继续做下去。”",
@@ -223,8 +223,8 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "压力测试结束了。这一天的每一个决定，都会留在你的风控档案里。准备好你的投资组合与风控日志，最高答辩礼堂在等着你。",

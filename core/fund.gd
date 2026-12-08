@@ -153,7 +153,7 @@ static func create_state() -> Dictionary:
 		"feePayable": 0.0, "payrollDue": 0.0, "unpaidSalaryDays": 0,
 		"riskBreachDays": 0, "withdrawnToPersonal": 0.0, "lastFeeDay": 0,
 		"lastPayrollDay": 0, "lastCapitalDay": 0, "clients": [], "candidates": [],
-		"employees": [], "quantPlan": PLAN_DEFAULT.duplicate(true),
+		"employees": [], "studioTeam": [], "studioBrief": {}, "quantPlan": PLAN_DEFAULT.duplicate(true),
 		"insights": [], "history": [], "events": [], "closedDay": null,
 		"closeReason": "", "seed": "academy-2026",
 	}
@@ -163,11 +163,14 @@ static func normalize_state(saved: Variant, day: int = 0, seed: String = "academ
 	if typeof(saved) != TYPE_DICTIONARY:
 		return create_state()
 	var data: Dictionary = saved
-	if String(data.get("status", "none")) == "none":
-		return create_state()
 	var state := create_state()
+	state["studioTeam"] = _normalize_studio_team(data.get("studioTeam"), day)
+	if data.get("studioBrief") is Dictionary:
+		state["studioBrief"] = data["studioBrief"].duplicate()
+	if String(data.get("status", "none")) == "none":
+		return state
 	for key in state.keys():
-		if data.has(key):
+		if data.has(key) and key not in ["studioTeam", "studioBrief"]:
 			state[key] = data[key]
 	if typeof(state["account"]) != TYPE_DICTIONARY:
 		state["account"] = _account(float(state.get("initialAum", 0.0)))
@@ -240,7 +243,8 @@ static func position_rows(account: Dictionary, quotes: Dictionary) -> Array:
 static func setup(name: String, strategy_id: String, risk_id: String, aum: float,
 		management_rate: float, performance_rate: float, benchmark_id: String,
 		hurdle_rate: float, leverage_enabled: bool, tax_profile_id: String,
-		day: int, seed: String, benchmark_start: float) -> Dictionary:
+		day: int, seed: String, benchmark_start: float, steward: bool = false,
+		trust_points: float = 0.0) -> Dictionary:
 	var clean_name := name.strip_edges().substr(0, 36)
 	if clean_name.length() < 2:
 		return {"ok": false, "error": "fund.errorName"}
@@ -262,14 +266,14 @@ static func setup(name: String, strategy_id: String, risk_id: String, aum: float
 		var principal := _round2(aum * float(CLIENT_SPLIT[index % CLIENT_SPLIT.size()]))
 		var client_units := principal
 		units += client_units
+		var base_trust := float({"low": 78.0, "high": 58.0}.get(entry["risk"], 68.0))
 		clients.append({
 			"id": "%s-%d" % [String(entry["id"]), index], "name": String(entry["name"]),
 			"typeKey": String(entry["typeKey"]), "risk": String(entry["risk"]),
 			"expectedReturn": float(CLIENT_EXPECTED.get(String(entry["risk"]), 10.0)),
 			"horizon": String(entry["horizon"]), "liquidity": String(entry["liquidity"]),
 			"principal": principal, "units": client_units,
-			"trust": 78.0 if String(entry["risk"]) == "low" else (
-				58.0 if String(entry["risk"]) == "high" else 68.0),
+			"trust": minf(100.0, base_trust * (1.15 if steward else 1.0) + trust_points),
 			"joinedDay": day, "request": null,
 		})
 	var candidates: Array = []
@@ -303,7 +307,8 @@ static func setup(name: String, strategy_id: String, risk_id: String, aum: float
 	state["benchmarkStart"] = benchmark_start
 	state["hurdleRate"] = hurdle_rate if HURDLE_OPTIONS.has(hurdle_rate) else 0.0
 	state["taxProfileId"] = tax_profile(tax_profile_id)["id"]
-	state["managementRate"] = management_rate if [0.01, 0.02].has(management_rate) else 0.02
+	var allowed_rates := [0.01, 0.015, 0.02, 0.025] if steward else [0.01, 0.02]
+	state["managementRate"] = management_rate if allowed_rates.has(management_rate) else 0.02
 	state["performanceRate"] = performance_rate if [0.1, 0.2].has(performance_rate) else 0.2
 	state["maxPosition"] = minf(float(strategy_def["maxPosition"]), float(risk_def["maxPosition"]))
 	state["minCash"] = maxf(float(strategy_def["minCash"]), float(risk_def["minCash"]))
@@ -438,7 +443,7 @@ static func buy(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 	var quantity := int(floor(float(qty)))
 	if quantity <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
-	var price := _round2(float(quote.get("ask", quote.get("last", 0.0))))
+	var price := _round2(SmaOffice.execution_price(quote, true, float(fund.get("executionImprovementPct", 0.0))))
 	if price <= 0.0:
 		return {"ok": false, "error": "error.priceInvalid"}
 	var profile := tax_profile(String(fund.get("taxProfileId", "none")))
@@ -497,7 +502,7 @@ static func sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 	var quantity: int = mini(int(floor(float(qty))), int(position["qty"]))
 	if quantity <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
-	var price := _round2(maxf(0.01, float(quote.get("bid", quote.get("last", 0.0)))))
+	var price := _round2(maxf(0.01, SmaOffice.execution_price(quote, false, float(fund.get("executionImprovementPct", 0.0)))))
 	var profile := tax_profile(String(fund.get("taxProfileId", "none")))
 	var fee := _trade_fee(fund)
 	var levy := float(quantity) * price * float(profile["levyRate"])
@@ -521,14 +526,77 @@ static func sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 	return {"ok": true, "price": price, "qty": quantity, "realized": _round2(realized)}
 
 
+static func _normalize_studio_team(raw: Variant, day: int) -> Array:
+	var team: Array = []
+	if not raw is Array:
+		return team
+	for role: Dictionary in ROLES:
+		if String(role["id"]) not in ["research", "trader", "risk", "quant"]:
+			continue
+		for record: Variant in raw:
+			if record is Dictionary and record.get("id") == role["id"] and team.size() < 2:
+				var booked: Variant = record.get("hiredDay", day)
+				var paid: Variant = record.get("nextPayDay", day + FEE_INTERVAL)
+				if typeof(booked) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(booked)) \
+						and typeof(paid) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(paid)):
+					var hired_day := clampi(int(booked), 0, day)
+					var member := _employee(role, hired_day)
+					member["nextPayDay"] = clampi(int(paid), hired_day + FEE_INTERVAL, day + FEE_INTERVAL)
+					team.append(member)
+					break
+	return team
+
+
+static func _role(role_id: String) -> Dictionary:
+	for entry: Dictionary in ROLES:
+		if entry["id"] == role_id:
+			return entry
+	return {}
+
+
+static func _employee(role: Dictionary, day: int) -> Dictionary:
+	return {"id": role["id"], "role": role["id"], "name": role["person"],
+		"salary": role["salary"], "skill": role["skill"], "hiredDay": day}
+
+
+static func hire_studio(fund: Dictionary, wallet: Dictionary, role_id: String, rank: int, day: int) -> Dictionary:
+	if rank not in [3, 4] or fund.get("status") == "active":
+		return {"ok": false, "error": "studio.locked"}
+	var role := _role(role_id)
+	if role_id not in ["research", "trader", "risk", "quant"] or role.is_empty():
+		return {"ok": false, "error": "fund.errorUnknownRole"}
+	var team: Array = fund["studioTeam"]
+	if has_staff(team, role_id):
+		return {"ok": false, "error": "fund.errorRoleFilled"}
+	if team.size() >= 2:
+		return {"ok": false, "error": "studio.full"}
+	if not SmaWallet.charge(wallet, float(role["salary"]), "studioPayroll", day):
+		return {"ok": false, "error": "fund.errorCannotAfford"}
+	var member := _employee(role, day)
+	member["nextPayDay"] = day + FEE_INTERVAL
+	team.append(member)
+	return {"ok": true, "role": role}
+
+
+static func has_staff(team: Array, role_id: String) -> bool:
+	return team.any(func(member: Dictionary): return member["id"] == role_id)
+
+
+static func advance_studio_payroll(team: Array, wallet: Dictionary, day: int) -> void:
+	for member: Dictionary in team:
+		if day >= int(member["nextPayDay"]):
+			SmaWallet.charge(wallet, float(member["salary"]), "studioPayroll", day, true)
+			member["nextPayDay"] = day + FEE_INTERVAL
+
+
+static func transfer_studio_team(previous: Dictionary, founded: Dictionary) -> void:
+	founded["employees"] = previous.get("studioTeam", []).duplicate(true)
+
+
 static func hire(fund: Dictionary, role_id: String) -> Dictionary:
 	if String(fund.get("status", "")) != "active":
 		return {"ok": false, "error": "fund.errorNotActive"}
-	var role: Dictionary = {}
-	for entry in ROLES:
-		if String(entry["id"]) == role_id:
-			role = entry
-			break
+	var role := _role(role_id)
 	if role.is_empty():
 		return {"ok": false, "error": "fund.errorUnknownRole"}
 	for employee in fund["employees"]:
@@ -536,16 +604,12 @@ static func hire(fund: Dictionary, role_id: String) -> Dictionary:
 			return {"ok": false, "error": "fund.errorRoleFilled"}
 	if float(fund.get("companyCash", 0.0)) < float(role["salary"]) + float(fund.get("payrollDue", 0.0)):
 		return {"ok": false, "error": "fund.errorCannotAfford"}
-	fund["employees"].append({"id": role_id, "role": role_id,
-		"name": String(role["person"]), "salary": float(role["salary"]),
-		"skill": int(role["skill"]), "hiredDay": int(fund.get("createdDay", 0))})
+	fund["employees"].append(_employee(role, int(fund.get("createdDay", 0))))
 	return {"ok": true, "role": role}
 
 
 static func fire(fund: Dictionary, role_id: String) -> Dictionary:
-	if String(fund.get("status", "")) != "active":
-		return {"ok": false, "error": "fund.errorNotActive"}
-	var employees: Array = fund["employees"]
+	var employees: Array = fund["employees"] if fund.get("status") == "active" else fund["studioTeam"]
 	for index in employees.size():
 		if String(employees[index].get("role", "")) == role_id:
 			employees.remove_at(index)
@@ -568,7 +632,11 @@ static func accept_client(fund: Dictionary, candidate_id: String, metrics_data: 
 	if candidate.is_empty() or metrics_data.is_empty():
 		return {"ok": false, "error": "fund.errorNoCandidate"}
 	var nav_per_unit := maxf(0.0001, float(metrics_data.get("navPerUnit", 1.0)))
-	var units := _round2(float(candidate["principal"]) / nav_per_unit)
+	var client_type := String(candidate["typeKey"])
+	var principal := float(candidate["principal"])
+	if client_type in ["fund.clientType.familyOffice", "fund.clientType.privateClient"]:
+		principal = _round2(principal * (1.0 + float(fund.get("privateAllocationBonusPct", 0)) / 100.0))
+	var units := _round2(principal / nav_per_unit)
 	var client := {
 		"id": "%s-%d-%d" % [String(candidate["id"]), int(fund.get("createdDay", 0)),
 			int(roundf(units))],
@@ -577,15 +645,17 @@ static func accept_client(fund: Dictionary, candidate_id: String, metrics_data: 
 		"expectedReturn": float(CLIENT_EXPECTED.get(String(candidate["risk"]), 10.0)),
 		"horizon": String(candidate.get("horizon", "medium")),
 		"liquidity": String(candidate.get("liquidity", "medium")),
-		"principal": float(candidate["principal"]), "units": units, "trust": 65.0,
+		"principal": principal, "units": units,
+		"trust": minf(100.0, 65.0 * (1.15 if fund.get("stewardTrust", false) else 1.0)
+			+ float(fund.get("clientTrustBonus", 0))),
 		"joinedDay": day, "request": null,
 	}
-	fund["account"]["cash"] = _round2(float(fund["account"]["cash"]) + float(candidate["principal"]))
+	fund["account"]["cash"] = _round2(float(fund["account"]["cash"]) + principal)
 	fund["units"] = _round2(float(fund["units"]) + units)
 	fund["clients"].append(client)
 	candidates.remove_at(index)
 	_push_event(fund, {"day": day, "type": "subscription",
-		"name": String(candidate["name"]), "amount": float(candidate["principal"])})
+		"name": String(candidate["name"]), "amount": principal})
 	return {"ok": true, "client": client}
 
 
@@ -621,6 +691,13 @@ static func settle_redemption(fund: Dictionary, client_id: String,
 
 
 static func withdraw_company_cash(fund: Dictionary, account: Dictionary) -> Dictionary:
+	var result := take_company_profit(fund)
+	if result.get("ok", false):
+		account["cash"] = _round2(float(account.get("cash", 0.0)) + float(result["amount"]))
+	return result
+
+
+static func take_company_profit(fund: Dictionary) -> Dictionary:
 	if fund.is_empty() or String(fund.get("status", "none")) == "none":
 		return {"ok": false, "error": "fund.errorNotActive"}
 	var amount := _round2(float(fund.get("companyCash", 0.0)))
@@ -628,7 +705,6 @@ static func withdraw_company_cash(fund: Dictionary, account: Dictionary) -> Dict
 		return {"ok": false, "error": "fund.errorNoCompanyCash"}
 	fund["companyCash"] = 0.0
 	fund["withdrawnToPersonal"] = _round2(float(fund.get("withdrawnToPersonal", 0.0)) + amount)
-	account["cash"] = _round2(float(account.get("cash", 0.0)) + amount)
 	return {"ok": true, "amount": amount}
 
 
@@ -889,7 +965,7 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 			client["request"] = null
 			events.append({"type": "redemptionPaid", "name": String(client["name"]),
 				"amount": amount, "day": day})
-		elif day > int(request.get("dueDay", 0)) + REDEMPTION_GRACE:
+		elif day > int(request.get("dueDay", 0)) + REDEMPTION_GRACE + int(fund.get("redemptionGraceBonus", 0)):
 			_close(fund, day, "liquidity", events)
 			break
 	if String(fund["status"]) == "active":
@@ -1055,7 +1131,7 @@ static func build_plan(fund: Dictionary, exchange: SmaExchange, day: int,
 		if quote.is_empty():
 			continue
 		var qty := int(row["qty"])
-		var price := _round2(float(quote.get("bid", quote.get("last", 0.0))))
+		var price := _round2(SmaOffice.execution_price(quote, false, float(fund.get("executionImprovementPct", 0.0))))
 		var levy := float(qty) * price * float(profile["levyRate"])
 		var realized := float(qty) * price - fee - float(row["avgCost"]) * float(qty)
 		var tax := maxf(0.0, realized) * float(profile["capitalGainsRate"])
@@ -1073,7 +1149,7 @@ static func build_plan(fund: Dictionary, exchange: SmaExchange, day: int,
 		if quote.is_empty():
 			continue
 		var target_value := float(metrics_data["nav"]) * target_weight
-		var ask := _round2(float(quote.get("ask", quote.get("last", 0.0))))
+		var ask := _round2(SmaOffice.execution_price(quote, true, float(fund.get("executionImprovementPct", 0.0))))
 		if ask <= 0.0:
 			continue
 		var desired := int(floor(target_value / ask))
@@ -1679,7 +1755,7 @@ static func optimizer_plan(fund: Dictionary, exchange: SmaExchange, weights: Arr
 		var qty := int(position["qty"])
 		if qty <= 0:
 			continue
-		var price := _round2(float(quote.get("bid", quote.get("last", 0.0))))
+		var price := _round2(SmaOffice.execution_price(quote, false, 0.0))
 		var levy := float(qty) * price * float(profile["levyRate"])
 		var realized := float(qty) * price - fee - float(position["avgCost"]) * float(qty)
 		var tax := maxf(0.0, realized) * float(profile["capitalGainsRate"])
@@ -1692,7 +1768,7 @@ static func optimizer_plan(fund: Dictionary, exchange: SmaExchange, weights: Arr
 		var quote: Dictionary = quotes.get(ticker, {})
 		if quote.is_empty():
 			continue
-		var ask := _round2(float(quote.get("ask", quote.get("last", 0.0))))
+		var ask := _round2(SmaOffice.execution_price(quote, true, 0.0))
 		if ask <= 0.0:
 			continue
 		var target_value := float(row.get("weightPct", 0.0)) / 100.0 * nav

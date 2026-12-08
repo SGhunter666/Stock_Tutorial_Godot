@@ -467,7 +467,7 @@ func available_cash(exclude_order_id: String = "") -> float:
 		if remaining <= 0:
 			continue
 		var price := _order_reserve_price(order)
-		var value := remaining * price * (1.0 + fee_bps / 10000.0)
+		var value := remaining * price + _execution_fee(remaining * price, "stock")
 		var key := String(order.get("ocoGroup", ""))
 		if key.is_empty():
 			key = String(order.get("id", ""))
@@ -535,7 +535,7 @@ func submit_order(params: Dictionary) -> Dictionary:
 	if not is_finite(reference_price) or reference_price <= 0.0:
 		return {"ok": false, "error": "order.noLiquidity"}
 	if order_owner == "player":
-		var fee := SmaFormat.round_to(quantity * reference_price * fee_bps / 10000.0, 2)
+		var fee := _execution_fee(quantity * reference_price, "stock")
 		if order_action == "openLong":
 			if int(state["account"]["shorts"].get(symbol, {}).get("qty", 0)) > 0:
 				return {"ok": false, "error": "order.shortPosition"}
@@ -642,7 +642,7 @@ func modify_order_price(order_id: String, new_price: float) -> Dictionary:
 	var remaining := int(order["remaining"])
 	if action in ["openLong", "openShort"]:
 		var gross := remaining * price
-		var fee := SmaFormat.round_to(gross * fee_bps / 10000.0, 2)
+		var fee := _execution_fee(gross, "stock")
 		if not SmaMargin.can_open_position(state, action, gross, fee, order_id):
 			return {"ok": false, "error": "order.insufficientMargin"}
 	if limit_order:
@@ -760,7 +760,7 @@ func _fill_rejection(order: Dictionary, qty: int, price: float) -> String:
 		return "order.invalidPosition"
 	match action:
 		"openLong", "openShort":
-			var fee := SmaFormat.round_to(qty * price * fee_bps / 10000.0, 2)
+			var fee := _execution_fee(qty * price, "stock")
 			if not SmaMargin.can_open_position(state, action, qty * price, fee, String(order["id"])):
 				return "insufficientMargin"
 		"closeLong":
@@ -853,7 +853,7 @@ func _apply_order_fill(order: Dictionary, fill: Dictionary) -> void:
 	var price := float(fill["price"])
 	var fee := 0.0
 	if String(order.get("owner", "")) == "player":
-		fee = SmaFormat.round_to(qty * price * fee_bps / 10000.0, 2)
+		fee = _execution_fee(qty * price, "stock")
 		if not _apply_account_fill(order, qty, price, fee):
 			return
 		order["fees"] = SmaFormat.round_to(float(order.get("fees", 0.0)) + fee, 2)
@@ -1296,9 +1296,13 @@ func _choose_simulated_order(ticker: String, rng: SmaRng) -> Variant:
 		var quote_data: Dictionary = quote(ticker)
 		var side := "buy" if float(cs["last"]) >= float(cs["ema"]) else "sell"
 		var last := float(cs["last"])
-		var limit := maxf(float(quote_data.get("ask", last)), last * 1.0005)
+		var raw_ask: Variant = quote_data.get("ask")
+		var ask := float(raw_ask) if typeof(raw_ask) in [TYPE_INT, TYPE_FLOAT] else last
+		var raw_bid: Variant = quote_data.get("bid")
+		var bid := float(raw_bid) if typeof(raw_bid) in [TYPE_INT, TYPE_FLOAT] else last
+		var limit := maxf(ask, last * 1.0005)
 		if side == "sell":
-			limit = minf(float(quote_data.get("bid", last)), last * 0.9995)
+			limit = minf(bid, last * 0.9995)
 		return {"side": side, "type": "limit", "qty": rng.rand_int(40, 500),
 			"limitPrice": SmaFormat.round_to(limit, 2)}
 	if float(cs["last"]) < float(cs["fairValue"]) * 0.985:
@@ -1785,9 +1789,17 @@ func set_option_style(style: String) -> Dictionary:
 	return {"ok": true, "style": style}
 
 
+func _execution_fee(gross: float, asset: String) -> float:
+	var discount := 0.15 if state.get("licensedOptions", false) else 0.0
+	if asset == "stock":
+		discount = 0.10 if state.get("licensedStocks", false) else 0.0
+	var fee := SmaFormat.round_to(gross * fee_bps * (1.0 - discount) / 10000.0, 2)
+	return maxf(0.01, fee) if discount > 0.0 and gross > 0.0 and fee_bps > 0.0 else fee
+
+
 func option_fee(contract: Dictionary, qty: int) -> float:
 	var gross := float(contract.get("premium", 0.0)) * SmaOptions.CONTRACT_SIZE * maxi(0, qty)
-	return SmaFormat.round_to(gross * fee_bps / 10000.0, 2)
+	return _execution_fee(gross, "option")
 
 
 func option_collateral() -> float:
@@ -1889,8 +1901,7 @@ func close_option(key: String, qty: int) -> Dictionary:
 		return {"ok": false, "error": "error.qtyInvalid"}
 	var spot := float(state["companies"].get(String(position["ticker"]), {}).get("last", 0.0))
 	var mark := SmaOptions.option_quote_value(position, spot, int(state["dayIndex"]))
-	var fee := SmaFormat.round_to(float(mark["price"]) * SmaOptions.CONTRACT_SIZE
-		* actual * fee_bps / 10000.0, 2)
+	var fee := _execution_fee(float(mark["price"]) * SmaOptions.CONTRACT_SIZE * actual, "option")
 	if held < 0:
 		var cost := SmaFormat.round_to(float(mark["price"]) * SmaOptions.CONTRACT_SIZE
 			* actual + fee, 2)

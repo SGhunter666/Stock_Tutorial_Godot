@@ -14,6 +14,7 @@ const MAX_TASKS := 40
 const MAX_REPORTS := 40
 const MAX_EVALUATIONS := 24
 const MAX_CERTIFICATES := 12
+const REVIEW_BONUSES := {"S": 1500.0, "A": 750.0}
 
 const TASK_DEFS := [
 	{"kind": "equity", "titleKey": "career.task.equity.title",
@@ -127,6 +128,7 @@ static func create_state(day: int = 0) -> Dictionary:
 		"rank": 1, "promotedAtDay": day, "salaryPaidDay": day, "lastEvalDay": day,
 		"taskSeq": 1, "reportSeq": 1, "evalSeq": 1,
 		"tasks": [], "reports": [], "evaluations": [], "certificates": [],
+		"riskReview": new_risk_review(), "reputation": 0,
 		"history": [{"rank": 1, "day": day}],
 	}
 
@@ -226,6 +228,10 @@ static func normalize_state(saved: Variant, day: int = 0) -> Dictionary:
 	state["promotedAtDay"] = int(data.get("promotedAtDay", current_day))
 	state["salaryPaidDay"] = int(data.get("salaryPaidDay", current_day))
 	state["lastEvalDay"] = int(data.get("lastEvalDay", current_day))
+	var saved_review: Variant = data.get("riskReview", {})
+	if saved_review is Dictionary and valid_risk_review(saved_review):
+		state["riskReview"].merge(saved_review, true)
+	state["reputation"] = maxi(0, int(data.get("reputation", 0)))
 	var history: Variant = data.get("history", [])
 	state["history"] = history if typeof(history) == TYPE_ARRAY and not history.is_empty() \
 		else [{"rank": rank, "day": current_day}]
@@ -310,6 +316,7 @@ static func _requirement_progress(requirement: Dictionary, career: Dictionary,
 				String(requirement.get("demoId", "")), false)) else 0.0
 		"equity":
 			current = float(ctx.get("equity", 0.0))
+			target *= float(ctx.get("initialCash", 100000.0)) / 100000.0
 		"options":
 			current = float(ctx.get("optionTrades", 0))
 		"futures":
@@ -366,7 +373,7 @@ static func live_track_progress(rank_num: int, ctx: Dictionary) -> Dictionary:
 	var cur_eq := float(ctx.get("equity", 0.0))
 	var req_days := int(rule["days"])
 	var req_trades := int(rule["trades"])
-	var req_eq := float(rule["equity"])
+	var req_eq := float(rule["equity"]) * float(ctx.get("initialCash", 100000.0)) / 100000.0
 	var d_ok := cur_day >= req_days
 	var t_ok := cur_trades >= req_trades
 	var e_ok := cur_eq >= req_eq
@@ -679,7 +686,7 @@ static func submit_report(career: Dictionary, input: Dictionary, ctx: Dictionary
 
 
 static func evaluate(career: Dictionary, ctx: Dictionary, day: int) -> Dictionary:
-	if int(career.get("rank", 1)) < 2:
+	if int(career.get("rank", 1)) < 2 and not bool(ctx.get("operatingWallet", false)):
 		return {"due": false, "evaluation": {}, "xp": 0}
 	if day < int(career["lastEvalDay"]) + EVAL_INTERVAL:
 		return {"due": false, "evaluation": {}, "xp": 0}
@@ -714,15 +721,15 @@ static func evaluate(career: Dictionary, ctx: Dictionary, day: int) -> Dictionar
 		if int(report.get("score", 0)) >= REPORT_MIN_SCORE:
 			passed_reports += 1
 	var avg_report := score_sum / float(reports) if reports > 0 else 0.0
-	var score := 55.0
+	var score := 60.0 if bool(ctx.get("operatingWallet", false)) else 55.0
 	score += clampf(return_pct * 2.0, -25.0, 25.0)
 	score -= minf(25.0, drawdown_pct * 1.5)
 	score += minf(15.0, float(reports) * 5.0)
 	if avg_report >= 60.0:
 		score += minf(10.0, (avg_report - 60.0) / 4.0)
 	var final_score := clampi(int(roundf(score)), 0, 100)
-	var grade := _grade(final_score)
-	var xp_table := {"A": 120, "B": 80, "C": 40, "D": 15}
+	var grade := evaluation_grade(final_score) if bool(ctx.get("operatingWallet", false)) else _grade(final_score)
+	var xp_table := {"S": 160, "A": 120, "B": 80, "C": 40, "D": 15, "F": 0}
 	var xp_gained := SmaAcademy.award_xp(ctx["academy"],
 		"career:eval:%d" % int(career.get("evalSeq", 1)), int(xp_table[grade]))
 	var evaluation := {
@@ -763,6 +770,17 @@ static func promote(career: Dictionary, ctx: Dictionary, day: int) -> Dictionary
 
 
 static func apply_salary(account: Dictionary, career: Dictionary, day: int) -> Dictionary:
+	var payment := salary_due(career, day)
+	if not payment["paid"]:
+		return payment
+	var salary := float(payment["amount"])
+	account["cash"] = SmaFormat.round_to(float(account.get("cash", 0.0)) + salary, 2)
+	account["careerIncome"] = SmaFormat.round_to(
+		float(account.get("careerIncome", 0.0)) + salary, 2)
+	return payment
+
+
+static func salary_due(career: Dictionary, day: int) -> Dictionary:
 	var rank := rank_def(int(career.get("rank", 1)))
 	var salary := float(rank["salary"])
 	if salary <= 0.0:
@@ -770,10 +788,68 @@ static func apply_salary(account: Dictionary, career: Dictionary, day: int) -> D
 	if day < int(career.get("salaryPaidDay", 0)) + SALARY_INTERVAL:
 		return {"paid": false, "amount": 0.0}
 	career["salaryPaidDay"] = int(career.get("salaryPaidDay", 0)) + SALARY_INTERVAL
-	account["cash"] = SmaFormat.round_to(float(account.get("cash", 0.0)) + salary, 2)
-	account["careerIncome"] = SmaFormat.round_to(
-		float(account.get("careerIncome", 0.0)) + salary, 2)
 	return {"paid": true, "amount": salary}
+
+
+static func evaluation_grade(score: int) -> String:
+	if score >= 95:
+		return "S"
+	return "F" if score < 45 else _grade(score)
+
+
+static func new_risk_review() -> Dictionary:
+	return {"status": "normal", "consecutive": 0, "untilDay": 0, "capital": 0.0}
+
+
+static func valid_risk_review(raw: Dictionary) -> bool:
+	if raw.get("status", "normal") not in ["normal", "watch", "pending", "retired"]:
+		return false
+	for key in ["consecutive", "untilDay", "capital"]:
+		var value: Variant = raw.get(key, 0)
+		if typeof(value) not in [TYPE_INT, TYPE_FLOAT] or not is_finite(float(value)) or float(value) < 0.0:
+			return false
+		if key != "capital" and float(value) != floorf(float(value)):
+			return false
+	return true
+
+
+static func apply_review_consequences(career: Dictionary, grade: String, day: int) -> float:
+	var review: Dictionary = career["riskReview"]
+	if review["status"] in ["pending", "retired"]:
+		return 0.0
+	if grade in ["D", "F"]:
+		review["consecutive"] = int(review["consecutive"]) + 1
+		review["status"] = "pending" if int(review["consecutive"]) >= 2 else "watch"
+		review["untilDay"] = day + EVAL_INTERVAL
+		return 0.0
+	review["consecutive"] = 0
+	review["status"] = "normal"
+	review["untilDay"] = 0
+	if grade in REVIEW_BONUSES:
+		career["reputation"] = int(career["reputation"]) + (2 if grade == "S" else 1)
+	return float(REVIEW_BONUSES.get(grade, 0.0))
+
+
+static func request_restructure(career: Dictionary) -> bool:
+	var review: Dictionary = career["riskReview"]
+	if review["status"] in ["pending", "retired"]:
+		return false
+	review["status"] = "pending"
+	return true
+
+
+static func resolve_restructure(career: Dictionary, retire: bool, day: int, rank_floor: int) -> bool:
+	var review: Dictionary = career["riskReview"]
+	if review["status"] != "pending":
+		return false
+	review["status"] = "retired" if retire else "watch"
+	review["consecutive"] = 0
+	review["untilDay"] = 0 if retire else day + EVAL_INTERVAL
+	if not retire:
+		var rank := maxi(rank_floor, int(career["rank"]) - 1)
+		career["rank"] = rank
+		career["history"].append({"rank": rank, "day": day})
+	return true
 
 
 static func requirement_unit(requirement: Dictionary) -> Dictionary:

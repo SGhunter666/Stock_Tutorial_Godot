@@ -51,7 +51,7 @@ func _build_shell() -> void:
 	add_child(center)
 
 	_panel = SmaKit.modal_card(18)
-	_panel.custom_minimum_size = Vector2(800, 0)
+	_panel.custom_minimum_size.x = minf(800.0, get_viewport_rect().size.x - 16.0)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(_panel)
 
@@ -64,7 +64,7 @@ func _rebuild_panel() -> void:
 	_panel.add_child(root)
 
 	# Unified Kairosoft × PC-98 top tab bar
-	var head := SmaKit.hbox(8)
+	var head := SmaKit.flow(6)
 	for tab in [
 		["mentor", "logo", I18n.t("office.tabMentor")],
 		["shop", "office", I18n.t("office.tabShop")],
@@ -77,7 +77,8 @@ func _rebuild_panel() -> void:
 			_rebuild_panel(), mode == tid)
 		btn.icon = SmaPixelArt.icon(String(tab[1]))
 		head.add_child(btn)
-	head.add_child(SmaKit.hspacer())
+	if not _compact():
+		head.add_child(SmaKit.hspacer())
 	head.add_child(SmaKit.arcade_button(I18n.t("poster.openShort"), "amber", func():
 		var m := get_tree().get_first_node_in_group("main")
 		_close()
@@ -193,18 +194,24 @@ func _build_mentor_diag(root: VBoxContainer) -> void:
 		col.add_child(obj_card)
 
 
+func _compact() -> bool:
+	return get_viewport_rect().size.x < 720.0
+
+
 func _build_shop(root: VBoxContainer) -> void:
-	var avail_rp: int = int(game.office_available_rp()) if game != null else SmaOffice.STARTER_RP
+	var wallet: Dictionary = game.wallet if game != null else SmaWallet.create_state()
+	var cash := float(wallet["cash"])
 	var rank_num: int = int(game.career.get("rank", 1)) if game != null else 1
 	var office_state: Dictionary = game.office if game != null else SmaOffice.create_state()
 	var owned_count := (office_state.get("owned", []) as Array).size()
-	var staff_list: Array = game.fund.get("employees", []) if game != null else []
+	var staff_list: Array = game.office_staff() if game != null else []
 
-	var banner_row := SmaKit.hbox(10)
-	banner_row.add_child(SmaKit.title(I18n.t("office.shopTitle"), 18))
-	banner_row.add_child(SmaKit.hspacer())
+	var heading := SmaKit.label(I18n.t("office.shopTitle"), 18, SmaUiTheme.GOLD)
+	heading.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	root.add_child(heading)
+	var banner_row := SmaKit.flow(6)
 	banner_row.add_child(SmaKit.badge(
-		I18n.t("office.rpBadge", {"rp": avail_rp}),
+		I18n.t("wallet.cashLine", {"value": SmaFormat.money(cash)}),
 		Color("#3b2306"), SmaUiTheme.GOLD))
 	banner_row.add_child(SmaKit.badge(
 		I18n.t("office.ownedBadge", {"done": owned_count, "total": SmaOffice.ITEMS.size()}),
@@ -214,11 +221,14 @@ func _build_shop(root: VBoxContainer) -> void:
 		SmaUiTheme.PANEL_ALT, SmaUiTheme.POSITIVE))
 	root.add_child(banner_row)
 
-	var hint := SmaKit.muted(I18n.t("office.rpHint"), 11)
+	var hint := SmaKit.muted(I18n.t("wallet.rentDebt", {
+		"rent": SmaFormat.money(float(wallet["monthlyRent"])),
+		"debt": SmaFormat.money(float(wallet["debt"])),
+	}), 11)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(hint)
 
-	var perks: Dictionary = SmaOffice.active_perks(office_state)
+	var perks: Dictionary = game.office_perks() if game != null else SmaOffice.active_perks(office_state)
 	var perk_bar := SmaKit.flow(6)
 	perk_bar.add_child(SmaKit.badge(
 		I18n.t("office.perkBarBots", {"slots": int(perks.get("botSlots", 1))}),
@@ -239,16 +249,18 @@ func _build_shop(root: VBoxContainer) -> void:
 			_rebuild_panel()))
 	root.add_child(perk_bar)
 
-	var grid_scroll := SmaKit.scroll(410)
+	var grid_height := clampf(get_viewport_rect().size.y - 418.0, 150.0, 340.0) if _compact() else 410.0
+	var grid_scroll := SmaKit.scroll(int(grid_height))
 	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if _compact() else 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 8)
 	for item in SmaOffice.ITEMS:
 		var iid := String(item["id"])
-		var cost := int(item["cost"])
+		var cost := SmaOffice.price(item)
 		var min_rank := int(item["minRank"])
 		var owned := SmaOffice.is_owned(office_state, iid)
 		var displayed := SmaOffice.is_displayed(office_state, iid)
@@ -261,8 +273,10 @@ func _build_shop(root: VBoxContainer) -> void:
 		top.add_child(SmaKit.icon_rect(String(PROP_ICONS.get(iid, "office")), Vector2(24, 24)))
 		var titles := SmaKit.vbox(1)
 		titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		titles.add_child(SmaKit.label(I18n.t(String(item["titleKey"])), 13,
-			SmaUiTheme.GOLD if owned else SmaUiTheme.TEXT))
+		var name_label := SmaKit.label(I18n.t(String(item["titleKey"])), 13,
+			SmaUiTheme.GOLD if owned else SmaUiTheme.TEXT)
+		name_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		titles.add_child(name_label)
 		var desc := SmaKit.muted(I18n.t(String(item["descKey"])), 10)
 		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		titles.add_child(desc)
@@ -275,7 +289,7 @@ func _build_shop(root: VBoxContainer) -> void:
 		box.add_child(top)
 
 		var foot := SmaKit.hbox(8)
-		if min_rank > 1:
+		if min_rank > 1 and not _compact():
 			foot.add_child(SmaKit.caption("Rank %d+" % min_rank))
 		foot.add_child(SmaKit.hspacer())
 		if owned:
@@ -290,25 +304,27 @@ func _build_shop(root: VBoxContainer) -> void:
 			var lock_btn := SmaKit.button(I18n.t("office.needRank", {"rank": min_rank}))
 			lock_btn.disabled = true
 			foot.add_child(lock_btn)
-		elif avail_rp < cost:
-			var wait_btn := SmaKit.button("%d RP" % cost)
+		elif cash < cost:
+			var wait_btn := SmaKit.button(SmaFormat.money(cost))
 			wait_btn.disabled = true
 			foot.add_child(wait_btn)
 		else:
 			foot.add_child(SmaKit.arcade_button(
-				I18n.t("office.buyBtn", {"cost": cost}), "buy", func():
+				I18n.t("wallet.buy", {"price": SmaFormat.money(cost)}), "buy", func():
 					_buy_item(iid)))
 		box.add_child(foot)
 		grid.add_child(card)
 	grid_scroll.add_child(grid)
 	root.add_child(grid_scroll)
 
-	var staff_foot := SmaKit.hbox(8)
+	var staff_foot := SmaKit.adaptive_stack(_compact(), 8)
 	var staff_note := I18n.t("office.staffHintNone") if staff_list.is_empty() else I18n.t(
 		"office.staffHintActive", {"count": staff_list.size()})
-	staff_foot.add_child(SmaKit.muted(staff_note, 11))
-	staff_foot.add_child(SmaKit.hspacer())
-	if game != null and game.is_fund_active():
+	var staff_label := SmaKit.muted(staff_note, 11)
+	staff_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	staff_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	staff_foot.add_child(staff_label)
+	if game != null and (game.is_fund_active() or game.get_career_rank() >= 3):
 		staff_foot.add_child(SmaKit.button(I18n.t("nav.fund"), func():
 			_close()
 			navigate_requested.emit("fund")))

@@ -54,6 +54,12 @@
       }
     },
     {
+      "id": "rival_margin_call_live",
+      "event": "rival_margin_called",
+      "story": "rival_margin_call",
+      "once": true
+    },
+    {
       "id": "rival_mania_live",
       "event": "day_closed",
       "story": "rival_mania",
@@ -142,6 +148,9 @@
           },
           {
             "equity_lte": 58000.0
+          },
+          {
+            "not": {"flag": "operating_career", "value": true}
           }
         ]
       }
@@ -152,7 +161,10 @@
       "story": "bailout_rescue",
       "once": true,
       "condition": {
-        "equity_lte": 58000.0
+        "all": [
+          {"equity_lte": 58000.0},
+          {"not": {"flag": "operating_career", "value": true}}
+        ]
       }
     },
     {

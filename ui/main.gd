@@ -59,6 +59,7 @@ var _group_boxes: Dictionary = {}
 var _group_headers: Dictionary = {}
 var _screen_group: Dictionary = {}
 var _current_screen := "market"
+var _career_preset := "standard"
 var _daily_invite_shown := false
 var _screen_host: Control
 var _office_banner: SmaPixelOfficeBanner
@@ -78,6 +79,7 @@ var _start_card: PanelContainer
 var _ff_overlay: Control
 var _ff_bar: ProgressBar
 var _ff_percent: Label
+var _ff_card: PanelContainer
 var _toast_panel: PanelContainer
 var _toast_label: Label
 var _toast_tween: Tween
@@ -280,6 +282,8 @@ func _ready() -> void:
 			_pixel_fx.spawn_trade_fill(trade))
 	Game.order_rejected.connect(func(_error): _play_sound("reject"))
 	Game.day_closed.connect(func(_day):
+		if Game.is_jumping_to_event():
+			return
 		_play_sound("day_close")
 		_refresh_nav())
 	Game.achievement_unlocked.connect(func(ids: Array):
@@ -316,6 +320,8 @@ func _notification(what: int) -> void:
 # ---------------------------------------------------------------------------
 
 func _build_ui() -> void:
+	if DisplayServer.get_name() != "headless" and not OS.has_feature("web"):
+		DisplayServer.window_set_title(I18n.t("app.title"))
 	texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST if SmaUiTheme.is_pixel() \
 		else CanvasItem.TEXTURE_FILTER_LINEAR
 	theme = SmaUiTheme.build()
@@ -323,6 +329,7 @@ func _build_ui() -> void:
 	_ff_overlay = null
 	_ff_bar = null
 	_ff_percent = null
+	_ff_card = null
 	_dialogue = null
 	_office_banner = null
 	_office_toggle = null
@@ -420,13 +427,13 @@ func _build_topbar() -> Control:
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_%s" % side, 14)
+		margin.add_theme_constant_override("margin_%s" % side, 10)
 	for side in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 8)
+		margin.add_theme_constant_override("margin_%s" % side, 7)
 	bar.add_child(margin)
-	var toolbar := SmaKit.flow(12)
+	var toolbar := SmaKit.flow(6)
 	margin.add_child(toolbar)
-	var row := SmaKit.flow(10)
+	var row := SmaKit.flow(5)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toolbar.add_child(row)
 	_topbar_groups.append(row)
@@ -491,11 +498,12 @@ func _build_topbar() -> Control:
 	for spec in [
 		["cash", "header.cash", "cash", Vector2(22, 16)],
 		["equity", "header.equity", "equity", Vector2(18, 18)],
+		["wallet", "wallet.title", "fund", Vector2(18, 18)],
 		["pnl", "header.day_pnl", "pnl", Vector2(16, 16)],
 	]:
 		var metric_pill := PanelContainer.new()
-		metric_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(8, 4))
-		var m_row := SmaKit.hbox(6)
+		metric_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(6, 4))
+		var m_row := SmaKit.hbox(4)
 		metric_pill.add_child(m_row)
 		if SmaUiTheme.is_pixel():
 			var m_icon := SmaKit.icon_rect(String(spec[2]), spec[3])
@@ -515,7 +523,7 @@ func _build_topbar() -> Control:
 	_equity_label = _top_metrics["equity"]
 	_pnl_label = _top_metrics["pnl"]
 
-	var actions := SmaKit.flow(6)
+	var actions := SmaKit.flow(4)
 	toolbar.add_child(actions)
 	_topbar_groups.append(actions)
 	_speed_box = HBoxContainer.new()
@@ -548,6 +556,10 @@ func _build_topbar() -> Control:
 	day_button.tooltip_text = I18n.t("header.step_day")
 	_step_buttons.append(day_button)
 	actions.add_child(day_button)
+	var jump_button := SmaKit.button(I18n.t("jump.button"), func(): Game.jump_to_next_event())
+	jump_button.name = "JumpToEvent"
+	_step_buttons.append(jump_button)
+	actions.add_child(jump_button)
 
 	if SmaUiTheme.is_pixel():
 		_office_toggle = SmaKit.toggle(I18n.t("pixelOffice.toggle"))
@@ -570,7 +582,7 @@ func _build_topbar() -> Control:
 	_font_quick_btn.tooltip_text = I18n.t("settings.fontScaleTitle")
 	actions.add_child(_font_quick_btn)
 
-	var language := SmaKit.button("中 / EN", _toggle_language)
+	var language := SmaKit.button("中/EN", _toggle_language)
 	actions.add_child(language)
 	return bar
 
@@ -620,7 +632,7 @@ func _sync_compact_layout() -> void:
 		if window.content_scale_size != display:
 			window.content_scale_size = display
 	var compact := mobile or size.x < COMPACT_WIDTH
-	var use_speed_menu := compact or SmaUiTheme.font_scale >= 1.15
+	var use_speed_menu := compact or size.x < 1680.0 or SmaUiTheme.font_scale >= 1.15
 	var in_scenario: bool = Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active
 	_topbar.visible = not in_scenario
 	_sidebar.visible = not compact and not in_scenario
@@ -631,13 +643,15 @@ func _sync_compact_layout() -> void:
 		_top_metric_pills[key].visible = not mobile
 	for group in _topbar_groups:
 		group.custom_minimum_size.x = maxf(0.0, size.x - 28.0) if needs_native_scale else 0.0
+	if _ff_card != null:
+		_ff_card.custom_minimum_size.x = minf(480.0, maxf(0.0, size.x - 28.0))
 	for control in _topbar_mobile_hidden:
 		control.visible = not mobile
 	if _office_toggle != null:
 		_office_toggle.visible = not mobile
 	SmaKit.set_touch_targets(_topbar, mobile)
 	if _font_quick_btn != null:
-		_font_quick_btn.visible = not compact
+		_font_quick_btn.visible = not compact and size.x >= 1600.0
 	if _office_banner != null:
 		var want_office := bool(Game.settings.get("showPixelOffice", true))
 		var tall_enough := size.y >= COMPACT_HEIGHT or size.y <= 10.0
@@ -829,7 +843,6 @@ func navigate(screen_id: String, force: bool = false) -> void:
 	else:
 		screen.refresh("nav")
 	if _office_banner != null:
-		_office_banner.set_screen(screen_id)
 		_office_banner.refresh_state()
 	_sync_compact_layout()
 	_sync_music_mood()
@@ -913,7 +926,7 @@ func _nav_item_available(screen_id: String, full: bool) -> bool:
 		"quant":
 			return Game.started and (Game.get_day() >= 10 or Game.is_unit_complete("u16"))
 		"fund":
-			return Game.fund_unlocked() or Game.is_fund_active()
+			return Game.fund_unlocked() or Game.is_fund_active() or Game.has_mandate_record()
 	return true
 
 
@@ -985,6 +998,8 @@ func _refresh_nav() -> void:
 
 
 func _on_state_changed(reason: String) -> void:
+	if Game.is_jumping_to_event():
+		return
 	if reason == "display":
 		_sync_compact_layout()
 	_update_topbar()
@@ -995,7 +1010,6 @@ func _on_state_changed(reason: String) -> void:
 	if reason == "nav_mode" and _current_screen != "settings":
 		return
 	if _office_banner != null:
-		_office_banner.set_screen(_current_screen)
 		_office_banner.refresh_state()
 	if _screens.has(_current_screen):
 		_screens[_current_screen].refresh(reason)
@@ -1025,6 +1039,9 @@ func _current_xp() -> int:
 
 func _on_academy_changed() -> void:
 	var now_xp := _current_xp()
+	if Game.is_jumping_to_event():
+		_last_xp = now_xp
+		return
 	if _last_xp >= 0 and now_xp > _last_xp and _pixel_fx != null:
 		_pixel_fx.spawn_xp_gain(now_xp - _last_xp)
 	_last_xp = now_xp
@@ -1069,6 +1086,11 @@ func _offer_shared_daily() -> void:
 
 func _on_office_hotspot(kind: String, payload: Dictionary) -> void:
 	match kind:
+		"intel":
+			var page := String(payload.get("page", "dashboard"))
+			navigate(page)
+			if page == "dashboard":
+				_screens["dashboard"].show_rival_leaderboard()
 		"mentor":
 			_play_sound("story")
 			var dlg := SmaOfficePopupDialog.new()
@@ -1169,22 +1191,26 @@ func _build_fast_forward_overlay() -> void:
 	var center := CenterContainer.new()
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_ff_overlay.add_child(center)
-	var panel := SmaKit.card(22)
-	panel.custom_minimum_size = Vector2(480, 0)
-	center.add_child(panel)
+	_ff_card = SmaKit.card(16)
+	center.add_child(_ff_card)
 	var box := SmaKit.vbox(10)
-	panel.add_child(box)
+	_ff_card.add_child(box)
 	box.add_child(SmaKit.title(I18n.t("fast_forward.title"), 20))
-	box.add_child(SmaKit.muted(I18n.t("fast_forward.hint")))
+	var hint := SmaKit.muted(I18n.t("fast_forward.hint"))
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(hint)
 	_ff_bar = ProgressBar.new()
 	_ff_bar.min_value = 0
 	_ff_bar.max_value = 100
 	_ff_bar.value = 0
 	_ff_bar.show_percentage = false
-	_ff_bar.custom_minimum_size = Vector2(420, 14)
+	_ff_bar.custom_minimum_size.y = 14
 	box.add_child(_ff_bar)
 	_ff_percent = SmaKit.caption("0%")
 	box.add_child(_ff_percent)
+	var cancel := SmaKit.button(I18n.t("jump.cancel"), Game.cancel_fast_forward)
+	cancel.name = "JumpCancel"
+	box.add_child(cancel)
 
 
 func _on_fast_forward_started() -> void:
@@ -1192,6 +1218,9 @@ func _on_fast_forward_started() -> void:
 		_ff_overlay.visible = true
 		_ff_bar.value = 0
 		_ff_percent.text = "0%"
+	if _toast_panel != null:
+		_toast_panel.visible = false
+	_update_topbar()
 
 
 func _on_fast_forward_progress(value: float) -> void:
@@ -1214,6 +1243,7 @@ func _update_topbar() -> void:
 		_clock_label.text = "09:30:00"
 		_cash_label.text = "—"
 		_equity_label.text = "—"
+		_top_metrics["wallet"].text = "—"
 		_pnl_label.text = "—"
 		_sync_music_mood()
 		return
@@ -1229,18 +1259,20 @@ func _update_topbar() -> void:
 	var pnl := equity - _day_start_equity()
 	_cash_label.text = SmaFormat.money(cash)
 	_equity_label.text = SmaFormat.money(equity)
+	_top_metrics["wallet"].text = SmaFormat.money(float(Game.wallet["cash"]))
 	_pnl_label.text = SmaFormat.signed_money(pnl)
 	_pnl_label.add_theme_color_override("font_color", SmaKit.value_color(pnl))
 	_pause_button.text = I18n.t("header.play") if Game.paused else I18n.t("header.pause")
 	var fast_forwarding: bool = Game.is_fast_forwarding()
-	_pause_button.disabled = Game.is_story_paused() or fast_forwarding
+	var blocked: bool = Game.is_story_paused() or fast_forwarding or Game.is_career_suspended()
+	_pause_button.disabled = blocked
 	for value in _speed_buttons.keys():
 		_speed_buttons[value].button_pressed = int(Game.speed) == int(value)
 		_speed_buttons[value].disabled = fast_forwarding
 	_speed_picker.select(Game.SPEEDS.find(int(Game.speed)))
 	_speed_picker.disabled = fast_forwarding
 	for button in _step_buttons:
-		button.disabled = Game.is_story_paused() or fast_forwarding
+		button.disabled = blocked
 	_sync_music_mood()
 
 
@@ -1435,8 +1467,10 @@ func _show_start_overlay() -> void:
 	slot_row.columns = 2 if mobile else 4
 	var slot_group := ButtonGroup.new()
 	var slot_info := SmaKit.caption("")
+	var no_save_label := SmaKit.caption(I18n.t("start.no_save"))
 	var refresh_slot_ui := func():
-		var summary := SmaSaveService.slot_summary(Game.active_slot)
+		var active_path := Game.save_path if Game.save_path != "" else ""
+		var summary := SmaSaveService.slot_summary(Game.active_slot, active_path)
 		if bool(summary.get("exists", false)):
 			var pname := String(summary.get("playerName", ""))
 			if pname == "":
@@ -1449,10 +1483,13 @@ func _show_start_overlay() -> void:
 			})
 		else:
 			slot_info.text = I18n.t("start.slotEmpty", {"slot": Game.active_slot})
+		var has_active := Game.has_save()
 		if _start_continue != null:
-			_start_continue.disabled = not Game.has_save()
+			_start_continue.disabled = not has_active
+		no_save_label.visible = not has_active
 	for slot in range(1, SmaSaveService.SLOT_COUNT + 1):
-		var s_summary := SmaSaveService.slot_summary(slot)
+		var slot_file := Game.save_path if slot == Game.active_slot else ""
+		var s_summary := SmaSaveService.slot_summary(slot, slot_file)
 		var badge := "●" if bool(s_summary.get("exists", false)) else "○"
 		var btn := SmaKit.toggle("%s %s" % [badge, I18n.t("settings.slotLabel", {"slot": slot})], slot_group)
 		btn.button_pressed = slot == Game.active_slot
@@ -1464,6 +1501,22 @@ func _show_start_overlay() -> void:
 	slot_box.add_child(slot_row)
 	slot_box.add_child(slot_info)
 	box.add_child(slot_box)
+
+	var preset_button := SmaKit.button(I18n.t("start.presets"))
+	preset_button.name = "CareerPresetToggle"
+	preset_button.toggle_mode = true
+	box.add_child(preset_button)
+	var preset_box := SmaKit.vbox(5)
+	var preset_choices := OptionButton.new()
+	var preset_ids: Array = Game.CAREER_PRESETS.keys()
+	for id: String in preset_ids:
+		preset_choices.add_item(I18n.t("start.preset." + id))
+	preset_choices.selected = maxi(0, preset_ids.find(_career_preset))
+	preset_choices.item_selected.connect(func(index: int): _career_preset = preset_ids[index])
+	preset_box.add_child(preset_choices)
+	preset_box.hide()
+	preset_button.toggled.connect(preset_box.set_visible)
+	box.add_child(preset_box)
 
 	var cta_row := SmaKit.adaptive_stack(mobile, 8)
 	var new_game := SmaKit.arcade_button("▶ " + I18n.t("start.new_game"), "buy", _start_new_game, 17 if mobile else 20)
@@ -1480,8 +1533,7 @@ func _show_start_overlay() -> void:
 	box.add_child(cta_row)
 
 	refresh_slot_ui.call()
-	if not Game.has_save():
-		box.add_child(SmaKit.caption(I18n.t("start.no_save")))
+	box.add_child(no_save_label)
 	box.add_child(SmaKit.separator())
 	var footer := SmaKit.adaptive_row(mobile, 8)
 	if mobile:
@@ -1527,12 +1579,12 @@ func _start_new_game() -> void:
 		dialog.canceled.connect(dialog.queue_free)
 		dialog.confirmed.connect(func():
 			dialog.queue_free()
-			Game.new_game())
+			Game.new_game_preset(_career_preset))
 		add_child(dialog)
 		dialog.popup_centered()
 		dialog.get_cancel_button().grab_focus()
 		return
-	Game.new_game()
+	Game.new_game_preset(_career_preset)
 
 
 func _continue_game() -> void:
@@ -1663,13 +1715,22 @@ func _play_sound(sound: String) -> void:
 
 
 func show_toast(message: String) -> void:
-	if _toast_panel == null or message == "":
+	if _toast_panel == null or message == "" or Game.is_jumping_to_event():
 		return
-	_toast_label.text = message
+	var paragraph := TextParagraph.new()
+	paragraph.width = maxf(1.0, size.x - 40.0)
+	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	paragraph.add_string(message, _toast_label.get_theme_font("font"), _toast_label.get_theme_font_size("font_size"))
+	var lines := PackedStringArray()
+	for index in paragraph.get_line_count():
+		var span := paragraph.get_line_range(index)
+		lines.append(message.substr(span.x, span.y - span.x).strip_edges())
+	_toast_label.text = "\n".join(lines)
 	_toast_panel.visible = true
 	_toast_panel.modulate = Color.WHITE
 	_toast_panel.reset_size()
-	_toast_panel.position = Vector2(size.x * 0.5 - _toast_panel.size.x * 0.5, size.y - 76)
+	_toast_panel.position = Vector2(size.x * 0.5 - _toast_panel.size.x * 0.5,
+		size.y - maxf(76.0, _toast_panel.size.y + 18.0))
 	if _toast_tween != null and _toast_tween.is_valid():
 		_toast_tween.kill()
 	_toast_tween = create_tween()

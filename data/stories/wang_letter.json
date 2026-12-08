@@ -55,8 +55,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "合上王先生的来信，你准备如何回信与跟进客户沟通？",
@@ -118,8 +118,8 @@
     "trust_reward": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "看见了吗？在资产管理行业，诚实从来不是吃亏。你在顺境时少吹一句牛，危机来临时就少一张恐慌赎回单，多一份愿意陪你穿越牛熊的长钱。",

@@ -21,8 +21,8 @@
     "gu_yan_defend": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "黑天鹅谁能未卜先知？追求极致阿尔法就必须承受单票暴击。买一篮子 ETF 等于承认自己不知道哪只最好，那只是平庸指数投资者的避难所。",
@@ -45,8 +45,8 @@
     "lin_lan_ask": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "单家企业可能遭遇财务造假、诉讼或技术颠覆，但整个行业指数和宽基市场不会在一夜之间蒸发。接下来的组合架构，你打算怎么选？",
@@ -57,8 +57,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "你的组合构建偏好是？",
@@ -120,8 +120,8 @@
     "single_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "集中持仓会极度放大你的胜负手。如果你选这条路，你的财务审查和安全边际必须比别人苛刻一倍以上，否则你只是在裸奔。",
@@ -132,8 +132,8 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "去 ETF 页面查看不同指数的成分股权重与历史表现。记住，学会分散，是你在大浪中保全本金的第一块盾牌。",

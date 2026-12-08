@@ -1,8 +1,8 @@
-# Stock Market Academy
+# Farview Trading Floor
 
 [**Play in your browser**](https://sghunter666.github.io/Stock_Tutorial_Godot/) · [**Download for Windows or macOS**](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) · [简体中文](README.md)
 
-Stock Market Academy is a **single-player trading simulator with 16-bit pixel art**. You start as a rookie trader with **$100,000 in virtual cash**. Once the market opens, the clock and the current one-minute candle update each second. Follow quotes and earnings reports, place orders, and review your trading costs, position size, and P&L at the close.
+Farview Trading Floor is a **single-player trading simulator with 16-bit pixel art**. You start as a rookie trader with **$100,000 in virtual cash**. Once the market opens, the clock and the current one-minute candle update each second. Follow quotes and earnings reports, place orders, and review your trading costs, position size, and P&L at the close.
 
 ## Make your first trade
 
@@ -10,7 +10,7 @@ Stock Market Academy is a **single-player trading simulator with 16-bit pixel ar
 2. Place your first order and check the fill receipt. Choose **Advance to the close**, then review the execution price, fees, and position size against your plan.
 3. After the review, open **Opening Gap** from the dashboard. Make an opening decision in a separate training account, then try a different choice on the same price path.
 
-Trade or study at the Academy to unlock tools for options, futures, and quantitative strategies as you work toward running your own fund. To experiment outside your career, open a separate Sandbox account or replay synthetic price paths inspired by past market cycles in the History Lab.
+React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 mandate from Day 05. Manage a separate operating wallet for rent, renovation and payroll. Hire specialists at Rank 3, bring them into your fund and navigate Black Friday. Earn six licenses through placement exams or study the full 38-course library. Choose a standard, $30,000 bootstrap or bull-and-bear opening preset.
 
 > **Disclaimer**
 >
@@ -42,6 +42,16 @@ The default seed is `academy-2026` and the default starting cash is **USD 100,00
 ---
 
 ## Screenshots
+
+![Title screen](docs/screenshots/title_screen.png)
+
+### Licenses, Mini Studio and Fund Hall
+
+![License center](docs/screenshots/license_center_en.png)
+
+![Mini Studio](docs/screenshots/mini_studio_en.png)
+
+![Fund hall](docs/screenshots/fund_hall.png)
 
 ### Trading Desk & Upgraded Pixel Floor (Kairosoft Oak Desk × CRT Pixel Hybrid — Default Style A+B)
 

@@ -33,8 +33,8 @@
     "lin_lan_calm": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "亏损本身并不可耻，它是交易这门生意的正常营业成本。真正区分职业交易员和赌徒的，是你亏钱之后下一单的仓位大小。",
@@ -108,8 +108,8 @@
     "etf_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "很聪明的降维处理。看不清个股暗流时，退回低费率指数基金让时间帮你缓冲，是成熟基金经理最常用的防守动作。",

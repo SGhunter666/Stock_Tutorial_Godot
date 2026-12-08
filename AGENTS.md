@@ -7,5 +7,8 @@
 - Maintain 100% key parity between `locales/zh_CN.json` and `locales/en.json`.
 - Keep `core/` free of UI dependencies and preserve save backward compatibility.
 
-## Git Workflow (User Authorized)
-- Once development is complete and all automated tests pass, automatically run `git add`, create a clear `git commit`, and `git push` directly to the remote (`origin/main`) without waiting to ask first.
+## Working with Hunter
+- Continue independently and make routine, reversible decisions without asking Hunter.
+
+## Git Workflow
+- Keep changes local by default. Use GitHub, stage, commit, or push only when Hunter explicitly asks to submit the work, and follow the scope of that request.

@@ -9,8 +9,8 @@
     "late_lamp": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "（交易大厅的顶灯已经熄了一大半，林岚拉过一把椅子坐在你的工位旁）别盯着那条深水区净值曲线发呆了。十年前我第一次独立管盘时，也曾在流动性枯竭的夜里看着净值跌去四成。",
@@ -45,8 +45,8 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "面对账户重创后的《远望风控重组方案》，你的决定是：",
@@ -116,8 +116,8 @@
     "grit_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "有骨气。既然选了最难的绝地反击路，就更要珍惜手里的每一颗子弹。等你重新站回 $100,000 水位线的那天，整座远望大厅都会为你鼓掌。",

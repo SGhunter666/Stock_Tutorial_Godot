@@ -14,6 +14,8 @@ var _optimizer_method := "minVariance"
 var _optimizer_lookback := 60
 var _optimizer_max_weight := 25
 var _optimizer_cash := 10
+var _mandate_card: Control = null
+var _mandate_ui_state: Dictionary = {}
 
 
 var _mobile_layout := false
@@ -44,19 +46,52 @@ func refresh(reason: String = "") -> void:
 	SmaKit.mobile_page(self, _mobile_layout)
 
 
+func on_tick() -> void:
+	if built and _mandate_card != null and game != null and game.started:
+		SmaMandateCard.update_live(_mandate_card, game)
+
+
 func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	var saved_scroll := _scroll.scroll_vertical if _scroll != null else 0
 	SmaKit.clear_children(_body)
+	_mandate_card = null
 	if game == null or not game.started:
 		return
 	_render_header()
+	if not game.is_fund_active():
+		if game.advanced_mandate_available():
+			_render_advanced_offer()
+		if game.get_career_rank() in [3, 4] or not game.office_staff().is_empty():
+			_render_studio()
 	if not game.fund_unlocked():
+		if game.show_opening_mandate_card():
+			_mandate_card = SmaMandateCard.build(
+				game, _mobile_layout, false,
+				func(): refresh("mandate"),
+				func(target: String):
+					var main := get_tree().get_first_node_in_group("main") as SmaMain
+					if main != null:
+						main.navigate(target),
+				true, _mandate_ui_state)
+			if _mandate_card != null:
+				_body.add_child(_mandate_card)
 		_render_locked()
 		return
 	var status := String(game.fund.get("status", "none"))
 	if status != "active":
+		if game.is_mandate_active():
+			_mandate_card = SmaMandateCard.build(
+				game, _mobile_layout, false,
+				func(): refresh("mandate"),
+				func(target: String):
+					var main := get_tree().get_first_node_in_group("main") as SmaMain
+					if main != null:
+						main.navigate(target),
+				true, _mandate_ui_state)
+			if _mandate_card != null:
+				_body.add_child(_mandate_card)
 		_render_setup(status == "closed")
 		return
 	_render_metrics()
@@ -80,6 +115,81 @@ func _refresh_page(_reason: String) -> void:
 			_render_events()
 	_body.add_child(SmaKit.muted(I18n.t("fund.note"), 10))
 	_restore_scroll.call_deferred(saved_scroll)
+
+
+func _render_advanced_offer() -> void:
+	var card := SmaKit.card(12)
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	box.add_child(SmaKit.title(I18n.t("mandate.auroraTitle"), 16))
+	var text := SmaKit.muted(I18n.t("mandate.auroraOffer"), 12)
+	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(text)
+	var accept := SmaKit.button(I18n.t("mandate.auroraAccept"), func(): game.accept_advanced_mandate(), true)
+	accept.disabled = game.is_story_paused() or game.is_fast_forwarding() or game.is_career_suspended()
+	box.add_child(accept)
+	_body.add_child(card)
+
+
+func _render_studio() -> void:
+	var card := SmaKit.card(12)
+	card.name = "MiniStudio"
+	var box := SmaKit.vbox(7)
+	card.add_child(box)
+	box.add_child(SmaKit.title(I18n.t("studio.title"), 16))
+	var staff: Array = game.office_staff()
+	var summary := SmaKit.muted(I18n.t("studio.summary", {
+		"count": staff.size(), "cash": SmaFormat.money(float(game.wallet["cash"])),
+	}), 12)
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(summary)
+	var roles := GridContainer.new()
+	roles.columns = 1 if _mobile_layout else 2
+	roles.add_theme_constant_override("h_separation", 10)
+	roles.add_theme_constant_override("v_separation", 6)
+	box.add_child(roles)
+	for role: Dictionary in SmaFund.ROLES:
+		var id := String(role["id"])
+		if id not in ["research", "quant", "risk", "trader"]:
+			continue
+		var detail := SmaKit.vbox(3)
+		detail.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		detail.add_child(SmaKit.label(I18n.t(String(role["nameKey"])), 13))
+		var perk := SmaKit.muted(I18n.t("studio.perk." + id), 11)
+		perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		detail.add_child(perk)
+		var employed := SmaFund.has_staff(staff, id)
+		var action := SmaKit.button(I18n.t("fund.team.fire") if employed else I18n.t("studio.hire", {
+			"salary": SmaFormat.money(float(role["salary"])),
+		}), _fire.bind(id) if employed else _hire.bind(id), not employed)
+		action.name = "StudioHire_" + id
+		action.disabled = not employed and (staff.size() >= 2 or game.get_career_rank() not in [3, 4] \
+			or float(game.wallet["cash"]) < float(role["salary"]))
+		detail.add_child(action)
+		roles.add_child(detail)
+	if SmaFund.has_staff(staff, "research"):
+		var brief: Dictionary = game.fund.get("studioBrief", {})
+		if not brief.is_empty():
+			var pe: Variant = brief.get("pe")
+			var note := SmaKit.muted(I18n.t("studio.brief", {
+				"ticker": String(brief.get("ticker", "")), "date": SmaCalendar.iso_date(int(brief.get("reportDay", 0))),
+				"pe": SmaFormat.num(float(pe), 1) if pe != null else "—",
+			}), 11)
+			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(note)
+	if SmaFund.has_staff(staff, "risk"):
+		var top: Dictionary = game.studio_concentration()
+		var mandate: Dictionary = game.mandate_metrics()
+		var warning := SmaKit.muted(I18n.t("studio.risk", {
+			"ticker": str(top.get("ticker", "—")) if not String(top.get("ticker", "")).is_empty() else "—",
+			"weight": SmaFormat.pct_plain(float(top.get("weight", 0.0)) * 100.0, 1),
+			"drawdown": SmaFormat.pct_plain(float(mandate.get("drawdownPct", 0.0)), 1),
+		}), 11)
+		warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if float(top.get("weight", 0.0)) >= 0.35 or float(mandate.get("drawdownPct", 0.0)) >= 4.0:
+			warning.add_theme_color_override("font_color", SmaUiTheme.WARNING)
+		box.add_child(warning)
+	_body.add_child(card)
 
 
 func _restore_scroll(pos: int) -> void:
@@ -203,8 +313,11 @@ func _render_setup(reopening: bool) -> void:
 	grid.add_child(_field("fund.aumLabel", aum))
 
 	var management := OptionButton.new()
-	management.add_item(I18n.t("fund.managementFeeOption", {"value": 1}))
-	management.add_item(I18n.t("fund.managementFeeOption", {"value": 2}))
+	var rates := [0.01, 0.02]
+	if SmaAcademy.has_license(game.academy, "steward"):
+		rates.append_array([0.015, 0.025])
+	for rate: float in rates:
+		management.add_item(I18n.t("fund.managementFeeOption", {"value": SmaFormat.num(rate * 100.0, 1)}))
 	management.selected = 1
 	grid.add_child(_field("fund.managementFeeLabel", management))
 
@@ -244,7 +357,7 @@ func _render_setup(reopening: bool) -> void:
 			"strategy": String(strategy_keys[strategy.selected]),
 			"riskProfile": String(risk_keys[risk.selected]),
 			"initialAum": SmaFund.AUM_OPTIONS[aum.selected],
-			"managementRate": 0.01 if management.selected == 0 else 0.02,
+			"managementRate": rates[management.selected],
 			"performanceRate": 0.1 if performance.selected == 0 else 0.2,
 			"benchmarkId": String(benchmark_keys[benchmark.selected]),
 			"hurdleRate": SmaFund.HURDLE_OPTIONS[hurdle.selected],

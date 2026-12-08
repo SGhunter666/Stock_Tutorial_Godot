@@ -185,6 +185,15 @@ static func _apply_shock(cs: Dictionary, pct: float) -> void:
 	cs["fairValue"] = clampf(last, base * 0.15, base * 6.0)
 
 
+static func publish_desk_update(state: Dictionary, template: String, percentage: float) -> Dictionary:
+	var entry := {
+		"kind": "desk", "template": template, "ticker": "", "pct": percentage,
+		"day": int(state["dayIndex"]), "tick": int(state["second"]),
+	}
+	_push(state, entry)
+	return entry
+
+
 static func _push(state: Dictionary, entry: Dictionary) -> void:
 	var items: Array = state.get("news", [])
 	entry["id"] = int(state.get("newsSeq", 0))

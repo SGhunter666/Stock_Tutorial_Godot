@@ -9,8 +9,8 @@
     "first": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "成交了。现在你看到的是自己的仓位。回交易室就能继续推进，首单复盘可以晚点再看。",
@@ -21,8 +21,8 @@
     "gu_yan_brag": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 明星学员",
-        "en": "Gu Yan · Star Trainee"
+        "zh_CN": "顾言 · 王牌交易员",
+        "en": "Gu Yan · Star Trader"
       },
       "text": {
         "zh_CN": "单子进去了。真正难的是你持仓过夜时，还能不能睡得着。",
@@ -33,8 +33,8 @@
     "lin_refocus": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "盘面还在动。你现在最想确认什么？",
@@ -45,8 +45,8 @@
     "review": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "选一个你现在最想检查的东西。",
@@ -105,8 +105,8 @@
     "value_ack": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "很好。成本基础决定了你真正的盈亏底线，持仓占比决定了你今晚能不能睡着。打开成交复盘，把这两个数字和你的计划对照一下。",
@@ -117,8 +117,8 @@
     "momentum_ack": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "盘口会告诉你成交的代价。大单吃掉几档深度，滑点就会吃掉你的利润。下次先看买卖五档，再决定下单数量。",
@@ -129,8 +129,8 @@
     "basic_ack": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 首席导师",
-        "en": "Lin Lan · Lead Mentor"
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
       },
       "text": {
         "zh_CN": "最不花哨、也最值钱的选择。市价单追求成交，限价单追求价格；止损单等待触发。搞清规则，再谈策略。",
