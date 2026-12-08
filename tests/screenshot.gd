@@ -1502,6 +1502,18 @@ func _verify_release(phone_only: bool) -> void:
 	Game.office["owned"] = ["espresso_bar", "lucky_cat", "research_board", "bloomberg_rig",
 		"world_clocks", "server_rack", "vip_lounge", "bull_statue",
 		"macro_globe", "private_vault", "quant_cluster", "skyline_penthouse"]
+	Game._sync_office_financial_perks()
+	Game.fund["companyCash"] = 12000.0
+	SmaFundEvents.spawn_specific(Game.fund, "lp_roadshow", Game.get_day())
+	main.navigate("fund")
+	await _settle(5)
+	main._toast_panel.hide()
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	await _shot("fund_boardroom", viewport)
+	Game.fund["boardroom"] = SmaFundEvents.create_state()
+	main.navigate("dashboard")
+	await _settle(3)
 	Game.celebrate_day = Game.get_day()
 	Game.push_headline("headline.kicker.flash", "headline.rivalMargin.title",
 		"headline.rivalMargin.body", "crisis", "-24.5%", "dashboard", {"ret": "-24.5%"})

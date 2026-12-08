@@ -788,6 +788,14 @@ func _render_live_bots() -> void:
 	var sub := SmaKit.muted(I18n.t("bots.subtitle", {"max": max_slots}), 11)
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)
+	var bot_sources: Array = game.office_perk_sources().get("botSlots", [])
+	if not bot_sources.is_empty():
+		var src_lbl := SmaKit.label(I18n.t("office.source.botSlots", {
+			"sources": SmaKit.format_perk_sources(bot_sources),
+		}), 10, SmaUiTheme.GOLD if bool(game.office_perks().get("hasQuantCluster", false)) else SmaUiTheme.ACCENT)
+		src_lbl.name = "QuantBotSlotSources"
+		src_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(src_lbl)
 
 	# Deploy form
 	var form := SmaKit.flow(8)

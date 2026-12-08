@@ -94,6 +94,10 @@ func _refresh_page(_reason: String) -> void:
 				_body.add_child(_mandate_card)
 		_render_setup(status == "closed")
 		return
+	var boardroom_card := SmaKit.build_fund_event_card(game, func(): refresh("fund"), _mobile_layout)
+	if boardroom_card != null:
+		boardroom_card.name = "FundBoardroomEvent"
+		_body.add_child(boardroom_card)
 	_render_metrics()
 	_render_tabs()
 	match _active_tab:
@@ -137,6 +141,9 @@ func _render_advanced_offer() -> void:
 	var intro := SmaKit.muted(I18n.t("mandate.rosterSubtitle"), 11)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(intro)
+	var roster_perks := _build_perk_strip(true)
+	if roster_perks != null:
+		box.add_child(roster_perks)
 	var grid := GridContainer.new()
 	grid.columns = 1 if _mobile_layout else 2
 	grid.add_theme_constant_override("h_separation", 10)
@@ -483,7 +490,72 @@ func _render_metrics() -> void:
 		I18n.t("fund.stats.hwmSub", {
 			"value": SmaFormat.money(float(game.fund["highWaterMark"]), 4)})))
 	_body.add_child(grid)
+	var perk_strip := _build_perk_strip(false)
+	if perk_strip != null:
+		perk_strip.name = "FundPerkStrip"
+		_body.add_child(perk_strip)
 	_render_risk(metrics)
+
+
+func _build_perk_strip(mandate_only: bool) -> Control:
+	var perks: Dictionary = game.office_perks()
+	var sources: Dictionary = game.office_perk_sources()
+	var pills: Array[Array] = []
+	var src_lines: PackedStringArray = []
+
+	var trust_pts := int(perks.get("clientTrustBonus", 0))
+	if trust_pts > 0:
+		pills.append([I18n.t("office.perkBarTrust", {"pts": trust_pts}),
+			SmaUiTheme.GOLD if bool(perks.get("hasPrivateVault", false)) else SmaUiTheme.POSITIVE])
+		var ts := SmaKit.format_perk_sources(sources.get("clientTrustBonus", []))
+		if ts != "":
+			src_lines.append("%s: %s" % [I18n.t("fund.clients.trust"), ts])
+
+	var spread_pct := int(perks.get("executionImprovementPct", 0))
+	if spread_pct > 0:
+		pills.append([I18n.t("office.perkBarSpread", {"pct": spread_pct}),
+			SmaUiTheme.GOLD if bool(perks.get("hasQuantCluster", false)) else SmaUiTheme.INFO])
+		var ss := SmaKit.format_perk_sources(sources.get("executionImprovementPct", []))
+		if ss != "":
+			src_lines.append("%s: %s" % [I18n.t("office.source.spreadLabel"), ss])
+
+	if not mandate_only:
+		var grace_days := int(perks.get("redemptionGraceBonus", 0))
+		if grace_days > 0:
+			pills.append([I18n.t("office.perkBarGrace", {"days": grace_days}),
+				SmaUiTheme.GOLD if bool(perks.get("hasPrivateVault", false)) else SmaUiTheme.ACCENT])
+			var gs := SmaKit.format_perk_sources(sources.get("redemptionGraceBonus", []))
+			if gs != "":
+				src_lines.append("%s: %s" % [I18n.t("office.source.graceLabel"), gs])
+		var alloc_pct := int(perks.get("privateAllocationBonusPct", 0))
+		if alloc_pct > 0:
+			pills.append([I18n.t("office.perkBarAlloc", {"pct": alloc_pct}),
+				SmaUiTheme.GOLD if bool(perks.get("hasPenthouse", false)) else SmaUiTheme.ACCENT])
+			var als := SmaKit.format_perk_sources(sources.get("privateAllocationBonusPct", []))
+			if als != "":
+				src_lines.append("%s: %s" % [I18n.t("office.source.allocLabel"), als])
+
+	if pills.is_empty():
+		return null
+	var has_prestige := bool(perks.get("hasPrivateVault", false)) \
+		or bool(perks.get("hasQuantCluster", false)) \
+		or bool(perks.get("hasPenthouse", false))
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if has_prestige else SmaUiTheme.BORDER, 8, false))
+	var box := SmaKit.vbox(4)
+	panel.add_child(box)
+	var row := SmaKit.flow(6)
+	row.add_child(SmaKit.label(I18n.t("office.source.fundHeading"), 11,
+		SmaUiTheme.GOLD if has_prestige else SmaUiTheme.ACCENT))
+	for p: Array in pills:
+		row.add_child(SmaKit.badge(String(p[0]), SmaUiTheme.PANEL, p[1]))
+	box.add_child(row)
+	if not src_lines.is_empty():
+		var detail := SmaKit.muted(" | ".join(src_lines), 10)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(detail)
+	return panel
 
 
 func _stat(label_key: String, value: String, sub: String, tone: float = 0.0) -> PanelContainer:
@@ -883,11 +955,20 @@ func _render_clients() -> void:
 	box.add_child(SmaKit.label(I18n.t("fund.clients.candidates"), 12))
 	if game.fund["candidates"].is_empty():
 		box.add_child(SmaKit.muted(I18n.t("fund.clients.noCandidates"), 11))
+	var alloc_bonus := float(game.office_perks().get("privateAllocationBonusPct", 0.0))
 	for candidate in game.fund["candidates"]:
 		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		line.add_child(SmaKit.label(String(candidate["name"]), 11))
-		line.add_child(SmaKit.muted(I18n.t("fund.clients.principal", {
-			"value": SmaFormat.money(float(candidate["principal"]))}), 10))
+		var base_p := float(candidate["principal"])
+		var ctype := String(candidate.get("typeKey", ""))
+		var p_txt := I18n.t("fund.clients.principal", {"value": SmaFormat.money(base_p)})
+		if alloc_bonus > 0.0 and ctype in ["fund.clientType.familyOffice", "fund.clientType.privateClient"]:
+			var boosted := SmaFormat.round_to(base_p * (1.0 + alloc_bonus / 100.0), 2)
+			p_txt += " -> %s (+%d%%)" % [SmaFormat.money(boosted), int(round(alloc_bonus))]
+		var p_lbl := SmaKit.muted(p_txt, 10)
+		if _mobile_layout:
+			p_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		line.add_child(p_lbl)
 		if not _mobile_layout:
 			line.add_child(SmaKit.hspacer())
 		line.add_child(SmaKit.button(I18n.t("fund.clients.accept"),
@@ -1146,6 +1227,13 @@ func _event_text(event: Dictionary) -> String:
 			return I18n.t("fund.event.candidate", {
 				"name": String(event.get("name", "")),
 				"amount": SmaFormat.money(float(event.get("amount", 0.0)))})
+		"boardroom":
+			var eid := String(event.get("eventId", ""))
+			var cid := String(event.get("choiceId", ""))
+			return I18n.t("fund.event.boardroom", {
+				"title": I18n.t("fund.boardroom.%s.title" % eid),
+				"choice": I18n.t("fund.boardroom.%s.%s.label" % [eid, cid]),
+			})
 		"closed":
 			return I18n.t("fund.event.closed", {
 				"reason": I18n.t("fund.closeReason.%s" % String(event.get("reason", "")))})

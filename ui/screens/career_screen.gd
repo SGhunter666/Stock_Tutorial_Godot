@@ -314,6 +314,23 @@ func _render_tasks(data: Dictionary) -> void:
 	box.add_child(SmaKit.muted(I18n.t("career.tasksSubtitle", {
 		"active": int(data["activeTasks"]), "available": int(data["availableTasks"]),
 	}), 11))
+	var res_bonus := int(game.office_perks().get("researchBonusPct", 0))
+	if res_bonus > 0:
+		var res_sources: Array = game.office_perk_sources().get("researchBonusPct", [])
+		var wrap := SmaKit.vbox(2)
+		wrap.name = "CareerResearchBonus"
+		var row := SmaKit.flow(6)
+		var has_globe := bool(game.office_perks().get("hasMacroGlobe", false))
+		row.add_child(SmaKit.badge(
+			I18n.t("office.perkBarResearch", {"pct": res_bonus}),
+			SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if has_globe else SmaUiTheme.POSITIVE))
+		wrap.add_child(row)
+		var src_txt := SmaKit.format_perk_sources(res_sources)
+		if src_txt != "":
+			var src_lbl := SmaKit.muted(I18n.t("office.source.inline", {"sources": src_txt}), 10)
+			src_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			wrap.add_child(src_lbl)
+		box.add_child(wrap)
 	var tasks: Array = data["tasks"].duplicate(true)
 	tasks.reverse()
 	if tasks.is_empty():

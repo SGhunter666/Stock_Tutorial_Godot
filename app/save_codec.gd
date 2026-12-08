@@ -104,7 +104,12 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 	if not SmaMandate.is_valid(saved_mandate) or not SmaMandate.is_valid(opening_record):
 		return {}
 	if not opening_record.is_empty() and (opening_record.get("clientId") != SmaMandate.CLIENT_ID \
-			or opening_record.get("status") != "completed" or saved_mandate.get("clientId") != SmaMandate.ADVANCED_ID):
+			or opening_record.get("status") != "completed" \
+			or not SmaMandate.client_ids().has(String(saved_mandate.get("clientId", ""))) \
+			or String(saved_mandate.get("clientId", "")) == SmaMandate.CLIENT_ID):
+		return {}
+	var saved_fund: Dictionary = payload.get("fund", {})
+	if saved_fund.has("boardroom") and not SmaFundEvents.is_valid(saved_fund.get("boardroom")):
 		return {}
 	for key in ["flags", "seen"]:
 		if typeof(saved_story.get(key, {})) != TYPE_DICTIONARY:

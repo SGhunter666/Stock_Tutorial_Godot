@@ -240,6 +240,33 @@ func _build_shop(root: VBoxContainer) -> void:
 	perk_bar.add_child(SmaKit.badge(
 		I18n.t("office.perkBarXp", {"pct": int(perks.get("xpBonusPct", 0))}),
 		SmaUiTheme.PANEL_ALT, SmaUiTheme.POSITIVE if int(perks.get("xpBonusPct", 0)) > 0 else SmaUiTheme.MUTED))
+	var res_pct := int(perks.get("researchBonusPct", 0))
+	if res_pct > 0:
+		perk_bar.add_child(SmaKit.badge(
+			I18n.t("office.perkBarResearch", {"pct": res_pct}),
+			SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if bool(perks.get("hasMacroGlobe", false)) else SmaUiTheme.POSITIVE))
+	var exec_pct := int(perks.get("executionImprovementPct", 0))
+	if exec_pct > 0:
+		perk_bar.add_child(SmaKit.badge(
+			I18n.t("office.perkBarSpread", {"pct": exec_pct}),
+			SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if bool(perks.get("hasQuantCluster", false)) else SmaUiTheme.INFO))
+	var trust_pts := int(perks.get("clientTrustBonus", 0))
+	if trust_pts > 0:
+		perk_bar.add_child(SmaKit.badge(
+			I18n.t("office.perkBarTrust", {"pts": trust_pts}),
+			SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if bool(perks.get("hasPrivateVault", false)) else SmaUiTheme.POSITIVE))
+	var grace_days := int(perks.get("redemptionGraceBonus", 0))
+	if grace_days > 0:
+		perk_bar.add_child(SmaKit.badge(
+			I18n.t("office.perkBarGrace", {"days": grace_days}),
+			SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if bool(perks.get("hasPrivateVault", false)) else SmaUiTheme.ACCENT))
+	var alloc_pct := int(perks.get("privateAllocationBonusPct", 0))
+	if alloc_pct > 0:
+		perk_bar.add_child(SmaKit.badge(
+			I18n.t("office.perkBarAlloc", {"pct": alloc_pct}),
+			SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if bool(perks.get("hasPenthouse", false)) else SmaUiTheme.ACCENT))
+	if bool(perks.get("hasPenthouse", false)):
+		perk_bar.add_child(SmaKit.badge(I18n.t("office.perkBarPenthouse"), SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD))
 	if bool(perks.get("hasDeskSentiment", false)):
 		perk_bar.add_child(SmaKit.badge(I18n.t("office.perkBarDesk"), SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD))
 	if bool(perks.get("hasDailyCoffee", false)) and game != null:
@@ -343,11 +370,12 @@ func _buy_item(item_id: String) -> void:
 	if not bool(res.get("ok", false)):
 		game.toast(I18n.t(String(res.get("error", "office.errorUnknown"))))
 		return
-	_play_sfx("achievement")
+	var def: Dictionary = res.get("item", {})
+	var is_prestige := bool(def.get("prestige", false))
+	_play_sfx("prestige_buy" if is_prestige else "achievement")
 	var m := get_tree().get_first_node_in_group("main")
 	if m != null and m.get("_pixel_fx") != null:
-		m._pixel_fx.spawn_burst(size * 0.5, SmaUiTheme.GOLD, 14)
-	var def: Dictionary = res.get("item", {})
+		m._pixel_fx.spawn_burst(size * 0.5, SmaUiTheme.GOLD, 24 if is_prestige else 14)
 	game.toast(I18n.t("office.boughtToast", {
 		"item": I18n.t(String(def.get("titleKey", item_id))),
 	}))

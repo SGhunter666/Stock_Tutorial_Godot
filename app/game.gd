@@ -11,6 +11,7 @@ signal order_rejected(error_key: String)
 signal story_changed
 signal toast_requested(message: String)
 signal headline_requested(payload: Dictionary)
+signal sound_requested(sound: String)
 signal game_started
 signal game_loaded
 signal game_saved
@@ -754,6 +755,7 @@ func accept_opening_mandate() -> Dictionary:
 		"amount": SmaFormat.money(SmaMandate.CAPITAL),
 		"days": SmaMandate.DURATION_DAYS,
 	}))
+	sound_requested.emit("mandate_sign")
 	save_game(false)
 	state_changed.emit("mandate")
 	return res
@@ -767,13 +769,14 @@ func active_market_theme() -> Dictionary:
 
 func push_headline(kicker_key: String, title_key: String, body_key: String,
 		tone: String = "milestone", badge: String = "", target: String = "",
-		params: Dictionary = {}) -> void:
+		params: Dictionary = {}, sound_override: String = "") -> void:
 	if exchange == null or sandbox_mode or daily_sprint_active:
 		return
 	var day := get_day()
 	var payload := {
 		"kickerKey": kicker_key, "titleKey": title_key, "bodyKey": body_key,
 		"tone": tone, "badge": badge, "target": target, "params": params,
+		"sound": sound_override,
 		"day": day, "date": SmaCalendar.iso_date(day),
 	}
 	if tone in ["milestone", "bull"]:
@@ -874,6 +877,7 @@ func accept_client_mandate(client_id: String) -> Dictionary:
 		"amount": SmaFormat.money(float(contract["capital"])),
 		"days": int(contract["days"]),
 	}))
+	sound_requested.emit("mandate_sign")
 	save_game(false)
 	state_changed.emit("mandate")
 	return result
@@ -969,7 +973,7 @@ func _advance_mandate() -> void:
 				"client": I18n.t(String(cdef["nameKey"])),
 				"ret": SmaFormat.pct(float(res.get("returnPct", 0.0)), 2),
 				"payout": SmaFormat.money(payout),
-			})
+			}, "mandate_payout")
 	elif ev == "breached":
 		_mark_jump_event("mandateBreach")
 		toast_requested.emit(I18n.t("mandate.toastBreached", {
@@ -1958,6 +1962,15 @@ func office_perks() -> Dictionary:
 	if SmaAcademy.has_license(academy, "analyst"):
 		perks["researchBonusPct"] = float(perks["researchBonusPct"]) + 25.0
 	return perks
+
+
+func office_perk_sources() -> Dictionary:
+	var staff := office_staff()
+	return SmaOffice.perk_sources(
+		office,
+		SmaFund.has_staff(staff, "quant"),
+		SmaFund.has_staff(staff, "trader"),
+		SmaAcademy.has_license(academy, "analyst"))
 
 
 func office_staff() -> Array:
@@ -3061,8 +3074,82 @@ func _advance_fund() -> void:
 	if bool(auto.get("executed", false)):
 		toast_requested.emit(I18n.t("toast.fundAutoRebalance", {
 			"applied": int(auto.get("applied", 0)), "failed": 0}))
-	if not events.is_empty() or bool(auto.get("executed", false)):
+	var br_changed := false
+	if not sandbox_mode and not daily_sprint_active and String(fund.get("status", "none")) == "active":
+		var br_res := SmaFundEvents.advance_day(fund, day, String(exchange.state.get("seed", DEFAULT_SEED)))
+		var spawned: Dictionary = br_res.get("spawned", {})
+		if not spawned.is_empty():
+			br_changed = true
+			var eid := String(spawned["id"])
+			push_headline("headline.kicker.boardroom",
+				"fund.boardroom.%s.title" % eid,
+				"fund.boardroom.%s.body" % eid,
+				String(spawned.get("tone", "milestone")),
+				I18n.t("fund.boardroom.windowBadge", {"days": SmaFundEvents.WINDOW_DAYS}),
+				"fund", {}, "fund_event_open")
+		elif String(br_res.get("expired", "")) != "":
+			br_changed = true
+	if not events.is_empty() or bool(auto.get("executed", false)) or br_changed:
 		state_changed.emit("fund")
+
+
+func active_fund_event() -> Dictionary:
+	if exchange == null or sandbox_mode or not is_fund_active():
+		return {}
+	return SmaFundEvents.active_event(fund)
+
+
+func fund_event_cost(event_id: String, choice_id: String) -> float:
+	return SmaFundEvents.effective_cost(event_id, choice_id, office_perks())
+
+
+func resolve_fund_event(choice_id: String) -> Dictionary:
+	if exchange == null or not is_fund_active():
+		return {"ok": false, "error": "fund.errorNotActive"}
+	var perks := office_perks()
+	var metrics := fund_metrics()
+	var mkt_ret := exchange.market_index_change()
+	var res := SmaFundEvents.resolve(fund, wallet, choice_id, perks, metrics, get_day(), mkt_ret)
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "fund.boardroom.errorChoice"))
+		order_rejected.emit(last_error)
+		return res
+	var gained_xp := SmaOffice.scaled_xp(office, int(res.get("xp", 0)))
+	if gained_xp > 0:
+		academy["xp"] = int(academy.get("xp", 0)) + gained_xp
+	res["xpGained"] = gained_xp
+	var sound_key := String(res.get("sound", "fund_event_win"))
+	var eid := String(res["eventId"])
+	var badge := ""
+	if float(res.get("aumAdded", 0.0)) > 0.0:
+		badge = "AUM +" + SmaFormat.compact(float(res["aumAdded"]))
+	elif float(res.get("walletDelta", 0.0)) > 0.0:
+		badge = "+" + SmaFormat.money(float(res["walletDelta"]))
+	elif float(res.get("trustDelta", 0.0)) != 0.0:
+		var td := float(res["trustDelta"])
+		badge = I18n.t("fund.clients.trust") + (" +%.0f" % td if td > 0.0 else " %.0f" % td)
+	var outcome_params := {
+		"aum": SmaFormat.compact(float(res.get("aumAdded", 0.0))),
+		"wallet": SmaFormat.money(float(res.get("walletDelta", 0.0))),
+		"company": SmaFormat.signed_money(float(res.get("companyCashDelta", 0.0))),
+		"trust": "%+.0f" % float(res.get("trustDelta", 0.0)),
+		"xp": gained_xp,
+	}
+	toast_requested.emit(I18n.t(String(res["outcomeKey"]), outcome_params))
+	if String(res.get("tone", "wave")) in ["bull", "milestone"]:
+		celebrate_day = get_day()
+	var emit_headline := String(res.get("tone", "wave")) == "bull" or float(res.get("aumAdded", 0.0)) > 0.0
+	if emit_headline:
+		push_headline("headline.kicker.boardroom",
+			"fund.boardroom.%s.title" % eid,
+			String(res["outcomeKey"]),
+			String(res["tone"]), badge, "fund", outcome_params, sound_key)
+	elif not _fast_forward_active and sound_key != "":
+		sound_requested.emit(sound_key)
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("fund")
+	return res
 
 
 func tax_estimate(config: Dictionary) -> Dictionary:

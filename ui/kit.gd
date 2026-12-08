@@ -462,6 +462,114 @@ static func build_market_event_card(game_ref: Variant, on_resolved: Callable, mo
 	return card
 
 
+## Formats pure perk source entries from SmaOffice.perk_sources() into concise
+## localized attribution text (prefixing prestige expansions with ★).
+static func format_perk_sources(entries: Array) -> String:
+	var parts: PackedStringArray = []
+	for entry in entries:
+		if typeof(entry) != TYPE_DICTIONARY:
+			continue
+		var prefix := "★ " if bool(entry.get("prestige", false)) else ""
+		parts.append("%s%s %s" % [
+			prefix,
+			I18n.t(String(entry.get("key", ""))),
+			String(entry.get("val", "")),
+		])
+	return " · ".join(parts)
+
+
+## Builds the interactive Post-Fund Executive Boardroom Event card shared by
+## the Fund Hall and Dashboard once a formal fund is live.
+static func build_fund_event_card(game_ref: Variant, on_resolved: Callable, mobile: bool = false) -> Control:
+	if game_ref == null or not game_ref.started:
+		return null
+	var evt: Dictionary = game_ref.active_fund_event()
+	if evt.is_empty():
+		return null
+	var eid := String(evt.get("id", ""))
+	var tone := String(evt.get("tone", "milestone"))
+	var border_col := SmaUiTheme.GOLD
+	if tone == "crisis":
+		border_col = SmaUiTheme.NEGATIVE
+	elif tone == "bull":
+		border_col = SmaUiTheme.POSITIVE
+	elif tone == "wave":
+		border_col = SmaUiTheme.INFO
+
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border_col, 12, false))
+	var box := vbox(7)
+	card.add_child(box)
+
+	var head: BoxContainer = vbox(3) if mobile else hbox(8)
+	var kicker_badge := badge(I18n.t("fund.boardroom.kicker"), SmaUiTheme.PANEL, border_col)
+	kicker_badge.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(kicker_badge)
+	var ttl := label(I18n.t("fund.boardroom.%s.title" % eid), 15, SmaUiTheme.TEXT)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ttl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(ttl)
+	var days_left := maxi(1, int(evt.get("expiresDay", 0)) - int(game_ref.get_day()) + 1)
+	var win_lbl := label(I18n.t("fund.boardroom.window", {"days": days_left}), 11, SmaUiTheme.WARNING)
+	win_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(win_lbl)
+	box.add_child(head)
+
+	var body_lbl := muted(I18n.t("fund.boardroom.%s.body" % eid), 12)
+	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(body_lbl)
+
+	var synergy_id := String(evt.get("synergyItem", ""))
+	if synergy_id != "":
+		var owned := SmaOffice.is_owned(game_ref.office, synergy_id)
+		var item_name := I18n.t("office.item.%s.title" % synergy_id)
+		var syn_key := "fund.boardroom.synergyActive" if owned else "fund.boardroom.synergyHint"
+		var syn_lbl := label(I18n.t(syn_key, {"item": item_name}), 10,
+			SmaUiTheme.GOLD if owned else SmaUiTheme.MUTED)
+		syn_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(syn_lbl)
+
+	var company_cash := float(game_ref.fund.get("companyCash", 0.0))
+	var grid := GridContainer.new()
+	grid.columns = 1 if mobile else 3
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var choices: Array = evt.get("choices", [])
+	for idx in choices.size():
+		var choice: Dictionary = choices[idx]
+		var cid := String(choice.get("id", ""))
+		var cost := float(game_ref.fund_event_cost(eid, cid))
+		var affordable := cost <= 0.0 or company_cash + 0.001 >= cost
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.BORDER, 8, false))
+		var cb := vbox(4)
+		cell.add_child(cb)
+		var cost_txt := I18n.t("fund.boardroom.costFree") if cost <= 0.0 else I18n.t(
+			"fund.boardroom.costCompany", {"amount": SmaFormat.money(cost)})
+		var btn_txt := I18n.t("fund.boardroom.%s.%s.label" % [eid, cid])
+		var btn := button(btn_txt, func():
+			var res: Dictionary = game_ref.resolve_fund_event(cid)
+			if bool(res.get("ok", false)) and on_resolved.is_valid():
+				on_resolved.call(), idx == 0)
+		btn.name = "BoardroomChoice_%s_%s" % [eid, cid]
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.disabled = not affordable or game_ref.is_story_paused() or game_ref.is_fast_forwarding()
+		cb.add_child(btn)
+		var hint_lbl := muted(I18n.t("fund.boardroom.%s.%s.hint" % [eid, cid]) + " · " + cost_txt, 10)
+		hint_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if not affordable:
+			hint_lbl.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
+		cb.add_child(hint_lbl)
+		grid.add_child(cell)
+	box.add_child(grid)
+	return card
+
+
 static func _open_catalyst_research(game_ref: Node, ticker: String, financials: bool,
 		direction: String = "") -> void:
 	var main := game_ref.get_tree().get_first_node_in_group("main")

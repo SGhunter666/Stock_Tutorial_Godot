@@ -154,8 +154,8 @@ static func create_state() -> Dictionary:
 		"riskBreachDays": 0, "withdrawnToPersonal": 0.0, "lastFeeDay": 0,
 		"lastPayrollDay": 0, "lastCapitalDay": 0, "clients": [], "candidates": [],
 		"employees": [], "studioTeam": [], "studioBrief": {}, "quantPlan": PLAN_DEFAULT.duplicate(true),
-		"insights": [], "history": [], "events": [], "closedDay": null,
-		"closeReason": "", "seed": "academy-2026",
+		"insights": [], "history": [], "events": [], "boardroom": SmaFundEvents.create_state(),
+		"closedDay": null, "closeReason": "", "seed": "academy-2026",
 	}
 
 
@@ -185,6 +185,7 @@ static func normalize_state(saved: Variant, day: int = 0, seed: String = "academ
 	for key in ["clients", "candidates", "employees", "insights", "history", "events"]:
 		if typeof(state[key]) != TYPE_ARRAY:
 			state[key] = []
+	state["boardroom"] = SmaFundEvents.normalize_state(state.get("boardroom"))
 	return state
 
 

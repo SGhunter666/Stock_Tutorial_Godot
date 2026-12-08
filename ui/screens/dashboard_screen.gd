@@ -73,6 +73,10 @@ func refresh(reason: String = "") -> void:
 		if mkt_evt_card != null:
 			mkt_evt_card.name = "DashboardMarketEvent"
 			_body.add_child(mkt_evt_card)
+	var br_evt_card := SmaKit.build_fund_event_card(game, func(): refresh("fund"), _mobile_layout)
+	if br_evt_card != null:
+		br_evt_card.name = "DashboardBoardroomEvent"
+		_body.add_child(br_evt_card)
 	var standings: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var rivals := _render_rivals()
 	rivals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -714,9 +718,8 @@ func _render_theme_wave() -> Control:
 	head.add_child(SmaKit.label(I18n.t("theme.wave.badge"), 10, border))
 	var ttl := SmaKit.label(I18n.t(String(wave["titleKey"])), 14, SmaUiTheme.TEXT)
 	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(ttl)
-	if not _mobile_layout:
-		head.add_child(SmaKit.hspacer())
 	head.add_child(SmaKit.caption(I18n.t("theme.wave.daysLeft", {
 		"days": int(wave["daysLeft"]),
 	})))

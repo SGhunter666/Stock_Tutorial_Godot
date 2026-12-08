@@ -2274,9 +2274,80 @@ func _check_option_a_waves_headlines_and_roster(main: SmaMain, failures: Array[S
 	get_window().size = orig_size
 	I18n.set_locale(orig_locale)
 	await get_tree().process_frame
+	var signed_sounds: Array[String] = []
+	var sound_cb := func(s: String): signed_sounds.append(s)
+	Game.sound_requested.connect(sound_cb)
 	if not Game.accept_client_mandate("zhao_tech").get("ok", false) \
 			or String(Game.mandate.get("clientId", "")) != "zhao_tech":
 		failures.append("could not sign Zhao Tech client mandate from expanded roster")
+	else:
+		if not signed_sounds.has("mandate_sign"):
+			failures.append("signing client mandate did not emit mandate_sign sound cue")
+		if not Game.save_game(false) or not Game.load_game() \
+				or String(Game.mandate.get("clientId", "")) != "zhao_tech":
+			failures.append("post-Wang Zhao Tech mandate failed save/load round-trip")
+	# Option B: prestige office perk attribution badges & post-fund boardroom events
+	Game.office["owned"] = ["espresso_bar", "bloomberg_rig", "server_rack", "vip_lounge",
+		"bull_statue", "macro_globe", "private_vault", "quant_cluster", "skyline_penthouse"]
+	Game._sync_office_financial_perks()
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	if not Game.create_fund({"name": "Option B Alpha Fund"}).get("ok", false):
+		failures.append("could not create formal fund for Option B boardroom verification")
+		Game.sound_requested.disconnect(sound_cb)
+		return
+	await _walk_opening_dialogue(main)
+	SmaFundEvents.spawn_specific(Game.fund, "lp_roadshow", Game.get_day())
+	main.navigate("fund")
+	await get_tree().process_frame
+	if main._screens["fund"].find_child("FundPerkStrip", true, false) == null:
+		failures.append("active fund screen did not render FundPerkStrip attribution bar")
+	if main._screens["fund"].find_child("FundBoardroomEvent", true, false) == null:
+		failures.append("active fund screen did not render live FundBoardroomEvent card")
+	Game.academy["units"]["u16"]["completed"] = true
+	main.navigate("quant")
+	await get_tree().process_frame
+	if main._screens["quant"].find_child("QuantBotSlotSources", true, false) == null:
+		failures.append("quant screen did not render QuantBotSlotSources attribution line")
+	main.navigate("career")
+	main._screens["career"]._active_tab = "tasks"
+	main._screens["career"].refresh("tab")
+	await get_tree().process_frame
+	if main._screens["career"].find_child("CareerResearchBonus", true, false) == null:
+		failures.append("career screen did not render CareerResearchBonus attribution pill")
+	main.navigate("dashboard")
+	await get_tree().process_frame
+	if main._screens["dashboard"].find_child("DashboardBoardroomEvent", true, false) == null:
+		failures.append("dashboard did not render active DashboardBoardroomEvent card")
+	for locale: String in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		get_window().size = Vector2i(390, 720)
+		for screen_key: String in ["fund", "dashboard", "quant", "career"]:
+			main.navigate(screen_key)
+			for _f in 2:
+				await get_tree().process_frame
+			_check_mobile_width(main._screens[screen_key], main.size.x,
+				"%s option_b %s" % [locale, screen_key], failures)
+	get_window().size = orig_size
+	I18n.set_locale(orig_locale)
+	main.navigate("fund")
+	await get_tree().process_frame
+	signed_sounds.clear()
+	var br_btn := main._screens["fund"].find_child("BoardroomChoice_lp_roadshow_data_letter", true, false) as Button
+	if br_btn == null:
+		failures.append("missing BoardroomChoice_lp_roadshow_data_letter button")
+	else:
+		br_btn.pressed.emit()
+		await get_tree().process_frame
+		if not Game.active_fund_event().is_empty():
+			failures.append("resolving boardroom event did not clear active event")
+		if int(Game.fund.get("boardroom", {}).get("resolvedCount", 0)) != 1:
+			failures.append("resolving boardroom event did not increment resolvedCount")
+		if not signed_sounds.has("fund_event_win"):
+			failures.append("resolving positive boardroom event did not emit fund_event_win sound cue")
+		if not Game.save_game(false) or not Game.load_game() \
+				or int(Game.fund.get("boardroom", {}).get("resolvedCount", 0)) != 1:
+			failures.append("boardroom resolvedCount did not survive save/load")
+	Game.sound_requested.disconnect(sound_cb)
 
 
 func _check_wallet_and_restructure(main: SmaMain, failures: Array[String]) -> void:

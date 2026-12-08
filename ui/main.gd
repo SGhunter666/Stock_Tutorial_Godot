@@ -269,6 +269,7 @@ func _ready() -> void:
 	Game.story_changed.connect(_on_story_changed)
 	Game.toast_requested.connect(show_toast)
 	Game.headline_requested.connect(show_headline)
+	Game.sound_requested.connect(_play_sound)
 	Game.game_started.connect(_on_game_started)
 	Game.game_loaded.connect(_on_game_loaded)
 	Game.fast_forward_started.connect(_on_fast_forward_started)
@@ -1730,6 +1731,12 @@ func show_headline(payload: Dictionary) -> void:
 		return
 	var vw := size.x if size.x > 100.0 else float(_layout_viewport().x)
 	_headline_banner.show_headline(payload, vw)
+	var audio := get_node_or_null("/root/Sfx")
+	if audio != null:
+		var cue := String(payload.get("sound", ""))
+		if cue == "":
+			cue = audio.headline_sound(String(payload.get("tone", "milestone")))
+		_play_sound(cue)
 
 
 func show_toast(message: String) -> void:

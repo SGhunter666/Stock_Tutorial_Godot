@@ -16,6 +16,7 @@ var _body: Label
 var _badge: Label
 var _action_btn: Button
 var _target_screen := ""
+var _fit_width := 560.0
 var _timer: Timer
 var _tween: Tween
 
@@ -137,10 +138,11 @@ func show_headline(payload: Dictionary, viewport_width: float = 1440.0) -> void:
 		_tween.kill()
 	visible = true
 	modulate.a = 1.0
+	_fit_width = target_w
 	_fit_height(target_w)
 	_fit_height.call_deferred(target_w)
-	if get_tree() != null:
-		get_tree().process_frame.connect(_fit_height.bind(target_w), CONNECT_ONE_SHOT)
+	if get_tree() != null and not get_tree().process_frame.is_connected(_on_fit_frame):
+		get_tree().process_frame.connect(_on_fit_frame, CONNECT_ONE_SHOT)
 	if not bool(Game.settings.get("reducedMotion", false)) and DisplayServer.get_name() != "headless":
 		modulate.a = 0.0
 		_tween = create_tween()
@@ -158,6 +160,10 @@ func _apply_geometry(target_w: float) -> void:
 	offset_right = target_w * 0.5
 	offset_top = 72.0
 	offset_bottom = 72.0
+
+
+func _on_fit_frame() -> void:
+	_fit_height(_fit_width)
 
 
 func _fit_height(target_w: float) -> void:

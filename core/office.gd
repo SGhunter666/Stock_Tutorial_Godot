@@ -188,6 +188,64 @@ static func scaled_xp(state: Dictionary, base_xp: int) -> int:
 	return maxi(base_xp, int(round(float(base_xp) * (1.0 + float(bonus) / 100.0))))
 
 
+## Pure source attribution lists so UI screens can show exactly which office
+## items, prestige expansions, staff roles, or licenses produce each bonus.
+static func perk_sources(state: Dictionary, has_quant_staff: bool = false,
+		has_trader_staff: bool = false, has_analyst_license: bool = false) -> Dictionary:
+	var bots: Array[Dictionary] = []
+	if is_owned(state, "bloomberg_rig"):
+		bots.append({"key": "office.item.bloomberg_rig.title", "val": "+1", "prestige": false})
+	if is_owned(state, "server_rack"):
+		bots.append({"key": "office.item.server_rack.title", "val": "+1", "prestige": false})
+	if is_owned(state, "quant_cluster"):
+		bots.append({"key": "office.item.quant_cluster.title", "val": "+1", "prestige": true})
+	if has_quant_staff:
+		bots.append({"key": "fund.role.quant.name", "val": "+1", "prestige": false})
+
+	var research: Array[Dictionary] = []
+	if is_owned(state, "espresso_bar"):
+		research.append({"key": "office.item.espresso_bar.title", "val": "+10%", "prestige": false})
+	if is_owned(state, "macro_globe"):
+		research.append({"key": "office.item.macro_globe.title", "val": "+15%", "prestige": true})
+	if has_analyst_license:
+		research.append({"key": "license.analyst.title", "val": "+25%", "prestige": false})
+
+	var spread: Array[Dictionary] = []
+	if is_owned(state, "server_rack"):
+		spread.append({"key": "office.item.server_rack.title", "val": "10%", "prestige": false})
+	if is_owned(state, "quant_cluster"):
+		spread.append({"key": "office.item.quant_cluster.title", "val": "5%", "prestige": true})
+	if has_trader_staff:
+		spread.append({"key": "fund.role.trader.name", "val": "5%", "prestige": false})
+
+	var trust: Array[Dictionary] = []
+	if is_owned(state, "vip_lounge"):
+		trust.append({"key": "office.item.vip_lounge.title", "val": "+8", "prestige": false})
+	if is_owned(state, "private_vault"):
+		trust.append({"key": "office.item.private_vault.title", "val": "+6", "prestige": true})
+
+	var grace: Array[Dictionary] = []
+	if is_owned(state, "vip_lounge"):
+		grace.append({"key": "office.item.vip_lounge.title", "val": "+1d", "prestige": false})
+	if is_owned(state, "private_vault"):
+		grace.append({"key": "office.item.private_vault.title", "val": "+1d", "prestige": true})
+
+	var alloc: Array[Dictionary] = []
+	if is_owned(state, "bull_statue"):
+		alloc.append({"key": "office.item.bull_statue.title", "val": "+15%", "prestige": false})
+	if is_owned(state, "skyline_penthouse"):
+		alloc.append({"key": "office.item.skyline_penthouse.title", "val": "+20%", "prestige": true})
+
+	return {
+		"botSlots": bots,
+		"researchBonusPct": research,
+		"executionImprovementPct": spread,
+		"clientTrustBonus": trust,
+		"redemptionGraceBonus": grace,
+		"privateAllocationBonusPct": alloc,
+	}
+
+
 static func create_state() -> Dictionary:
 	return {"owned": [], "hidden": []}
 

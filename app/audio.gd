@@ -7,6 +7,14 @@ const SAMPLE_RATE := 22050
 const SFX_VOICES := 8
 const MUSIC_FADE_SECONDS := 0.22
 const LOOP_FADE_SECONDS := 0.02
+const SFX_KEYS := [
+	"click", "pixel_click", "pixel_coin", "pixel_coffee", "fill", "reject",
+	"day_close", "achievement", "promotion", "margin_call", "story", "alert",
+	"quiz_pass", "quiz_fail", "crisis_alarm",
+	"headline_crisis", "headline_bull", "headline_wave", "headline_milestone",
+	"prestige_buy", "mandate_sign", "mandate_payout",
+	"fund_event_open", "fund_event_win",
+]
 
 # Each of the A, B and C phrases is four bars. The same A phrase returns
 # after B, while C resolves to the opening harmony.
@@ -65,6 +73,18 @@ static func resolve_mood(is_pixel: bool, started: bool, paused: bool,
 	if not started or paused or screen in ["academy", "story", "glossary", "settings", "replay"]:
 		return "pixel_calm"
 	return "pixel_session"
+
+
+static func headline_sound(tone: String) -> String:
+	match tone:
+		"crisis":
+			return "headline_crisis"
+		"bull":
+			return "headline_bull"
+		"wave":
+			return "headline_wave"
+		_:
+			return "headline_milestone"
 
 
 func _ready() -> void:
@@ -162,6 +182,62 @@ func _build() -> void:
 	_streams["crisis_alarm"] = _sequence([
 		{"freq": 196.00, "start": 0.0, "duration": 0.24, "volume": 0.16},
 		{"freq": 185.00, "start": 0.26, "duration": 0.28, "volume": 0.16},
+	])
+	_streams["headline_crisis"] = _chip_sequence([
+		{"freq": 440.00, "start": 0.00, "duration": 0.075, "volume": 0.15, "wave": "pulse"},
+		{"freq": 466.16, "start": 0.08, "duration": 0.075, "volume": 0.15, "wave": "pulse"},
+		{"freq": 440.00, "start": 0.16, "duration": 0.075, "volume": 0.14, "wave": "pulse"},
+		{"freq": 329.63, "start": 0.24, "duration": 0.220, "volume": 0.15, "wave": "fm"},
+	])
+	_streams["headline_bull"] = _chip_sequence([
+		{"freq": 523.25, "start": 0.00, "duration": 0.07, "volume": 0.13, "wave": "pulse"},
+		{"freq": 659.25, "start": 0.06, "duration": 0.07, "volume": 0.13, "wave": "pulse"},
+		{"freq": 783.99, "start": 0.12, "duration": 0.07, "volume": 0.14, "wave": "pulse"},
+		{"freq": 987.77, "start": 0.18, "duration": 0.08, "volume": 0.14, "wave": "fm"},
+		{"freq": 1174.66, "start": 0.25, "duration": 0.24, "volume": 0.15, "wave": "fm"},
+	])
+	_streams["headline_wave"] = _chip_sequence([
+		{"freq": 587.33, "start": 0.00, "duration": 0.065, "volume": 0.11, "wave": "tri"},
+		{"freq": 739.99, "start": 0.06, "duration": 0.065, "volume": 0.12, "wave": "tri"},
+		{"freq": 880.00, "start": 0.12, "duration": 0.075, "volume": 0.12, "wave": "fm"},
+		{"freq": 1174.66, "start": 0.19, "duration": 0.190, "volume": 0.13, "wave": "fm"},
+	])
+	_streams["headline_milestone"] = _chip_sequence([
+		{"freq": 783.99, "start": 0.00, "duration": 0.08, "volume": 0.13, "wave": "fm"},
+		{"freq": 987.77, "start": 0.07, "duration": 0.08, "volume": 0.13, "wave": "fm"},
+		{"freq": 1174.66, "start": 0.14, "duration": 0.09, "volume": 0.14, "wave": "fm"},
+		{"freq": 1567.98, "start": 0.22, "duration": 0.26, "volume": 0.14, "wave": "fm"},
+	])
+	_streams["prestige_buy"] = _chip_sequence([
+		{"freq": 261.63, "start": 0.00, "duration": 0.28, "volume": 0.11, "wave": "tri"},
+		{"freq": 523.25, "start": 0.00, "duration": 0.08, "volume": 0.14, "wave": "pulse"},
+		{"freq": 659.25, "start": 0.07, "duration": 0.08, "volume": 0.14, "wave": "pulse"},
+		{"freq": 783.99, "start": 0.14, "duration": 0.08, "volume": 0.14, "wave": "pulse"},
+		{"freq": 987.77, "start": 0.21, "duration": 0.09, "volume": 0.15, "wave": "fm"},
+		{"freq": 1046.50, "start": 0.29, "duration": 0.12, "volume": 0.15, "wave": "fm"},
+		{"freq": 1318.51, "start": 0.36, "duration": 0.34, "volume": 0.16, "wave": "fm"},
+	])
+	_streams["mandate_sign"] = _chip_sequence([
+		{"freq": 392.00, "start": 0.00, "duration": 0.04, "volume": 0.13, "wave": "pulse"},
+		{"freq": 587.33, "start": 0.05, "duration": 0.09, "volume": 0.13, "wave": "pulse"},
+		{"freq": 783.99, "start": 0.13, "duration": 0.19, "volume": 0.15, "wave": "fm"},
+	])
+	_streams["mandate_payout"] = _chip_sequence([
+		{"freq": 659.25, "start": 0.00, "duration": 0.06, "volume": 0.14, "wave": "pulse"},
+		{"freq": 830.61, "start": 0.055, "duration": 0.06, "volume": 0.14, "wave": "pulse"},
+		{"freq": 987.77, "start": 0.11, "duration": 0.06, "volume": 0.14, "wave": "pulse"},
+		{"freq": 1318.51, "start": 0.165, "duration": 0.10, "volume": 0.15, "wave": "fm"},
+		{"freq": 1661.22, "start": 0.25, "duration": 0.26, "volume": 0.15, "wave": "fm"},
+	])
+	_streams["fund_event_open"] = _chip_sequence([
+		{"freq": 698.46, "start": 0.00, "duration": 0.09, "volume": 0.12, "wave": "fm"},
+		{"freq": 880.00, "start": 0.09, "duration": 0.18, "volume": 0.13, "wave": "fm"},
+	])
+	_streams["fund_event_win"] = _chip_sequence([
+		{"freq": 523.25, "start": 0.00, "duration": 0.075, "volume": 0.13, "wave": "fm"},
+		{"freq": 783.99, "start": 0.07, "duration": 0.075, "volume": 0.14, "wave": "fm"},
+		{"freq": 1046.50, "start": 0.14, "duration": 0.085, "volume": 0.14, "wave": "fm"},
+		{"freq": 1318.51, "start": 0.22, "duration": 0.24, "volume": 0.15, "wave": "fm"},
 	])
 	for index in SFX_VOICES:
 		var player := AudioStreamPlayer.new()
