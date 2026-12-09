@@ -4848,6 +4848,87 @@ func _advance_mindset_and_visitors(day_after: int) -> void:
 			"name": I18n.t("visitor.%s.name" % vid),
 		}))
 
+	# 1. IPO Bookbuilding, Debut Bell & Lockup tick
+	var seed_str := String(exchange.state.get("seed", DEFAULT_SEED))
+	var policy_rate := float(exchange.state.get("macro", {}).get("policyRate", 3.5))
+	var ipo_res := SmaIpoDesk.advance_day(career, wallet, day_after, seed_str,
+		policy_rate, wave, office, int(career.get("reputation", 0)))
+	var ipo_listed: Dictionary = ipo_res.get("listed", {})
+	if not ipo_listed.is_empty():
+		var isym := String(ipo_listed["symbol"])
+		var ipop := float(ipo_listed["debutPopPct"])
+		push_headline("headline.kicker.ipo",
+			"ipo.headline.debutTitle",
+			"ipo.headline.debutBody",
+			"bull" if ipop >= 0.0 else "crisis",
+			"%s %s" % [isym, SmaFormat.pct(ipop, 1)],
+			"news", {
+				"symbol": isym,
+				"name": I18n.t("ipo.issuer.%s.name" % isym),
+				"price": SmaFormat.money(float(ipo_listed["debutPrice"])),
+				"pop": SmaFormat.pct(ipop, 1),
+				"shares": int(ipo_listed["shares"]),
+			}, "ipo_bell")
+	elif not (ipo_res.get("spawned", {}) as Dictionary).is_empty() and not _fast_forward_active:
+		var nsym := String(ipo_res["spawned"]["symbol"])
+		toast_requested.emit(I18n.t("ipo.toastOpen", {
+			"symbol": nsym, "name": I18n.t("ipo.issuer.%s.name" % nsym),
+		}))
+	var ipo_auto: Dictionary = ipo_res.get("autoSettled", {})
+	if bool(ipo_auto.get("ok", false)):
+		toast_requested.emit(I18n.t("ipo.toastAutoExit", {
+			"symbol": String(ipo_auto["symbol"]),
+			"pnl": SmaFormat.signed_money(float(ipo_auto["netPnl"])),
+		}))
+
+	# 2. Live 1v1 Rival Duels & Championship Cup tick
+	var init_cash := float(exchange.state["account"].get("initialCash", START_CASH))
+	var duel_res := SmaDuels.advance_day(career, wallet, exchange.state, eq_now, init_cash, day_after)
+	if bool(duel_res.get("settled", false)):
+		var out_str := String(duel_res["outcome"])
+		var fid := String(duel_res["formatId"])
+		var d_xp := SmaOffice.scaled_xp(office, int(duel_res.get("xp", 40)))
+		academy["xp"] = int(academy.get("xp", 0)) + d_xp
+		var d_rep := int(duel_res.get("rep", 0))
+		if d_rep > 0:
+			career["reputation"] = maxi(0, int(career.get("reputation", 0)) + d_rep)
+		var b_targets: Array = duel_res.get("bondTargets", [])
+		var b_gain := int(duel_res.get("bondGain", 0))
+		if b_gain > 0 and not b_targets.is_empty():
+			var db := SmaDeskBonds.ensure_state(career)
+			for bt in b_targets:
+				SmaDeskBonds.add_affinity(db, String(bt), b_gain)
+		if out_str == "win":
+			SmaMindset.adjust(SmaMindset.ensure_state(career), 8.0, 6.0, day_after, "mindset.trigger.winFlow")
+		var d_prize := float(duel_res.get("prize", 0.0))
+		push_headline("headline.kicker.duel",
+			"duel.headline.%sTitle" % out_str,
+			"duel.headline.%sBody" % out_str,
+			"milestone" if out_str == "win" else ("wave" if out_str == "draw" else "crisis"),
+			("+%s" % SmaFormat.money(d_prize)) if d_prize > 0.0 else I18n.t("duel.outcome." + out_str),
+			"challenges", {
+				"match": I18n.t("duel.format.%s.title" % fid),
+				"prize": SmaFormat.money(d_prize),
+				"pscore": SmaFormat.pct(float(duel_res["playerScore"]), 2),
+				"rscore": SmaFormat.pct(float(duel_res["bestRivalScore"]), 2),
+			}, "award_fanfare" if out_str == "win" else "ending_seal")
+		academy_changed.emit()
+
+	# 3. Expanded Earnings Call Q&A & Intraday Trading Halt Call-Auction tick
+	var ref_prices := {}
+	for hdef in SmaMicroEvents.HALT_AUCTIONS:
+		var htk := String(hdef["ticker"])
+		var hq := exchange.quote(htk)
+		if not hq.is_empty():
+			ref_prices[htk] = float(hq.get("last", 120.0))
+	var micro_res := SmaMicroEvents.advance_day(career, day_after, seed_str, ref_prices)
+	var hspawn: Dictionary = micro_res.get("haltSpawned", {})
+	if not hspawn.is_empty() and not _fast_forward_active:
+		sound_requested.emit("auction_chime")
+		toast_requested.emit(I18n.t("micro.halt.toastOpen", {
+			"ticker": String(hspawn["ticker"]),
+		}))
+
 
 func mindset_summary() -> Dictionary:
 	var st := SmaMindset.ensure_state(career)
@@ -5156,4 +5237,239 @@ func resolve_floor_visitor(choice_id: String) -> Dictionary:
 	save_game(false)
 	academy_changed.emit()
 	state_changed.emit("office")
+	return res
+
+
+# ---------------------------------------------------------------------------
+# 1. IPO Bookbuilding, Roadshow & Lockup Allocation Desk (SmaIpoDesk)
+# ---------------------------------------------------------------------------
+
+func active_ipo_offering() -> Dictionary:
+	if exchange == null or not started or sandbox_mode or daily_sprint_active:
+		return {}
+	return SmaIpoDesk.active_view(career, get_day(), get_career_rank(), office)
+
+
+func ipo_history() -> Array:
+	var raw: Variant = career.get("ipo", {})
+	if typeof(raw) != TYPE_DICTIONARY:
+		return []
+	return (raw as Dictionary).get("history", [])
+
+
+func inspect_ipo_roadshow() -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var res := SmaIpoDesk.inspect_roadshow(career)
+	if not bool(res.get("ok", false)):
+		return res
+	var gained := SmaOffice.scaled_xp(office, int(res.get("xp", 16)))
+	academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	if not _fast_forward_active:
+		sound_requested.emit("skill_cast")
+	toast_requested.emit(I18n.t("ipo.toastRoadshow", {
+		"symbol": String(res["symbol"]),
+		"signal": I18n.t("ipo.signal." + String(res["signal"])),
+		"xp": gained,
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("ipo")
+	return res
+
+
+func subscribe_ipo(tier_id: String) -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	var res := SmaIpoDesk.subscribe(career, wallet, tier_id, get_day(), get_career_rank(), office)
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "wallet.insufficient"))
+		order_rejected.emit(last_error)
+		return res
+	if not _fast_forward_active:
+		sound_requested.emit("ipo_bell")
+	toast_requested.emit(I18n.t("ipo.toastSubscribed", {
+		"symbol": String(res["symbol"]),
+		"tier": I18n.t("ipo.tier.%s.title" % tier_id),
+		"amount": SmaFormat.money(float(res["deposit"])),
+	}))
+	save_game(false)
+	state_changed.emit("ipo")
+	return res
+
+
+func exit_ipo_position() -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var res := SmaIpoDesk.exit_position(career, wallet, get_day(), false)
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "ipo.errorLocked"))
+		order_rejected.emit(last_error)
+		return res
+	var gained := SmaOffice.scaled_xp(office, int(res.get("xp", 24)))
+	academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	var npnl := float(res.get("netPnl", 0.0))
+	if npnl > 0.0:
+		SmaMindset.adjust(SmaMindset.ensure_state(career), 4.0, 6.0, get_day(), "mindset.trigger.winFlow")
+	if not _fast_forward_active:
+		sound_requested.emit("mandate_payout" if npnl >= 0.0 else "fill")
+	toast_requested.emit(I18n.t("ipo.toastExit", {
+		"symbol": String(res["symbol"]),
+		"pnl": SmaFormat.signed_money(npnl),
+		"xp": gained,
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("ipo")
+	return res
+
+
+# ---------------------------------------------------------------------------
+# 2. 1v1 Classmate Duels & Seasonal Championship Cup (SmaDuels)
+# ---------------------------------------------------------------------------
+
+func active_rival_duel() -> Dictionary:
+	if exchange == null or not started or sandbox_mode or daily_sprint_active:
+		return {}
+	var init_cash := float(exchange.state["account"].get("initialCash", START_CASH))
+	return SmaDuels.live_view(career, exchange.state, get_equity(), init_cash, get_day())
+
+
+func duel_record_summary() -> Dictionary:
+	return SmaDuels.record_summary(career, get_day() if exchange != null else 0)
+
+
+func start_rival_duel(format_id: String) -> Dictionary:
+	if exchange == null or not started or sandbox_mode or daily_sprint_active:
+		return {"ok": false, "error": "game.notStarted"}
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	var init_cash := float(exchange.state["account"].get("initialCash", START_CASH))
+	var res := SmaDuels.start_match(career, format_id, exchange.state,
+		get_equity(), init_cash, get_day(), get_career_rank())
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "duel.errorActive"))
+		order_rejected.emit(last_error)
+		return res
+	if not _fast_forward_active:
+		sound_requested.emit("duel_gong")
+	toast_requested.emit(I18n.t("duel.toastStarted", {
+		"match": I18n.t("duel.format.%s.title" % format_id),
+		"days": int(res["days"]),
+	}))
+	save_game(false)
+	state_changed.emit("duel")
+	return res
+
+
+# ---------------------------------------------------------------------------
+# 3. 2-Stage Earnings Call Q&A & Intraday Trading Halt Auctions (SmaMicroEvents)
+# ---------------------------------------------------------------------------
+
+func active_earnings_qa() -> Dictionary:
+	if exchange == null or not started or sandbox_mode or daily_sprint_active:
+		return {}
+	return SmaMicroEvents.qa_view(career)
+
+
+func earnings_qa_stats() -> Dictionary:
+	var raw: Variant = career.get("microEvents", {})
+	var d: Dictionary = raw if typeof(raw) == TYPE_DICTIONARY else SmaMicroEvents.create_state()
+	return {
+		"solved": (d.get("qaSolved", []) as Array).size(),
+		"total": SmaMicroEvents.EARNINGS_QA.size(),
+		"hits": int(d.get("qaHits", 0)),
+		"attempts": int(d.get("qaTotal", 0)),
+	}
+
+
+func ask_earnings_qa(question_id: String) -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var res := SmaMicroEvents.ask_qa_question(career, question_id)
+	if not bool(res.get("ok", false)):
+		return res
+	var gained := SmaOffice.scaled_xp(office, int(res.get("xp", 8)))
+	academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	if not _fast_forward_active:
+		sound_requested.emit("skill_cast" if bool(res["sharp"]) else "story")
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("micro")
+	return res
+
+
+func answer_earnings_qa(call_id: String) -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var res := SmaMicroEvents.answer_qa_call(career, wallet, call_id, get_day())
+	if not bool(res.get("ok", false)):
+		return res
+	var gained := SmaOffice.scaled_xp(office, int(res.get("xp", 20)))
+	academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	var cd := float(res.get("composureDelta", 0.0))
+	if cd != 0.0:
+		SmaMindset.adjust(SmaMindset.ensure_state(career), cd, 0.0, get_day(),
+			"mindset.trigger.winFlow" if cd > 0.0 else "mindset.trigger.lossStreak")
+	if bool(res.get("hit", false)):
+		var db := SmaDeskBonds.ensure_state(career)
+		SmaDeskBonds.add_affinity(db, "chen_xi", 3)
+		SmaDeskBonds.add_affinity(db, "lin_lan", 2)
+	if not _fast_forward_active:
+		sound_requested.emit("quiz_pass" if bool(res.get("hit", false)) else "quiz_fail")
+	toast_requested.emit(I18n.t("micro.qa.toastResult", {
+		"ticker": String(res["ticker"]),
+		"verdict": I18n.t("micro.qa.verdictHit" if bool(res["hit"]) else (
+			"micro.qa.verdictHedge" if call_id == "hedge" else "micro.qa.verdictMiss")),
+		"payout": SmaFormat.money(float(res["payout"])),
+		"xp": gained,
+	}))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("micro")
+	return res
+
+
+func active_halt_auction() -> Dictionary:
+	if exchange == null or not started or sandbox_mode or daily_sprint_active:
+		return {}
+	return SmaMicroEvents.halt_view(career, get_day())
+
+
+func resolve_halt_auction(choice_id: String) -> Dictionary:
+	if exchange == null or not started:
+		return {"ok": false, "error": "game.notStarted"}
+	var seed_str := String(exchange.state.get("seed", DEFAULT_SEED))
+	var res := SmaMicroEvents.resolve_halt(career, wallet, choice_id, get_day(), seed_str, active_market_theme())
+	if not bool(res.get("ok", false)):
+		last_error = String(res.get("error", "wallet.insufficient"))
+		order_rejected.emit(last_error)
+		return res
+	var gained := SmaOffice.scaled_xp(office, int(res.get("xp", 22)))
+	academy["xp"] = int(academy.get("xp", 0)) + gained
+	res["xpGained"] = gained
+	var rep_d := int(res.get("rep", 0))
+	if rep_d > 0:
+		career["reputation"] = maxi(0, int(career.get("reputation", 0)) + rep_d)
+	var gap_pct := float(res["gapPct"])
+	push_headline("headline.kicker.auction",
+		"micro.halt.headlineTitle",
+		"micro.halt.headlineBody",
+		"bull" if gap_pct >= 0.0 else "crisis",
+		"%s %s" % [String(res["ticker"]), SmaFormat.pct(gap_pct, 1)],
+		"news", {
+			"ticker": String(res["ticker"]),
+			"price": SmaFormat.money(float(res["clearPrice"])),
+			"gap": SmaFormat.pct(gap_pct, 1),
+			"pnl": SmaFormat.signed_money(float(res["netPnl"])),
+		}, "auction_chime")
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("micro")
 	return res

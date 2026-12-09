@@ -1617,6 +1617,42 @@ func _verify_release(phone_only: bool) -> void:
 	await _settle(3)
 	await _shot("history_gallery_new4", viewport)
 	Game.history.best_records.clear()
+	# Content Packs 1 + 2 + 3 showcase shots (IPO Bookbuild + Halt Auction, Duel Arena, Live Earnings Q&A)
+	var saved_ipo: Dictionary = Game.career.get("ipo", SmaIpoDesk.create_state()).duplicate(true)
+	var saved_duels: Dictionary = Game.career.get("duels", SmaDuels.create_state()).duplicate(true)
+	var saved_micro: Dictionary = Game.career.get("microEvents", SmaMicroEvents.create_state()).duplicate(true)
+	var saved_wcash := float(Game.wallet.get("cash", 0.0))
+	var shot_day := Game.get_day()
+	var shot_seed := String(Game.exchange.state.get("seed", "showcase"))
+	Game.wallet["cash"] = maxf(saved_wcash, 6000.0)
+	Game.career["rank"] = maxi(int(Game.career.get("rank", 1)), 4)
+	SmaIpoDesk.spawn_offering(Game.career, shot_day, shot_seed, 3.0, {"hot": ["technology"], "cold": []}, "CLDA")
+	SmaIpoDesk.inspect_roadshow(Game.career)
+	SmaMicroEvents.spawn_halt(Game.career, shot_day, shot_seed, {"LLLY": 198.5}, "halt_fda")
+	main.navigate("news")
+	main._screens["news"].refresh("showcase")
+	await _settle(5)
+	main._toast_panel.hide()
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	await _shot("ipo_halt_news", viewport)
+	Game.career["duels"] = SmaDuels.create_state()
+	main.navigate("challenges")
+	main._screens["challenges"].refresh("showcase")
+	await _settle(5)
+	main._toast_panel.hide()
+	await _shot("duel_arena", viewport)
+	SmaMicroEvents.spawn_qa(Game.career, shot_day, shot_seed, "qa_nvdo")
+	SmaMicroEvents.ask_qa_question(Game.career, "q_capex")
+	main.navigate("earnings")
+	main._screens["earnings"].refresh("showcase")
+	await _settle(5)
+	main._toast_panel.hide()
+	await _shot("earnings_qa", viewport)
+	Game.career["ipo"] = saved_ipo
+	Game.career["duels"] = saved_duels
+	Game.career["microEvents"] = saved_micro
+	Game.wallet["cash"] = saved_wcash
 	main._screens["fund"]._active_tab = "overview"
 	main._screens["fund"]._scroll.scroll_vertical = 0
 	SmaDeskBonds.add_affinity(Game.career["bonds"], "lin_lan", 62)

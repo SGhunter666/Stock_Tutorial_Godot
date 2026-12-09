@@ -37,6 +37,13 @@ func refresh(_reason: String = "") -> void:
 	var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"), _mobile_layout)
 	if mkt_evt_card != null:
 		_body.add_child(mkt_evt_card)
+	var ipo_card := SmaKit.build_ipo_desk_card(game, func(): refresh("ipo"), _mobile_layout)
+	if ipo_card != null:
+		_body.add_child(ipo_card)
+	var halt_card := SmaKit.build_halt_auction_card(game, func(): refresh("micro"), _mobile_layout)
+	if halt_card != null:
+		halt_card.name = "NewsHaltAuctionCard"
+		_body.add_child(halt_card)
 	_render_filters()
 	_render_corporate()
 	_render_earnings_calendar()

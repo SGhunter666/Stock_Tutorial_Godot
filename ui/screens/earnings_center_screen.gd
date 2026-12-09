@@ -51,6 +51,9 @@ func _refresh_page(_reason: String) -> void:
 	_ensure_ticker()
 	_render_header()
 	_render_coverage_banner()
+	var qa_card := SmaKit.build_earnings_qa_card(game, func(): refresh("micro"), _mobile_layout)
+	if qa_card != null:
+		_body.add_child(qa_card)
 	_render_research()
 	_render_recent()
 	_render_upcoming()

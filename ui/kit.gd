@@ -810,6 +810,365 @@ static func build_desk_pet_card(game_ref: Node, on_changed: Callable,
 	return card
 
 
+## Renders the multi-stage IPO Bookbuilding, Roadshow & Lockup Allocation Desk card.
+static func build_ipo_desk_card(game_ref: Node, on_changed: Callable,
+		mobile: bool = false) -> Control:
+	if game_ref == null or not game_ref.has_method("active_ipo_offering"):
+		return null
+	var ipo: Dictionary = game_ref.active_ipo_offering()
+	if ipo.is_empty():
+		return null
+	var sym := String(ipo["symbol"])
+	var phase := String(ipo["phase"])
+	var wbias := String(ipo.get("waveBias", "neutral"))
+	var accent := SmaUiTheme.GOLD if phase == "bookbuild" else (
+		SmaUiTheme.POSITIVE if float(ipo.get("debutPopPct", 0.0)) >= 0.0 else SmaUiTheme.NEGATIVE)
+	var card := PanelContainer.new()
+	card.name = "IpoBookbuildCard"
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, accent, 12, false))
+	var box := vbox(7)
+	card.add_child(box)
+
+	var head: BoxContainer = vbox(2) if mobile else hbox(8)
+	var badge_lbl := label("★ " + I18n.t("ipo.badge." + phase), 10, accent)
+	head.add_child(badge_lbl)
+	var ttl := label("%s · %s" % [sym, I18n.t("ipo.issuer.%s.name" % sym)], 15, SmaUiTheme.TEXT)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(ttl)
+	var status_txt := I18n.t("ipo.daysToDebut", {"days": int(ipo["daysToDebut"])}) if phase == "bookbuild" \
+		else (I18n.t("ipo.lockupLeft", {"days": int(ipo["lockupDaysLeft"])}) if int(ipo["lockupDaysLeft"]) > 0 \
+			else I18n.t("ipo.readyExit", {"days": int(ipo["autoExitDaysLeft"])}))
+	var st_lbl := label(status_txt, 10, SmaUiTheme.GOLD)
+	if mobile:
+		st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(st_lbl)
+	box.add_child(head)
+
+	var pitch := muted(I18n.t("ipo.issuer.%s.desc" % sym), 11)
+	pitch.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(pitch)
+
+	var kpi := GridContainer.new()
+	kpi.columns = 2 if mobile else 4
+	kpi.add_theme_constant_override("h_separation", 8)
+	kpi.add_theme_constant_override("v_separation", 5)
+	kpi.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var kpi_specs := [
+		[I18n.t("ipo.kpi.offerPrice"), SmaFormat.money(float(ipo["offerPrice"])), SmaUiTheme.TEXT],
+		[I18n.t("ipo.kpi.revGrowth"), SmaFormat.pct(float(ipo["revGrowth"]), 0), SmaUiTheme.POSITIVE],
+		[I18n.t("ipo.kpi.marginPs"), "%s / %.1fx" % [SmaFormat.pct(float(ipo["netMargin"]), 0), float(ipo["psMultiple"])],
+			SmaUiTheme.POSITIVE if float(ipo["netMargin"]) >= 0.0 else SmaUiTheme.WARNING],
+		[I18n.t("ipo.kpi.oversub"), "%.1fx · %s" % [float(ipo["oversub"]), I18n.t("ipo.wave." + wbias)],
+			SmaUiTheme.POSITIVE if wbias == "hot" else (SmaUiTheme.NEGATIVE if wbias == "cold" else SmaUiTheme.INFO)],
+	]
+	for ks in kpi_specs:
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.BORDER, 7, false))
+		var cb := vbox(1)
+		cell.add_child(cb)
+		var kl := caption(String(ks[0]))
+		kl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.add_child(kl)
+		var vl := label(String(ks[1]), 12, ks[2])
+		vl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cb.add_child(vl)
+		kpi.add_child(cell)
+	box.add_child(kpi)
+
+	var blocked: bool = game_ref.is_story_paused() or game_ref.is_fast_forwarding() or game_ref.is_career_suspended()
+	if phase == "bookbuild":
+		if bool(ipo.get("roadshowDone", false)):
+			var sig := String(ipo.get("demandSignal", "mixed"))
+			var scol := SmaUiTheme.POSITIVE if sig == "strong" else (SmaUiTheme.NEGATIVE if sig == "weak" else SmaUiTheme.GOLD)
+			var slbl := label("◆ " + I18n.t("ipo.roadshowReveal", {"signal": I18n.t("ipo.signal." + sig)}), 11, scol)
+			slbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(slbl)
+		else:
+			var rrow: Container = vbox(4) if mobile else flow(8)
+			var rbtn := button(I18n.t("ipo.roadshowBtn"), func():
+				var res: Dictionary = game_ref.inspect_ipo_roadshow()
+				if bool(res.get("ok", false)) and on_changed.is_valid():
+					on_changed.call())
+			rbtn.name = "IpoRoadshowBtn"
+			rbtn.disabled = blocked
+			if mobile:
+				rbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			set_small_font(rbtn, 10)
+			rrow.add_child(rbtn)
+			box.add_child(rrow)
+
+		var sub_tier := String(ipo.get("tier", ""))
+		if sub_tier != "":
+			var conf := label("✓ " + I18n.t("ipo.subscribedBanner", {
+				"tier": I18n.t("ipo.tier.%s.title" % sub_tier),
+				"amount": SmaFormat.money(float(ipo["deposit"])),
+				"days": int(ipo["daysToDebut"]),
+			}), 11, SmaUiTheme.ACCENT)
+			conf.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(conf)
+		else:
+			var wcash := float(game_ref.wallet.get("cash", 0.0))
+			var rank: int = game_ref.get_career_rank()
+			var grid := GridContainer.new()
+			grid.columns = 1 if mobile else 3
+			grid.add_theme_constant_override("h_separation", 8)
+			grid.add_theme_constant_override("v_separation", 6)
+			grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			for tdef in SmaIpoDesk.TIERS:
+				var tid := String(tdef["id"])
+				var dep := float(tdef["deposit"])
+				var unlocked := bool(ipo["canCornerstone"]) if tid == "cornerstone" else (rank >= int(tdef["minRank"]))
+				var afford := wcash + 0.001 >= dep
+				var tcell := PanelContainer.new()
+				tcell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				tcell.add_theme_stylebox_override("panel",
+					SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.GOLD if tid == "cornerstone" else SmaUiTheme.BORDER, 8, false))
+				var tcb := vbox(3)
+				tcell.add_child(tcb)
+				var sbtn := button(I18n.t("ipo.tier.%s.title" % tid) + " · " + SmaFormat.money(dep), func():
+					var res: Dictionary = game_ref.subscribe_ipo(tid)
+					if bool(res.get("ok", false)) and on_changed.is_valid():
+						on_changed.call(), tid == "syndicate" and unlocked and afford)
+				sbtn.name = "IpoSub_" + tid
+				sbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				sbtn.disabled = blocked or not unlocked or not afford
+				tcb.add_child(sbtn)
+				var thint := muted(I18n.t("ipo.tier.%s.hint" % tid), 10)
+				thint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				if not unlocked or not afford:
+					thint.add_theme_color_override("font_color", SmaUiTheme.DIM if not unlocked else SmaUiTheme.NEGATIVE)
+				tcb.add_child(thint)
+				grid.add_child(tcell)
+			box.add_child(grid)
+	else:
+		var unreal := float(ipo["unrealizedPnl"])
+		var pos_lbl := label(I18n.t("ipo.holdingLine", {
+			"tier": I18n.t("ipo.tier.%s.title" % String(ipo["tier"])),
+			"ratio": int(ipo["allocRatioPct"]),
+			"shares": int(ipo["shares"]),
+			"entry": SmaFormat.money(float(ipo["entryPrice"])),
+			"last": SmaFormat.money(float(ipo["currentPrice"])),
+			"pop": SmaFormat.pct(float(ipo["debutPopPct"]), 1),
+			"pnl": SmaFormat.signed_money(unreal),
+		}), 11, value_color(unreal))
+		pos_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(pos_lbl)
+		var can_exit := bool(ipo.get("canExit", false))
+		var erow: Container = vbox(4) if mobile else flow(8)
+		var ebtn := button(I18n.t("ipo.exitBtn" if can_exit else "ipo.lockedBtn", {
+			"proceeds": SmaFormat.money(float(ipo["shares"]) * float(ipo["currentPrice"])),
+			"days": int(ipo["lockupDaysLeft"]),
+		}), func():
+			var res: Dictionary = game_ref.exit_ipo_position()
+			if bool(res.get("ok", false)) and on_changed.is_valid():
+				on_changed.call(), can_exit)
+		ebtn.name = "IpoExitBtn"
+		ebtn.disabled = blocked or not can_exit
+		if mobile:
+			ebtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		erow.add_child(ebtn)
+		box.add_child(erow)
+	return card
+
+
+## Renders an Intraday Trading Halt & Reopen Call-Auction mini-event card.
+static func build_halt_auction_card(game_ref: Node, on_resolved: Callable,
+		mobile: bool = false) -> Control:
+	if game_ref == null or not game_ref.has_method("active_halt_auction"):
+		return null
+	var halt: Dictionary = game_ref.active_halt_auction()
+	if halt.is_empty():
+		return null
+	var hid := String(halt["id"])
+	var tk := String(halt["ticker"])
+	var imb := int(halt["imbalancePct"])
+	var border := SmaUiTheme.NEGATIVE if imb < 0 else SmaUiTheme.GOLD
+	var card := PanelContainer.new()
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 11, false))
+	var box := vbox(6)
+	card.add_child(box)
+
+	var head: BoxContainer = vbox(2) if mobile else hbox(8)
+	head.add_child(label("⚡ " + I18n.t("micro.halt.badge"), 10, border))
+	var ttl := label(I18n.t("micro.halt.%s.title" % hid, {"ticker": tk}), 14, SmaUiTheme.TEXT)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(ttl)
+	var dleft := label(I18n.t("micro.halt.daysLeft", {"days": int(halt["daysLeft"])}), 10, SmaUiTheme.GOLD)
+	if mobile:
+		dleft.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(dleft)
+	box.add_child(head)
+
+	var body_lbl := muted(I18n.t("micro.halt.%s.body" % hid, {
+		"ticker": tk, "price": SmaFormat.money(float(halt["refPrice"])),
+	}), 11)
+	body_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(body_lbl)
+
+	var imb_lbl := label(I18n.t("micro.halt.imbalance", {
+		"price": SmaFormat.money(float(halt["refPrice"])),
+		"imb": "%+d%%" % imb,
+		"side": I18n.t("micro.halt.sideBuy" if imb >= 0 else "micro.halt.sideSell"),
+	}), 11, SmaUiTheme.POSITIVE if imb >= 0 else SmaUiTheme.NEGATIVE)
+	imb_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(imb_lbl)
+
+	var wcash := float(game_ref.wallet.get("cash", 0.0))
+	var blocked: bool = game_ref.is_story_paused() or game_ref.is_fast_forwarding()
+	var grid := GridContainer.new()
+	grid.columns = 1 if mobile else 2
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 6)
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for ch in halt["choices"]:
+		var cid := String(ch["id"])
+		var stk := float(ch["stake"])
+		var ok_c := stk <= 0.0 or wcash + 0.001 >= stk
+		var cell := PanelContainer.new()
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cell.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.BORDER, 7, false))
+		var cb := vbox(3)
+		cell.add_child(cb)
+		var btxt := I18n.t("micro.halt.choice.%s.label" % cid)
+		if stk > 0.0:
+			btxt += " (%s)" % SmaFormat.money(stk)
+		var btn := button(btxt, func():
+			var res: Dictionary = game_ref.resolve_halt_auction(cid)
+			if bool(res.get("ok", false)) and on_resolved.is_valid():
+				on_resolved.call(), cid == "bid_limit" and ok_c)
+		btn.name = "HaltChoice_" + cid
+		btn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		btn.disabled = blocked or not ok_c
+		cb.add_child(btn)
+		var hlbl := muted(I18n.t("micro.halt.choice.%s.hint" % cid), 10)
+		hlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		if not ok_c:
+			hlbl.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
+		cb.add_child(hlbl)
+		grid.add_child(cell)
+	box.add_child(grid)
+	return card
+
+
+## Renders the interactive 2-stage Live Earnings Call Q&A desk card.
+static func build_earnings_qa_card(game_ref: Node, on_changed: Callable,
+		mobile: bool = false) -> Control:
+	if game_ref == null or not game_ref.has_method("active_earnings_qa"):
+		return null
+	var qa: Dictionary = game_ref.active_earnings_qa()
+	var stats: Dictionary = game_ref.earnings_qa_stats()
+	var card := PanelContainer.new()
+	card.name = "EarningsQaCard"
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT,
+			SmaUiTheme.ACCENT if not qa.is_empty() else SmaUiTheme.BORDER, 11, false))
+	var box := vbox(6)
+	card.add_child(box)
+
+	var head: BoxContainer = vbox(2) if mobile else hbox(8)
+	var ttl := label("◆ " + I18n.t("micro.qa.deskTitle"), 14, SmaUiTheme.ACCENT)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(ttl)
+	var st_lbl := caption(I18n.t("micro.qa.mastery", {
+		"solved": int(stats.get("solved", 0)),
+		"total": int(stats.get("total", 6)),
+		"hits": int(stats.get("hits", 0)),
+	}))
+	if mobile:
+		st_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(st_lbl)
+	box.add_child(head)
+
+	if qa.is_empty():
+		var idle := muted(I18n.t("micro.qa.idle"), 11)
+		idle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(idle)
+		return card
+
+	var qid := String(qa["id"])
+	var tk := String(qa["ticker"])
+	var brief := label("%s · EPS %s · REV %s — %s" % [
+		tk,
+		SmaFormat.pct(float(qa["epsSurprise"]), 1),
+		SmaFormat.pct(float(qa["revSurprise"]), 1),
+		I18n.t("micro.qa.%s.title" % qid),
+	], 12, SmaUiTheme.GOLD)
+	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(brief)
+
+	var intro := muted(I18n.t("micro.qa.%s.intro" % qid), 11)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(intro)
+
+	var asked := String(qa.get("askedQuestion", ""))
+	var blocked: bool = game_ref.is_story_paused() or game_ref.is_fast_forwarding()
+	if asked == "":
+		var step1 := label(I18n.t("micro.qa.step1Label"), 11, SmaUiTheme.INFO)
+		step1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(step1)
+		var qgrid := GridContainer.new()
+		qgrid.columns = 1 if mobile else 3
+		qgrid.add_theme_constant_override("h_separation", 8)
+		qgrid.add_theme_constant_override("v_separation", 5)
+		qgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for qkey_raw in qa["questions"]:
+			var qkey := String(qkey_raw)
+			var qbtn := button(I18n.t("micro.qa.%s.%s" % [qid, qkey]), func():
+				var res: Dictionary = game_ref.ask_earnings_qa(qkey)
+				if bool(res.get("ok", false)) and on_changed.is_valid():
+					on_changed.call())
+			qbtn.name = "QaAsk_" + qkey
+			qbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			qbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			qbtn.disabled = blocked
+			qgrid.add_child(qbtn)
+		box.add_child(qgrid)
+	else:
+		var sharp := bool(qa.get("gotSharpClue", false))
+		var resp_box := PanelContainer.new()
+		resp_box.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.POSITIVE if sharp else SmaUiTheme.DIM, 8, false))
+		var rb := vbox(2)
+		resp_box.add_child(rb)
+		var tag := label(I18n.t("micro.qa.sharpTag" if sharp else "micro.qa.genericTag"), 10,
+			SmaUiTheme.POSITIVE if sharp else SmaUiTheme.MUTED)
+		tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rb.add_child(tag)
+		var reply := label(I18n.t("micro.qa.%s.%s" % [qid, "sharpTell" if sharp else "genericTell"]), 11, SmaUiTheme.TEXT)
+		reply.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		rb.add_child(reply)
+		box.add_child(resp_box)
+
+		var step2 := label(I18n.t("micro.qa.step2Label"), 11, SmaUiTheme.GOLD)
+		step2.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(step2)
+		var cgrid := GridContainer.new()
+		cgrid.columns = 1 if mobile else 3
+		cgrid.add_theme_constant_override("h_separation", 8)
+		cgrid.add_theme_constant_override("v_separation", 5)
+		cgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for cid in ["rally", "drop", "hedge"]:
+			var cbtn := button(I18n.t("micro.qa.call." + cid), func():
+				var res: Dictionary = game_ref.answer_earnings_qa(cid)
+				if bool(res.get("ok", false)) and on_changed.is_valid():
+					on_changed.call(), false)
+			cbtn.name = "QaCall_" + cid
+			cbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cbtn.disabled = blocked
+			cgrid.add_child(cbtn)
+		box.add_child(cgrid)
+	return card
+
+
 static func _open_catalyst_research(game_ref: Node, ticker: String, financials: bool,
 		direction: String = "") -> void:
 	var main := game_ref.get_tree().get_first_node_in_group("main")

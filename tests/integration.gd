@@ -2710,6 +2710,178 @@ func _check_expanded_history_crises(main: SmaMain, failures: Array[String]) -> v
 	if main._headline_banner != null:
 		main._headline_banner.dismiss()
 	Game.sound_requested.disconnect(hcb)
+	await _check_ipo_duels_and_micro(main, failures)
+
+
+func _check_ipo_duels_and_micro(main: SmaMain, failures: Array[String]) -> void:
+	var p_sounds: Array[String] = []
+	var pcb := func(sk: String): p_sounds.append(sk)
+	Game.sound_requested.connect(pcb)
+
+	var d0 := Game.get_day()
+	var seed_str := String(Game.exchange.state.get("seed", "default"))
+	Game.wallet["cash"] = maxf(float(Game.wallet.get("cash", 0.0)), 6000.0)
+	Game.career["rank"] = maxi(int(Game.career.get("rank", 1)), 2)
+
+	# Spawn all three live surfaces simultaneously first so bilingual 390px sweep covers everything
+	SmaIpoDesk.spawn_offering(Game.career, d0, seed_str, 3.25, {"hot": ["technology"], "cold": []}, "CLDA")
+	SmaMicroEvents.spawn_qa(Game.career, d0, seed_str, "qa_nvdo")
+	SmaMicroEvents.spawn_halt(Game.career, d0, seed_str, {"LLLY": 195.0}, "halt_fda")
+
+	# Verify desktop node presence & interactive flows
+	main.navigate("news")
+	await get_tree().process_frame
+	var nscr: Control = main._screens["news"]
+	if nscr.find_child("IpoBookbuildCard", true, false) == null:
+		failures.append("news screen missing IpoBookbuildCard for active CLDA offering")
+	if nscr.find_child("NewsHaltAuctionCard", true, false) == null:
+		failures.append("news screen missing NewsHaltAuctionCard for active halt_fda")
+
+	main.navigate("earnings")
+	await get_tree().process_frame
+	var escr: Control = main._screens["earnings"]
+	if escr.find_child("EarningsQaCard", true, false) == null:
+		failures.append("earnings screen missing EarningsQaCard")
+
+	main.navigate("challenges")
+	await get_tree().process_frame
+	var cscr: Control = main._screens["challenges"]
+	if cscr.find_child("RivalDuelArenaCard", true, false) == null:
+		failures.append("challenges screen missing RivalDuelArenaCard")
+
+	main.navigate("dashboard")
+	await get_tree().process_frame
+	var dscr: Control = main._screens["dashboard"]
+	if dscr.find_child("DashboardIpoStrip", true, false) == null:
+		failures.append("dashboard missing DashboardIpoStrip when IPO bookbuild is open")
+	if dscr.find_child("DashboardHaltCard", true, false) == null:
+		failures.append("dashboard missing DashboardHaltCard when trading halt is active")
+
+	# Bilingual 390x720 mobile overflow check with IPO, Halt, Q&A (step 1 & step 2), and Duel Arena (idle & active)
+	var orig_loc: String = I18n.locale
+	var orig_sz := get_window().size
+	var orig_sc := get_window().content_scale_factor
+	get_window().content_scale_factor = 1.0
+	get_window().size = Vector2i(390, 720)
+	for loc: String in ["zh_CN", "en"]:
+		I18n.set_locale(loc)
+		for key_name: String in ["news", "earnings", "challenges", "dashboard"]:
+			main.navigate(key_name)
+			for _f in 3:
+				await get_tree().process_frame
+			_check_mobile_width(main._screens[key_name], main.size.x, "%s %s ipo/duel/micro" % [loc, key_name], failures)
+	get_window().size = orig_sz
+	get_window().content_scale_factor = orig_sc
+	I18n.set_locale(orig_loc)
+	await get_tree().process_frame
+
+	# 1. Execute IPO roadshow -> retail subscribe -> debut headline -> ipo_bell -> manual exit
+	var rs_res: Dictionary = Game.inspect_ipo_roadshow()
+	if not bool(rs_res.get("ok", false)):
+		failures.append("inspect_ipo_roadshow failed: %s" % str(rs_res))
+	var sub_res: Dictionary = Game.subscribe_ipo("retail")
+	if not bool(sub_res.get("ok", false)):
+		failures.append("subscribe_ipo(retail) failed: %s" % str(sub_res))
+	if not p_sounds.has("ipo_bell"):
+		failures.append("subscribe_ipo did not emit ipo_bell SFX")
+
+	# 2. Start 1v1 gu_yan duel -> verify ActiveDuelBoard & DashboardDuelStrip & duel_gong
+	var d_start: Dictionary = Game.start_rival_duel("gu_yan")
+	if not bool(d_start.get("ok", false)):
+		failures.append("start_rival_duel(gu_yan) failed: %s" % str(d_start))
+	if not p_sounds.has("duel_gong"):
+		failures.append("start_rival_duel did not emit duel_gong SFX")
+	main.navigate("challenges")
+	await get_tree().process_frame
+	if (main._screens["challenges"] as Control).find_child("ActiveDuelBoard", true, false) == null:
+		failures.append("challenges screen missing ActiveDuelBoard while duel is live")
+	main.navigate("dashboard")
+	await get_tree().process_frame
+	if (main._screens["dashboard"] as Control).find_child("DashboardDuelStrip", true, false) == null:
+		failures.append("dashboard missing DashboardDuelStrip while duel is live")
+
+	# Check mobile 390px with ActiveDuelBoard & Q&A step 2 visible
+	var qa_ask: Dictionary = Game.ask_earnings_qa("q_capex")
+	if not bool(qa_ask.get("ok", false)) or not bool(qa_ask.get("sharp", false)):
+		failures.append("ask_earnings_qa(q_capex) did not return sharp clue on qa_nvdo")
+	get_window().content_scale_factor = 1.0
+	get_window().size = Vector2i(390, 720)
+	for loc: String in ["zh_CN", "en"]:
+		I18n.set_locale(loc)
+		for key_name: String in ["earnings", "challenges", "dashboard"]:
+			main.navigate(key_name)
+			for _f in 3:
+				await get_tree().process_frame
+			_check_mobile_width(main._screens[key_name], main.size.x, "%s %s active-duel/qa2" % [loc, key_name], failures)
+	get_window().size = orig_sz
+	get_window().content_scale_factor = orig_sc
+	I18n.set_locale(orig_loc)
+	await get_tree().process_frame
+
+	# Save/load round-trip while IPO, Duel, Q&A step 2, and Halt are all active
+	if not bool(Game.save_game(false)) or not bool(Game.load_game()):
+		failures.append("save/load failed with active ipo/duels/microEvents state")
+	else:
+		if String(Game.active_ipo_offering().get("symbol", "")) != "CLDA" \
+				or String(Game.active_rival_duel().get("formatId", "")) != "gu_yan" \
+				or String(Game.active_earnings_qa().get("askedQuestion", "")) != "q_capex" \
+				or String(Game.active_halt_auction().get("id", "")) != "halt_fda":
+			failures.append("active ipo/duels/microEvents state lost during save/load round-trip")
+
+	# 3a. Answer Q&A step 2
+	var qa_ans: Dictionary = Game.answer_earnings_qa("drop")
+	if not bool(qa_ans.get("ok", false)) or not bool(qa_ans.get("hit", false)):
+		failures.append("answer_earnings_qa(drop) did not score hit on qa_nvdo")
+
+	# 3b. Resolve intraday halt call-auction -> headline payload requests auction_chime SFX
+	var h_res: Dictionary = Game.resolve_halt_auction("bid_limit")
+	if not bool(h_res.get("ok", false)):
+		failures.append("resolve_halt_auction(bid_limit) failed: %s" % str(h_res))
+	if String(Game.last_headline.get("kickerKey", "")) != "headline.kicker.auction" \
+			or String(Game.last_headline.get("sound", "")) != "auction_chime":
+		failures.append("resolve_halt_auction did not queue auction_chime headline payload")
+	await get_tree().process_frame
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+
+	# Advance to IPO debut day -> verify listed state, IpoExitBtn, and manual exit
+	var debut_day := int(Game.career["ipo"]["active"]["debutDay"])
+	Game.exchange.state["dayIndex"] = debut_day
+	Game._advance_mindset_and_visitors(debut_day)
+	await get_tree().process_frame
+	if String(Game.active_ipo_offering().get("phase", "")) != "listed":
+		failures.append("CLDA IPO did not transition to listed phase on debutDay")
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	main.navigate("news")
+	await get_tree().process_frame
+	if (main._screens["news"] as Control).find_child("IpoExitBtn", true, false) == null:
+		failures.append("news screen missing IpoExitBtn after IPO debut")
+	var ex_res: Dictionary = Game.exit_ipo_position()
+	if not bool(ex_res.get("ok", false)):
+		failures.append("exit_ipo_position failed after debut: %s" % str(ex_res))
+
+	# Advance to duel endDay -> verify settlement & persistence
+	var duel_end := int(Game.career["duels"]["active"]["endDay"])
+	Game.exchange.state["dayIndex"] = duel_end
+	Game._advance_mindset_and_visitors(duel_end)
+	await get_tree().process_frame
+	if not Game.active_rival_duel().is_empty():
+		failures.append("gu_yan duel did not settle on endDay")
+	var dsum: Dictionary = Game.duel_record_summary()
+	if int(dsum["wins"]) + int(dsum["losses"]) + int(dsum["draws"]) < 1:
+		failures.append("duel settlement did not increment wins/losses/draws counter")
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	if not bool(Game.save_game(false)) or not bool(Game.load_game()):
+		failures.append("save/load failed after settling ipo/duels/microEvents")
+	else:
+		if int(Game.career.get("ipo", {}).get("totalCompleted", 0)) < 1 \
+				or int(Game.career.get("microEvents", {}).get("qaHits", 0)) < 1 \
+				or int(Game.career.get("microEvents", {}).get("haltResolved", 0)) < 1:
+			failures.append("settled ipo/microEvents counters lost after save/load")
+
+	Game.sound_requested.disconnect(pcb)
 
 
 func _check_wallet_and_restructure(main: SmaMain, failures: Array[String]) -> void:

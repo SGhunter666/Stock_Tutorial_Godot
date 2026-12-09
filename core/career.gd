@@ -240,6 +240,12 @@ static func normalize_state(saved: Variant, day: int = 0) -> Dictionary:
 	state["ngCycle"] = maxi(0, int(data.get("ngCycle", 0)))
 	state["bonds"] = SmaDeskBonds.normalize_state(data.get("bonds"))
 	state["mindset"] = SmaMindset.normalize_state(data.get("mindset"))
+	if data.has("ipo"):
+		state["ipo"] = SmaIpoDesk.normalize_state(data.get("ipo"))
+	if data.has("duels"):
+		state["duels"] = SmaDuels.normalize_state(data.get("duels"))
+	if data.has("microEvents"):
+		state["microEvents"] = SmaMicroEvents.normalize_state(data.get("microEvents"))
 	var history: Variant = data.get("history", [])
 	state["history"] = history if typeof(history) == TYPE_ARRAY and not history.is_empty() \
 		else [{"rank": rank, "day": current_day}]

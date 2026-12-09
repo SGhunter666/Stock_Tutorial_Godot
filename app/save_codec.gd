@@ -122,6 +122,12 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		return {}
 	if saved_career_check.has("mindset") and not SmaMindset.is_valid(saved_career_check.get("mindset")):
 		return {}
+	if saved_career_check.has("ipo") and not SmaIpoDesk.is_valid(saved_career_check.get("ipo")):
+		return {}
+	if saved_career_check.has("duels") and not SmaDuels.is_valid(saved_career_check.get("duels")):
+		return {}
+	if saved_career_check.has("microEvents") and not SmaMicroEvents.is_valid(saved_career_check.get("microEvents")):
+		return {}
 	var saved_office_check: Dictionary = payload.get("office", {})
 	if saved_office_check.has("visitors") and not SmaVisitors.is_valid(saved_office_check.get("visitors")):
 		return {}

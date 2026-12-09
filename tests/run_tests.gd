@@ -51,6 +51,7 @@ const SUITES := [
 	"res://tests/test_endgame.gd",
 	"res://tests/test_skills_bonds_tenders.gd",
 	"res://tests/test_mindset_hedge_visitors.gd",
+	"res://tests/test_ipo_duels_micro.gd",
 	"res://tests/test_i18n.gd",
 	"res://tests/test_platform.gd",
 ]

@@ -85,6 +85,16 @@ func refresh(reason: String = "") -> void:
 	if vis_card != null:
 		vis_card.name = "DashboardVisitorCard"
 		_body.add_child(vis_card)
+	var halt_card := SmaKit.build_halt_auction_card(game, func(): refresh("micro"), _mobile_layout)
+	if halt_card != null:
+		halt_card.name = "DashboardHaltCard"
+		_body.add_child(halt_card)
+	var duel_strip := _render_duel_strip()
+	if duel_strip != null:
+		_body.add_child(duel_strip)
+	var ipo_strip := _render_ipo_strip()
+	if ipo_strip != null:
+		_body.add_child(ipo_strip)
 	var standings: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var rivals := _render_rivals()
 	rivals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -880,6 +890,76 @@ func _render_mindset_card() -> Control:
 	SmaKit.set_small_font(pet_btn, 10)
 	act_row.add_child(pet_btn)
 	box.add_child(act_row)
+	return card
+
+
+func _render_duel_strip() -> Control:
+	if game == null or not game.has_method("active_rival_duel"):
+		return null
+	var live: Dictionary = game.active_rival_duel()
+	if live.is_empty():
+		return null
+	var card := PanelContainer.new()
+	card.name = "DashboardDuelStrip"
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, Color(String(live["colorHex"])), 9, false))
+	var row: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(10)
+	var spread := float(live["leadSpread"])
+	var txt := SmaKit.label("⚡ %s · #%d (%s %s) · %dd" % [
+		I18n.t("duel.format.%s.title" % String(live["formatId"])),
+		int(live["playerRank"]),
+		I18n.t("duel.leadShort" if spread >= 0.0 else "duel.trailShort"),
+		SmaFormat.pct(spread, 2),
+		int(live["daysLeft"]),
+	], 11, SmaUiTheme.POSITIVE if spread >= 0.0 else SmaUiTheme.WARNING)
+	txt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	txt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(txt)
+	var go := SmaKit.button(I18n.t("duel.viewArena"), func():
+		var m := get_tree().get_first_node_in_group("main") as SmaMain
+		if m != null:
+			m.navigate("challenges"))
+	if _mobile_layout:
+		go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	SmaKit.set_small_font(go, 10)
+	row.add_child(go)
+	card.add_child(row)
+	return card
+
+
+func _render_ipo_strip() -> Control:
+	if game == null or not game.has_method("active_ipo_offering"):
+		return null
+	var ipo: Dictionary = game.active_ipo_offering()
+	if ipo.is_empty():
+		return null
+	var sym := String(ipo["symbol"])
+	var phase := String(ipo["phase"])
+	var card := PanelContainer.new()
+	card.name = "DashboardIpoStrip"
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 9, false))
+	var row: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(10)
+	var msg := I18n.t("ipo.stripBookbuild" if phase == "bookbuild" else "ipo.stripListed", {
+		"symbol": sym,
+		"name": I18n.t("ipo.issuer.%s.name" % sym),
+		"price": SmaFormat.money(float(ipo["offerPrice"] if phase == "bookbuild" else ipo["currentPrice"])),
+		"days": int(ipo["daysToDebut"] if phase == "bookbuild" else ipo["lockupDaysLeft"]),
+		"pop": SmaFormat.pct(float(ipo["debutPopPct"]), 1),
+	})
+	var lbl := SmaKit.label("★ " + msg, 11, SmaUiTheme.GOLD)
+	lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	row.add_child(lbl)
+	var go := SmaKit.button(I18n.t("ipo.goDesk"), func():
+		var m := get_tree().get_first_node_in_group("main") as SmaMain
+		if m != null:
+			m.navigate("news"))
+	if _mobile_layout:
+		go.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	SmaKit.set_small_font(go, 10)
+	row.add_child(go)
+	card.add_child(row)
 	return card
 
 

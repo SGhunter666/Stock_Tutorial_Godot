@@ -39,6 +39,7 @@ func refresh(_reason: String = "") -> void:
 		return
 	_render_header()
 	_render_daily_sprint()
+	_render_duel_arena()
 	_render_active()
 	_render_grid()
 	_body.add_child(SmaKit.muted(I18n.t("challenges.note"), 10))
@@ -180,6 +181,136 @@ func _render_daily_sprint() -> void:
 				[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_RIGHT,
 					HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]
 			))
+	_body.add_child(card)
+
+
+func _render_duel_arena() -> void:
+	if game == null or game.sandbox_mode or game.daily_sprint_active or not game.has_method("duel_record_summary"):
+		return
+	var rec: Dictionary = game.duel_record_summary()
+	var live: Dictionary = game.active_rival_duel()
+	var card := PanelContainer.new()
+	card.name = "RivalDuelArenaCard"
+	card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT,
+			SmaUiTheme.GOLD if not live.is_empty() else SmaUiTheme.ACCENT, 12, false))
+	var box := SmaKit.vbox(8)
+	card.add_child(box)
+
+	var head: BoxContainer = SmaKit.vbox(2) if _mobile_layout else SmaKit.hbox(8)
+	var ttl := SmaKit.label("★ " + I18n.t("duel.arenaTitle"), 16, SmaUiTheme.GOLD)
+	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(ttl)
+	var stat_lbl := SmaKit.label(I18n.t("duel.recordLine", {
+		"w": int(rec["wins"]), "l": int(rec["losses"]), "d": int(rec["draws"]),
+		"cups": int(rec["cupTitles"]),
+	}), 11, SmaUiTheme.ACCENT)
+	if _mobile_layout:
+		stat_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head.add_child(stat_lbl)
+	box.add_child(head)
+
+	var intro := SmaKit.muted(I18n.t("duel.arenaSubtitle"), 11)
+	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(intro)
+
+	if not live.is_empty():
+		var fid := String(live["formatId"])
+		var lcard := PanelContainer.new()
+		lcard.name = "ActiveDuelBoard"
+		lcard.add_theme_stylebox_override("panel",
+			SmaUiTheme.panel_style(SmaUiTheme.PANEL, Color(String(live["colorHex"])), 10, false))
+		var lb := SmaKit.vbox(5)
+		lcard.add_child(lb)
+		var lhead: BoxContainer = SmaKit.vbox(2) if _mobile_layout else SmaKit.hbox(8)
+		var lttl := SmaKit.label("★ " + I18n.t("duel.activeBanner", {
+			"match": I18n.t("duel.format.%s.title" % fid),
+			"days": int(live["daysLeft"]),
+		}), 13, SmaUiTheme.GOLD)
+		lttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lhead.add_child(lttl)
+		var p_lbl := SmaKit.caption(I18n.t("duel.prizeTag", {"amount": SmaFormat.money(float(live["prize"]))}))
+		if _mobile_layout:
+			p_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lhead.add_child(p_lbl)
+		lb.add_child(lhead)
+		for row: Dictionary in live["standings"]:
+			var is_p := bool(row["isPlayer"])
+			var name_txt := I18n.t("rivals.you") if is_p else I18n.t("story.char.%s.name" % String(row["id"]))
+			var line := SmaKit.label("#%d %s · %s · DD %s · %s %s" % [
+				int(row["rank"]), name_txt,
+				SmaFormat.pct(float(row["returnPct"]), 2),
+				SmaFormat.pct_plain(float(row["maxDd"]), 1),
+				I18n.t("duel.scoreShort"),
+				SmaFormat.pct(float(row["score"]), 2),
+			], 11, SmaUiTheme.GOLD if is_p else SmaUiTheme.MUTED)
+			line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lb.add_child(line)
+		box.add_child(lcard)
+	else:
+		var cd_left := int(rec.get("cooldownLeft", 0))
+		if cd_left > 0:
+			var cd_lbl := SmaKit.label(I18n.t("duel.cooldownBanner", {"days": cd_left}), 11, SmaUiTheme.WARNING)
+			cd_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(cd_lbl)
+		var rank: int = game.get_career_rank()
+		var blocked: bool = game.is_story_paused() or game.is_fast_forwarding() or game.is_career_suspended() or cd_left > 0
+		var grid := GridContainer.new()
+		grid.columns = 1 if _mobile_layout else 2
+		grid.add_theme_constant_override("h_separation", 10)
+		grid.add_theme_constant_override("v_separation", 8)
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for fdef in SmaDuels.FORMATS:
+			var fid := String(fdef["id"])
+			var col := Color(String(fdef["colorHex"]))
+			var ok_rank := rank >= int(fdef["minRank"])
+			var cell := PanelContainer.new()
+			cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			cell.add_theme_stylebox_override("panel",
+				SmaUiTheme.panel_style(SmaUiTheme.PANEL, col if ok_rank else SmaUiTheme.BORDER, 9, false))
+			var cb := SmaKit.vbox(5)
+			cell.add_child(cb)
+			var top := SmaKit.hbox(8)
+			var ppath := String(fdef["portrait"])
+			if ResourceLoader.exists(ppath):
+				var pr := TextureRect.new()
+				pr.texture = load(ppath) as Texture2D
+				pr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+				pr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+				pr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+				pr.custom_minimum_size = Vector2(40, 40)
+				top.add_child(pr)
+			var minfo := SmaKit.vbox(1)
+			minfo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var mttl := SmaKit.label(I18n.t("duel.format.%s.title" % fid), 13, col)
+			mttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			minfo.add_child(mttl)
+			var mmeta := SmaKit.caption(I18n.t("duel.formatMeta", {
+				"days": int(fdef["days"]),
+				"prize": SmaFormat.money(float(fdef["prize"])),
+				"xp": int(fdef["xp"]),
+			}))
+			mmeta.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			minfo.add_child(mmeta)
+			top.add_child(minfo)
+			cb.add_child(top)
+			var rule := SmaKit.muted(I18n.t("duel.format.%s.rule" % fid), 10)
+			rule.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cb.add_child(rule)
+			var sbtn := SmaKit.button(
+				I18n.t("duel.startBtn") if ok_rank else I18n.t("duel.lockedRank", {"rank": int(fdef["minRank"])}),
+				func():
+					var res: Dictionary = game.start_rival_duel(fid)
+					if bool(res.get("ok", false)):
+						refresh("duel"), fid == "tournament_cup" and ok_rank and not blocked)
+			sbtn.name = "DuelStart_" + fid
+			sbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			sbtn.disabled = blocked or not ok_rank
+			cb.add_child(sbtn)
+			grid.add_child(cell)
+		box.add_child(grid)
 	_body.add_child(card)
 
 

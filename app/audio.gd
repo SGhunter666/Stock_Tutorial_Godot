@@ -17,6 +17,7 @@ const SFX_KEYS := [
 	"award_fanfare", "ending_seal",
 	"skill_cast", "bond_chime",
 	"mindset_calm", "hedge_exec", "visitor_knock", "cat_purr",
+	"ipo_bell", "duel_gong", "auction_chime",
 ]
 
 # Each of the A, B and C phrases is four bars. The same A phrase returns
@@ -290,6 +291,23 @@ func _build() -> void:
 		{"freq": 830.61, "start": 0.05, "duration": 0.08, "volume": 0.12, "wave": "tri"},
 		{"freq": 698.46, "start": 0.12, "duration": 0.11, "volume": 0.11, "wave": "tri"},
 		{"freq": 523.25, "start": 0.21, "duration": 0.13, "volume": 0.09, "wave": "sine"},
+	])
+	_streams["ipo_bell"] = _chip_sequence([
+		{"freq": 1046.50, "start": 0.00, "duration": 0.14, "volume": 0.14, "wave": "fm"},
+		{"freq": 1567.98, "start": 0.02, "duration": 0.16, "volume": 0.12, "wave": "fm"},
+		{"freq": 1046.50, "start": 0.15, "duration": 0.24, "volume": 0.14, "wave": "fm"},
+		{"freq": 2093.00, "start": 0.17, "duration": 0.30, "volume": 0.12, "wave": "sine"},
+	])
+	_streams["duel_gong"] = _chip_sequence([
+		{"freq": 146.83, "start": 0.00, "duration": 0.28, "volume": 0.15, "wave": "fm"},
+		{"freq": 220.00, "start": 0.03, "duration": 0.24, "volume": 0.13, "wave": "tri"},
+		{"freq": 440.00, "start": 0.16, "duration": 0.08, "volume": 0.13, "wave": "pulse"},
+		{"freq": 587.33, "start": 0.23, "duration": 0.16, "volume": 0.14, "wave": "pulse"},
+	])
+	_streams["auction_chime"] = _chip_sequence([
+		{"freq": 880.00, "start": 0.00, "duration": 0.05, "volume": 0.12, "wave": "pulse"},
+		{"freq": 880.00, "start": 0.08, "duration": 0.05, "volume": 0.12, "wave": "pulse"},
+		{"freq": 1318.51, "start": 0.16, "duration": 0.18, "volume": 0.14, "wave": "fm"},
 	])
 	for index in SFX_VOICES:
 		var player := AudioStreamPlayer.new()
