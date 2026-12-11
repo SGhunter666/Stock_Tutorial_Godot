@@ -301,7 +301,7 @@ func _submit(side: String) -> void:
 		_feedback.text = I18n.t("etf.orderSent")
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.POSITIVE)
 	else:
-		_feedback.text = I18n.t("error.%s" % String(result.get("error", "order.invalid")))
+		_feedback.text = I18n.error_text(String(result.get("error", "order.invalid")))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 	refresh()
 

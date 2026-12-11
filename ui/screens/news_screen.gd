@@ -5,6 +5,7 @@ extends SmaScreen
 
 var _mobile_layout := false
 var _body: VBoxContainer
+var _scroll: ScrollContainer
 var _filter := "all"
 
 
@@ -21,10 +22,20 @@ func _build() -> void:
 	var root := SmaKit.vbox(10)
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
-	var scroll := SmaKit.scroll()
-	root.add_child(scroll)
+	_scroll = SmaKit.scroll()
+	root.add_child(_scroll)
 	_body = SmaKit.vbox(10)
-	scroll.add_child(_body)
+	_scroll.add_child(_body)
+
+
+func focus_halt_auction() -> void:
+	_scroll_to_halt_auction.call_deferred()
+
+
+func _scroll_to_halt_auction() -> void:
+	var card := _body.get_node_or_null("NewsHaltAuctionCard") as Control
+	if card != null and _scroll.is_ancestor_of(card) and is_visible_in_tree():
+		_scroll.ensure_control_visible(card)
 
 
 func refresh(_reason: String = "") -> void:

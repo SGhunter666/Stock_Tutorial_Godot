@@ -4,6 +4,9 @@
 class_name SmaStaffSkills
 extends RefCounted
 
+const ACTION_CYCLE_DAYS := 5
+const OPERATIONS_FEE_DISCOUNT := 0.20
+
 const SKILLS := {
 	"research": {
 		"id": "alpha_memo", "cooldown": 5, "xp": 90,
@@ -52,6 +55,9 @@ static func create_state() -> Dictionary:
 		"cooldowns": {},
 		"lastIntel": {},
 		"twapUntilDay": -1,
+		"opsUntilDay": -1,
+		"actionCycle": -1,
+		"actionsUsed": 0,
 		"totalUsed": 0,
 	}
 
@@ -65,6 +71,10 @@ static func normalize_state(raw: Variant) -> Dictionary:
 	var twap: Variant = d.get("twapUntilDay", -1)
 	if typeof(twap) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(twap)):
 		out["twapUntilDay"] = int(twap)
+	for field in ["opsUntilDay", "actionCycle", "actionsUsed"]:
+		var value: Variant = d.get(field)
+		if typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value)):
+			out[field] = maxi(int(out[field]), int(value))
 	var raw_cd: Variant = d.get("cooldowns", {})
 	if typeof(raw_cd) == TYPE_DICTIONARY:
 		var cd := {}
@@ -137,8 +147,26 @@ static func twap_active(fund: Dictionary, day: int) -> bool:
 	return day <= int((st as Dictionary).get("twapUntilDay", -1))
 
 
-static func ready_roles(fund: Dictionary, team: Array, day: int) -> Array[String]:
+static func operations_discount(fund: Dictionary, day: int) -> float:
+	var until := int(fund.get("staffSkills", {}).get("opsUntilDay", -1))
+	return OPERATIONS_FEE_DISCOUNT if day <= until else 0.0
+
+
+static func action_quota(fund: Dictionary, team: Array, day: int, upgraded: bool = false) -> Dictionary:
+	var capacity := 1 if fund.get("status") != "active" else 2
+	if upgraded or team.size() >= 5:
+		capacity = 3
+	var cycle := day / ACTION_CYCLE_DAYS
+	var skill_state: Dictionary = fund.get("staffSkills", {})
+	var used := int(skill_state.get("actionsUsed", 0)) if int(skill_state.get("actionCycle", -1)) == cycle else 0
+	return {"cycle": cycle, "used": used, "capacity": capacity, "left": maxi(0, capacity - used),
+		"resetsIn": ACTION_CYCLE_DAYS - day % ACTION_CYCLE_DAYS}
+
+
+static func ready_roles(fund: Dictionary, team: Array, day: int, upgraded: bool = false) -> Array[String]:
 	var out: Array[String] = []
+	if int(action_quota(fund, team, day, upgraded)["left"]) <= 0:
+		return out
 	for member in team:
 		if typeof(member) != TYPE_DICTIONARY:
 			continue
@@ -148,9 +176,9 @@ static func ready_roles(fund: Dictionary, team: Array, day: int) -> Array[String
 	return out
 
 
-static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
+static func activate(fund: Dictionary, _wallet: Dictionary, mandate: Dictionary,
 		team: Array, companies: Dictionary, role_id: String, day: int,
-		seed_str: String, locked_tickers: Array = []) -> Dictionary:
+		seed_str: String, locked_tickers: Array = [], upgraded: bool = false) -> Dictionary:
 	var spec := skill_def(role_id)
 	if spec.is_empty():
 		return {"ok": false, "error": "staff.skill.errorUnknown"}
@@ -159,6 +187,9 @@ static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
 	var rem := cooldown_remaining(fund, role_id, day)
 	if rem > 0:
 		return {"ok": false, "error": "staff.skill.errorCooldown", "remaining": rem}
+	var quota := action_quota(fund, team, day, upgraded)
+	if int(quota["left"]) <= 0:
+		return {"ok": false, "error": "staff.skill.errorQuota", "remaining": quota["resetsIn"]}
 
 	var st := ensure_state(fund)
 	var fund_active := String(fund.get("status", "none")) == "active"
@@ -167,8 +198,6 @@ static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
 	var wave := SmaMarketThemes.active(day, seed_str)
 	var hot_sectors: Array = wave.get("hot", [])
 	var intel := {"role": role_id, "skillId": String(spec["id"]), "day": day}
-	var wallet_delta := 0.0
-	var company_delta := 0.0
 	var trust_delta := 0.0
 	var xp := int(spec["xp"])
 
@@ -178,10 +207,8 @@ static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
 			intel.merge(pick, true)
 			intel["summaryKey"] = "staff.skill.research.result"
 		"quant":
-			var scan := _pick_factor_pair(companies, locked_tickers)
+			var scan := _pick_factor_pair(companies, locked_tickers, day)
 			intel.merge(scan, true)
-			wallet_delta = 320.0
-			intel["rebate"] = wallet_delta
 			intel["summaryKey"] = "staff.skill.quant.result"
 		"risk":
 			var conc := _largest_position(fund, mandate, companies)
@@ -201,13 +228,7 @@ static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
 			intel["summaryKey"] = "staff.skill.risk.result"
 		"trader":
 			st["twapUntilDay"] = day + 2
-			if fund_active:
-				company_delta = 260.0
-				fund["companyCash"] = SmaFormat.round_to(float(fund.get("companyCash", 0.0)) + company_delta, 2)
-			else:
-				wallet_delta = 180.0
 			intel["untilDay"] = day + 2
-			intel["rebate"] = company_delta if fund_active else wallet_delta
 			intel["summaryKey"] = "staff.skill.trader.result"
 		"macro":
 			var next_start := (int(wave.get("cycle", 0)) + 1) * SmaMarketThemes.DURATION
@@ -219,12 +240,9 @@ static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
 			intel["daysUntil"] = int(wave.get("daysLeft", 1))
 			intel["summaryKey"] = "staff.skill.macro.result"
 		"operations":
-			if fund_active:
-				company_delta = 480.0
-				fund["companyCash"] = SmaFormat.round_to(float(fund.get("companyCash", 0.0)) + company_delta, 2)
-			else:
-				wallet_delta = 320.0
-			intel["rebate"] = company_delta if fund_active else wallet_delta
+			st["opsUntilDay"] = day + ACTION_CYCLE_DAYS - 1
+			intel["untilDay"] = st["opsUntilDay"]
+			intel["discountPct"] = OPERATIONS_FEE_DISCOUNT * 100.0
 			intel["summaryKey"] = "staff.skill.operations.result"
 		"compliance":
 			var cand_name := ""
@@ -233,10 +251,11 @@ static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
 				_boost_fund_trust(fund, trust_delta)
 				var cands: Array = fund.get("candidates", [])
 				if cands.size() < SmaFundEvents.MAX_CANDIDATES:
-					cand_name = "Guardian Reserve Trust"
+					cand_name = SmaFund.GUARDIAN_RESERVE["name"]
 					cands.insert(0, {
 						"id": "comp_brief_%d" % day,
 						"name": cand_name,
+						"nameKey": SmaFund.GUARDIAN_RESERVE["nameKey"],
 						"typeKey": "fund.clientType.trust",
 						"risk": "low", "horizon": "long", "liquidity": "low",
 						"principal": 180000.0,
@@ -249,10 +268,9 @@ static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
 			intel["candidate"] = cand_name
 			intel["summaryKey"] = "staff.skill.compliance.result"
 
-	if wallet_delta > 0.0 and wallet is Dictionary:
-		SmaWallet.credit(wallet, wallet_delta, "staff_skill", day)
-
 	st["cooldowns"][role_id] = day
+	st["actionCycle"] = quota["cycle"]
+	st["actionsUsed"] = int(quota["used"]) + 1
 	st["lastIntel"][role_id] = intel
 	st["totalUsed"] = int(st.get("totalUsed", 0)) + 1
 
@@ -262,8 +280,8 @@ static func activate(fund: Dictionary, wallet: Dictionary, mandate: Dictionary,
 		"skillId": String(spec["id"]),
 		"intel": intel,
 		"xp": xp,
-		"walletDelta": wallet_delta,
-		"companyCashDelta": company_delta,
+		"walletDelta": 0.0,
+		"companyCashDelta": 0.0,
 		"trustDelta": trust_delta,
 	}
 
@@ -314,11 +332,13 @@ static func _pick_alpha_stock(companies: Dictionary, hot_sectors: Array,
 	}
 
 
-static func _pick_factor_pair(companies: Dictionary, locked: Array) -> Dictionary:
+static func _pick_factor_pair(companies: Dictionary, locked: Array, day: int) -> Dictionary:
 	var high_tk := "APLA"
 	var high_chg := -1e9
 	var low_tk := "MSFY"
 	var low_chg := 1e9
+	var surprise_ticker := ""
+	var surprise_pct := 0.0
 	var keys := companies.keys()
 	keys.sort()
 	for raw_tk in keys:
@@ -339,6 +359,12 @@ static func _pick_factor_pair(companies: Dictionary, locked: Array) -> Dictionar
 		if chg < low_chg:
 			low_chg = chg
 			low_tk = tk
+		var earnings: Dictionary = cs.get("lastEarnings", {})
+		var age := day - int(earnings.get("day", -999))
+		var surprise := float(earnings.get("surprisePct", 0.0))
+		if age >= 0 and age < ACTION_CYCLE_DAYS and absf(surprise) > absf(surprise_pct):
+			surprise_ticker = tk
+			surprise_pct = surprise
 	if high_chg < -1e8:
 		high_chg = 0.0
 	if low_chg > 1e8:
@@ -348,6 +374,8 @@ static func _pick_factor_pair(companies: Dictionary, locked: Array) -> Dictionar
 		"momentumPct": SmaFormat.round_to(high_chg, 2),
 		"reversionTicker": low_tk,
 		"reversionPct": SmaFormat.round_to(low_chg, 2),
+		"surpriseTicker": surprise_ticker,
+		"surprisePct": surprise_pct,
 	}
 
 

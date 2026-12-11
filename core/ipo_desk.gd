@@ -220,8 +220,51 @@ static func _wave_bias(sector: String, wave: Dictionary) -> String:
 	return "neutral"
 
 
+static func sector_snapshot(exchange_state: Dictionary, sector: String, include_valuation: bool = true) -> Dictionary:
+	var daily_sum := 0.0
+	var five_day_sum := 0.0
+	var count := 0
+	var five_day_count := 0
+	var valuations: Array[float] = []
+	var companies: Dictionary = exchange_state.get("companies", {})
+	for ticker: String in companies:
+		var stock: Dictionary = companies[ticker]
+		var company: Dictionary = stock.get("company", {})
+		if company.get("sector") != sector or stock.get("delisted", false) or stock.get("isEtf", false):
+			continue
+		var last := float(stock.get("last", 0.0))
+		var previous := float(stock.get("prevClose", 0.0))
+		var history: Array = stock.get("series", {}).get("daily", [])
+		if int(exchange_state.get("second", -1)) == 0 and history.size() >= 2:
+			previous = float(history[-2].get("c", previous))
+		if last <= 0.0 or previous <= 0.0:
+			continue
+		daily_sum += (last / previous - 1.0) * 100.0
+		count += 1
+		if history.size() >= 5:
+			var anchor := float(history[-5].get("c", 0.0))
+			if anchor > 0.0:
+				five_day_sum += (last / anchor - 1.0) * 100.0
+				five_day_count += 1
+		if include_valuation:
+			var valuation := SmaFundamentals.live_valuation(ticker, last,
+				int(exchange_state.get("dayIndex", 0)), float(stock.get("splitFactor", 1.0)))
+			var pe: Variant = valuation.get("pe")
+			if _vnum(pe) and float(pe) > 0.0:
+				valuations.append(float(pe))
+	if count == 0:
+		return {}
+	valuations.sort()
+	var mid := valuations.size() / 2
+	var median: Variant = null
+	if not valuations.is_empty():
+		median = valuations[mid] if valuations.size() % 2 == 1 else (valuations[mid - 1] + valuations[mid]) / 2.0
+	return {"dayPct": daily_sum / count, "fiveDayPct": five_day_sum / five_day_count if five_day_count > 0 else null,
+		"medianPe": median}
+
+
 static func _compute_debut_pop(off: Dictionary, policy_rate: float, wave_bias: String,
-		seed_str: String, spawn_idx: int) -> float:
+		seed_str: String, spawn_idx: int, sector_return: float = 0.0) -> float:
 	var pop := float(off["basePop"])
 	if bool(off.get("rateSensitive", false)) and policy_rate >= 4.25:
 		pop -= 0.12
@@ -231,13 +274,15 @@ static func _compute_debut_pop(off: Dictionary, policy_rate: float, wave_bias: S
 		pop += 0.14
 	elif wave_bias == "cold":
 		pop -= 0.11
+	pop += clampf(sector_return * 0.035, -0.20, 0.20)
 	var rng := SmaRng.new("%s|ipo-debut|%s|%d" % [seed_str, String(off["symbol"]), spawn_idx])
 	pop += rng.range_float(-0.07, 0.08)
 	return clampf(pop, -0.34, 0.58)
 
 
 static func spawn_offering(career: Dictionary, day: int, seed_str: String,
-		policy_rate: float, wave: Dictionary, force_symbol: String = "") -> Dictionary:
+		policy_rate: float, wave: Dictionary, force_symbol: String = "",
+		exchange_state: Dictionary = {}) -> Dictionary:
 	var st := ensure_state(career)
 	var idx := int(st.get("spawnCount", 0))
 	var off: Dictionary = offering_by_symbol(force_symbol) if force_symbol != "" else {}
@@ -252,7 +297,9 @@ static func spawn_offering(career: Dictionary, day: int, seed_str: String,
 	var sym := String(off["symbol"])
 	var sec := String(off["sector"])
 	var wbias := _wave_bias(sec, wave)
-	var est_pop := _compute_debut_pop(off, policy_rate, wbias, seed_str, idx)
+	var sector := sector_snapshot(exchange_state, sec, false)
+	var est_pop := _compute_debut_pop(off, policy_rate, wbias, seed_str, idx,
+		float(sector.get("dayPct", 0.0)))
 	var oversub := maxf(0.8, SmaFormat.round_to(
 		float(off["baseOversub"]) * (1.28 if wbias == "hot" else (0.72 if wbias == "cold" else 1.0)), 1))
 	var sig := "strong" if est_pop >= 0.14 else ("weak" if est_pop <= -0.04 else "mixed")
@@ -393,7 +440,7 @@ static func exit_position(career: Dictionary, wallet: Dictionary, day: int,
 
 static func advance_day(career: Dictionary, wallet: Dictionary, day: int,
 		seed_str: String, policy_rate: float, wave: Dictionary,
-		office_state: Dictionary, reputation: int = 0) -> Dictionary:
+		office_state: Dictionary, reputation: int = 0, exchange_state: Dictionary = {}) -> Dictionary:
 	var st := ensure_state(career)
 	var result := {"spawned": {}, "listed": {}, "autoSettled": {}, "skippedClosed": ""}
 	var act: Dictionary = st.get("active", {})
@@ -402,9 +449,18 @@ static func advance_day(career: Dictionary, wallet: Dictionary, day: int,
 		var phase := String(act.get("phase", ""))
 		var sym := String(act["symbol"])
 		var off := offering_by_symbol(sym)
+		var sector := sector_snapshot(exchange_state, String(off["sector"]), false)
+		var wave_bias := _wave_bias(String(off["sector"]), wave) if not sector.is_empty() else String(act["waveBias"])
+		var sector_return := float(sector.get("dayPct", 0.0))
 		if phase == "bookbuild" and day >= int(act.get("debutDay", day)):
 			var offer_p := float(act["offerPrice"])
 			var pop_pct := float(act.get("debutPopPct", 0.0))
+			if not sector.is_empty():
+				var spawn_index := maxi(0, int(st["spawnCount"]) - 1)
+				pop_pct = SmaFormat.round_to(_compute_debut_pop(off, policy_rate, wave_bias,
+					seed_str, spawn_index, sector_return) * 100.0, 1)
+				act["debutPopPct"] = pop_pct
+				act["waveBias"] = wave_bias
 			var debut_p := maxf(1.0, SmaFormat.round_to(offer_p * (1.0 + pop_pct / 100.0), 2))
 			var tier := String(act.get("tier", ""))
 			if tier == "":
@@ -452,8 +508,11 @@ static func advance_day(career: Dictionary, wallet: Dictionary, day: int,
 				}
 		elif phase == "listed":
 			var vol := float(off.get("vol", 0.05))
-			var drift := 0.01 if String(act.get("waveBias", "")) == "hot" else (
-				-0.01 if String(act.get("waveBias", "")) == "cold" else 0.0)
+			var drift := 0.01 if wave_bias == "hot" else (-0.01 if wave_bias == "cold" else 0.0)
+			if not sector.is_empty():
+				drift += clampf(sector_return * 0.012, -0.11, 0.11)
+				if bool(off.get("rateSensitive", false)):
+					drift += clampf((3.5 - policy_rate) * 0.008, -0.03, 0.03)
 			var prng := SmaRng.new("%s|ipo-tick|%s|%d" % [seed_str, sym, day])
 			var step := clampf(drift + prng.range_float(-vol, vol), -0.14, 0.16)
 			var next_p := maxf(1.0, SmaFormat.round_to(float(act.get("currentPrice", 20.0)) * (1.0 + step), 2))
@@ -464,11 +523,12 @@ static func advance_day(career: Dictionary, wallet: Dictionary, day: int,
 	if (st.get("active", {}) as Dictionary).is_empty() and day >= 2:
 		var elapsed := day - int(st.get("lastSpawnDay", -999))
 		if elapsed >= CYCLE_INTERVAL or (int(st.get("spawnCount", 0)) == 0 and day >= 3):
-			result["spawned"] = spawn_offering(career, day, seed_str, policy_rate, wave)
+			result["spawned"] = spawn_offering(career, day, seed_str, policy_rate, wave, "", exchange_state)
 	return result
 
 
-static func active_view(career: Dictionary, day: int, rank: int, office_state: Dictionary) -> Dictionary:
+static func active_view(career: Dictionary, day: int, rank: int, office_state: Dictionary,
+		exchange_state: Dictionary = {}) -> Dictionary:
 	var raw: Variant = career.get("ipo", {})
 	if typeof(raw) != TYPE_DICTIONARY:
 		return {}
@@ -487,6 +547,7 @@ static func active_view(career: Dictionary, day: int, rank: int, office_state: D
 	return {
 		"symbol": sym,
 		"sector": String(off["sector"]),
+		"sectorMarket": sector_snapshot(exchange_state, String(off["sector"])),
 		"phase": String(act["phase"]),
 		"offerPrice": float(act["offerPrice"]),
 		"entryPrice": float(act.get("entryPrice", act["offerPrice"])),

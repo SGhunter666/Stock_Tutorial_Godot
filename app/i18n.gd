@@ -90,3 +90,22 @@ func resolve(value: Variant) -> String:
 
 func has_key(key: String) -> bool:
 	return _lookup(locale, key) != "" or _lookup(FALLBACK, key) != ""
+
+
+func error_text(code: String) -> String:
+	if has_key(code):
+		return t(code)
+	var legacy_key := "error." + code
+	return t(legacy_key) if has_key(legacy_key) else t("trade.order_rejected")
+
+
+func save_slot_summary(summary: Dictionary) -> String:
+	var rank := int(summary.get("rank", 1))
+	var name := String(summary.get("playerName", "")).strip_edges()
+	if name.is_empty():
+		name = t(String(SmaCareer.rank_def(rank)["titleKey"]))
+	return t("start.slotSummary", {
+		"slot": int(summary["slot"]), "name": name,
+		"day": int(summary["day"]) + 1,
+		"equity": SmaFormat.money(float(summary["equity"])), "rank": rank,
+	})

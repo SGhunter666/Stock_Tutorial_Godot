@@ -3,6 +3,8 @@ extends RefCounted
 
 const INITIAL_EQUITY := 10000.0
 const STEP_SECONDS := 30.0
+const XP_FIRST_COMPLETE := 45
+const XP_COMPARE_COMPLETE := 25
 const DRILLS := {
 	"iv_crush": {"path": [100.0, 100.4, 99.7, 101.9, 102.3, 102.0, 102.5],
 		"choices": ["heavy_call", "light_stock", "sell_put", "observe"],
@@ -19,6 +21,12 @@ const DRILLS := {
 		"choices": ["hold_margin", "deleverage_half", "cut_and_wait"], "units": ["u18", "u20"]},
 	"merger_break": {"path": [95.0, 96.0, 97.0, 69.0, 62.0, 65.0, 63.0],
 		"choices": ["heavy_arb", "sized_arb_put", "skip_event"], "units": ["u15", "u25"]},
+	"stop_discipline": {"path": [100.0, 96.5, 92.0, 86.0, 81.5, 79.0, 82.0],
+		"choices": ["honor_stop", "trim_and_trail", "average_down"], "units": ["u3", "u19"]},
+	"earnings_trap": {"path": [100.0, 104.5, 99.0, 93.5, 89.0, 87.5, 88.5],
+		"choices": ["chase_beat", "wait_confirmation", "fade_exhaustion"], "units": ["u9", "u10", "u11"]},
+	"protective_put": {"path": [100.0, 97.0, 91.0, 82.0, 76.0, 79.0, 81.0],
+		"choices": ["unhedged_hold", "buy_put_shield", "sell_half_cash"], "units": ["u23", "u30"]},
 }
 
 
@@ -57,6 +65,12 @@ static func create(id: String, attempt: int) -> Dictionary:
 	elif id == "margin_cascade":
 		shares = 200
 		cash -= shares * float(DRILLS[id]["path"][0])
+	elif id == "stop_discipline":
+		shares = 80
+		cash -= shares * float(DRILLS[id]["path"][0])
+	elif id == "protective_put":
+		shares = 95
+		cash -= shares * float(DRILLS[id]["path"][0])
 	var run := {"id": id, "attempt": clampi(attempt, 1, 2), "step": 0, "choice": "",
 		"cash": cash, "shares": shares, "defensiveShares": 0, "option": {}, "cost": 0.0, "fills": [],
 		"peak": INITIAL_EQUITY, "maxDrawdown": 0.0, "forced": false, "done": false,
@@ -81,6 +95,12 @@ static func quote(run: Dictionary) -> Dictionary:
 	elif id == "flash_liquidity" and step < 2:
 		spread *= 8.0
 		depth = 15
+	elif id == "earnings_trap":
+		spread = 0.22 if step < 2 else 0.14
+		iv = 0.62 if step < 2 else 0.36
+	elif id == "protective_put":
+		const PUT_IV := [0.34, 0.40, 0.48, 0.56, 0.60, 0.54, 0.50]
+		iv = float(PUT_IV[clampi(step, 0, PUT_IV.size() - 1)])
 	return {"price": price, "spread": spread, "depth": depth, "iv": iv}
 
 
@@ -126,6 +146,12 @@ static func choose(run: Dictionary, choice: String) -> bool:
 		"sized_arb_put":
 			_trade_stock(run, "buy", 50)
 			_open_option(run, {"type": "put", "strike": 77.5, "qty": 1})
+		"trim_and_trail":
+			_trade_stock(run, "sell", floori(int(run["shares"]) * 0.5))
+		"buy_put_shield":
+			_open_option(run, {"type": "put", "strike": 95.0, "qty": 1})
+		"sell_half_cash":
+			_trade_stock(run, "sell", 48)
 	_mark(run)
 	return true
 
@@ -156,6 +182,23 @@ static func advance(run: Dictionary) -> bool:
 			_trade_stock(run, "sell", mini(20, int(run["shares"])), 96.40)
 		elif choice == "buy_dip" and step == 1:
 			_trade_stock(run, "buy", 12, 93.50)
+	if id == "stop_discipline":
+		if choice == "honor_stop" and step == 1 and int(run["shares"]) > 0:
+			_trade_stock(run, "sell", int(run["shares"]))
+		elif choice == "trim_and_trail" and step == 2 and int(run["shares"]) > 0:
+			_trade_stock(run, "sell", int(run["shares"]))
+		elif choice == "average_down" and step == 1:
+			_trade_stock(run, "buy", 20)
+	if id == "earnings_trap":
+		if choice == "chase_beat" and step == 1:
+			_trade_stock(run, "buy", 90)
+		elif choice == "wait_confirmation" and step == 5:
+			_trade_stock(run, "buy", 15)
+		elif choice == "fade_exhaustion":
+			if step == 1:
+				_trade_stock(run, "sell", 35)
+			elif step == 5 and int(run["shares"]) < 0:
+				_trade_stock(run, "buy", -int(run["shares"]))
 	if finish:
 		if int(run["defensiveShares"]) > 0:
 			run["cash"] += _defensive_price(run) * int(run["defensiveShares"]) - 1.0
@@ -272,6 +315,39 @@ static func record_attempt(academy: Dictionary, run: Dictionary) -> bool:
 	store[id] = records
 	milestones["scenarioDrills"] = store
 	return true
+
+
+static func award_completion(academy: Dictionary, run: Dictionary, day: int = 0) -> Dictionary:
+	if not record_attempt(academy, run):
+		return {"ok": false, "xpGained": 0, "practiceUnits": [], "completedUnits": []}
+	var id := String(run["id"])
+	var records := attempts(academy, id)
+	var xp_gained := SmaAcademy.award_xp(academy, "drill:%s:first" % id, XP_FIRST_COMPLETE)
+	if records.size() >= 2 and String(records[0].get("choice", "")) != String(records[1].get("choice", "")):
+		xp_gained += SmaAcademy.award_xp(academy, "drill:%s:compare" % id, XP_COMPARE_COMPLETE)
+	var practice_units: Array[String] = []
+	var completed_units: Array[String] = []
+	for unit_id_raw in DRILLS.get(id, {}).get("units", []):
+		var unit_id := String(unit_id_raw)
+		if not SmaAcademy.is_unit_unlocked(academy, unit_id):
+			continue
+		var prog := SmaAcademy.ensure_unit(academy, unit_id)
+		if bool(prog.get("practiceDone", false)):
+			continue
+		var outcome := SmaAcademy.record_practice(academy, unit_id, day)
+		if bool(outcome.get("ok", false)):
+			practice_units.append(unit_id)
+			xp_gained += int(outcome.get("xpGained", 0))
+			if bool(outcome.get("completed", false)):
+				completed_units.append(unit_id)
+	return {
+		"ok": true,
+		"id": id,
+		"attempt": int(run.get("attempt", 1)),
+		"xpGained": xp_gained,
+		"practiceUnits": practice_units,
+		"completedUnits": completed_units,
+	}
 
 
 static func attempt_curve(id: String, record: Dictionary) -> Array:

@@ -351,15 +351,7 @@ func _render_data() -> void:
 		var is_active: bool = slot_num == int(game.active_slot)
 		var desc := I18n.t("start.slotEmpty", {"slot": slot_num})
 		if bool(s.get("exists", false)):
-			var pname := String(s.get("playerName", ""))
-			if pname == "":
-				pname = I18n.t("player.defaultName")
-			desc = I18n.t("start.slotSummary", {
-				"slot": slot_num, "name": pname,
-				"day": int(s["day"]) + 1,
-				"equity": SmaFormat.money(float(s["equity"])),
-				"rank": int(s["rank"]),
-			})
+			desc = I18n.save_slot_summary(s)
 		s_row.add_child(SmaKit.cell(("● " if is_active else "○ ") + desc, 1.5,
 			HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.TEXT if is_active else SmaUiTheme.MUTED, 11))
 		var use_btn := SmaKit.button(I18n.t("settings.slotActive" if is_active else "settings.slotUse"),
@@ -483,10 +475,14 @@ func _render_boundaries() -> void:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
-	box.add_child(SmaKit.label(I18n.t("settings.about"), 14))
+	box.add_child(SmaKit.label(I18n.t("settings.versionAndBoundaries"), 14))
 	var links := SmaKit.flow(8)
-	links.add_child(SmaKit.button(I18n.t("boundaries.settingsLink"), _go_reference.bind("boundaries")))
-	links.add_child(SmaKit.button(I18n.t("roadmap.title"), _go_reference.bind("roadmap")))
+	var boundaries := SmaKit.button(I18n.t("boundaries.settingsLink"), _go_reference.bind("boundaries"))
+	boundaries.name = "SettingsBoundaries"
+	links.add_child(boundaries)
+	var roadmap := SmaKit.button(I18n.t("roadmap.title"), _go_reference.bind("roadmap"))
+	roadmap.name = "SettingsRoadmap"
+	links.add_child(roadmap)
 	links.add_child(SmaKit.button(I18n.t("settings.creditsLicenses"), _show_licenses))
 	var main := get_tree().get_first_node_in_group("main")
 	if main != null:

@@ -384,6 +384,15 @@ static func apply_arcade_button(node: Button, kind: String = "primary", margin: 
 			top_hi = Color("#6ee7b7")
 			ledge = Color("#064238")
 
+	if mode == "light":
+		match kind:
+			"buy", "sell":
+				face = face.darkened(0.12)
+				hover_face = hover_face.darkened(0.12)
+			"primary":
+				face = Color("#0f644f")
+				hover_face = Color("#167563")
+
 	node.add_theme_stylebox_override("normal", SmaPixelArt.button_box(face, top_hi, ledge, margin, false))
 	node.add_theme_stylebox_override("hover", SmaPixelArt.button_box(hover_face, Color.WHITE, ledge, margin, false))
 	node.add_theme_stylebox_override("pressed", SmaPixelArt.button_box(face.darkened(0.12), top_hi, ledge, margin, true))
@@ -391,7 +400,7 @@ static func apply_arcade_button(node: Button, kind: String = "primary", margin: 
 	node.add_theme_color_override("font_hover_color", Color.WHITE)
 	node.add_theme_color_override("font_pressed_color", Color.WHITE)
 	node.add_theme_color_override("font_outline_color", Color("#04070e"))
-	node.add_theme_constant_override("outline_size", 4)
+	node.add_theme_constant_override("outline_size", 2 if node.get_theme_font_size("font_size") >= 20 else 1)
 
 
 static func build() -> Theme:

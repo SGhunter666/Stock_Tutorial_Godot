@@ -19,11 +19,11 @@ const MAX_HISTORY := 20
 const BETA_DEADBAND := 0.04
 
 const CURATED_PAIRS := [
-	{"long": "NVDO", "short": "INTL", "tag": "Semi AI vs Legacy", "key": "hedge.pair.semi"},
-	{"long": "APLA", "short": "GOGL", "tag": "Mega Tech RV", "key": "hedge.pair.tech"},
-	{"long": "LLLY", "short": "PFZR", "tag": "Pharma Growth vs Value", "key": "hedge.pair.pharma"},
-	{"long": "JGCH", "short": "GSAC", "tag": "Bank vs IB Spread", "key": "hedge.pair.bank"},
-	{"long": "XOMN", "short": "CVXN", "tag": "Integrated Energy RV", "key": "hedge.pair.energy"},
+	{"long": "NVDO", "short": "INTL", "key": "hedge.pair.semi"},
+	{"long": "APLA", "short": "GOGL", "key": "hedge.pair.tech"},
+	{"long": "LLLY", "short": "PFZR", "key": "hedge.pair.pharma"},
+	{"long": "JGCH", "short": "GSAC", "key": "hedge.pair.bank"},
+	{"long": "XOMN", "short": "CVXN", "key": "hedge.pair.energy"},
 ]
 
 const SPECIAL_EVENTS := [
@@ -360,6 +360,8 @@ static func execute_pair(fund: Dictionary, quotes: Dictionary, long_ticker: Stri
 		return {"ok": false, "error": "hedge.errorNotional"}
 	var lq: Dictionary = quotes.get(lt, {})
 	var sq: Dictionary = quotes.get(st_tk, {})
+	if bool(lq.get("halted", false)) or bool(sq.get("halted", false)):
+		return {"ok": false, "error": "order.halted"}
 	if lq.is_empty() or sq.is_empty():
 		return {"ok": false, "error": "error.unknownTicker"}
 	var imp := float(fund.get("executionImprovementPct", 0.0))

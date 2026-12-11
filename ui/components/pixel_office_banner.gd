@@ -8,8 +8,28 @@ extends Control
 const INTEL_SECONDS := 5.0
 var _intel_elapsed := 0.0
 var _intel: Array[Dictionary] = []
+var _session_light_step := -1
 
 signal hotspot_clicked(kind: String, payload: Dictionary)
+signal expand_requested
+
+const FULL_HEIGHT := 118.0
+const COMPACT_HEIGHT := 34.0
+const TICKER_STRIDE := 138.0
+
+var compact_mode := false:
+	set(value):
+		if compact_mode == value:
+			return
+		compact_mode = value
+		custom_minimum_size.y = COMPACT_HEIGHT if value else FULL_HEIGHT
+		_expand_button.visible = value
+		_position_expand_button()
+		_hover_zone = ""
+		_hover_ticker = ""
+		tooltip_text = ""
+		mouse_default_cursor_shape = Control.CURSOR_ARROW
+		queue_redraw()
 
 const PX := 2
 const INK := Color("#090d16")
@@ -116,13 +136,22 @@ var _hover_ticker := ""
 var _quip_text := ""
 var _quip_timer := 0.0
 var _quip_index := 0
+var _expand_button: Button
 
 
 func _init() -> void:
-	custom_minimum_size = Vector2(280, 118)
+	custom_minimum_size = Vector2(280, FULL_HEIGHT)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	clip_contents = true
+	_expand_button = SmaKit.button(I18n.t("pixelOffice.expand"), func(): expand_requested.emit())
+	_expand_button.name = "ExpandOfficeBanner"
+	_expand_button.tooltip_text = I18n.t("pixelOffice.mode.expanded")
+	_expand_button.focus_mode = Control.FOCUS_ALL
+	SmaKit.set_small_font(_expand_button, 12)
+	_expand_button.hide()
+	add_child(_expand_button)
+	resized.connect(_position_expand_button)
 	mouse_exited.connect(func():
 		if _hover_zone != "":
 			_hover_zone = ""
@@ -145,6 +174,11 @@ func _process(delta: float) -> void:
 			queue_redraw()
 	if not is_visible_in_tree() or DisplayServer.get_name() == "headless":
 		return
+	var ratio := _session_ratio()
+	var light_step := 0 if ratio < 0.35 else 1 + int(smoothstep(0.72, 1.0, ratio) * 24.0)
+	if light_step != _session_light_step:
+		_session_light_step = light_step
+		queue_redraw()
 	if game != null and bool(game.settings.get("reducedMotion", false)):
 		return
 	_intel_elapsed += delta
@@ -184,6 +218,18 @@ func _hired_staff_ids() -> Array[String]:
 
 
 func _hit_test(pos: Vector2) -> Dictionary:
+	if compact_mode:
+		var tape := _compact_tape_rect()
+		var item := _ticker_hit(pos, tape)
+		if not item.is_empty():
+			return item
+		var mentor := _compact_mentor_rect()
+		if mentor.has_point(pos):
+			var info := _mentor_tip_info(_is_alert_state())
+			if info.has("page"):
+				return {"zone": "intel", "page": info["page"], "rect": mentor}
+			return {"zone": "mentor", "mentor": info["char"], "rect": mentor}
+		return {"zone": ""}
 	var win_x := _win_x_grid()
 	var w := int(floor(size.x / float(PX)))
 	var win_total_w := maxi(60, w - win_x - 3)
@@ -204,18 +250,9 @@ func _hit_test(pos: Vector2) -> Dictionary:
 	var led_left := float((win_x + 2) * PX)
 	var led_right := float((win_x + win_total_w - 2) * PX)
 	var led_rect := Rect2(led_left, float(3 * PX), maxf(20.0, led_right - led_left), float(10 * PX))
-	if led_rect.has_point(pos) and not _tape_items.is_empty():
-		var item_stride := 138.0
-		var cycle_w := maxf(led_rect.size.x, float(_tape_items.size()) * item_stride)
-		var base_shift := fmod(_tape_scroll, cycle_w)
-		var picked := String(_tape_items[0]["sym"])
-		for copy_idx in 2:
-			for idx in _tape_items.size():
-				var dx := led_left + float(idx) * item_stride + float(copy_idx) * cycle_w - base_shift
-				if pos.x >= dx - 4.0 and pos.x <= dx + 132.0:
-					picked = String(_tape_items[idx]["sym"])
-					break
-		return {"zone": "ticker", "ticker": picked, "rect": led_rect}
+	var item := _ticker_hit(pos, led_rect)
+	if not item.is_empty():
+		return item
 	# 3. Left Honors Zone (Bookshelf / Award Plaque / Hanging Banner)
 	var honors_rect := Rect2(float(4 * PX), float(18 * PX), float((maxi(32, win_x - 76)) * PX), size.y - float(22 * PX))
 	if honors_rect.has_point(pos):
@@ -243,6 +280,15 @@ func _hit_test(pos: Vector2) -> Dictionary:
 			if guest_rect.has_point(pos):
 				return {"zone": "guest", "guestId": String(guest.get("id", "")), "rect": guest_rect}
 	return {"zone": ""}
+
+
+func _ticker_hit(pos: Vector2, tape: Rect2) -> Dictionary:
+	if not tape.has_point(pos) or _tape_items.is_empty():
+		return {}
+	var cycle := maxf(tape.size.x, _tape_items.size() * TICKER_STRIDE)
+	var offset := fposmod(pos.x - tape.position.x + _tape_scroll, cycle)
+	var index := mini(int(offset / TICKER_STRIDE), _tape_items.size() - 1)
+	return {"zone": "ticker", "ticker": String(_tape_items[index]["sym"]), "rect": tape}
 
 
 func _gui_input(event: InputEvent) -> void:
@@ -400,35 +446,47 @@ func _is_alert_state() -> bool:
 	return false
 
 
-func _sky_bands(alert: bool) -> Array[Color]:
+func _session_ratio() -> float:
+	var second := int(game.exchange.state.get("second", 0)) if game != null and game.exchange != null else 0
+	return clampf(float(second) / SmaExchange.SESSION_SECONDS, 0.0, 1.0)
+
+
+func _sky_bands(alert: bool, ratio: float) -> Array[Color]:
 	if alert:
 		return [Color("#2b0912"), Color("#4c0f1d"), Color("#7f1d1d"), Color("#b91c1c"), Color("#ef4444")]
-	var sec := int(game.exchange.state.get("second", 0)) if (game != null and game.exchange != null) else 0
-	var ratio := clampf(float(sec) / 23400.0, 0.0, 1.0)
+	var day: Array[Color] = [Color("#5098d1"), Color("#6fb5e4"), Color("#99d1ef"), Color("#c3e6f4"), Color("#e9eff0")]
 	if ratio < 0.35:
-		# Vibrant violet-rose-amber market-open sunrise (matching Reference B's warm skyline)
-		return [Color("#2d1f54"), Color("#5f2f6e"), Color("#a1496b"), Color("#de7b54"), Color("#f6b969")]
-	if ratio < 0.68:
-		# Crisp mid-session azure & warm horizon
-		return [Color("#1e3468"), Color("#2f5899"), Color("#5185c4"), Color("#94bbe3"), Color("#f5cfa0")]
-	# Golden-purple closing bell dusk
-	return [Color("#241740"), Color("#4e2361"), Color("#8f3566"), Color("#d46548"), Color("#f59e0b")]
+		return [Color("#579bc7"), Color("#78b9de"), Color("#acd8ec"), Color("#f5e3b8"), Color("#f7c981")]
+	if ratio >= 0.72:
+		var dusk := [Color("#35254f"), Color("#674777"), Color("#ab6684"), Color("#e28d72"), Color("#fac365")]
+		var blend := smoothstep(0.72, 1.0, ratio)
+		for index in day.size():
+			day[index] = day[index].lerp(dusk[index], blend)
+	return day
 
 
 func _draw() -> void:
+	if compact_mode:
+		_draw_compact()
+		return
 	var w := int(floor(size.x / float(PX)))
 	var h := int(floor(size.y / float(PX)))
 	if w < 80 or h < 45:
 		return
 	var tier := _tier()
 	var alert := _is_alert_state()
-	var sky := _sky_bands(alert)
+	var ratio := _session_ratio()
+	var sky := _sky_bands(alert, ratio)
 	var floor_y := h - 7
 
 	# 1. Outer frame & warm studio wall (matching Reference B's warm cream & slate interior)
+	var light := SmaUiTheme.mode == "light" and not alert
 	var wall_col := Color("#ead8b8") if not alert else Color("#3b1c24")
 	var wall_trim := Color("#d1bc97") if not alert else Color("#592633")
-	_px(0, 0, w, h, INK)
+	if light:
+		wall_col = Color("#f4e5c9")
+		wall_trim = Color("#ddc49f")
+	_px(0, 0, w, h, Color("#84694f") if light else INK)
 	_px(1, 1, w - 2, floor_y - 1, wall_col)
 	_px(1, floor_y - 4, w - 2, 4, wall_trim)
 	_px(1, floor_y - 4, w - 2, 1, Color("#bfa57d") if not alert else Color("#7f1d1d"))
@@ -439,7 +497,7 @@ func _draw() -> void:
 
 	# 3. Right panoramic zone: Recessed LED Ticker Bar + Bayer-Dithered Skyline Windows
 	var win_total_w := maxi(60, w - win_x - 3)
-	_draw_led_and_windows(win_x, win_total_w, floor_y, sky, alert)
+	_draw_led_and_windows(win_x, win_total_w, floor_y, sky, alert, ratio)
 
 	# 4. Warm wooden floor & bottom beam divider
 	_px(1, floor_y, w - 2, h - floor_y - 1, Color("#6b4226"))
@@ -457,6 +515,50 @@ func _draw() -> void:
 
 	# 6. Dynamic text overlays (Banner title, scrolling colored LED quotes, Mentor tip bubble)
 	_draw_text_and_mentor_overlay(tier, win_x, win_total_w, alert)
+
+
+func _position_expand_button() -> void:
+	if not compact_mode:
+		return
+	var button_size := _expand_button.get_combined_minimum_size()
+	_expand_button.size = Vector2(button_size.x, maxf(26.0, button_size.y))
+	_expand_button.position = Vector2(size.x - _expand_button.size.x - 4.0,
+		(size.y - _expand_button.size.y) * 0.5)
+	queue_redraw()
+
+
+func _compact_mentor_rect() -> Rect2:
+	var right := size.x - _expand_button.get_combined_minimum_size().x - 9.0
+	var width := minf(292.0, size.x * 0.43)
+	return Rect2(right - width, 4.0, width, size.y - 8.0)
+
+
+func _compact_tape_rect() -> Rect2:
+	return Rect2(6.0, 4.0, maxf(0.0, _compact_mentor_rect().position.x - 12.0), size.y - 8.0)
+
+
+func _draw_compact() -> void:
+	var alert := _is_alert_state()
+	draw_rect(Rect2(Vector2.ZERO, size), SmaUiTheme.PANEL_ALT)
+	draw_line(Vector2(0, size.y - 1), Vector2(size.x, size.y - 1), SmaUiTheme.BORDER, 2.0)
+	var tape := _compact_tape_rect()
+	draw_rect(tape, Color("#0b1324"))
+	_draw_ticker_tape(tape.position.x + 4.0, tape.end.x - 4.0, 21.0, alert)
+	var mentor := _compact_mentor_rect()
+	var info := _mentor_tip_info(alert)
+	draw_rect(mentor, SmaUiTheme.PANEL)
+	draw_rect(mentor, SmaUiTheme.ACCENT if _hover_zone in ["mentor", "intel"] else SmaUiTheme.BORDER,
+		false)
+	var tex := _load_portrait(String(info["char"]))
+	if tex != null:
+		var side := float(tex.get_width())
+		draw_texture_rect_region(tex, Rect2(mentor.position + Vector2(3, 3), Vector2(20, 20)),
+			Rect2(0, 0, side, minf(side, float(tex.get_height()))))
+	var font := SmaUiTheme.pixel_font_10()
+	var tip := font.get_string_size(String(info["tip"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
+	var width := maxf(0.0, mentor.size.x - 33.0)
+	draw_string(font, mentor.position + Vector2(28, 17), String(info["tip"]),
+		HORIZONTAL_ALIGNMENT_LEFT, minf(width, tip.x), 10, SmaUiTheme.TEXT)
 
 
 func _draw_left_zone(tier: int, win_x: int, floor_y: int, alert: bool) -> void:
@@ -519,7 +621,8 @@ func _draw_left_zone(tier: int, win_x: int, floor_y: int, alert: bool) -> void:
 				_px(sx + 3 + bi * 3, shelf_y + 1, 2, 5, book_cols[(bi + shelf_y) % book_cols.size()])
 
 
-func _draw_led_and_windows(win_x: int, total_w: int, floor_y: int, sky: Array[Color], alert: bool) -> void:
+func _draw_led_and_windows(win_x: int, total_w: int, floor_y: int,
+		sky: Array[Color], alert: bool, ratio: float) -> void:
 	# Recessed dark LED ticker strip across the top of the windows
 	var led_y := 3
 	var led_h := 10
@@ -530,8 +633,11 @@ func _draw_led_and_windows(win_x: int, total_w: int, floor_y: int, sky: Array[Co
 	# Panoramic window frame below LED bar
 	var wy := led_y + led_h
 	var wh := floor_y - wy
-	_px(win_x, wy, total_w, wh, INK)
-	_px(win_x + 1, wy + 1, total_w - 2, wh - 1, Color("#2f3346"))
+	var light := SmaUiTheme.mode == "light" and not alert
+	var frame := Color("#907354") if light else INK
+	var trim := Color("#c2a582") if light else Color("#475569")
+	_px(win_x, wy, total_w, wh, frame)
+	_px(win_x + 1, wy + 1, total_w - 2, wh - 1, trim)
 
 	var inner_x := win_x + 3
 	var inner_y := wy + 3
@@ -579,6 +685,14 @@ func _draw_led_and_windows(win_x: int, total_w: int, floor_y: int, sky: Array[Co
 	# Foreground 3D skyscraper silhouettes with lit yellow/cyan pixel windows
 	var front_col := Color("#23193d") if not alert else Color("#280911")
 	var front_hi := Color("#3b2c5e") if not alert else Color("#4c1220")
+	var evening := smoothstep(0.72, 1.0, ratio)
+	if not alert:
+		front_col = Color("#3b5776").lerp(front_col, evening)
+		front_hi = Color("#587a96").lerp(front_hi, evening)
+	var lit_windows := 16 if alert else int(lerpf(1.0, 16.0, evening))
+	var window_color := Color("#82a7bd").lerp(Color("#fde047"), evening)
+	if alert:
+		window_color = Color("#fbbf24")
 	var fx := inner_x + 6
 	var f_idx := 0
 	while fx < inner_x + inner_w - 12:
@@ -591,9 +705,9 @@ func _draw_led_and_windows(win_x: int, total_w: int, floor_y: int, sky: Array[Co
 			_px(fx + int(fw / 2), fy - 4, 1, 4, front_hi)
 		for wy_lit in range(fy + 3, inner_y + inner_h - 2, 4):
 			for wx_lit in range(fx + 3, fx + fw - 2, 3):
-				if ((wx_lit + wy_lit + f_idx) % 3) != 0:
-					var win_lit := Color("#fde047") if ((wx_lit + f_idx) % 4 != 0) else Color("#67e8f9")
-					_px(wx_lit, wy_lit, 1, 2, win_lit)
+				var pattern := (wx_lit * 5 + wy_lit * 7 + f_idx * 3) % 24
+				var glass := front_hi if pattern % 3 == 0 else front_col
+				_px(wx_lit, wy_lit, 1, 2, window_color if pattern < lit_windows else glass)
 		fx += fw + 6
 		f_idx += 1
 
@@ -610,8 +724,8 @@ func _draw_led_and_windows(win_x: int, total_w: int, floor_y: int, sky: Array[Co
 	var pane_w := int(inner_w / panes)
 	for p_i in range(1, panes):
 		var mx := inner_x + p_i * pane_w
-		_px(mx - 1, wy + 1, 3, wh - 1, INK)
-		_px(mx, wy + 1, 1, wh - 1, Color("#475569"))
+		_px(mx - 1, wy + 1, 3, wh - 1, frame)
+		_px(mx, wy + 1, 1, wh - 1, trim)
 
 
 func _draw_monitor(gx: int, gy: int, gw: int, gh: int, alert: bool, seed_off: int) -> void:
@@ -1030,33 +1144,7 @@ func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, aler
 	# 2. Live colored scrolling LED stock ticker tape inside recessed dark LED bar
 	var led_left := float((win_x + 3) * PX)
 	var led_right := float((win_x + win_total_w - 3) * PX)
-	var led_width := maxf(40.0, led_right - led_left)
-	if not _tape_items.is_empty():
-		var item_stride := 138.0
-		var cycle_w := maxf(led_width, float(_tape_items.size()) * item_stride)
-		var base_shift := fmod(_tape_scroll, cycle_w)
-		var copies := 2
-		for copy_idx in copies:
-			for idx in _tape_items.size():
-				var item: Dictionary = _tape_items[idx]
-				var draw_x := led_left + float(idx) * item_stride + float(copy_idx) * cycle_w - base_shift
-				if draw_x + 128.0 < led_left + 4.0 or draw_x > led_right - 96.0:
-					continue
-				if draw_x < led_left + 2.0:
-					continue
-				var chg := float(item["chg"])
-				var arrow := "▲" if chg >= 0.0 else "▼"
-				var seg := "%s %s %s%s" % [
-					String(item["sym"]),
-					SmaFormat.num(float(item["price"]), 2),
-					arrow,
-					SmaFormat.pct_plain(absf(chg), 1),
-				]
-				var col := SmaUiTheme.POSITIVE if chg >= 0.0 else SmaUiTheme.NEGATIVE
-				if alert:
-					col = SmaUiTheme.NEGATIVE
-				draw_string(font12, Vector2(roundf(draw_x), float(10 * PX)), seg,
-					HORIZONTAL_ALIGNMENT_LEFT, minf(132.0, led_right - draw_x), 12, col)
+	_draw_ticker_tape(led_left, led_right, float(10 * PX), alert)
 
 	# 3. Mentor Pixel Tip Bubble + Chibi Portrait Avatar in bottom-right corner (Reference B!)
 	if size.x >= 840.0:
@@ -1106,6 +1194,27 @@ func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, aler
 		if h_info.has("rect"):
 			var r: Rect2 = h_info["rect"]
 			draw_rect(r.grow(-1.0), Color(0.37, 0.92, 0.83, 0.65), false, 2.0)
+
+
+func _draw_ticker_tape(left: float, right: float, baseline: float, alert: bool) -> void:
+	if _tape_items.is_empty() or right <= left:
+		return
+	var font := SmaUiTheme.pixel_font_12()
+	var cycle := maxf(right - left, _tape_items.size() * TICKER_STRIDE)
+	var shift := fmod(_tape_scroll, cycle)
+	for copy in 2:
+		for index in _tape_items.size():
+			var x := left + index * TICKER_STRIDE + copy * cycle - shift
+			if x < left or x > right - 70.0:
+				continue
+			var item: Dictionary = _tape_items[index]
+			var change := float(item["chg"])
+			var text := "%s %s %s%s" % [String(item["sym"]),
+				SmaFormat.num(float(item["price"]), 2), "▲" if change >= 0.0 else "▼",
+				SmaFormat.pct_plain(absf(change), 1)]
+			var color := SmaUiTheme.CRT_NEGATIVE if alert else SmaUiTheme.crt_value_color(change)
+			draw_string(font, Vector2(roundf(x), baseline), text,
+				HORIZONTAL_ALIGNMENT_LEFT, minf(132.0, right - x), 12, color)
 
 
 func _current_visitor_id() -> String:

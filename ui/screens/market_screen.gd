@@ -22,6 +22,8 @@ var _heat_buckets: Dictionary = {}
 var _sector_grid: GridContainer
 var _treemap: SmaMarketTreemap
 var _heat_hint: Label
+var _heatmap_card: Control
+var _heatmap_toggle: Button
 var _sector_view_button: Button
 var _tree_view_button: Button
 var _heat_view_choice := -1
@@ -47,7 +49,7 @@ func _apply_mobile_layout() -> void:
 	_sector_filter.clip_text = _mobile_layout
 	_sector_filter.fit_to_longest_item = not _mobile_layout
 	_sector_grid.columns = 3 if _mobile_layout else 6
-	_treemap.custom_minimum_size = Vector2(240, 185) if _mobile_layout else Vector2(0, 360)
+	_treemap.custom_minimum_size = Vector2(240, 185) if _mobile_layout else Vector2(0, 240)
 	_table_scroll.custom_minimum_size.y = 268 if _mobile_layout else 0
 	for column in _compact_columns:
 		column.visible = not _mobile_layout
@@ -70,7 +72,7 @@ func _build() -> void:
 
 	var heading := SmaKit.vbox(2)
 	heading.add_child(SmaKit.title(I18n.t("market.title"), 22))
-	heading.add_child(SmaKit.muted(I18n.t("market.subtitle")))
+	heading.add_child(SmaKit.muted(I18n.t("market.subtitle", {"etfCount": SmaEtfs.tickers().size()})))
 	root.add_child(heading)
 
 	var index_row := SmaKit.hbox(10)
@@ -106,13 +108,23 @@ func _build() -> void:
 		_sector_values.append(String(sector))
 	_sector_filter.item_selected.connect(func(_index): _apply_filter())
 	filters.add_child(_sector_filter)
-	_watch_only = SmaKit.toggle(I18n.t("market.watchOnly"))
-	_watch_only.toggled.connect(func(_pressed): _apply_filter())
+	var scope := ButtonGroup.new()
+	var all := SmaKit.toggle(I18n.t("market.filterAll"), scope)
+	all.button_pressed = true
+	filters.add_child(all)
+	_watch_only = SmaKit.toggle(I18n.t("market.filterWatchlist"), scope)
+	_watch_only.toggled.connect(func(_on: bool): _apply_filter())
 	filters.add_child(_watch_only)
+	_heatmap_toggle = SmaKit.toggle(I18n.t("market.heatmapTitle"))
+	_heatmap_toggle.name = "MarketHeatmapToggle"
+	_heatmap_toggle.toggled.connect(_set_heatmap_visible)
+	filters.add_child(_heatmap_toggle)
 	_count_label = SmaKit.muted("")
 	filters.add_child(_count_label)
 	root.add_child(filters)
-	root.add_child(_build_heatmap())
+	_heatmap_card = _build_heatmap()
+	_heatmap_card.hide()
+	root.add_child(_heatmap_card)
 	resized.connect(_sync_heatmap_view)
 	_sync_heatmap_view()
 
@@ -174,6 +186,7 @@ func _build() -> void:
 	table.add_child(header_wrap)
 
 	var scroll := SmaKit.scroll()
+	scroll.name = "MarketStockList"
 	_table_scroll = scroll
 	_list = SmaKit.vbox(3)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -245,6 +258,9 @@ func _create_row(ticker: String, company: Dictionary, sector: String,
 		ticker_wrap.add_child(badge_rect)
 	var ticker_lbl := SmaKit.cell(ticker, 1.0, HORIZONTAL_ALIGNMENT_LEFT,
 		SmaUiTheme.ACCENT if SmaUiTheme.is_pixel() else SmaUiTheme.TEXT)
+	var ticker_font := ticker_lbl.get_theme_font("font")
+	ticker_lbl.custom_minimum_size.x = ceilf(ticker_font.get_string_size(ticker,
+		HORIZONTAL_ALIGNMENT_LEFT, -1, ticker_lbl.get_theme_font_size("font_size")).x)
 	ticker_wrap.add_child(ticker_lbl)
 	var cells := {
 		"ticker": ticker_lbl,
@@ -387,8 +403,15 @@ func _build_heatmap() -> Control:
 
 func _choose_heatmap_view(tree_view: bool) -> void:
 	_heat_view_choice = int(tree_view)
-	_sync_heatmap_view()
-	_update_heatmap()
+	_set_heatmap_visible(true)
+
+
+func _set_heatmap_visible(show_heatmap: bool) -> void:
+	_heatmap_toggle.set_pressed_no_signal(show_heatmap)
+	_heatmap_card.visible = show_heatmap
+	if show_heatmap:
+		_sync_heatmap_view()
+		_update_heatmap()
 
 
 func _sync_heatmap_view() -> void:
@@ -406,7 +429,7 @@ func _sync_heatmap_view() -> void:
 
 
 func _update_heatmap() -> void:
-	if _heat_tiles.is_empty() or game == null or game.exchange == null:
+	if not _heatmap_card.visible or _heat_tiles.is_empty() or game == null or game.exchange == null:
 		return
 	if _treemap.visible:
 		var now := Time.get_ticks_msec()

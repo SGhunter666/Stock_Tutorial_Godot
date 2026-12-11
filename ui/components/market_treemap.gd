@@ -4,11 +4,13 @@ extends Control
 signal ticker_selected(ticker: String)
 signal sector_selected(sector: String)
 
-const UP_SHADES := [0.30, 0.50, 0.72]
+const LEADER_THRESHOLD := 3.0
 
 var _state: Dictionary = {}
 var _tree: Dictionary = {}
 var _pointer := Vector2(-1, -1)
+var _leaders: Dictionary = {}
+var _hot_sectors: Array = []
 
 
 func _init() -> void:
@@ -20,11 +22,31 @@ func _init() -> void:
 
 func set_market_state(state: Dictionary) -> void:
 	_state = state
+	_hot_sectors = SmaMarketThemes.active(int(state.get("dayIndex", 0)), String(state.get("seed", "")))["hot"] \
+		if bool(state.get("openingPreview", false)) else []
 	_relayout()
 
 
 func _relayout() -> void:
 	_tree = SmaTreemap.build_market_tree(_state, Rect2(Vector2.ZERO, size))
+	_leaders.clear()
+	for sector: Dictionary in _tree["sectors"]:
+		var rises := ""
+		var falls := ""
+		var up := 0.0
+		var down := 0.0
+		for stock: Dictionary in sector["stocks"]:
+			var change := float(stock["changePct"])
+			if change > up:
+				rises = stock["ticker"]
+				up = change
+			elif change < down:
+				falls = stock["ticker"]
+				down = change
+		if up >= LEADER_THRESHOLD:
+			_leaders[rises] = true
+		if down <= -LEADER_THRESHOLD:
+			_leaders[falls] = true
 	queue_redraw()
 
 
@@ -75,7 +97,9 @@ func _get_tooltip(at_position: Vector2) -> String:
 		var sector := _sector_at(at_position, true)
 		if sector.is_empty():
 			return ""
-		return I18n.t("market.heatmapTooltip", {"sector": SmaKit.sector_label(sector["id"])})
+		var sector_title := SmaKit.sector_label(sector["id"])
+		return I18n.t("market.treemapHotSector" if sector["id"] in _hot_sectors else "market.heatmapTooltip",
+			{"sector": sector_title})
 	return I18n.t("market.treemapStock", {
 		"name": stock["name"], "ticker": stock["ticker"],
 		"last": SmaFormat.money(float(stock["last"])),
@@ -96,36 +120,52 @@ func _make_custom_tooltip(for_text: String) -> Control:
 
 func _tile_color(change: float) -> Color:
 	var absolute := absf(change)
-	if absolute < 0.75:
-		return Color("#26374d")
-	var bucket := 2 if absolute >= 4.0 else (1 if absolute >= 2.25 else 0)
-	return Color("#111c2d").lerp(SmaUiTheme.crt_value_color(change), UP_SHADES[bucket])
+	var amount := 0.18 * smoothstep(0.0, 0.15, absolute)
+	amount += 0.68 * smoothstep(0.15, 5.0, absolute)
+	var neutral := SmaUiTheme.PANEL_ALT
+	var hue := SmaUiTheme.POSITIVE if change >= 0.0 else SmaUiTheme.NEGATIVE
+	return neutral.srgb_to_linear().lerp(hue.srgb_to_linear(), amount).linear_to_srgb()
+
+
+static func _tile_ink(fill: Color) -> Color:
+	var linear := fill.srgb_to_linear()
+	var luminance := linear.r * 0.2126 + linear.g * 0.7152 + linear.b * 0.0722
+	return Color.BLACK if luminance >= 0.179 else Color.WHITE
 
 
 func _draw() -> void:
 	var font := SmaUiTheme.pixel_font_10()
 	for sector: Dictionary in _tree.get("sectors", []):
 		var title: Rect2 = sector["titleRect"]
-		draw_rect(title, Color("#121c2b"))
+		draw_rect(title, SmaUiTheme.PANEL)
 		if title.size.x > 12.0 and title.size.y >= 10.0:
-			draw_string(font, title.position + Vector2(3, 10), SmaKit.sector_label(sector["id"]),
-				HORIZONTAL_ALIGNMENT_LEFT, title.size.x - 6, 10, Color("#f6ce87"))
+			var marked: bool = sector["id"] in _hot_sectors and title.size.x >= 24.0
+			var inset := 11.0 if marked else 3.0
+			if marked:
+				draw_rect(Rect2(title.position + Vector2(3, floorf((title.size.y - 5.0) * 0.5)),
+					Vector2(5, 5)), SmaUiTheme.GOLD)
+			draw_string(font, title.position + Vector2(inset, 10), SmaKit.sector_label(sector["id"]),
+				HORIZONTAL_ALIGNMENT_LEFT, title.size.x - inset - 3.0, 10, SmaUiTheme.TEXT)
 	for stock: Dictionary in _tree.get("stocks", []):
 		var tile: Rect2 = stock["rect"]
 		var change := float(stock["changePct"])
-		draw_rect(tile, _tile_color(change))
-		draw_rect(tile, Color("#0c1423"), false)
+		var fill := _tile_color(change)
+		var ink := _tile_ink(fill)
+		draw_rect(tile, fill)
+		draw_rect(tile, SmaUiTheme.PANEL, false)
 		var ticker: String = stock["ticker"]
+		if _leaders.has(ticker) and tile.size.x >= 8.0 and tile.size.y >= 8.0:
+			draw_rect(tile.grow(-1.0), ink, false, 2.0)
 		var label_width := font.get_string_size(ticker, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x
 		if tile.size.x < label_width + 8.0 or tile.size.y < 15.0:
 			continue
 		var two_lines := tile.size.x >= 56.0 and tile.size.y >= 33.0
 		var baseline := tile.get_center().y + (0.0 if two_lines else 3.0)
 		draw_string(font, Vector2(tile.position.x, baseline), ticker,
-			HORIZONTAL_ALIGNMENT_CENTER, tile.size.x, 10, Color.WHITE)
+			HORIZONTAL_ALIGNMENT_CENTER, tile.size.x, 10, ink)
 		if two_lines:
 			draw_string(font, Vector2(tile.position.x, baseline + 12.0), SmaFormat.pct(change, 1),
-				HORIZONTAL_ALIGNMENT_CENTER, tile.size.x, 10, Color.WHITE)
+				HORIZONTAL_ALIGNMENT_CENTER, tile.size.x, 10, ink)
 	var hovered := _stock_at(_pointer)
 	if not hovered.is_empty():
-		draw_rect(hovered["rect"], Color("#ffd876"), false, 2.0)
+		draw_rect(hovered["rect"], SmaUiTheme.GOLD, false, 2.0)

@@ -7,6 +7,10 @@ func run() -> void:
 	_test_ipo_desk()
 	_test_duels()
 	_test_micro_events()
+	_test_halt_reopening()
+	_test_live_earnings()
+	_test_unified_market_events()
+	_test_ipo_sector_market()
 	_test_audio_and_ui_purity()
 
 
@@ -307,11 +311,152 @@ func _test_micro_events() -> void:
 	eq((mnorm["qaSolved"] as Array).size(), 1, "normalize deduplicates and filters qaSolved")
 
 
+func _test_halt_reopening() -> void:
+	describe("Exchange-backed halt: frozen book, saved reopening and repriced portfolios")
+	var exchange := SmaExchange.new("halt-roundtrip")
+	var ticker := "LLLY"
+	var order := {"ticker": ticker, "type": "market", "side": "buy", "qty": 10}
+	check(exchange.submit_order(order)["ok"], "can open a position before the halt")
+	var reference := float(exchange.quote(ticker)["last"])
+	var mark := exchange.equity()
+	exchange.schedule_trading_halt(ticker, 1, 1.125)
+	check(exchange.is_trading_halted(ticker), "scheduled halt stops trading")
+	eq(exchange.submit_order(order).get("error"), "order.halted", "market order rejected during halt")
+	var restored := SmaExchange.from_dict(JSON.parse_string(JSON.stringify(exchange.to_dict())))
+	check(restored != null, "halt is accepted by version 1 exchange persistence")
+	if restored == null:
+		return
+	check(restored.is_trading_halted(ticker), "halt survives JSON load")
+	for day in [1, 2]:
+		restored.state["second"] = SmaExchange.SESSION_SECONDS - 1
+		restored.advance_second()
+		if day == 1:
+			check(restored.is_trading_halted(ticker), "halt includes the expiry session")
+			approx(float(restored.quote(ticker)["last"]), reference, 0.005, "halted price remains frozen")
+	var target := SmaFormat.round_to(reference * 1.125, 2)
+	var quote := restored.quote(ticker)
+	check(not restored.is_trading_halted(ticker), "ignored auction automatically reopens")
+	eq(restored.state["companies"][ticker]["haltedUntilDay"], null, "expiry clears the lock")
+	for field in ["last", "open", "fairValue"]:
+		approx(float(quote[field]), target, 0.005, "reopening quote " + field)
+	approx(float(restored.get_candles(ticker, "1D")[-1]["c"]), target, 0.005, "daily candle reflects reopening")
+	approx(restored.equity() - mark, 10.0 * (target - reference), 0.02, "held shares accrue the reopening gap")
+	var reopens := restored.news_today().filter(func(item: Dictionary): return item["template"] == "haltReopen")
+	eq(reopens.size(), 1, "expiry publishes exactly one reopening")
+	check(not restored.settle_expired_halts(), "expiry processing is idempotent")
+	var manual := SmaExchange.new("halt-intraday")
+	manual.schedule_trading_halt(ticker, 1, 1.05)
+	manual.state["second"] = 600
+	var auction := manual.reopen_trading(ticker, 1.05)
+	approx(float(manual.quote(ticker)["open"]), float(auction["offer"]), 0.005,
+		"first auction print supplies the open when a halt lasted from the opening bell")
+
+
+func _test_live_earnings() -> void:
+	describe("Actual earnings report supplies the question, clue and scored direction")
+	var exchange := SmaExchange.new("qa-real")
+	var day := SmaFundamentals.report_day_for("NVDO", 0)
+	exchange.state["dayIndex"] = day
+	var reports := SmaEarnings.maybe_emit(exchange.state, day)
+	var nvdo := reports.filter(func(item: Dictionary): return item["ticker"] == "NVDO")
+	check(not nvdo.is_empty(), "NVDO actual filing published on its report date")
+	if nvdo.is_empty():
+		return
+	var report: Dictionary = nvdo[0]
+	var career := SmaCareer.create_state()
+	SmaMicroEvents.spawn_qa(career, day - 2, "qa-real", "qa_nvdo")
+	SmaMicroEvents.advance_day(career, day, "qa-real", {}, nvdo, true)
+	var view := SmaMicroEvents.qa_view(career)
+	eq(view.get("ticker"), report["ticker"], "live filing replaces untouched practice case")
+	eq(view.get("epsSurprise"), report["surprisePct"], "EPS surprise equals exchange news")
+	var snapshot: Dictionary = view.get("report", {})
+	for field in SmaMicroEvents.REPORT_FIELDS + ["guidance", "reactionReason"]:
+		eq(snapshot.get(field), report[field], "live report preserves " + field)
+	var question := SmaMicroEvents._live_question(report)
+	check(SmaMicroEvents.ask_qa_question(career, question).get("sharp", false), "the actual driver yields the sharp clue")
+	var parsed: Dictionary = JSON.parse_string(JSON.stringify(career["microEvents"]))
+	check(SmaMicroEvents.is_valid(parsed), "version 1 validator accepts dynamic report")
+	career["microEvents"] = SmaMicroEvents.normalize_state(parsed)
+	var loaded := SmaMicroEvents.qa_view(career)
+	eq(loaded.get("askedQuestion"), question, "question persists at stage two")
+	check(loaded.get("gotSharpClue", false), "sharp clue persists after normalization")
+	var impact := float(report["impact"])
+	var call := "hedge" if is_zero_approx(impact) else ("rally" if impact > 0.0 else "drop")
+	check(SmaMicroEvents.answer_qa_call(career, SmaWallet.create_state(), call, day)["hit"],
+		"call is scored against the real filing impact")
+	parsed["activeQa"]["report"]["impact"] = "invalid"
+	check(not SmaMicroEvents.is_valid(parsed), "validator rejects malformed dynamic fields")
+
+
+func _test_unified_market_events() -> void:
+	describe("Modern 30-session calendar retains catalysts and removes legacy duplicates")
+	var exchange := SmaExchange.new("wp3-calendar")
+	var career := SmaCareer.create_state()
+	var academy := SmaAcademy.create_state()
+	var wallet := SmaWallet.create_state()
+	exchange.state["openingPreview"] = true
+	var found_ipo := false
+	var found_catalyst := false
+	for day in range(1, 31):
+		exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+		exchange.advance_second()
+		SmaMarketEvents.tick_active_catalysts(exchange.state, academy)
+		var event := SmaMarketEvents.active_event(exchange.state, academy)
+		check(event.get("kind") not in ["ipo", "earnings_call"], "no duplicate legacy desks on day %d" % day)
+		found_catalyst = found_catalyst or SmaMarketCatalysts.is_live_kind(String(event.get("kind", "")))
+		var ipo := SmaIpoDesk.advance_day(career, wallet, day, "wp3-calendar", 3.5, {}, {}, 0, exchange.state)
+		found_ipo = found_ipo or not (ipo["spawned"] as Dictionary).is_empty()
+	check(found_ipo and found_catalyst, "IPO desk and live market catalysts continue running")
+	exchange.state["openingPreview"] = false
+	exchange.state["dayIndex"] = 1
+	eq(SmaMarketEvents.active_event(exchange.state, academy).get("kind"), "ipo", "legacy calendar still resolves original template")
+
+
+func _test_ipo_sector_market() -> void:
+	describe("IPO debut and the next five sessions reflect actual sector marks")
+	var strong := _make_exchange_state()
+	var weak := _make_exchange_state()
+	strong["second"] = 1
+	weak["second"] = 1
+	for stock: Dictionary in strong["companies"].values():
+		if stock["company"]["sector"] == "technology":
+			stock["last"] = float(stock["prevClose"]) * 1.035
+	for stock: Dictionary in weak["companies"].values():
+		if stock["company"]["sector"] == "technology":
+			stock["last"] = float(stock["prevClose"]) * 0.965
+	var strong_market := SmaIpoDesk.sector_snapshot(strong, "technology")
+	approx(float(strong_market["dayPct"]), 3.5, 0.001, "daily equal-weight peer return")
+	var rolled := {"second": 0, "companies": {"NVDO": {
+		"company": {"sector": "technology"}, "last": 126.0, "prevClose": 120.0,
+		"series": {"daily": [{"c": 100.0}, {"c": 120.0}]},
+	}}}
+	approx(float(SmaIpoDesk.sector_snapshot(rolled, "technology", false)["dayPct"]),
+		26.0, 0.001, "rollover includes the finished session and opening gap")
+	check(strong_market["medianPe"] != null and strong_market["fiveDayPct"] != null, "roadshow has peer P/E and five-session return")
+	var paths: Array[Array] = []
+	for market in [strong, weak]:
+		var career := SmaCareer.create_state()
+		var wallet := SmaWallet.create_state()
+		wallet["cash"] = 6000.0
+		var offer := SmaIpoDesk.spawn_offering(career, 2, "sector-ipo", 3.5, {}, "CLDA")
+		SmaIpoDesk.subscribe(career, wallet, "retail", 2, 1, {})
+		var debut := int(offer["debutDay"])
+		var listing := SmaIpoDesk.advance_day(career, wallet, debut, "sector-ipo", 3.5, {}, {}, 0, market)
+		var debut_price := float(listing["listed"]["debutPrice"])
+		var relative_prices := [debut_price]
+		for day in range(debut + 1, debut + SmaIpoDesk.MAX_HOLD_DAYS):
+			SmaIpoDesk.advance_day(career, wallet, day, "sector-ipo", 3.5, {}, {}, 0, market)
+			relative_prices.append(float(career["ipo"]["active"]["currentPrice"]) / debut_price)
+		paths.append(relative_prices)
+	for index in paths[0].size():
+		check(paths[0][index] > paths[1][index], "strong sector boosts IPO price on session %d" % index)
+
+
 func _test_audio_and_ui_purity() -> void:
 	describe("Audio SFX catalog & core UI-free invariants for Packs 1+2+3")
 	for skey in ["ipo_bell", "duel_gong", "auction_chime"]:
 		check(AudioScript.SFX_KEYS.has(skey), "SFX_KEYS contains %s" % skey)
-	eq(AudioScript.SFX_KEYS.size(), 35, "SFX_KEYS has 35 entries")
+	eq(AudioScript.SFX_KEYS.size(), 36, "SFX_KEYS has 36 entries")
 
 	var forbidden := ["Control", "PanelContainer", "TextureRect", "SmaKit", "SmaUiTheme", "I18n.t("]
 	for path in ["res://core/ipo_desk.gd", "res://core/duels.gd", "res://core/micro_events.gd"]:

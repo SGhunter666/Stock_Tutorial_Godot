@@ -239,6 +239,10 @@ static func _apply_shock(state: Dictionary, ticker: String, impact: float,
 	var cs: Dictionary = state["companies"].get(ticker, {})
 	if cs.is_empty():
 		return
+	if SmaExchange.is_company_halted(cs, int(state["dayIndex"])):
+		if news.get("kind") == "earnings":
+			cs["lastEarnings"] = news
+		return
 	var base := float(cs["company"].get("price", cs["fairValue"]))
 	var prev_close := maxf(0.01, float(cs.get("prevClose", cs.get("last", base))))
 	var target_last := maxf(0.01, SmaFormat.round_to(prev_close * (1.0 + impact), 2))
@@ -352,6 +356,7 @@ static func maybe_emit(state: Dictionary, day: int) -> Array:
 				"eps": eps,
 				"expectedEps": expected,
 				"surprisePct": float(reaction["surprisePct"]),
+				"impact": impact,
 				"guidance": String(reaction["guidance"]),
 				"reactionReason": String(reaction["reactionReason"]),
 				"preRunupPct": float(reaction["preRunupPct"]),
@@ -400,6 +405,7 @@ static func historical_event(ticker: String, quarter: int,
 		"eps": float(actual["income"].get("eps", 0.0)),
 		"expectedEps": expected,
 		"surprisePct": float(reaction["surprisePct"]),
+		"impact": impact,
 		"guidance": String(reaction["guidance"]),
 		"reactionReason": String(reaction["reactionReason"]),
 		"preRunupPct": float(reaction["preRunupPct"]),

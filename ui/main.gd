@@ -30,8 +30,6 @@ const NAV_ITEMS := [
 	["statements", "statements.title"],
 	["glossary", "nav.glossary"],
 	["sandbox", "nav.sandbox"],
-	["roadmap", "roadmap.title"],
-	["boundaries", "boundaries.title"],
 	["settings", "nav.settings"],
 	["story", "nav.story"],
 ]
@@ -51,6 +49,11 @@ const NAV_TOGGLE_ID := 1000
 const COMPACT_WIDTH := 1360.0
 const MOBILE_WIDTH := 960.0
 const COMPACT_HEIGHT := 740.0
+const PIXEL_OFFICE_COMPACT_SCREENS := ["trade", "market", "portfolio", "earnings",
+	"fund", "options", "futures", "quant", "screener", "statements"]
+const PIXEL_OFFICE_MODES := ["auto", "expanded", "hidden"]
+const TOAST_QUEUE_LIMIT := 5
+const TOAST_HISTORY_LIMIT := 20
 
 var _screens: Dictionary = {}
 var _nav_buttons: Dictionary = {}
@@ -63,7 +66,7 @@ var _career_preset := "standard"
 var _daily_invite_shown := false
 var _screen_host: Control
 var _office_banner: SmaPixelOfficeBanner
-var _office_toggle: Button
+var _office_toggle: MenuButton
 var _topbar: Control
 var _sidebar: Control
 var _nav_menu: MenuButton
@@ -83,7 +86,12 @@ var _ff_card: PanelContainer
 var _toast_panel: PanelContainer
 var _headline_banner: SmaHeadlineBanner
 var _toast_label: Label
-var _toast_tween: Tween
+var _toast_queue: Array[String] = []
+var _recent_toasts: Array[String] = []
+var _toast_overflow := 0
+var _active_toast := ""
+var _toast_elapsed := 0.0
+var _toast_history: AcceptDialog
 var _pixel_fx: SmaPixelFx
 var _last_xp := -1
 var _help_dialog: AcceptDialog
@@ -96,6 +104,12 @@ var _clock_dot: Label
 var _clock_label: Label
 var _story_badge: Label
 var _pause_button: Button
+var _minute_button: Button
+var _day_button: Button
+var _jump_button: Button
+var _topbar_divider: Control
+var _brand_label: Label
+var _wallet_caption: Label
 var _speed_buttons: Dictionary = {}
 var _step_buttons: Array[Button] = []
 var _start_continue: Button
@@ -287,7 +301,6 @@ func _ready() -> void:
 	Game.day_closed.connect(func(_day):
 		if Game.is_jumping_to_event():
 			return
-		_play_sound("day_close")
 		_refresh_nav())
 	Game.achievement_unlocked.connect(func(ids: Array):
 		_play_sound("achievement")
@@ -298,7 +311,9 @@ func _ready() -> void:
 		_play_sound("promotion")
 		if _pixel_fx != null:
 			var rdef: Dictionary = SmaCareer.rank_def(rank)
-			_pixel_fx.spawn_honor("Rank %d · %s" % [rank, I18n.t(String(rdef.get("titleKey", "career.rank.retail.title")))]))
+			_pixel_fx.spawn_honor(I18n.t("career.rankWithTitle", {
+				"rank": rank, "title": I18n.t(String(rdef["titleKey"])),
+			})))
 	Game.challenge_finished.connect(func(status, _id):
 		_play_sound("achievement" if status == "completed" else "reject"))
 	Game.price_alert_triggered.connect(func(_count): _play_sound("alert"))
@@ -338,9 +353,15 @@ func _build_ui() -> void:
 	_office_toggle = null
 	_toast_panel = null
 	_toast_label = null
-	_toast_tween = null
+	_toast_history = null
 	_pixel_fx = null
 	_help_dialog = null
+	_minute_button = null
+	_day_button = null
+	_jump_button = null
+	_topbar_divider = null
+	_brand_label = null
+	_wallet_caption = null
 	_nav_buttons.clear()
 	_nav_menu_entries.clear()
 	_nav_submenus.clear()
@@ -380,9 +401,9 @@ func _build_ui() -> void:
 
 	if SmaUiTheme.is_pixel():
 		_office_banner = SmaPixelOfficeBanner.new()
-		_office_banner.custom_minimum_size = Vector2(280, 114)
 		_office_banner.setup(Game)
 		_office_banner.hotspot_clicked.connect(_on_office_hotspot)
+		_office_banner.expand_requested.connect(_set_office_mode.bind("expanded"))
 		right_col.add_child(_office_banner)
 
 	var content_margin := MarginContainer.new()
@@ -433,13 +454,13 @@ func _build_topbar() -> Control:
 
 	var margin := MarginContainer.new()
 	for side in ["left", "right"]:
-		margin.add_theme_constant_override("margin_%s" % side, 10)
+		margin.add_theme_constant_override("margin_%s" % side, 8)
 	for side in ["top", "bottom"]:
-		margin.add_theme_constant_override("margin_%s" % side, 7)
+		margin.add_theme_constant_override("margin_%s" % side, 5)
 	bar.add_child(margin)
-	var toolbar := SmaKit.flow(6)
+	var toolbar := SmaKit.flow(4)
 	margin.add_child(toolbar)
-	var row := SmaKit.flow(5)
+	var row := SmaKit.flow(4)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	toolbar.add_child(row)
 	_topbar_groups.append(row)
@@ -461,39 +482,39 @@ func _build_topbar() -> Control:
 	row.add_child(_nav_menu)
 
 	if SmaUiTheme.is_pixel():
-		var logo := SmaKit.icon_rect("logo", Vector2(26, 26))
+		var logo := SmaKit.icon_rect("logo", Vector2(22, 22))
 		logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(logo)
 		_topbar_mobile_hidden.append(logo)
 
 	var brand := VBoxContainer.new()
-	brand.add_theme_constant_override("separation", 1)
-	var brand_label := SmaKit.label(
+	brand.add_theme_constant_override("separation", 0)
+	_brand_label = SmaKit.label(
 		I18n.t("app.title"),
-		18, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT)
-	brand.add_child(brand_label)
+		16, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT)
+	brand.add_child(_brand_label)
 	var version := String(ProjectSettings.get_setting("application/config/version", ""))
 	brand.add_child(SmaKit.caption(version))
 	row.add_child(brand)
 	_topbar_mobile_hidden.append(brand)
-	var divider := _vertical_divider()
-	row.add_child(divider)
-	_topbar_mobile_hidden.append(divider)
+	_topbar_divider = _vertical_divider()
+	row.add_child(_topbar_divider)
+	_topbar_mobile_hidden.append(_topbar_divider)
 
 	var clock_pill := PanelContainer.new()
-	clock_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(8, 4))
-	var clock_row := SmaKit.hbox(6)
+	clock_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(6, 3))
+	var clock_row := SmaKit.hbox(4)
 	clock_pill.add_child(clock_row)
 	if SmaUiTheme.is_pixel():
-		var cal_icon := SmaKit.icon_rect("calendar", Vector2(18, 18))
+		var cal_icon := SmaKit.icon_rect("calendar", Vector2(16, 16))
 		cal_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		clock_row.add_child(cal_icon)
 	var clock_box := VBoxContainer.new()
 	clock_box.add_theme_constant_override("separation", 0)
-	_day_label = SmaKit.label("—", 11, SmaUiTheme.MUTED)
-	var time_row := SmaKit.hbox(4)
-	_clock_dot = SmaKit.label("●", 11, SmaUiTheme.POSITIVE)
-	_clock_label = SmaKit.label("09:30:00", 14, SmaUiTheme.ACCENT if SmaUiTheme.is_pixel() else SmaUiTheme.TEXT)
+	_day_label = SmaKit.label("—", 10, SmaUiTheme.MUTED)
+	var time_row := SmaKit.hbox(3)
+	_clock_dot = SmaKit.label("●", 10, SmaUiTheme.POSITIVE)
+	_clock_label = SmaKit.label("09:30:00", 13, SmaUiTheme.ACCENT if SmaUiTheme.is_pixel() else SmaUiTheme.TEXT)
 	time_row.add_child(_clock_dot)
 	time_row.add_child(_clock_label)
 	clock_box.add_child(_day_label)
@@ -502,14 +523,14 @@ func _build_topbar() -> Control:
 	row.add_child(clock_pill)
 
 	for spec in [
-		["cash", "header.cash", "cash", Vector2(22, 16)],
-		["equity", "header.equity", "equity", Vector2(18, 18)],
-		["wallet", "wallet.title", "fund", Vector2(18, 18)],
-		["pnl", "header.day_pnl", "pnl", Vector2(16, 16)],
+		["cash", "header.cash", "cash", Vector2(18, 14)],
+		["equity", "header.equity", "equity", Vector2(16, 16)],
+		["wallet", "wallet.title", "fund", Vector2(16, 16)],
+		["pnl", "header.day_pnl", "pnl", Vector2(14, 14)],
 	]:
 		var metric_pill := PanelContainer.new()
-		metric_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(6, 4))
-		var m_row := SmaKit.hbox(4)
+		metric_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(5, 3))
+		var m_row := SmaKit.hbox(3)
 		metric_pill.add_child(m_row)
 		if SmaUiTheme.is_pixel():
 			var m_icon := SmaKit.icon_rect(String(spec[2]), spec[3])
@@ -517,9 +538,12 @@ func _build_topbar() -> Control:
 			m_row.add_child(m_icon)
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 0)
-		box.add_child(SmaKit.caption(I18n.t(String(spec[1]))))
+		var cap := SmaKit.caption(I18n.t(String(spec[1])))
+		if String(spec[0]) == "wallet":
+			_wallet_caption = cap
+		box.add_child(cap)
 		var val_col := SmaUiTheme.POSITIVE if (SmaUiTheme.is_pixel() and String(spec[0]) == "cash") else SmaUiTheme.TEXT
-		var value := SmaKit.label("—", 14, val_col)
+		var value := SmaKit.label("—", 13, val_col)
 		box.add_child(value)
 		_top_metrics[String(spec[0])] = value
 		_top_metric_pills[String(spec[0])] = metric_pill
@@ -529,7 +553,7 @@ func _build_topbar() -> Control:
 	_equity_label = _top_metrics["equity"]
 	_pnl_label = _top_metrics["pnl"]
 
-	var actions := SmaKit.flow(4)
+	var actions := SmaKit.flow(3)
 	toolbar.add_child(actions)
 	_topbar_groups.append(actions)
 	_speed_box = HBoxContainer.new()
@@ -537,58 +561,77 @@ func _build_topbar() -> Control:
 	var group := ButtonGroup.new()
 	for value in Game.SPEEDS:
 		var button := SmaKit.toggle("%d×" % value, group)
-		button.custom_minimum_size.x = 38
+		button.custom_minimum_size.x = 36
+		SmaKit.set_small_font(button, 11)
 		button.pressed.connect(_on_speed.bind(int(value)))
 		_speed_buttons[int(value)] = button
 		_speed_box.add_child(button)
 	actions.add_child(_speed_box)
 
 	_speed_picker = OptionButton.new()
+	SmaKit.set_small_font(_speed_picker, 11)
 	for value in Game.SPEEDS:
 		_speed_picker.add_item("%d×" % value)
 	_speed_picker.item_selected.connect(func(index): _on_speed(int(Game.SPEEDS[index])))
 	actions.add_child(_speed_picker)
 
-	_pause_button = SmaKit.arcade_button(I18n.t("header.pause"), "amber", _toggle_pause)
-	_pause_button.custom_minimum_size.x = 64
+	_pause_button = SmaKit.arcade_button(I18n.t("header.pause"), "amber", _toggle_pause, 11)
+	SmaUiTheme.apply_arcade_button(_pause_button, "amber", 6)
+	_pause_button.custom_minimum_size.x = 54
 	actions.add_child(_pause_button)
 
-	var minute_button := SmaKit.button(I18n.t("header.step_minute"), _step_minute)
-	minute_button.tooltip_text = I18n.t("header.step_minute")
-	_step_buttons.append(minute_button)
-	actions.add_child(minute_button)
+	_minute_button = SmaKit.button(I18n.t("header.step_minute"), _step_minute)
+	_minute_button.tooltip_text = I18n.t("header.step_minute")
+	SmaKit.set_small_font(_minute_button, 11)
+	_step_buttons.append(_minute_button)
+	actions.add_child(_minute_button)
 
-	var day_button := SmaKit.button(I18n.t("header.step_day"), _step_day)
-	day_button.tooltip_text = I18n.t("header.step_day")
-	_step_buttons.append(day_button)
-	actions.add_child(day_button)
-	var jump_button := SmaKit.button(I18n.t("jump.button"), func(): Game.jump_to_next_event())
-	jump_button.name = "JumpToEvent"
-	_step_buttons.append(jump_button)
-	actions.add_child(jump_button)
+	_day_button = SmaKit.button(I18n.t("header.step_day"), _step_day)
+	_day_button.tooltip_text = I18n.t("header.step_day")
+	SmaKit.set_small_font(_day_button, 11)
+	_step_buttons.append(_day_button)
+	actions.add_child(_day_button)
+	_jump_button = SmaKit.button(I18n.t("jump.button"), func(): Game.jump_to_next_event())
+	_jump_button.name = "JumpToEvent"
+	_jump_button.tooltip_text = I18n.t("jump.button")
+	SmaKit.set_small_font(_jump_button, 11)
+	_step_buttons.append(_jump_button)
+	actions.add_child(_jump_button)
 
 	if SmaUiTheme.is_pixel():
-		_office_toggle = SmaKit.toggle(I18n.t("pixelOffice.toggle"))
+		_office_toggle = MenuButton.new()
+		_office_toggle.name = "PixelOfficeMode"
+		_office_toggle.flat = false
 		_office_toggle.icon = SmaPixelArt.icon("office")
-		_office_toggle.button_pressed = bool(Game.settings.get("showPixelOffice", true))
-		_office_toggle.toggled.connect(func(on: bool):
-			Game.set_show_pixel_office(on)
-			_sync_compact_layout())
+		SmaKit.set_small_font(_office_toggle, 11)
+		var modes := _office_toggle.get_popup()
+		for id in PIXEL_OFFICE_MODES.size():
+			modes.add_radio_check_item(I18n.t("pixelOffice.mode." + PIXEL_OFFICE_MODES[id]), id)
+		modes.id_pressed.connect(func(id: int): _set_office_mode(PIXEL_OFFICE_MODES[id]))
 		actions.add_child(_office_toggle)
 
 	var save_button := SmaKit.button(I18n.t("header.save"), func(): Game.save_game(true))
+	SmaKit.set_small_font(save_button, 11)
 	actions.add_child(save_button)
+
+	var notifications := SmaKit.button(I18n.t("toast.historyButton"), _open_toast_history)
+	notifications.name = "ToastHistoryButton"
+	SmaKit.set_small_font(notifications, 11)
+	actions.add_child(notifications)
 
 	_palette_btn = SmaKit.button("⌘K" if OS.get_name() == "macOS" else "Ctrl+K", open_command_palette)
 	_palette_btn.tooltip_text = I18n.t("palette.title")
+	SmaKit.set_small_font(_palette_btn, 11)
 	actions.add_child(_palette_btn)
 	_topbar_mobile_hidden.append(_palette_btn)
 
 	_font_quick_btn = SmaKit.button("A+", _cycle_font_scale)
 	_font_quick_btn.tooltip_text = I18n.t("settings.fontScaleTitle")
+	SmaKit.set_small_font(_font_quick_btn, 11)
 	actions.add_child(_font_quick_btn)
 
 	var language := SmaKit.button("中/EN", _toggle_language)
+	SmaKit.set_small_font(language, 11)
 	actions.add_child(language)
 	return bar
 
@@ -607,6 +650,11 @@ func _layout_viewport() -> Vector2i:
 	if DisplayServer.get_name() == "headless" and viewport == Vector2i(64, 64):
 		return window.content_scale_size
 	return viewport
+
+
+func _set_office_mode(mode: String) -> void:
+	Game.set_pixel_office_mode(mode)
+	_sync_compact_layout()
 
 
 func _sync_compact_layout() -> void:
@@ -637,7 +685,9 @@ func _sync_compact_layout() -> void:
 			window.content_scale_factor = 1.0
 		if window.content_scale_size != display:
 			window.content_scale_size = display
-	var compact := mobile or size.x < COMPACT_WIDTH
+	var compact := mobile or size.x < COMPACT_WIDTH or (display.x > 1 and display.x < COMPACT_WIDTH)
+	var width_now := float(display.x) if display.x > 1 else size.x
+	var tight_desktop := not mobile and width_now < 1560.0
 	var use_speed_menu := compact or size.x < 1680.0 or SmaUiTheme.font_scale >= 1.15
 	var in_scenario: bool = Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active
 	_topbar.visible = not in_scenario
@@ -653,18 +703,40 @@ func _sync_compact_layout() -> void:
 		_ff_card.custom_minimum_size.x = minf(480.0, maxf(0.0, size.x - 28.0))
 	for control in _topbar_mobile_hidden:
 		control.visible = not mobile
+	if _topbar_divider != null:
+		_topbar_divider.visible = not mobile and not tight_desktop
+	if _brand_label != null:
+		_brand_label.text = I18n.t("app.titleShort" if tight_desktop else "app.title")
+	if _wallet_caption != null:
+		_wallet_caption.text = I18n.t("wallet.titleShort" if tight_desktop else "wallet.title")
+	var use_short_steps := mobile or tight_desktop
+	if _minute_button != null:
+		_minute_button.text = I18n.t("header.step_minuteShort" if use_short_steps else "header.step_minute")
+	if _day_button != null:
+		_day_button.text = I18n.t("header.step_dayShort" if use_short_steps else "header.step_day")
+	if _jump_button != null:
+		_jump_button.text = I18n.t("jump.buttonShort" if use_short_steps else "jump.button")
+	var office_mode := Game.pixel_office_mode()
 	if _office_toggle != null:
-		_office_toggle.visible = not mobile
+		_office_toggle.text = "" if (mobile or tight_desktop) else I18n.t("pixelOffice.toggle")
+		_office_toggle.tooltip_text = "%s · %s" % [I18n.t("pixelOffice.toggle"),
+			I18n.t("pixelOffice.mode." + office_mode)]
+		var modes := _office_toggle.get_popup()
+		for index in PIXEL_OFFICE_MODES.size():
+			modes.set_item_checked(index, PIXEL_OFFICE_MODES[index] == office_mode)
 	SmaKit.set_touch_targets(_topbar, mobile)
 	if _font_quick_btn != null:
 		_font_quick_btn.visible = not compact and size.x >= 1600.0
 	if _office_banner != null:
-		var want_office := bool(Game.settings.get("showPixelOffice", true))
-		var tall_enough := size.y >= COMPACT_HEIGHT or size.y <= 10.0
-		_office_banner.visible = Game.started and want_office and tall_enough and not in_scenario and not mobile
+		_office_banner.compact_mode = office_mode == "auto" and (mobile \
+			or _current_screen in PIXEL_OFFICE_COMPACT_SCREENS \
+			or (display.y > 1 and display.y < COMPACT_HEIGHT))
+		_office_banner.visible = Game.started and office_mode != "hidden" and not in_scenario
 	for screen in _screens.values():
 		if screen != null and screen.has_method("set_mobile_layout"):
 			screen.set_mobile_layout(mobile)
+	if not _active_toast.is_empty():
+		_layout_active_toast()
 
 	if _dialogue != null:
 		_dialogue.set_mobile_layout(mobile, display.x)
@@ -799,16 +871,17 @@ func _build_screens() -> void:
 
 func _build_toast() -> void:
 	_toast_panel = PanelContainer.new()
+	_toast_panel.name = "ToastPanel"
 	_toast_panel.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT_DARK, 10, false))
-	_toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_toast_panel.position = Vector2(size.x * 0.5, size.y - 70)
 	_toast_panel.visible = false
 	_toast_panel.z_index = 60
 	_toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_label = SmaKit.label("", 12)
+	_toast_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_toast_panel.add_child(_toast_label)
 	add_child(_toast_panel)
+	set_process(not _active_toast.is_empty())
 
 
 # ---------------------------------------------------------------------------
@@ -1057,6 +1130,7 @@ func _on_academy_changed() -> void:
 
 
 func _on_game_started() -> void:
+	_clear_toasts()
 	if _headline_banner != null:
 		_headline_banner.dismiss()
 	_last_xp = _current_xp()
@@ -1072,6 +1146,7 @@ func _on_game_started() -> void:
 
 
 func _on_game_loaded() -> void:
+	_clear_toasts()
 	_last_xp = _current_xp()
 	if _start_overlay != null:
 		_start_overlay.visible = false
@@ -1260,6 +1335,8 @@ func _on_fast_forward_progress(value: float) -> void:
 func _on_fast_forward_finished() -> void:
 	if _ff_overlay != null:
 		_ff_overlay.visible = false
+	if not _active_toast.is_empty():
+		_layout_active_toast()
 	_update_topbar()
 
 
@@ -1383,6 +1460,7 @@ func _on_theme_changed() -> void:
 func return_to_title() -> void:
 	if not Game.return_to_title():
 		return
+	_clear_toasts()
 	_build_ui()
 	_show_start_overlay()
 
@@ -1498,15 +1576,7 @@ func _show_start_overlay() -> void:
 		var active_path := Game.save_path if Game.save_path != "" else ""
 		var summary := SmaSaveService.slot_summary(Game.active_slot, active_path)
 		if bool(summary.get("exists", false)):
-			var pname := String(summary.get("playerName", ""))
-			if pname == "":
-				pname = I18n.t("player.defaultName")
-			slot_info.text = I18n.t("start.slotSummary", {
-				"slot": Game.active_slot, "name": pname,
-				"day": int(summary["day"]) + 1,
-				"equity": SmaFormat.money(float(summary["equity"])),
-				"rank": int(summary["rank"]),
-			})
+			slot_info.text = I18n.save_slot_summary(summary)
 		else:
 			slot_info.text = I18n.t("start.slotEmpty", {"slot": Game.active_slot})
 		var has_active := Game.has_save()
@@ -1780,27 +1850,118 @@ func show_headline(payload: Dictionary) -> void:
 		_play_sound(cue)
 
 
+func _clear_toasts() -> void:
+	_toast_queue.clear()
+	_recent_toasts.clear()
+	_active_toast = ""
+	_toast_overflow = 0
+	_toast_elapsed = 0.0
+	set_process(false)
+	if _toast_panel != null:
+		_toast_panel.hide()
+	if is_instance_valid(_toast_history):
+		_toast_history.hide()
+		_toast_history.queue_free()
+		_toast_history = null
+
+
 func show_toast(message: String) -> void:
-	if _toast_panel == null or message == "" or Game.is_jumping_to_event():
+	if _toast_panel == null or message.strip_edges().is_empty() or Game.is_jumping_to_event():
+		return
+	if message == _active_toast or _toast_queue.has(message):
+		return
+	if _toast_overflow > 0 and _recent_toasts.has(message):
+		return
+	_recent_toasts.append(message)
+	if _recent_toasts.size() > TOAST_HISTORY_LIMIT:
+		_recent_toasts.pop_front()
+	if _toast_queue.size() < TOAST_QUEUE_LIMIT and _toast_overflow == 0:
+		_toast_queue.append(message)
+	else:
+		_toast_overflow += 1
+	if _active_toast.is_empty():
+		_show_next_toast()
+
+
+func _show_next_toast() -> void:
+	_active_toast = ""
+	if not _toast_queue.is_empty():
+		_active_toast = _toast_queue.pop_front()
+	elif _toast_overflow > 0:
+		_active_toast = I18n.t("toast.moreUpdates", {"count": _toast_overflow})
+		_toast_overflow = 0
+	_toast_elapsed = 0.0
+	_toast_panel.modulate = Color.WHITE
+	set_process(not _active_toast.is_empty())
+	_layout_active_toast()
+
+
+func _process(delta: float) -> void:
+	if _active_toast.is_empty() or Game.is_fast_forwarding():
+		return
+	_toast_elapsed += delta
+	var hold := 1.8 if not _toast_queue.is_empty() or _toast_overflow > 0 else 2.6
+	var fade := 0.0 if bool(Game.settings.get("reducedMotion", false)) else 0.35
+	if _toast_elapsed >= hold + fade:
+		_show_next_toast()
+	elif fade > 0.0:
+		_toast_panel.modulate.a = 1.0 - clampf((_toast_elapsed - hold) / fade, 0.0, 1.0)
+
+
+func _layout_active_toast() -> void:
+	if _toast_panel == null:
+		return
+	_toast_panel.visible = not _active_toast.is_empty() and not Game.is_fast_forwarding()
+	if not _toast_panel.visible:
 		return
 	var paragraph := TextParagraph.new()
-	paragraph.width = maxf(1.0, size.x - 40.0)
+	paragraph.width = clampf(size.x - 48.0, 1.0, 580.0)
 	paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
-	paragraph.add_string(message, _toast_label.get_theme_font("font"), _toast_label.get_theme_font_size("font_size"))
+	paragraph.add_string(_active_toast, _toast_label.get_theme_font("font"), _toast_label.get_theme_font_size("font_size"))
 	var lines := PackedStringArray()
 	for index in paragraph.get_line_count():
 		var span := paragraph.get_line_range(index)
-		lines.append(message.substr(span.x, span.y - span.x).strip_edges())
+		lines.append(_active_toast.substr(span.x, span.y - span.x).strip_edges())
 	_toast_label.text = "\n".join(lines)
-	_toast_panel.visible = true
-	_toast_panel.modulate = Color.WHITE
 	_toast_panel.reset_size()
 	_toast_panel.position = Vector2(size.x * 0.5 - _toast_panel.size.x * 0.5,
 		size.y - maxf(76.0, _toast_panel.size.y + 18.0))
-	if _toast_tween != null and _toast_tween.is_valid():
-		_toast_tween.kill()
-	_toast_tween = create_tween()
-	_toast_tween.tween_interval(2.6)
-	if not bool(Game.settings.get("reducedMotion", false)):
-		_toast_tween.tween_property(_toast_panel, "modulate:a", 0.0, 0.35)
-	_toast_tween.tween_callback(func(): _toast_panel.visible = false)
+
+
+func _open_toast_history() -> void:
+	if is_instance_valid(_toast_history):
+		return
+	var dialog := AcceptDialog.new()
+	dialog.name = "ToastHistory"
+	dialog.title = I18n.t("toast.historyTitle")
+	dialog.ok_button_text = I18n.t("common.close")
+	var dialog_theme := theme.duplicate() as Theme
+	dialog_theme.set_stylebox("panel", "AcceptDialog",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.BORDER, 12, false))
+	dialog.theme = dialog_theme
+	var display := _layout_viewport()
+	var close_button := dialog.get_ok_button()
+	SmaKit.set_small_font(close_button, 12)
+	SmaUiTheme.apply_arcade_button(close_button)
+	if display.x < MOBILE_WIDTH:
+		close_button.custom_minimum_size.y = 36.0
+	var width := clampi(display.x - 40, 1, 480)
+	if _recent_toasts.is_empty():
+		dialog.dialog_text = I18n.t("toast.historyEmpty")
+		dialog.get_label().autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	else:
+		var history_height := minf(_recent_toasts.size() * 28.0, minf(240.0, display.y * 0.45))
+		var scroll := SmaKit.scroll(history_height)
+		var rows := SmaKit.vbox(8)
+		rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		for index in range(_recent_toasts.size() - 1, -1, -1):
+			var entry := SmaKit.label(_recent_toasts[index], 12)
+			entry.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			rows.add_child(entry)
+		scroll.add_child(rows)
+		dialog.add_child(scroll)
+	dialog.confirmed.connect(dialog.queue_free)
+	dialog.close_requested.connect(dialog.queue_free)
+	add_child(dialog)
+	_toast_history = dialog
+	dialog.popup_centered(Vector2i(width, 0))

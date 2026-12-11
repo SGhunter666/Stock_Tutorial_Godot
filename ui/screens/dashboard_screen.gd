@@ -4,12 +4,16 @@ extends SmaScreen
 
 var _body: VBoxContainer
 var _scroll: ScrollContainer
+var _greeting: Label
+var _greeting_key := ""
 var _portfolio_labels: Array[Label] = []
 var _index_labels: Array[Label] = []
 var _mover_rows: Array[HBoxContainer] = []
 var _mandate_card: Control = null
 var _mandate_ui_state: Dictionary = {}
 var _mobile_layout := false
+var _inbox_day := -1
+var _inbox_selection := ""
 
 
 func set_mobile_layout(enabled: bool) -> void:
@@ -28,7 +32,7 @@ func _build() -> void:
 	add_child(root)
 	_scroll = SmaKit.scroll()
 	root.add_child(_scroll)
-	_body = SmaKit.vbox(12)
+	_body = SmaKit.vbox(10)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_body)
 
@@ -41,6 +45,8 @@ func refresh(reason: String = "") -> void:
 	_index_labels.clear()
 	_mover_rows.clear()
 	_mandate_card = null
+	_greeting = null
+	_greeting_key = ""
 	if game == null or not game.started:
 		return
 	var opening_desk: bool = game.has_opening_desk()
@@ -63,46 +69,21 @@ func refresh(reason: String = "") -> void:
 		_body.add_child(_render_opening_desk())
 	else:
 		_body.add_child(_render_objective())
-	if not game.last_close_recap.is_empty():
-		_body.add_child(_render_close_recap())
-	if show_mandate and mandate_active and day > game.FIRST_MANDATE_DAY:
-		_mandate_card = _render_mandate_invite()
-		_body.add_child(_mandate_card)
-	if not opening_desk or day >= game.FIRST_MANDATE_DAY:
-		var mkt_evt_card := SmaKit.build_market_event_card(game, func(): refresh("market_event"), _mobile_layout)
-		if mkt_evt_card != null:
-			mkt_evt_card.name = "DashboardMarketEvent"
-			_body.add_child(mkt_evt_card)
-	var br_evt_card := SmaKit.build_fund_event_card(game, func(): refresh("fund"), _mobile_layout)
-	if br_evt_card != null:
-		br_evt_card.name = "DashboardBoardroomEvent"
-		_body.add_child(br_evt_card)
-	var hs_evt_card := SmaKit.build_hedge_special_card(game, func(): refresh("fund"), _mobile_layout)
-	if hs_evt_card != null:
-		hs_evt_card.name = "DashboardHedgeSpecial"
-		_body.add_child(hs_evt_card)
-	var vis_card := SmaKit.build_visitor_card(game, func(): refresh("office"), _mobile_layout)
-	if vis_card != null:
-		vis_card.name = "DashboardVisitorCard"
-		_body.add_child(vis_card)
-	var halt_card := SmaKit.build_halt_auction_card(game, func(): refresh("micro"), _mobile_layout)
-	if halt_card != null:
-		halt_card.name = "DashboardHaltCard"
-		_body.add_child(halt_card)
-	var duel_strip := _render_duel_strip()
-	if duel_strip != null:
-		_body.add_child(duel_strip)
-	var ipo_strip := _render_ipo_strip()
-	if ipo_strip != null:
-		_body.add_child(ipo_strip)
+	_body.add_child(_render_action_inbox(day, not opening_desk or day >= game.FIRST_MANDATE_DAY))
 	var standings: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var rivals := _render_rivals()
 	rivals.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	standings.add_child(rivals)
 	var portfolio := _render_portfolio()
 	portfolio.custom_minimum_size.x = 0 if _mobile_layout else 300
+	portfolio.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_FILL
 	standings.add_child(portfolio)
 	_body.add_child(standings)
+	if not game.last_close_recap.is_empty():
+		_body.add_child(_render_close_recap())
+	if show_mandate and mandate_active and day > game.FIRST_MANDATE_DAY:
+		_mandate_card = _render_mandate_invite()
+		_body.add_child(_mandate_card)
 	if show_mandate and not mandate_active and day > game.FIRST_MANDATE_DAY:
 		_mandate_card = _render_mandate_invite()
 		_body.add_child(_mandate_card)
@@ -112,14 +93,25 @@ func refresh(reason: String = "") -> void:
 		_body.add_child(_render_opening_gap())
 	if game.black_friday_unlocked():
 		_body.add_child(_render_black_friday())
-	var wave_card := _render_theme_wave()
-	if wave_card != null:
-		_body.add_child(wave_card)
-	var mindset_card := _render_mindset_card()
-	if mindset_card != null:
-		_body.add_child(mindset_card)
-	_body.add_child(_render_market_pulse())
-	_render_activity()
+	var summaries := SmaKit.adaptive_stack(_mobile_layout, 10)
+	summaries.name = "DashboardSessionSummaries"
+	for card: Control in [_render_theme_wave(), _render_mindset_card()]:
+		if card != null:
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			summaries.add_child(card)
+	if summaries.get_child_count() > 0:
+		_body.add_child(summaries)
+	else:
+		summaries.free()
+	var session_activity := SmaKit.adaptive_stack(_mobile_layout, 10)
+	var market_pulse := _render_market_pulse()
+	market_pulse.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	market_pulse.size_flags_stretch_ratio = 2.0
+	session_activity.add_child(market_pulse)
+	var activity := _render_activity()
+	activity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	session_activity.add_child(activity)
+	_body.add_child(session_activity)
 	var bottom: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var corporate := _render_corporate()
 	corporate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -135,20 +127,105 @@ func refresh(reason: String = "") -> void:
 		SmaKit.set_mobile_wrap(self, true)
 
 
+func _render_action_inbox(day: int, show_market: bool) -> Control:
+	if _inbox_day != day:
+		_inbox_day = day
+		_inbox_selection = ""
+	var inbox := SmaKit.card(8)
+	inbox.name = "DashboardActionInbox"
+	var box := SmaKit.vbox(5)
+	inbox.add_child(box)
+	var header := SmaKit.flow(6)
+	header.add_child(SmaKit.label(I18n.t("dashboard.inboxTitle"), 14, SmaUiTheme.ACCENT))
+	box.add_child(header)
+	var halt: Dictionary = game.active_halt_auction()
+	var boardroom: Dictionary = game.active_fund_event()
+	var hedge: Dictionary = game.active_hedge_special()
+	var market: Dictionary = game.active_market_event() if show_market else {}
+	var ipo: Dictionary = game.active_ipo_offering()
+	var duel: Dictionary = game.active_rival_duel()
+	var visitor: Dictionary = game.active_floor_visitor()
+	var cards := [
+		["halt", "DashboardHaltCard", SmaKit.build_halt_auction_card(game, func(): refresh("micro"), _mobile_layout), halt],
+		["boardroom", "DashboardBoardroomEvent", SmaKit.build_fund_event_card(game, func(): refresh("fund"), _mobile_layout), boardroom],
+		["hedge", "DashboardHedgeSpecial", SmaKit.build_hedge_special_card(game, func(): refresh("fund"), _mobile_layout), hedge],
+		["market", "DashboardMarketEvent", SmaKit.build_market_event_card(game, func(): refresh("market_event"), _mobile_layout) if show_market else null, market],
+		["ipo", "DashboardIpoStrip", _render_ipo_strip(ipo), ipo],
+		["duel", "DashboardDuelStrip", _render_duel_strip(duel), duel],
+		["visitor", "DashboardVisitorCard", SmaKit.build_visitor_card(game, func(): refresh("office"), _mobile_layout), visitor],
+	]
+	var live_cards := {}
+	var content := SmaKit.vbox(0)
+	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var scroller: ScrollContainer
+	if _mobile_layout:
+		box.add_child(content)
+	else:
+		scroller = SmaKit.scroll()
+		box.add_child(scroller)
+		scroller.add_child(content)
+	for entry: Array in cards:
+		var card: Control = entry[2]
+		if card == null:
+			continue
+		card.name = entry[1]
+		content.add_child(card)
+		live_cards[entry[0]] = card
+	if live_cards.is_empty():
+		header.add_child(SmaKit.muted(I18n.t("dashboard.inboxEmpty"), 11))
+		if scroller != null:
+			scroller.hide()
+		return inbox
+
+	var current: String = _inbox_selection if live_cards.has(_inbox_selection) else live_cards.keys()[0]
+	var group := ButtonGroup.new()
+	for entry: Array in cards:
+		var id: String = entry[0]
+		if not live_cards.has(id):
+			continue
+		var state: Dictionary = entry[3]
+		var days := int(state.get("daysLeft", int(state.get("expiresDay", day)) - day + 1))
+		var detail := I18n.t("dashboard.inboxDays", {"days": maxi(1, days)})
+		if id == "ipo":
+			if state["phase"] == "bookbuild":
+				detail = I18n.t("dashboard.inboxBookbuild", {"days": maxi(1, int(state["daysToDebut"]))})
+			else:
+				detail = I18n.t("dashboard.inboxDays", {"days": maxi(1, int(state["lockupDaysLeft"]))})
+		elif id == "market" and bool(state.get("resolved", false)):
+			detail = I18n.t("events.statusDone")
+		var title := I18n.t("dashboard.inbox." + id)
+		var tab := SmaKit.toggle(I18n.t("dashboard.inboxTab", {"title": title, "detail": detail}), group)
+		tab.tooltip_text = detail
+		tab.name = "InboxTab_" + id
+		SmaKit.set_small_font(tab, 11)
+		tab.set_pressed_no_signal(id == current)
+		tab.pressed.connect(func():
+			_inbox_selection = id
+			_show_inbox_card(live_cards, scroller, id))
+		header.add_child(tab)
+	_show_inbox_card(live_cards, scroller, current)
+	return inbox
+
+
+func _show_inbox_card(cards: Dictionary, scroller: ScrollContainer, id: String) -> void:
+	for key in cards:
+		cards[key].visible = key == id
+	if scroller != null:
+		scroller.scroll_vertical = 0
+		var card: Control = cards[id]
+		scroller.custom_minimum_size.y = clampf(card.get_combined_minimum_size().y, 55.0, 136.0)
+
+
+
 func _render_header() -> void:
-	var hour := int(Time.get_datetime_dict_from_system().get("hour", 9))
-	var greeting_key := "dashboard.greetingMorning"
-	if hour >= 18:
-		greeting_key = "dashboard.greetingEvening"
-	elif hour >= 12:
-		greeting_key = "dashboard.greetingAfternoon"
 	var title_box := SmaKit.vbox(0)
-	title_box.add_child(SmaKit.caption(I18n.t("dashboard.eyebrow")))
-	var greeting := SmaKit.label("%s · %s" % [I18n.t(greeting_key), game.display_player_name()], 22)
-	title_box.add_child(greeting)
+	_greeting = SmaKit.label("", 22)
+	_greeting.name = "DashboardGreeting"
+	title_box.add_child(_greeting)
+	_update_greeting()
 	title_box.add_child(SmaKit.muted(SmaCalendar.iso_date(game.get_day()), 12))
 	if _mobile_layout:
-		greeting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		_greeting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var bsum: Dictionary = game.quant_bots_summary()
 	if int(bsum.get("count", 0)) <= 0:
 		_body.add_child(title_box)
@@ -170,8 +247,21 @@ func _render_header() -> void:
 	_body.add_child(header)
 
 
+func _update_greeting() -> void:
+	var second := int(game.exchange.state.get("second", 0))
+	var key := "dashboard.greetingMorning"
+	if second >= 18000:
+		key = "dashboard.greetingEvening"
+	elif second >= 7200:
+		key = "dashboard.greetingAfternoon"
+	if key != _greeting_key:
+		_greeting_key = key
+		var separator := "\n" if _mobile_layout else " · "
+		_greeting.text = I18n.t(key) + separator + game.display_player_name()
+
+
 func _render_opening_desk() -> Control:
-	var card := SmaKit.card(14)
+	var card := SmaKit.card(10)
 	card.name = "OpeningDesk"
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
@@ -186,13 +276,13 @@ func _render_opening_desk() -> Control:
 		_add_intro_text(box, String(obj["detail"]))
 		var consensus := SmaEarnings.expected_eps(SmaEarnings.OPENING_PREVIEW_TICKER,
 			SmaEarnings.OPENING_PREVIEW_QUARTER)
-		_add_intro_text(box, I18n.t("desk.previewConsensus", {"eps": SmaFormat.money(consensus)}))
+		var estimate := I18n.t("desk.previewConsensus", {"eps": SmaFormat.money(consensus)})
 		var shares: int = game.opening_preview_shares()
 		var exposure := I18n.t("desk.exposureFlat") if shares == 0 else I18n.t("desk.exposure", {
 			"shares": SmaFormat.quantity(absi(shares)),
 			"side": I18n.t("desk.long" if shares > 0 else "desk.short"),
 		})
-		_add_intro_text(box, exposure)
+		_add_intro_text(box, "%s  %s" % [estimate, exposure])
 		var ticket := SmaKit.button(I18n.t("desk.openTicket"), _open_intro_trade, shares == 0)
 		ticket.name = "OpeningDeskTrade"
 		actions.add_child(ticket)
@@ -296,7 +386,7 @@ func _render_close_recap() -> Control:
 	else:
 		row.add_child(SmaKit.muted(I18n.t("recap.flatBook"), 11))
 	var divs := float(r.get("dividends", 0.0))
-	if divs > 0.0:
+	if divs > 0.0 and not r.has("sessionUpdates"):
 		row.add_child(SmaKit.label(I18n.t("recap.dividend", {
 			"amount": SmaFormat.money(divs),
 		}), 11, SmaUiTheme.POSITIVE))
@@ -308,6 +398,15 @@ func _render_close_recap() -> Control:
 	row.add_child(SmaKit.label(I18n.t("recap.rankBadge", {
 		"rank": now_r, "delta": delta_txt,
 	}), 12, SmaUiTheme.ACCENT))
+	var updates := SmaKit.flow(8)
+	for entry: Dictionary in r.get("sessionUpdates", []):
+		var key := String(entry["key"])
+		if I18n.has_key(key):
+			updates.add_child(SmaKit.muted(I18n.t(key, entry["params"]), 11))
+	if updates.get_child_count() > 0:
+		body.add_child(updates)
+	else:
+		updates.free()
 	for story: Dictionary in r.get("catalysts", []):
 		var description := I18n.t("news.template.%s" % story["template"], {
 			"company": story["ticker"], "offer": SmaFormat.money(float(story.get("offer", 0.0))),
@@ -371,11 +470,9 @@ func _render_rivals() -> Control:
 	card.name = "RivalLeaderboard"
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
-	var head: BoxContainer = SmaKit.vbox(3) if _mobile_layout else SmaKit.hbox(8)
+	var head: Container = SmaKit.vbox(3) if _mobile_layout else SmaKit.flow(6)
 	head.add_child(SmaKit.label(I18n.t("rivals.title"), 15, SmaUiTheme.ACCENT))
 	head.add_child(SmaKit.muted(I18n.t("rivals.subtitle"), 11))
-	if not _mobile_layout:
-		head.add_child(SmaKit.hspacer())
 	head.add_child(SmaKit.label(_seat_next_unlock_text(game.get_day()), 11, SmaUiTheme.INFO))
 	box.add_child(head)
 
@@ -431,7 +528,7 @@ func _render_rivals() -> Control:
 			else I18n.t(String(entry.get("nameKey", "")))
 		var meta_box := SmaKit.vbox(1)
 		meta_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var name_row: BoxContainer = SmaKit.vbox(1) if _mobile_layout else SmaKit.hbox(6)
+		var name_row: Container = SmaKit.vbox(1) if _mobile_layout else SmaKit.flow(6)
 		name_row.add_child(SmaKit.label(trader_name, 13, name_col))
 		name_row.add_child(SmaKit.muted("· %s" % I18n.t(String(entry.get("styleKey", ""))), 11))
 		var status_key := String(entry.get("statusKey", ""))
@@ -735,11 +832,11 @@ func _render_theme_wave() -> Control:
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 10, false))
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
-	var head: BoxContainer = SmaKit.vbox(2) if _mobile_layout else SmaKit.hbox(8)
+	var head := SmaKit.flow(6)
 	head.add_child(SmaKit.label(I18n.t("theme.wave.badge"), 10, border))
 	var ttl := SmaKit.label(I18n.t(String(wave["titleKey"])), 14, SmaUiTheme.TEXT)
 	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ttl.custom_minimum_size.x = 120
 	head.add_child(ttl)
 	head.add_child(SmaKit.caption(I18n.t("theme.wave.daysLeft", {
 		"days": int(wave["daysLeft"]),
@@ -765,11 +862,9 @@ func _render_theme_wave() -> Control:
 		cold_names.append(SmaKit.sector_label(String(s)))
 	var hot_lbl := SmaKit.label("▲ " + I18n.t("theme.wave.hot", {"sectors": " · ".join(hot_names)}), 11, SmaUiTheme.POSITIVE)
 	var cold_lbl := SmaKit.label("▼ " + I18n.t("theme.wave.cold", {"sectors": " · ".join(cold_names)}), 11, SmaUiTheme.NEGATIVE)
-	var tags: Container = SmaKit.vbox(2) if _mobile_layout else SmaKit.flow(10)
-	if _mobile_layout:
-		for tag_lbl: Label in [hot_lbl, cold_lbl]:
-			tag_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			tag_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var tags := SmaKit.vbox(1)
+	for tag_lbl: Label in [hot_lbl, cold_lbl]:
+		tag_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tags.add_child(hot_lbl)
 	tags.add_child(cold_lbl)
 	box.add_child(tags)
@@ -789,68 +884,37 @@ func _render_mindset_card() -> Control:
 	card.name = "DashboardMindsetCard"
 	card.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, accent, 10, false))
-	var box := SmaKit.vbox(6)
+	var box := SmaKit.vbox(4)
 	card.add_child(box)
 
 	var top := SmaKit.hbox(10)
 	var ava := TextureRect.new()
 	ava.texture = SmaPixelArt.mindset_avatar(sid, 3)
 	ava.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	ava.custom_minimum_size = Vector2(44, 44)
+	ava.custom_minimum_size = Vector2(28, 28)
+	ava.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	ava.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	top.add_child(ava)
 
 	var info := SmaKit.vbox(2)
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var head: BoxContainer = SmaKit.vbox(1) if _mobile_layout else SmaKit.hbox(8)
-	var ttl := SmaKit.label("%s %s · %s" % [
-		String(meta.get("badge", "●")),
-		I18n.t("mindset.cardTitle"),
-		I18n.t(String(meta.get("titleKey", "mindset.state.calm.title"))),
-	], 13, accent)
-	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(ttl)
-	var stats := SmaKit.caption(I18n.t("mindset.streakLine", {
-		"wins": int(ms.get("winStreak", 0)),
-		"losses": int(ms.get("lossStreak", 0)),
-		"trades": int(ms.get("dayTrades", 0)),
-	}))
-	if _mobile_layout:
-		stats.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	head.add_child(stats)
-	info.add_child(head)
-
-	var desc := SmaKit.muted(I18n.t(String(meta.get("effectKey", "mindset.state.calm.effect"))), 10)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	info.add_child(desc)
+	var title := SmaKit.label("%s · %s" % [I18n.t("mindset.cardTitle"),
+		I18n.t(String(meta.get("titleKey", "mindset.state.calm.title")))], 13, accent)
+	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(title)
+	var scores := SmaKit.caption("%s %d/100 · %s %d/100" % [
+		I18n.t("mindset.composure"), roundi(float(ms.get("composure", 72.0))),
+		I18n.t("mindset.intensity"), roundi(float(ms.get("intensity", 28.0))),
+	])
+	scores.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	info.add_child(scores)
 	top.add_child(info)
 	box.add_child(top)
 
-	var bars := GridContainer.new()
-	bars.columns = 1 if _mobile_layout else 2
-	bars.add_theme_constant_override("h_separation", 10)
-	bars.add_theme_constant_override("v_separation", 4)
-	bars.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	for bspec in [
-		["mindset.composure", float(ms.get("composure", 72.0)), SmaUiTheme.POSITIVE],
-		["mindset.intensity", float(ms.get("intensity", 28.0)), SmaUiTheme.GOLD],
-	]:
-		var bcol := SmaKit.vbox(2)
-		bcol.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var blbl := SmaKit.label("%s: %d / 100" % [I18n.t(String(bspec[0])), int(roundf(float(bspec[1])))], 10, bspec[2])
-		blbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		bcol.add_child(blbl)
-		var bar := ProgressBar.new()
-		bar.max_value = 100.0
-		bar.value = float(bspec[1])
-		bar.show_percentage = false
-		bar.custom_minimum_size.y = 6
-		bcol.add_child(bar)
-		bars.add_child(bcol)
-	box.add_child(bars)
-
-	var act_row: Container = SmaKit.vbox(4) if _mobile_layout else SmaKit.flow(6)
+	var desc := SmaKit.muted(I18n.t(String(meta.get("effectKey", "mindset.state.calm.effect"))), 10)
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(desc)
+	var act_row := SmaKit.flow(4)
 	var actions: Array = ms.get("actions", [])
 	for act: Dictionary in actions:
 		var aid := String(act["id"])
@@ -893,10 +957,7 @@ func _render_mindset_card() -> Control:
 	return card
 
 
-func _render_duel_strip() -> Control:
-	if game == null or not game.has_method("active_rival_duel"):
-		return null
-	var live: Dictionary = game.active_rival_duel()
+func _render_duel_strip(live: Dictionary) -> Control:
 	if live.is_empty():
 		return null
 	var card := PanelContainer.new()
@@ -927,10 +988,7 @@ func _render_duel_strip() -> Control:
 	return card
 
 
-func _render_ipo_strip() -> Control:
-	if game == null or not game.has_method("active_ipo_offering"):
-		return null
-	var ipo: Dictionary = game.active_ipo_offering()
+func _render_ipo_strip(ipo: Dictionary) -> Control:
 	if ipo.is_empty():
 		return null
 	var sym := String(ipo["symbol"])
@@ -1000,6 +1058,7 @@ func _mover_row() -> HBoxContainer:
 func on_tick() -> void:
 	if _portfolio_labels.is_empty() or game.exchange == null:
 		return
+	_update_greeting()
 	var account: Dictionary = game.exchange.state["account"]
 	var equity: float = game.get_equity()
 	var ret: float = game.trading_return_pct()
@@ -1046,7 +1105,7 @@ func on_tick() -> void:
 		change_label.add_theme_color_override("font_color", SmaKit.value_color(row["change"]))
 
 
-func _render_activity() -> void:
+func _render_activity() -> PanelContainer:
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(5)
 	card.add_child(box)
@@ -1057,8 +1116,7 @@ func _render_activity() -> void:
 		trades = game.exchange.state["account"].get("trades", [])
 	if trades.is_empty():
 		box.add_child(SmaKit.muted(I18n.t("dashboard.noTradesTitle"), 12))
-		_body.add_child(card)
-		return
+		return card
 	for index in mini(4, trades.size()):
 		var trade: Dictionary = trades[index]
 		var line := SmaKit.hbox(8)
@@ -1068,7 +1126,7 @@ func _render_activity() -> void:
 			"qty": SmaFormat.num(float(trade.get("qty", 0)), 0),
 			"price": SmaFormat.money(float(trade.get("price", 0.0)))}), 11))
 		box.add_child(line)
-	_body.add_child(card)
+	return card
 
 
 func _render_corporate() -> PanelContainer:

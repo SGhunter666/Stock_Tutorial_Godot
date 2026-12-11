@@ -87,19 +87,10 @@ func _render_header() -> void:
 
 
 func _render_coverage_banner() -> void:
-	var cov := SmaFundamentals.filing_coverage(game.get_day())
 	var card := SmaKit.card(12)
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("earnings.coverageTitle"), 14, SmaUiTheme.ACCENT))
-	var stats_lbl := SmaKit.label(I18n.t("earnings.coverageStats", {
-		"companies": int(cov.get("companies", 100)),
-		"perYear": int(cov.get("perYear", 400)),
-		"released": int(cov.get("releasedFilings", 700)),
-		"total": int(cov.get("totalModeledFilings", 4900)),
-	}), 12, SmaUiTheme.GOLD)
-	stats_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(stats_lbl)
 	var note_lbl := SmaKit.muted(I18n.t("earnings.coverageNote"), 11)
 	note_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(note_lbl)

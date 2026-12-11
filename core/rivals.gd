@@ -12,9 +12,9 @@ const RIVALS := [
 		"styleKey": "rivals.style.gu_yan",
 		"basket": ["NVDO", "CONB", "TSLO", "RDDX"],
 		"baseLeverage": 2.20,
-		"dailyCarry": -0.00038,
-		"earlyMomentumDays": 11,
-		"earlyAlpha": 0.0038,
+
+
+
 		"canMarginCall": true,
 		"portrait": "res://assets/portraits/gu_yan.jpg",
 		"pixelPortrait": "res://assets/portraits/pixel/gu_yan.png",
@@ -26,9 +26,9 @@ const RIVALS := [
 		"styleKey": "rivals.style.chen_xi",
 		"basket": ["MSFY", "TSMX", "AVGM", "LLLY"],
 		"baseLeverage": 0.85,
-		"dailyCarry": 0.00024,
-		"earlyMomentumDays": 0,
-		"earlyAlpha": 0.0,
+
+
+
 		"canMarginCall": false,
 		"portrait": "res://assets/portraits/chen_xi.jpg",
 		"pixelPortrait": "res://assets/portraits/pixel/chen_xi.png",
@@ -40,15 +40,16 @@ const RIVALS := [
 		"styleKey": "rivals.style.lao_chen",
 		"basket": ["BRKB", "XOMN", "CSTK", "JNJX"],
 		"baseLeverage": 0.72,
-		"dailyCarry": 0.00020,
-		"earlyMomentumDays": 0,
-		"earlyAlpha": 0.0,
+
+
+
 		"canMarginCall": false,
 		"portrait": "res://assets/portraits/lao_chen.jpg",
 		"pixelPortrait": "res://assets/portraits/pixel/lao_chen.png",
 		"color": "#a0a0a0",
 	},
 ]
+const REBALANCE_DAYS := 12
 const LEAD_SPREAD_PCT := 4.0
 const LEAD_FIRST_DAY := 3
 const LEAD_DAY := "gu_live_lead_day"
@@ -120,110 +121,183 @@ static func leaderboard(state: Dictionary, player_equity: float,
 	return entries
 
 
+## Store the latest completed session per rival in each exchange. Intraday
+## quotes never enter the cached frame, so repeat reads and restored saves agree.
+static func mark_close(state: Dictionary) -> void:
+	for spec: Dictionary in RIVALS:
+		_closed_frame(state, spec)
+
+
+static func normalize_cache(raw: Variant, day: int, seed: String) -> Dictionary:
+	if not raw is Dictionary or raw.get("seed") != seed or not raw.get("frames") is Dictionary:
+		return {}
+	var frames := {}
+	for spec: Dictionary in RIVALS:
+		var id: String = spec["id"]
+		var row: Variant = raw["frames"].get(id, {})
+		if not row is Dictionary or not row.get("weights") is Dictionary:
+			continue
+		if not _finite_number(row.get("day")) or int(row["day"]) < 0 or int(row["day"]) > day:
+			continue
+		if not ["equity", "peak", "drawdown", "leverage", "marginDay"].all(
+				func(key): return _finite_number(row.get(key))):
+			continue
+		if float(row["peak"]) < 1.0 or float(row["equity"]) < 0.0:
+			continue
+		var weights := {}
+		for ticker: String in row["weights"]:
+			var weight: Variant = row["weights"][ticker]
+			if _finite_number(weight) and float(weight) > 0.0 and float(weight) <= 1.0:
+				weights[ticker] = float(weight)
+		var frame: Dictionary = row.duplicate()
+		frame["weights"] = weights
+		frames[id] = frame
+	return {"seed": seed, "preview": bool(raw.get("preview", false)), "frames": frames}
+
+
+static func _finite_number(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))
+
+
+static func _initial_weights(companies: Dictionary, spec: Dictionary, preview: bool) -> Dictionary:
+	var basket: Array = spec["basket"].duplicate()
+	if spec["id"] == "gu_yan" and preview:
+		basket.push_front(SmaEarnings.OPENING_PREVIEW_TICKER)
+	var weights := {}
+	for ticker: String in basket:
+		if companies.has(ticker):
+			weights[ticker] = 1.0
+	for ticker: String in weights:
+		weights[ticker] = 1.0 / weights.size()
+	return weights
+
+
+static func _rotation_weights(state: Dictionary, spec: Dictionary, day: int) -> Dictionary:
+	var companies: Dictionary = state["companies"]
+	var wave := SmaMarketThemes.active(day, String(state.get("seed", "")))
+	var anchor := SmaCalendar.iso_date(day - 1)
+	var candidates: Array[Dictionary] = []
+	for ticker: String in companies:
+		var stock: Dictionary = companies[ticker]
+		if stock.get("isEtf", false):
+			continue
+		var company: Dictionary = stock["company"]
+		var daily: Array = stock["series"]["daily"]
+		var end := SmaMinuteSeries.last_close_index(daily, anchor)
+		if end < 5:
+			continue
+		var close := float(daily[end]["c"])
+		var momentum := close / maxf(0.01, float(daily[maxi(0, end - 15)]["c"])) - 1.0
+		var vol_sum := 0.0
+		for index in range(maxi(1, end - 14), end + 1):
+			var step := float(daily[index]["c"]) / maxf(0.01, float(daily[index - 1]["c"])) - 1.0
+			vol_sum += step * step
+		var vol := maxf(0.005, sqrt(vol_sum / float(mini(15, end))))
+		var sector: String = company["sector"]
+		var hot: bool = sector in wave.get("hot", [])
+		var dividend := float(company.get("financials", {}).get("dividendPerShare", 0.0))
+		var yield_rate := dividend / maxf(0.01, close * float(stock.get("splitFactor", 1.0)))
+		var score := 0.0
+		var weight := 1.0
+		match spec["id"]:
+			"gu_yan":
+				var growth := sector in ["technology", "communication", "consumer"]
+				score = momentum * 2.0 + vol * 7.0 + (0.14 if hot else 0.0) + (0.11 if growth else 0.0)
+			"chen_xi":
+				var pe: Variant = company.get("financials", {}).get("pe")
+				score = momentum * 0.5 - vol * 4.0 + (0.10 if hot else 0.0) + (0.05 if pe != null and float(pe) > 0.0 else 0.0)
+				weight = 1.0 / vol
+			"lao_chen":
+				var defensive := sector in ["utilities", "healthcare", "consumerStaples"]
+				var pe: Variant = company.get("financials", {}).get("pe")
+				var value := 0.8 / maxf(5.0, float(pe)) if pe != null and float(pe) > 0.0 else 0.0
+				score = yield_rate * 5.0 + value + (0.10 if defensive else 0.0) - vol * 2.0
+		candidates.append({"ticker": ticker, "score": score, "weight": weight})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary):
+		return a["ticker"] < b["ticker"] if is_equal_approx(a["score"], b["score"]) else a["score"] > b["score"])
+	var weights := {}
+	var total := 0.0
+	for pick: Dictionary in candidates.slice(0, 4):
+		weights[pick["ticker"]] = pick["weight"]
+		total += float(pick["weight"])
+	for ticker: String in weights:
+		weights[ticker] = float(weights[ticker]) / total
+	return weights
+
+
+static func _basket_return(companies: Dictionary, weights: Dictionary, day: int, live: bool) -> float:
+	var date := SmaCalendar.iso_date(day)
+	var previous_date := SmaCalendar.iso_date(day - 1)
+	var result := 0.0
+	for ticker: String in weights:
+		var stock: Dictionary = companies.get(ticker, {})
+		if stock.is_empty():
+			continue
+		var initial := float(stock["company"].get("price", 0.0)) / maxf(0.0001, float(stock.get("splitFactor", 1.0)))
+		var daily: Array = stock["series"]["daily"]
+		var open := initial if day == 0 else SmaMinuteSeries.close_at(daily, previous_date)
+		var close := float(stock["last"]) if live else SmaMinuteSeries.close_at(daily, date)
+		if open > 0.0 and close > 0.0:
+			result += float(weights[ticker]) * (close / open - 1.0)
+	return result
+
+
+static func _closed_frame(state: Dictionary, spec: Dictionary) -> Dictionary:
+	var day := int(state.get("dayIndex", 0))
+	var seed := String(state.get("seed", ""))
+	var preview := bool(state.get("openingPreview", false))
+	var cache: Dictionary = state.get("rivalCloseCache", {})
+	if cache.get("seed") != seed or cache.get("preview") != preview:
+		cache = {"seed": seed, "preview": preview, "frames": {}}
+		state["rivalCloseCache"] = cache
+	var frames: Dictionary = cache["frames"]
+	var id: String = spec["id"]
+	var frame: Dictionary = frames.get(id, {})
+	if frame.is_empty() or int(frame["day"]) > day:
+		frame = {"day": 0, "equity": 1.0, "peak": 1.0, "drawdown": 0.0,
+			"leverage": spec["baseLeverage"], "marginDay": -1,
+			"weights": _initial_weights(state["companies"], spec, preview)}
+	for session in range(int(frame["day"]), day):
+		var move := _basket_return(state["companies"], frame["weights"], session, false)
+		var leverage := float(frame["leverage"])
+		var financing := maxf(0.0, leverage - 1.0) * float(SmaMacro.world(session, seed)["policyRate"]) / 25200.0
+		frame["equity"] = maxf(0.0, float(frame["equity"]) * (1.0 + move * leverage - financing))
+		frame["peak"] = maxf(float(frame["peak"]), float(frame["equity"]))
+		var drawdown := 1.0 - float(frame["equity"]) / float(frame["peak"])
+		frame["drawdown"] = maxf(float(frame["drawdown"]), drawdown)
+		if bool(spec["canMarginCall"]) and int(frame["marginDay"]) < 0 and (drawdown >= 0.21 or move <= -0.058):
+			frame["marginDay"] = session
+			frame["leverage"] = 0.85
+		var next_day := session + 1
+		if next_day % REBALANCE_DAYS == 0:
+			var weights := _rotation_weights(state, spec, next_day)
+			if not weights.is_empty():
+				frame["weights"] = weights
+		frame["day"] = next_day
+	frames[id] = frame
+	return frame
+
+
 static func simulate_rival(state: Dictionary, rival_def: Dictionary,
 		start_cash: float = 100000.0) -> Dictionary:
-	var companies: Dictionary = state.get("companies", {})
+	var frame := _closed_frame(state, rival_def)
 	var day := int(state.get("dayIndex", 0))
-	var day0_iso := SmaCalendar.iso_date(0)
-	var raw_basket: Array = rival_def.get("basket", [])
-	if String(rival_def.get("id", "")) == "gu_yan" and bool(state.get("openingPreview", false)):
-		var preview_ticker := SmaEarnings.OPENING_PREVIEW_TICKER
-		if not raw_basket.has(preview_ticker):
-			raw_basket = [preview_ticker] + raw_basket
-	var basket: Array = []
-	for raw_t in raw_basket:
-		var t := String(raw_t)
-		if companies.has(t):
-			basket.append(t)
-	var base_lev := float(rival_def.get("baseLeverage", 1.0))
-	var cur_lev := base_lev
-	var carry := float(rival_def.get("dailyCarry", 0.0))
-	var early_days := int(rival_def.get("earlyMomentumDays", 0))
-	var early_alpha := float(rival_def.get("earlyAlpha", 0.0))
-	var can_mc := bool(rival_def.get("canMarginCall", false))
-
-	var sim_bars_by_ticker := {}
-	var start_prices := {}
-	var min_bars := 999999
-	for t in basket:
-		var cs: Dictionary = companies[t]
-		var split_factor := maxf(0.0001, float(cs.get("splitFactor", 1.0)))
-		var p0 := maxf(0.01, float(cs.get("company", {}).get("price", cs.get("last", 100.0))) / split_factor)
-		start_prices[t] = p0
-		var sim_closes: Array = []
-		var daily_arr: Array = cs.get("series", {}).get("daily", [])
-		for bar in daily_arr:
-			var bar_date := String(bar.get("d", bar.get("t", "")))
-			if bar_date >= day0_iso:
-				sim_closes.append(maxf(0.01, float(bar.get("c", p0))))
-		sim_bars_by_ticker[t] = sim_closes
-		if sim_closes.size() < min_bars:
-			min_bars = sim_closes.size()
-	if basket.is_empty() or min_bars == 999999:
-		min_bars = 0
-
-	var equity := start_cash
-	var peak := start_cash
-	var max_dd := 0.0
-	var margin_called := false
-	var margin_call_day := -1
-
-	for d_idx in min_bars:
-		var basket_ret := 0.0
-		for t in basket:
-			var closes: Array = sim_bars_by_ticker[t]
-			var prev_p: float = float(start_prices[t]) if d_idx == 0 else float(closes[d_idx - 1])
-			var close_p: float = float(closes[d_idx])
-			basket_ret += (close_p - prev_p) / maxf(0.01, prev_p)
-		basket_ret /= float(maxi(1, basket.size()))
-		var bonus := early_alpha if (d_idx < early_days and not margin_called) else 0.0
-		var day_ret := clampf(basket_ret * cur_lev + carry + bonus, -0.42, 0.45)
-		equity = maxf(5000.0, equity * (1.0 + day_ret))
-		if can_mc and not margin_called:
-			var cur_dd := (peak - equity) / maxf(1.0, peak) * 100.0
-			if cur_dd >= 21.0 or basket_ret <= -0.058:
-				margin_called = true
-				margin_call_day = d_idx
-				equity = maxf(5000.0, equity * 0.915)
-				cur_lev = 0.85
-		peak = maxf(peak, equity)
-		max_dd = maxf(max_dd, (peak - equity) / maxf(1.0, peak) * 100.0)
-
-	var prev_equity := equity
-	var live_ret := 0.0
-	if not basket.is_empty():
-		for t in basket:
-			var cs: Dictionary = companies[t]
-			var prev_c := maxf(0.01, float(cs.get("prevClose", cs.get("open", cs.get("last", 1.0)))))
-			if day == 0:
-				prev_c = float(start_prices.get(t, prev_c))
-			var last_c := maxf(0.01, float(cs.get("last", prev_c)))
-			live_ret += (last_c - prev_c) / prev_c
-		live_ret /= float(basket.size())
-		var live_step := clampf(live_ret * cur_lev, -0.35, 0.35)
-		equity = maxf(5000.0, prev_equity * (1.0 + live_step))
-		peak = maxf(peak, equity)
-		max_dd = maxf(max_dd, (peak - equity) / maxf(1.0, peak) * 100.0)
-
-	var today_pct := (equity - prev_equity) / maxf(1.0, prev_equity) * 100.0
+	var leverage := float(frame["leverage"])
+	var multiplier := maxf(0.0, 1.0 + _basket_return(state["companies"], frame["weights"], day, true) * leverage)
+	var capital := float(frame["equity"]) * multiplier
+	var drawdown := maxf(float(frame["drawdown"]), 1.0 - capital / float(frame["peak"]))
+	var basket: Array = frame["weights"].keys()
+	var id: String = rival_def["id"]
 	return {
-		"id": String(rival_def["id"]),
-		"isPlayer": false,
-		"nameKey": String(rival_def["nameKey"]),
-		"styleKey": String(rival_def["styleKey"]),
-		"equity": SmaFormat.round_to(equity, 2),
-		"returnPct": SmaFormat.round_to((equity - start_cash) / start_cash * 100.0, 2),
-		"todayPct": SmaFormat.round_to(today_pct, 2),
-		"maxDrawdownPct": SmaFormat.round_to(max_dd, 2),
-		"holdings": basket.slice(0, 3),
-		"leverage": SmaFormat.round_to(cur_lev, 2),
-		"marginCalled": margin_called,
-		"marginCallDay": margin_call_day,
-		"statusKey": "rivals.status.%s.normal" % String(rival_def["id"]),
-		"quoteKey": "rivals.quote.%s.normal" % String(rival_def["id"]),
-		"portrait": String(rival_def.get("portrait", "")),
-		"pixelPortrait": String(rival_def.get("pixelPortrait", "")),
-		"color": String(rival_def.get("color", "#4fb3a8")),
+		"id": id, "isPlayer": false, "nameKey": rival_def["nameKey"], "styleKey": rival_def["styleKey"],
+		"equity": SmaFormat.round_to(capital * start_cash, 2),
+		"returnPct": SmaFormat.round_to((capital - 1.0) * 100.0, 2),
+		"todayPct": SmaFormat.round_to((multiplier - 1.0) * 100.0, 2),
+		"maxDrawdownPct": SmaFormat.round_to(drawdown * 100.0, 2),
+		"holdings": basket.slice(0, 3), "basket": basket, "leverage": leverage,
+		"marginCalled": int(frame["marginDay"]) >= 0, "marginCallDay": int(frame["marginDay"]),
+		"statusKey": "rivals.status.%s.normal" % id, "quoteKey": "rivals.quote.%s.normal" % id,
+		"portrait": rival_def["portrait"], "pixelPortrait": rival_def["pixelPortrait"], "color": rival_def["color"],
 	}
 
 

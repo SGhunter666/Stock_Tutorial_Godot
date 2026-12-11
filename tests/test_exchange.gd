@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 func run() -> void:
 	_check_order_repricing()
+	_check_intraday_structure()
 	describe("exchange-init")
 	var exchange := SmaExchange.new("test-seed", 100000.0)
 	eq(exchange.state["companies"].size(), 108, "universe has 100 companies and 8 ETFs")
@@ -257,6 +258,7 @@ func run() -> void:
 	eq(next_session.size(), 1, "new session starts with one candle")
 	eq(next_session[0]["time"], "09:30", "next session restarts the minute chart")
 	_check_live_minutes()
+	_check_opening_daily_preview()
 	_check_intraday_quotes()
 
 	describe("exchange-margin")
@@ -367,6 +369,44 @@ func _check_live_minutes() -> void:
 		and not bars[2]["partial"] and bars[3]["partial"], "quiet minutes follow the clock without fake volume")
 
 
+func _check_opening_daily_preview() -> void:
+	describe("opening-price-preview")
+	var market := SmaExchange.new("opening-daily-preview")
+	var ticker := "APLA"
+	var company: Dictionary = market.state["companies"][ticker]
+	var series: Dictionary = company["series"]
+	var yesterday: Array = series["daily"].duplicate(true)
+	market.apply_market_catalyst({
+		"ticker": ticker, "headline": "test", "moves": [{"ticker": ticker, "pct": 3.0}],
+	})
+	check(company["last"] != company["prevClose"], "catalyst gaps the opening quote")
+	var date := SmaCalendar.iso_date(0)
+	var snapshot := market.quote(ticker)
+	var quote := float(snapshot["last"])
+	approx(float(snapshot["changePct"]), 3.0, 0.001, "opening quote uses the last historical close")
+	for timeframe in ["1D", "1W", "1M"]:
+		var bar: Dictionary = market.get_candles(ticker, timeframe).back()
+		eq(bar["end"], date, "%s includes the new session at 09:30" % timeframe)
+		check(bar["partial"], "%s marks the current period partial" % timeframe)
+		approx(SmaFormat.round_to(float(bar["c"]), 2), quote, 0.001, "%s close matches the opening quote" % timeframe)
+	var preview: Dictionary = market.get_candles(ticker, "1D").back()
+	check(preview["v"] == 0 and preview["trades"] == 0 and preview["o"] == preview["c"]
+		and preview["h"] == preview["l"], "preview is flat and carries no simulated fills")
+	eq(series["daily"], yesterday, "reading a preview leaves the completed history untouched")
+	var legacy_save := market.to_dict()
+	legacy_save["companies"][ticker]["prevClose"] = yesterday[-2]["c"]
+	var restored := SmaExchange.from_dict(legacy_save)
+	check(restored != null, "legacy opening save restores")
+	if restored != null:
+		approx(float(restored.quote(ticker)["changePct"]), 3.0, 0.001,
+			"legacy opening save uses the last historical close")
+	SmaMinuteSeries.apply_trade(series, {"date": date, "second": 1, "price": quote + 1.0, "qty": 7})
+	var live: Array = market.get_candles(ticker, "1D")
+	eq(live.size(), yesterday.size() + 1, "first trade replaces the preview in the same session")
+	check(live.back()["v"] == 7 and live.back()["c"] == quote + 1.0,
+		"live daily candle uses the actual trade price and volume")
+
+
 func _check_intraday_quotes() -> void:
 	describe("per-second-reference-price")
 	var market := SmaExchange.new("live-quote-regression")
@@ -422,5 +462,88 @@ func _check_intraday_quotes() -> void:
 				break
 	approx(SmaOffice.execution_price({"last": 125.0, "bid": null, "ask": null}, true, 10.0),
 		125.0, 0.001, "execution_price buy falls back to last when ask is null")
+
+
+func _check_intraday_structure() -> void:
+	describe("opening preview intraday activity")
+	var exchange := SmaExchange.new("wp5-intraday")
+	for phase in [[0, 1.45, 1.30], [1799, 1.45, 1.30], [1800, 1.0, 1.0],
+			[7199, 1.0, 1.0], [7200, 0.75, 0.75], [16199, 0.75, 0.75],
+			[16200, 1.0, 1.0], [21599, 1.0, 1.0], [21600, 1.30, 1.25], [23399, 1.30, 1.25]]:
+		exchange.state["second"] = phase[0]
+		eq(exchange.intraday_activity(), Vector2.ONE, "legacy second %d remains flat" % phase[0])
+		exchange.state["openingPreview"] = true
+		eq(exchange.intraday_activity(), Vector2(phase[1], phase[2]), "activity at second %d" % phase[0])
+		exchange.state["openingPreview"] = false
+	exchange.state["openingPreview"] = true
+	var noise := SmaRng.new("wp5-factor").normal() * 0.0009
+	for phase in [[90, 1.45, 1.30], [12000, 0.75, 0.75], [22500, 1.30, 1.25]]:
+		exchange.state["second"] = phase[0]
+		exchange.state["marketFactor"] = 0.0
+		exchange._update_factors(SmaRng.new("wp5-factor"))
+		approx(float(exchange.state["marketFactor"]) / noise, phase[1], 0.000001,
+			"factor simulation uses the phase's volatility")
+		var rng := SmaRng.new("wp5-participants")
+		var participants := 0
+		for index in 2048:
+			participants += exchange._simulated_participant_count(rng)
+		approx(float(participants) / 2048.0, 3.5 * float(phase[2]), 0.07,
+			"participant simulation uses the phase's expected trading activity")
+
+	describe("opening preview hot-sector breakout")
+	var hot: Array = SmaMarketThemes.active(0, "wp5-intraday")["hot"]
+	var hot_ticker := ""
+	var other_ticker := ""
+	for ticker: String in exchange.state["companies"]:
+		var stock: Dictionary = exchange.state["companies"][ticker]
+		if stock["isEtf"]:
+			continue
+		if stock["company"]["sector"] in hot:
+			hot_ticker = ticker
+		else:
+			other_ticker = ticker
+		if not hot_ticker.is_empty() and not other_ticker.is_empty():
+			break
+	var hot_stock: Dictionary = exchange.state["companies"][hot_ticker]
+	var other_stock: Dictionary = exchange.state["companies"][other_ticker]
+	var price := float(hot_stock["last"])
+	exchange.state["second"] = 360
+	exchange._record_trade(hot_ticker, price, 500)
+	exchange.state["second"] = 590
+	exchange._record_trade(hot_ticker, price * 1.005, 600)
+	exchange.state["second"] = 600
+	eq(hot_stock["breakoutSecond"], 590, "a traded new high marks the breakout")
+	check(exchange._has_hot_breakout(hot_stock), "new high with relative volume confirms a hot breakout")
+	var restored := SmaExchange.from_dict(exchange.to_dict().duplicate(true))
+	check(restored._has_hot_breakout(restored.state["companies"][hot_ticker]),
+		"an intraday reload retains the recent high and trade bars")
+	for key in ["last", "ema", "high", "breakoutSecond", "volume", "series"]:
+		other_stock[key] = hot_stock[key]
+	check(not exchange._has_hot_breakout(other_stock), "the same breakout outside a hot sector is ignored")
+	hot_stock["series"]["current"]["v"] = 140
+	hot_stock["volume"] = 640
+	check(not exchange._has_hot_breakout(hot_stock), "an unconfirmed high with light volume is ignored")
+	hot_stock["series"]["current"]["v"] = 600
+	hot_stock["volume"] = 1100
+	hot_stock["breakoutSecond"] = 480
+	check(not exchange._has_hot_breakout(hot_stock), "a stale high below the EMA trigger is ignored")
+	hot_stock["ema"] = price / 1.02
+	check(exchange._has_hot_breakout(hot_stock), "strong relative volume can confirm an EMA breakout")
+	hot_stock["fairValue"] = hot_stock["last"]
+	var hot_limits := 0
+	var legacy_limits := 0
+	for index in 256:
+		var seed := "wp5-order-%d" % index
+		exchange.state["openingPreview"] = true
+		var hot_order: Variant = exchange._choose_simulated_order(hot_ticker, SmaRng.new(seed))
+		if hot_order is Dictionary and hot_order.get("trader") == "momentum":
+			check(hot_order["side"] == "buy" and hot_order["type"] == "limit", "momentum follows with a buy limit")
+			hot_limits += 1
+		exchange.state["openingPreview"] = false
+		var old_order: Variant = exchange._choose_simulated_order(hot_ticker, SmaRng.new(seed))
+		if old_order is Dictionary and old_order["side"] == "buy" and old_order["type"] == "limit":
+			legacy_limits += 1
+	check(hot_limits > legacy_limits and hot_limits < 128, "hot breakout adds a bounded share of trend orders")
+	check(not exchange._has_hot_breakout(hot_stock), "legacy mode never enables breakout feedback")
 	approx(SmaOffice.execution_price({"last": 125.0, "bid": null, "ask": null}, false, 10.0),
 		125.0, 0.001, "execution_price sell falls back to last when bid is null")

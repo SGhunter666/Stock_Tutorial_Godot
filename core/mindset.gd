@@ -14,6 +14,7 @@ const CHURN_THRESHOLD := 6
 const HEAVY_WEIGHT_RATIO := 0.35
 const FOCUSED_XP_BONUS_PCT := 12
 const MAX_HISTORY := 16
+const TILT_CONFIRM_WEIGHT := 15.0
 
 const STATE_META := {
 	"calm": {
@@ -103,6 +104,7 @@ static func create_state() -> Dictionary:
 		"peakFocusedDays": 0,
 		"calmActionsUsed": 0,
 		"tiltRecoveries": 0,
+		"disciplineDays": [],
 		"lastTriggerKey": "mindset.trigger.steady",
 		"history": [],
 	}
@@ -184,6 +186,13 @@ static func normalize_state(raw: Variant) -> Dictionary:
 	st["peakFocusedDays"] = maxi(0, int(d.get("peakFocusedDays", 0)))
 	st["calmActionsUsed"] = maxi(0, int(d.get("calmActionsUsed", 0)))
 	st["tiltRecoveries"] = maxi(0, int(d.get("tiltRecoveries", 0)))
+	var days: Variant = d.get("disciplineDays", [])
+	if days is Array:
+		for date: Variant in days:
+			if _valid_num(date) and int(date) >= 0 and int(date) not in st["disciplineDays"]:
+				st["disciplineDays"].append(int(date))
+		st["disciplineDays"].sort()
+		st["disciplineDays"] = st["disciplineDays"].slice(-42)
 	var trig := String(d.get("lastTriggerKey", "mindset.trigger.steady"))
 	st["lastTriggerKey"] = trig if not trig.is_empty() else "mindset.trigger.steady"
 	var clean_cd := {}
@@ -301,6 +310,11 @@ static func record_fill(st: Dictionary, fill: Dictionary, equity: float,
 		comp -= 5.5
 		inten += 7.5
 		trigger = "mindset.trigger.overtrade"
+	if st.get("state") == "tilted" and (side in ["sell", "cover"] or fill.get("action") in ["closeLong", "closeShort"]):
+		_record_discipline(st, cur_day)
+		comp += 4.0
+		inten -= 5.0
+		trigger = "mindset.trigger.discipline"
 
 	st["composure"] = comp
 	st["intensity"] = inten
@@ -370,6 +384,9 @@ static func apply_action(st: Dictionary, action_id: String, day: int,
 		return {"ok": false, "error": "mindset.errorCooldown", "remaining": rem}
 
 	var prev := String(st.get("state", "calm"))
+	var earned_xp := 0 if prev == "calm" and float(st["composure"]) >= 70.0 else int(def["xp"])
+	if prev == "tilted":
+		_record_discipline(st, day)
 	var comp_gain := float(def["composure"]) + (float(def["espressoBonus"]) if has_espresso else 0.0)
 	var comp := float(st.get("composure", DEFAULT_COMPOSURE)) + comp_gain
 	var inten := float(st.get("intensity", DEFAULT_INTENSITY))
@@ -400,13 +417,33 @@ static func apply_action(st: Dictionary, action_id: String, day: int,
 		"state": String(transition["state"]),
 		"composure": float(st["composure"]),
 		"intensity": float(st["intensity"]),
-		"xp": int(def["xp"]) + (6 if recovered else 0),
+		"xp": earned_xp + (6 if recovered else 0),
 		"recovered": recovered,
 	}
 
 
 static func xp_bonus_pct(st: Dictionary) -> int:
 	return FOCUSED_XP_BONUS_PCT if String(st.get("state", "calm")) == "focused" else 0
+
+
+static func _record_discipline(st: Dictionary, day: int) -> void:
+	var days: Array = st.get_or_add("disciplineDays", [])
+	if day not in days:
+		days.append(day)
+		if days.size() > 42:
+			days.pop_front()
+
+
+static func discipline_points(st: Dictionary, from_day: int, through_day: int) -> int:
+	var points := 0
+	for date in st.get("disciplineDays", []):
+		if int(date) > from_day and int(date) <= through_day:
+			points += 3
+	return mini(9, points)
+
+
+static func needs_confirmation(st: Dictionary, order_weight_pct: float) -> bool:
+	return st.get("state") == "tilted" and order_weight_pct >= TILT_CONFIRM_WEIGHT
 
 
 static func order_advisory(st: Dictionary, order_weight_pct: float) -> Dictionary:
@@ -437,7 +474,7 @@ static func summary(st: Dictionary, day: int, has_espresso: bool = false) -> Dic
 			"hintKey": String(def["hintKey"]),
 			"cooldownLeft": rem,
 			"ready": rem == 0,
-			"xp": int(def["xp"]),
+			"xp": 0 if sid == "calm" and float(st.get("composure", DEFAULT_COMPOSURE)) >= 70.0 else int(def["xp"]),
 			"espressoBoosted": has_espresso and float(def["espressoBonus"]) > 0.0,
 		})
 	return {

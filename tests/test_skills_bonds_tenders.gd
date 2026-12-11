@@ -53,7 +53,7 @@ func run() -> void:
 	var w0 := float(wallet["cash"])
 	var r_quant := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "quant", 25, "academy-2026")
 	check(bool(r_quant["ok"]), "quant factor_scan activates")
-	approx(float(wallet["cash"]) - w0, 320.0, 0.01, "quant skill credits $320 consulting rebate")
+	approx(float(wallet["cash"]), w0, 0.01, "quant scan supplies intel without a fixed cash payment")
 	eq(String(r_quant["intel"]["momentumTicker"]), "NVDO", "quant flags NVDO as top momentum")
 
 	var r_risk := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "risk", 25, "academy-2026")
@@ -62,23 +62,36 @@ func run() -> void:
 	approx(float(fund["clients"][0]["trust"]), 73.0, 0.01, "risk skill lifts fund LP trust +3")
 
 	var cc0 := float(fund["companyCash"])
-	var r_trader := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "trader", 25, "academy-2026")
-	check(bool(r_trader["ok"]) and SmaStaffSkills.twap_active(fund, 27), "trader opens 3-day TWAP window")
-	check(not SmaStaffSkills.twap_active(fund, 28), "TWAP window expires on day + 3")
-	approx(float(fund["companyCash"]) - cc0, 260.0, 0.01, "trader credits $260 fund companyCash rebate")
+	eq(SmaStaffSkills.ready_roles(fund, full_team, 25).size(), 0, "three actions exhaust the large team quota")
+	var exhausted := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "trader", 25, "academy-2026")
+	eq(exhausted.get("error"), "staff.skill.errorQuota", "cooldown-ready role still needs a shared action")
+	var r_trader := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "trader", 30, "academy-2026")
+	check(bool(r_trader["ok"]) and SmaStaffSkills.twap_active(fund, 32), "reset quota funds a 3-day TWAP window")
+	check(not SmaStaffSkills.twap_active(fund, 33), "TWAP window expires on day + 3")
+	approx(float(fund["companyCash"]), cc0, 0.01, "trader benefits execution without a fixed rebate")
 
-	var r_macro := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "macro", 25, "academy-2026")
+	var r_macro := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "macro", 30, "academy-2026")
 	var expected_next := SmaMarketThemes.active(36, "academy-2026")
 	eq(String(r_macro["intel"]["nextWaveId"]), String(expected_next["id"]),
 		"macro wave_forecast accurately predicts next 12-session theme wave")
 
-	var r_ops := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "operations", 25, "academy-2026")
-	check(bool(r_ops["ok"]) and float(r_ops["companyCashDelta"]) == 480.0, "operations sweep adds $480 companyCash")
+	var r_ops := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "operations", 30, "academy-2026")
+	check(bool(r_ops["ok"]) and float(r_ops["companyCashDelta"]) == 0.0, "operations earns a fee discount tied to trading")
+	approx(SmaFund._trade_fee(fund, 34), 0.80, 0.01, "operations discount affects an actual stock commission")
+	approx(SmaFund._trade_fee(fund, 35), 1.0, 0.01, "commission returns to baseline after the window")
 
-	var r_comp := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "compliance", 25, "academy-2026")
+	var r_comp := SmaStaffSkills.activate(fund, wallet, mandate, full_team, comps, "compliance", 35, "academy-2026")
 	check(bool(r_comp["ok"]) and fund["candidates"].size() == 1, "compliance briefing attracts Trust LP candidate")
 	check(SmaStaffSkills.is_valid(fund["staffSkills"]), "staffSkills passes validator")
 	check(not SmaStaffSkills.is_valid({"totalUsed": -1}), "negative totalUsed rejected")
+	var studio := SmaFund.create_state()
+	var small_team := full_team.slice(0, 2)
+	eq(SmaStaffSkills.action_quota(studio, small_team, 25)["capacity"], 1, "mini studio has one action")
+	check(SmaStaffSkills.activate(studio, wallet, mandate, small_team, comps, "research", 25, "academy-2026")["ok"],
+		"mini studio can spend its action")
+	studio = SmaFund.normalize_state(JSON.parse_string(JSON.stringify(studio)), 25)
+	eq(SmaStaffSkills.action_quota(studio, small_team, 25)["left"], 0, "studio quota persists when loading")
+	eq(SmaStaffSkills.action_quota(studio, small_team, 25, true)["capacity"], 3, "upgraded office has three actions")
 
 	describe("desk-character-bonds-and-side-stories")
 	eq(SmaDeskBonds.CHARACTERS.size(), 5, "five core trading floor bond characters registered")

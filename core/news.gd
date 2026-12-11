@@ -209,7 +209,7 @@ static func _eligible_companies(state: Dictionary) -> Array:
 	for ticker in state["companies"].keys():
 		var cs: Dictionary = state["companies"][ticker]
 		var company: Dictionary = cs.get("company", {})
-		if bool(company.get("isEtf", false)) or bool(cs.get("delisted", false)):
+		if bool(company.get("isEtf", false)) or SmaExchange.is_company_halted(cs, int(state["dayIndex"])):
 			continue
 		result.append({"ticker": String(ticker), "company": company})
 	return result

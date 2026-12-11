@@ -295,12 +295,10 @@ func _build_poster_card() -> PanelContainer:
 		var grad := bool(report_data.get("graduated", false))
 		banner_title = I18n.t("poster.gradTitle" if grad else "poster.cardTitle", {"name": player_name})
 		var r_key := String(report_data.get("careerRankKey", "career.rank.retail.title"))
-		sub_line = "Rank %d · %s · Day %d (%s)" % [
-			int(report_data.get("careerRank", 1)),
-			I18n.t(r_key),
-			int(report_data.get("day", 0)) + 1,
-			String(report_data.get("date", "")),
-		]
+		sub_line = I18n.t("poster.careerSub", {
+			"rank": int(report_data.get("careerRank", 1)), "title": I18n.t(r_key),
+			"day": int(report_data.get("day", 0)) + 1, "date": String(report_data.get("date", "")),
+		})
 
 	var title_lbl := SmaKit.label("★ " + banner_title, 22, Color("#fef08a"))
 	title_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

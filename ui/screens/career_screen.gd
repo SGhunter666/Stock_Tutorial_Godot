@@ -524,6 +524,13 @@ func _render_evaluations(data: Dictionary) -> void:
 			[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
 				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 				HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT]))
+			if float(evaluation.get("alphaBonus", 0.0)) > 0.0:
+				var bonus := SmaKit.muted(I18n.t("recap.alphaBonus", {
+					"amount": SmaFormat.money(float(evaluation["alphaBonus"])),
+					"alpha": SmaFormat.pct(float(evaluation["alphaPct"]), 2),
+				}), 11)
+				bonus.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				box.add_child(bonus)
 	_body.add_child(card)
 
 

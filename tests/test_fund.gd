@@ -35,7 +35,7 @@ func run() -> void:
 	describe("fund-staff")
 	var hire := SmaFund.hire(fund, "trader")
 	eq(bool(hire.get("ok", false)), true, "fund hires a trader")
-	eq(SmaFund._trade_fee(fund), 0.5, "trader lowers commission")
+	eq(SmaFund._trade_fee(fund, 1), 0.5, "trader lowers commission")
 	var duplicate := SmaFund.hire(fund, "trader")
 	eq(bool(duplicate.get("ok", false)), false, "role cannot be filled twice")
 	var fire := SmaFund.fire(fund, "trader")
@@ -99,5 +99,187 @@ func run() -> void:
 	var restored := SmaFund.normalize_state(fund, 1, "fund-test")
 	eq(String(restored["status"]), "active", "fund restores from save")
 	eq(restored["clients"].size(), fund["clients"].size(), "clients restore")
-	eq(int(restored["quantPlan"]["topN"]), int(fund["quantPlan"]["topN"]),
-		"strategy config restores")
+	eq(int(restored["quantPlan"]["topN"]), int(fund["quantPlan"]["topN"]), "strategy config restores")
+	_test_live_peers()
+
+
+func _test_live_peers() -> void:
+	describe("style-based peer performance starts at fund inception")
+	var created := 10
+	var current := created + SmaEndgame.AWARD_INTERVAL
+	var fund := SmaFund.create_state()
+	fund["status"] = "active"
+	fund["createdDay"] = created
+	var bars: Array = [{"d": SmaCalendar.iso_date(0), "c": 400.0},
+		{"d": SmaCalendar.iso_date(created - 1), "c": 100.0}]
+	for day in range(created, current):
+		bars.append({"d": SmaCalendar.iso_date(day), "c": 80.0})
+	var market := {"dayIndex": current, "seed": "bear", "companies": {
+		"NVDO": {"last": 80.0, "company": {"price": 100.0, "sector": "technology"}, "series": {"daily": bars}},
+	}}
+	var live := SmaFund.leaderboard(fund, current, market)
+	check(float(live[3]["totalReturn"]) < -20.0 and float(live[3]["drawdown"]) > 20.0,
+		"aggressive equity peer can lose money with real drawdown")
+	check(float(live[4]["drawdown"]) < float(live[3]["drawdown"]), "low-beta peer is less volatile")
+	var legacy := SmaFund.leaderboard(fund, current)
+	check(float(legacy[3]["totalReturn"]) > 0.0, "legacy two-argument comparison keeps its original yield")
+	bars[0]["c"] = 30.0
+	eq(SmaFund.leaderboard(fund, current, market), live, "prices before the fund window do not affect peer returns")
+	bars[1]["c"] = 250.0
+	bars[2]["o"] = 100.0
+	approx(float(SmaFund.leaderboard(fund, current, market)[3]["totalReturn"]), float(live[3]["totalReturn"]),
+		0.001, "late fund uses its own opening mark and excludes earlier overnight losses")
+	var award := SmaEndgame.evaluate_season_award(fund, SmaWallet.create_state(),
+		{"nav": 1000000.0, "totalReturn": 0.0, "drawdown": 1.0}, live, current)
+	eq(int(award["rank"]), 1, "a flat low-drawdown fund can win during the bear market")
+	SmaFund.settle_peer_window(fund, current, market)
+	var loaded := SmaFund.normalize_state(JSON.parse_string(JSON.stringify(fund)), current, "bear")
+	eq(loaded["peerWindow"]["fromDay"], created, "persisted peer window remains anchored to creation day")
+	approx(float(SmaFund.leaderboard(loaded, current, market)[3]["totalReturn"]), float(live[3]["totalReturn"]),
+		0.001, "settled peer marks survive version 1 save/load")
+	_test_strategy_differentiation_and_bear_waves()
+
+
+func _test_strategy_differentiation_and_bear_waves() -> void:
+	describe("distinct fund strategy mechanics and bear-market redemption waves")
+	var exchange := SmaExchange.new("strategy-test")
+	var quotes := {}
+	for ticker in SmaCompanyCatalog.load_companies().keys():
+		quotes[String(ticker)] = exchange.quote(String(ticker))
+	quotes["MKT"] = exchange.quote("MKT")
+
+	# 1. Quant strategy: 50% fee discount + mandate status + automatic quantFactor insight
+	var q_fund: Dictionary = SmaFund.setup("Quant Alpha", "quant", "balanced",
+		1000000.0, 0.02, 0.2, "index", 0.0, false, "none", 0,
+		"strategy-test", exchange.market_index())["fund"]
+	q_fund["quantPlan"]["enabled"] = false
+	var q_m := SmaFund.metrics(q_fund, quotes, exchange.market_index(), float(quotes["MKT"]["last"]), 1)
+	var q_drift := SmaFund.strategy_status(q_fund, quotes, exchange.state, q_m, 1)
+	eq(String(q_drift["status"]), "drift", "quant fund drifts when quant plan is disabled")
+	approx(SmaFund._trade_fee(q_fund, 1), 1.0, 0.001, "disabled quant plan pays standard commission")
+	q_fund["quantPlan"]["enabled"] = true
+	var q_aligned := SmaFund.strategy_status(q_fund, quotes, exchange.state, q_m, 1)
+	eq(String(q_aligned["status"]), "aligned", "quant fund aligns when quant plan is active")
+	eq(int(q_aligned["feeDiscountPct"]), 50, "quant fund exposes 50% fee discount")
+	approx(SmaFund._trade_fee(q_fund, 1), 0.5, 0.001, "active quant plan cuts trade fee by 50%")
+	SmaFund.advance_day(q_fund, exchange, SmaFund.FEE_INTERVAL)
+	var has_q_factor := false
+	for ins in q_fund["insights"]:
+		if String(ins.get("kind", "")) == "quantFactor":
+			has_q_factor = true
+			break
+	check(has_q_factor, "quant fund auto-publishes monthly momentum dispersion insight without staff")
+
+	# 2. Macro strategy: automatic macro insight + regime alignment
+	var m_fund: Dictionary = SmaFund.setup("Macro Pulse", "macro", "balanced",
+		1000000.0, 0.02, 0.2, "index", 0.0, false, "none", 0,
+		"strategy-test", exchange.market_index())["fund"]
+	SmaFund.advance_day(m_fund, exchange, SmaFund.FEE_INTERVAL)
+	var has_macro_ins := false
+	for ins in m_fund["insights"]:
+		if String(ins.get("kind", "")) == "macro":
+			has_macro_ins = true
+			break
+	check(has_macro_ins, "macro fund auto-publishes monthly macro regime insight without staff")
+
+	# 3. Market Neutral: 50% short borrow discount + beta alignment vs drift
+	var lo_short: Dictionary = SmaFund.setup("LO Short", "longOnly", "balanced",
+		1000000.0, 0.02, 0.2, "index", 0.0, false, "none", 0,
+		"strategy-test", exchange.market_index())["fund"]
+	var mn_short: Dictionary = SmaFund.setup("MN Short", "marketNeutral", "balanced",
+		1000000.0, 0.02, 0.2, "index", 0.0, false, "none", 0,
+		"strategy-test", exchange.market_index())["fund"]
+	lo_short["account"]["positions"]["APLA"] = {"qty": -1000, "avgCost": 180.0, "costBasis": 180000.0}
+	mn_short["account"]["positions"]["APLA"] = {"qty": -1000, "avgCost": 180.0, "costBasis": 180000.0}
+	SmaFund.advance_day(lo_short, exchange, 1)
+	SmaFund.advance_day(mn_short, exchange, 1)
+	check(float(mn_short["account"]["fees"]) > 0.0 and float(lo_short["account"]["fees"]) > 0.0,
+		"short positions accrue daily borrow fees")
+	approx(float(mn_short["account"]["fees"]), float(lo_short["account"]["fees"]) * 0.5, 0.05,
+		"market neutral cuts short borrow fee in half")
+
+	# Market neutral aligned vs drift check
+	var apla_px := float(quotes["APLA"]["last"])
+	var mkt_px := float(quotes["MKT"]["last"])
+	var mn_book: Dictionary = SmaFund.setup("MN Book", "marketNeutral", "balanced",
+		1000000.0, 0.02, 0.2, "index", 0.0, false, "none", 0,
+		"strategy-test", exchange.market_index())["fund"]
+	var long_qty := int(floor(200000.0 / apla_px))
+	var mkt_qty := int(floor(200000.0 * SmaHedgeOps.ticker_beta("APLA", SmaCompanyCatalog.load_companies()) / mkt_px))
+	mn_book["account"]["positions"]["APLA"] = {"qty": long_qty, "avgCost": apla_px, "costBasis": long_qty * apla_px}
+	mn_book["account"]["positions"]["MKT"] = {"qty": -mkt_qty, "avgCost": mkt_px, "costBasis": mkt_qty * mkt_px}
+	var mn_m := SmaFund.metrics(mn_book, quotes, exchange.market_index(), mkt_px, 2)
+	var mn_aligned := SmaFund.strategy_status(mn_book, quotes, exchange.state, mn_m, 2)
+	eq(String(mn_aligned["status"]), "aligned", "hedged market-neutral book is aligned")
+	check(float(mn_aligned["bearShield"]) >= 0.50, "aligned market-neutral book grants full bear-wave shield")
+	var mn_unhedged: Dictionary = mn_book.duplicate(true)
+	mn_unhedged["account"]["positions"].erase("MKT")
+	var unhedged_qty := int(floor(750000.0 / apla_px))
+	mn_unhedged["account"]["cash"] = 1000000.0 - float(unhedged_qty) * apla_px
+	mn_unhedged["account"]["positions"]["APLA"] = {"qty": unhedged_qty, "avgCost": apla_px, "costBasis": float(unhedged_qty) * apla_px}
+	var mn_unhedged_m := SmaFund.metrics(mn_unhedged, quotes, exchange.market_index(), mkt_px, 2)
+	var mn_drift := SmaFund.strategy_status(mn_unhedged, quotes, exchange.state, mn_unhedged_m, 2)
+	eq(String(mn_drift["status"]), "drift", "unhedged high-beta book triggers market-neutral style drift")
+	check(float(mn_drift["trustDelta"]) < 0.0, "style drift penalizes LP trust")
+
+	# 4. Bear-market redemption wave triggers on steep market drop + drawdown, and is shielded by MN
+	var bear_ex := SmaExchange.new("bear-wave-test")
+	for tk: String in bear_ex.state["companies"]:
+		var stock: Dictionary = bear_ex.state["companies"][tk]
+		var daily: Array = stock.get("series", {}).get("daily", [])
+		if daily.size() >= 2:
+			var anchor := float(daily[maxi(0, daily.size() - SmaFund.BEAR_WAVE_LOOKBACK)]["c"])
+			stock["last"] = SmaFormat.round_to(anchor * 0.86, 2)
+	var drop := SmaFund.market_window_return_pct(bear_ex.state, SmaFund.BEAR_WAVE_LOOKBACK)
+	check(drop <= SmaFund.BEAR_WAVE_MARKET_DROP, "simulated bear drop crosses wave threshold")
+
+	var lo_bear: Dictionary = SmaFund.setup("LO Bear", "longOnly", "balanced",
+		1000000.0, 0.02, 0.2, "index", 0.0, false, "none", 0,
+		"bear-wave-test", bear_ex.market_index())["fund"]
+	lo_bear["peakNav"] = 1.12
+	var lo_res := SmaFund.advance_day(lo_bear, bear_ex, 5)
+	var saw_wave := false
+	var wave_count := 0
+	for ev in lo_res["events"]:
+		if String(ev.get("type", "")) == "bearRedemptionWave":
+			saw_wave = true
+			wave_count = int(ev.get("count", 0))
+	check(saw_wave and wave_count >= 1, "steep bear market + drawdown triggers bear redemption wave")
+	eq(int(lo_bear["bearStress"]["wavesTriggered"]), 1, "bear stress tracks waves triggered")
+	var bear_req_found := false
+	for c in lo_bear["clients"]:
+		if c.get("request", null) != null and String(c["request"].get("reason", "")) == "bearMarket":
+			bear_req_found = true
+	check(bear_req_found, "wave tags client requests with reason bearMarket")
+	var lo_next := SmaFund.advance_day(lo_bear, bear_ex, 6)
+	var repeat_wave := false
+	for ev in lo_next["events"]:
+		if String(ev.get("type", "")) == "bearRedemptionWave":
+			repeat_wave = true
+	check(not repeat_wave, "bear wave cooldown prevents back-to-back wave spam")
+
+	# Shielded MN fund in the exact same crash
+	var mn_bear: Dictionary = SmaFund.setup("MN Bear", "marketNeutral", "balanced",
+		1000000.0, 0.02, 0.2, "index", 0.0, false, "none", 0,
+		"bear-wave-test", bear_ex.market_index())["fund"]
+	var bear_apla := float(bear_ex.quote("APLA")["last"])
+	var bear_mkt := float(bear_ex.quote("MKT")["last"])
+	var blq := int(floor(200000.0 / bear_apla))
+	var bmq := int(floor(200000.0 * SmaHedgeOps.ticker_beta("APLA", SmaCompanyCatalog.load_companies()) / bear_mkt))
+	mn_bear["account"]["positions"]["APLA"] = {"qty": blq, "avgCost": bear_apla, "costBasis": blq * bear_apla}
+	mn_bear["account"]["positions"]["MKT"] = {"qty": -bmq, "avgCost": bear_mkt, "costBasis": bmq * bear_mkt}
+	mn_bear["peakNav"] = 1.12
+	var mn_res := SmaFund.advance_day(mn_bear, bear_ex, 5)
+	var saw_shield := false
+	var saw_mn_wave := false
+	for ev in mn_res["events"]:
+		if String(ev.get("type", "")) == "bearWaveShielded":
+			saw_shield = true
+		elif String(ev.get("type", "")) == "bearRedemptionWave":
+			saw_mn_wave = true
+	check(saw_shield and not saw_mn_wave, "compliant market-neutral fund shields LPs during bear crash")
+
+	# Save/load compatibility for bearStress
+	var reloaded := SmaFund.normalize_state(JSON.parse_string(JSON.stringify(lo_bear)), 6, "bear-wave-test")
+	eq(int(reloaded["bearStress"]["wavesTriggered"]), 1, "bearStress wavesTriggered survives save/load")
+	eq(bool(reloaded["bearStress"]["active"]), true, "bearStress active state survives save/load")

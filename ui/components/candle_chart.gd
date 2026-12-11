@@ -1187,8 +1187,7 @@ func _draw_legend(start: int) -> void:
 	x = _draw_metric(x, y, "L ", SmaFormat.num(float(bar["l"]), 2), crt_text)
 	x = _draw_metric(x, y, "C ", SmaFormat.num(float(bar["c"]), 2), crt_text)
 	x = _draw_metric(x, y, "V ", SmaFormat.compact(float(bar.get("v", 0))), crt_muted)
-	var open_price := float(bar["o"])
-	var change := (float(bar["c"]) / open_price - 1.0) * 100.0 if open_price > 0.0 else 0.0
+	var change := _candle_change_pct(abs_index)
 	x = _draw_metric(x, y, "", SmaFormat.pct(change, 2), SmaUiTheme.crt_value_color(change))
 	_draw_ma_legend(abs_index, 48.0)
 	if subpane_mode == "macd" and abs_index < _macd_dif.size():
@@ -1311,7 +1310,7 @@ func _draw_crosshair() -> void:
 			SmaUiTheme.ACCENT)
 	var label := _bar_title(bar)
 	_draw_axis_tag(Vector2(x, size.y - 3), label, SmaUiTheme.ACCENT, true)
-	_draw_tooltip(bar)
+	_draw_tooltip(bar, _visible_start + _hover_index)
 
 
 func _draw_axis_tag(position: Vector2, text: String, color: Color,
@@ -1379,11 +1378,13 @@ func _candle_driver_line(bar: Dictionary) -> String:
 	return I18n.t("attr.candle.trendAdvance")
 
 
-func _draw_tooltip(bar: Dictionary) -> void:
-	var prev_c := maxf(0.01, float(bar.get("o", 1.0)))
-	if _hover_index > 0 and _hover_index < _visible.size():
-		prev_c = maxf(0.01, float(_visible[_hover_index - 1].get("c", prev_c)))
-	var chg_pct := (float(bar["c"]) - prev_c) / prev_c * 100.0
+func _candle_change_pct(index: int) -> float:
+	var prev_c := float(candles[index - 1]["c"] if index > 0 else candles[index]["o"])
+	return (float(candles[index]["c"]) - prev_c) / prev_c * 100.0 if prev_c > 0.0 else 0.0
+
+
+func _draw_tooltip(bar: Dictionary, candle_index: int) -> void:
+	var chg_pct := _candle_change_pct(candle_index)
 	var lines := [
 		"%s  (%s)" % [_bar_title(bar), SmaFormat.pct(chg_pct, 2)],
 		"O %s   H %s" % [SmaFormat.num(float(bar["o"]), 2),

@@ -42,7 +42,7 @@ func set_mobile_layout(enabled: bool) -> void:
 		_left_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_BEGIN
 	_sync_title_wrap()
 	if built:
-		if game != null and game.started and _show_licenses:
+		if game != null and game.started:
 			_render_library_page()
 		SmaKit.set_touch_targets(self, enabled)
 		SmaKit.set_mobile_wrap(self, enabled)
@@ -71,11 +71,13 @@ func _build() -> void:
 	_sync_title_wrap()
 	root.add_child(title_box)
 	var level_box := SmaKit.vbox(1)
+	level_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	level_box.add_child(SmaKit.caption(I18n.t("academy.levelLabel")))
 	_header_stats = SmaKit.label("—", 15)
 	level_box.add_child(_header_stats)
 	header.add_child(level_box)
 	var overall_box := SmaKit.vbox(1)
+	overall_box.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	overall_box.add_child(SmaKit.caption(I18n.t("academy.courseProgress")))
 	_overall_label = SmaKit.label("—", 15)
 	overall_box.add_child(_overall_label)
@@ -201,7 +203,11 @@ func _unit_row(entry: Dictionary) -> Control:
 	if bool(entry.get("optional", false)):
 		code = "B%s" % unit_id.trim_prefix("b")
 	head.add_child(SmaKit.caption(code))
-	var title := SmaKit.label(I18n.t(String(entry["titleKey"])), 12,
+	var has_drills := not SmaScenarioDrills.drills_for_unit(unit_id).is_empty()
+	var title_text := I18n.t(String(entry["titleKey"]))
+	if has_drills:
+		title_text = "⚡ " + title_text
+	var title := SmaKit.label(title_text, 12,
 		SmaUiTheme.TEXT if unlocked else SmaUiTheme.DIM)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -239,6 +245,9 @@ func _select_unit(unit_id: String) -> void:
 		_selected_section = String(entry["sections"][0]["id"])
 	_refresh_unit_list()
 	_render_unit()
+	if _mobile_layout:
+		SmaKit.set_touch_targets(self, true)
+		SmaKit.set_mobile_wrap(self, true)
 
 
 func _switch_library(licenses: bool) -> void:
@@ -305,8 +314,12 @@ func _render_unit() -> void:
 	var track_label := I18n.t("academy.track.%s" % SmaAcademy.track_id(entry))
 	head_box.add_child(SmaKit.caption("%s · %s · %s" % [
 		meta_text, track_label, I18n.t("academy.minutes", {"minutes": entry.get("minutes", 0)})]))
-	head_box.add_child(SmaKit.title(I18n.t(String(entry["titleKey"])), 24))
-	head_box.add_child(SmaKit.muted(I18n.t(String(entry["summaryKey"])), 13))
+	var unit_title := SmaKit.title(I18n.t(String(entry["titleKey"])), 24)
+	unit_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head_box.add_child(unit_title)
+	var unit_summary := SmaKit.muted(I18n.t(String(entry["summaryKey"])), 13)
+	unit_summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	head_box.add_child(unit_summary)
 	head_box.add_child(_progress_bar(float(progress["pct"])))
 	_content.add_child(head)
 	if bool(entry.get("optional", false)):
@@ -325,12 +338,15 @@ func _render_unit() -> void:
 			if index > 0:
 				prereq_text += " / "
 			prereq_text += prereq_names[index]
-		lock_box.add_child(SmaKit.muted(I18n.t("lesson.lockedPrereq", {"unit": prereq_text})))
+		var prereq_lbl := SmaKit.muted(I18n.t("lesson.lockedPrereq", {"unit": prereq_text}))
+		prereq_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lock_box.add_child(prereq_lbl)
 		_content.add_child(lock)
 		return
 
 	var tabs := GridContainer.new()
-	tabs.columns = 2
+	tabs.columns = 1 if _mobile_layout else 2
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.add_theme_constant_override("h_separation", 6)
 	tabs.add_theme_constant_override("v_separation", 4)
 	_content.add_child(SmaKit.caption(I18n.t("lesson.outline")))
@@ -351,8 +367,8 @@ func _render_unit() -> void:
 		tabs.add_child(button)
 	_content.add_child(tabs)
 
-	_render_lesson(entry)
 	_render_unit_drill(entry)
+	_render_lesson(entry)
 	_render_practice(entry, progress)
 	_render_quiz(entry, progress)
 	_render_unlocks(entry)
@@ -375,27 +391,39 @@ func _render_unit_drill(entry: Dictionary) -> void:
 
 func _render_unit_drill_card(drill_id: String) -> void:
 	var card := PanelContainer.new()
+	card.name = "AcademyUnitDrill_" + drill_id
 	card.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.GOLD, 12, false))
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
 	var head := SmaKit.flow(8)
-	head.add_child(SmaKit.label(I18n.t("drill.unitCardTitle"), 11, SmaUiTheme.GOLD))
+	head.add_child(SmaKit.badge(I18n.t("drill.unitCardTitle"), SmaUiTheme.PANEL, SmaUiTheme.GOLD))
 	head.add_child(SmaKit.label(I18n.t("drill.%s.title" % drill_id), 15))
 	box.add_child(head)
 	var brief := SmaKit.muted(I18n.t("drill.%s.brief" % drill_id), 12)
 	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(brief)
+	var reward_note := SmaKit.caption(I18n.t("drill.unitPracticeNote", {
+		"xp": SmaScenarioDrills.XP_FIRST_COMPLETE,
+		"compareXp": SmaScenarioDrills.XP_COMPARE_COMPLETE,
+	}))
+	reward_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(reward_note)
 	var attempts := SmaScenarioDrills.attempts(game.academy, drill_id)
 	var row := SmaKit.flow(8)
 	if not attempts.is_empty():
 		var best: Dictionary = attempts[-1]
 		row.add_child(SmaKit.badge(
 			I18n.t("drill.unitDoneBadge", {"equity": SmaFormat.money(float(best["equity"]))}),
-			Color("#063322"), SmaUiTheme.POSITIVE))
-	row.add_child(SmaKit.arcade_button(
-		I18n.t("drill.start" if attempts.is_empty() else "drill.retry"),
-		"amber", _open_drill.bind(drill_id)))
+			SmaUiTheme.PANEL, SmaUiTheme.POSITIVE))
+		row.add_child(SmaKit.badge(
+			I18n.t("drill.attemptCountBadge", {"count": attempts.size()}),
+			SmaUiTheme.PANEL, SmaUiTheme.ACCENT))
+	var cta_key := "drill.playFirst" if attempts.is_empty() else (
+		"drill.compareRetry" if attempts.size() == 1 else "drill.retry")
+	var btn := SmaKit.arcade_button(I18n.t(cta_key), "amber", _open_drill.bind(drill_id))
+	btn.name = "AcademyDrillBtn_" + drill_id
+	row.add_child(btn)
 	box.add_child(row)
 	_content.add_child(card)
 
@@ -521,7 +549,7 @@ func _render_block(box: VBoxContainer, block: Dictionary) -> void:
 			box.add_child(example)
 		"term":
 			var term_id := String(block["termId"])
-			var row := SmaKit.hbox(8)
+			var row: Container = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(8)
 			row.add_child(SmaKit.caption(I18n.t("lesson.keyTerms")))
 			row.add_child(SmaKit.button(I18n.t("glossary.terms.%s.name" % term_id),
 				_open_glossary.bind(term_id)))
@@ -571,8 +599,12 @@ func _render_practice(entry: Dictionary, progress: Dictionary) -> void:
 	var task: Dictionary = entry.get("practice", {})
 	var result := SmaAcademy.evaluate_practice(game.academy, entry, game.academy_snapshot())
 	box.add_child(SmaKit.label(I18n.t("practice.title"), 15))
-	box.add_child(SmaKit.muted(I18n.t(String(task.get("titleKey", ""))), 13))
-	box.add_child(SmaKit.muted(I18n.t(String(task.get("requirementKey", ""))), 12))
+	var p_title := SmaKit.muted(I18n.t(String(task.get("titleKey", ""))), 13)
+	p_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(p_title)
+	var p_req := SmaKit.muted(I18n.t(String(task.get("requirementKey", ""))), 12)
+	p_req.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(p_req)
 	box.add_child(SmaKit.caption(I18n.t("academy.practiceProgress",
 		{"current": result.get("current", 0), "target": result.get("target", 1)})))
 	if bool(progress["practiceDone"]):
@@ -639,7 +671,9 @@ func _render_quiz(entry: Dictionary, progress: Dictionary) -> void:
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("quiz.cardTitle"), 15))
-	box.add_child(SmaKit.muted(I18n.t("quiz.cardSubtitle", {"pass": 80}), 12))
+	var q_sub := SmaKit.muted(I18n.t("quiz.cardSubtitle", {"pass": 80}), 12)
+	q_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(q_sub)
 	if progress["quizBest"] == null:
 		box.add_child(SmaKit.caption(I18n.t("quiz.notAttempted")))
 	else:
@@ -706,7 +740,9 @@ func _render_unlocks(entry: Dictionary) -> void:
 		"amount": SmaFormat.money(SmaAcademy.SCHOLARSHIP_CASH),
 	})))
 	if unlocks.is_empty():
-		box.add_child(SmaKit.muted(I18n.t("lesson.unlockNote")))
+		var u_note := SmaKit.muted(I18n.t("lesson.unlockNote"))
+		u_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(u_note)
 	else:
 		for tool_id in unlocks:
 			var tool_key := String(TOOL_KEY_MAP.get(String(tool_id), ""))
@@ -743,11 +779,14 @@ func _render_achievements() -> void:
 	head.add_child(SmaKit.label("%d / %d" % [unlocked_count, SmaAcademy.ACHIEVEMENTS.size()],
 		11, SmaUiTheme.ACCENT))
 	box.add_child(head)
-	box.add_child(SmaKit.muted(I18n.t("academy.achievementsSubtitle"), 11))
+	var ach_sub := SmaKit.muted(I18n.t("academy.achievementsSubtitle"), 11)
+	ach_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(ach_sub)
 	for category in ["career", "trading", "learning"]:
 		box.add_child(SmaKit.caption(I18n.t("achievement.category.%s" % category)))
 		var grid := GridContainer.new()
 		grid.columns = 1 if _mobile_layout else 3
+		grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		grid.add_theme_constant_override("h_separation", 14)
 		grid.add_theme_constant_override("v_separation", 6)
 		for definition in SmaAcademy.ACHIEVEMENTS:
@@ -756,9 +795,13 @@ func _render_achievements() -> void:
 			var achievement_id := String(definition["id"])
 			var unlocked: bool = game.academy["achievements"].has(achievement_id)
 			var cell := SmaKit.vbox(1)
-			cell.add_child(SmaKit.label(I18n.t("achievement.%s.title" % achievement_id), 12,
-				SmaUiTheme.POSITIVE if unlocked else SmaUiTheme.DIM))
-			cell.add_child(SmaKit.caption(I18n.t("achievement.%s.desc" % achievement_id)))
+			var ach_title := SmaKit.label(I18n.t("achievement.%s.title" % achievement_id), 12,
+				SmaUiTheme.POSITIVE if unlocked else SmaUiTheme.DIM)
+			ach_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cell.add_child(ach_title)
+			var ach_desc := SmaKit.caption(I18n.t("achievement.%s.desc" % achievement_id))
+			ach_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			cell.add_child(ach_desc)
 			grid.add_child(cell)
 		box.add_child(grid)
 	_content.add_child(card)

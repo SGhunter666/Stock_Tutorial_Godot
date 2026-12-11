@@ -337,6 +337,8 @@ func _render_staff_skills() -> void:
 	if staff.is_empty():
 		return
 	var ready_list: Array[String] = game.ready_staff_skills()
+	var quota: Dictionary = game.staff_action_quota()
+	var exhausted := int(quota["left"]) == 0
 	var card := PanelContainer.new()
 	card.name = "StaffSkillDeck"
 	var border := SmaUiTheme.GOLD if not ready_list.is_empty() else SmaUiTheme.BORDER
@@ -346,9 +348,9 @@ func _render_staff_skills() -> void:
 	card.add_child(box)
 	var head := SmaKit.flow(8)
 	head.add_child(SmaKit.label(I18n.t("staff.skill.deckTitle"), 14, SmaUiTheme.GOLD if not ready_list.is_empty() else SmaUiTheme.TEXT))
-	head.add_child(SmaKit.badge(I18n.t("staff.skill.readyCount", {
-		"ready": ready_list.size(), "total": staff.size(),
-	}), SmaUiTheme.PANEL, SmaUiTheme.POSITIVE if not ready_list.is_empty() else SmaUiTheme.MUTED))
+	head.add_child(SmaKit.badge(I18n.t("staff.skill.quota", {"left": quota["left"],
+		"capacity": quota["capacity"], "days": quota["resetsIn"]}),
+		SmaUiTheme.PANEL, SmaUiTheme.MUTED if exhausted else SmaUiTheme.POSITIVE))
 	if SmaStaffSkills.twap_active(game.fund, game.get_day()):
 		head.add_child(SmaKit.badge(I18n.t("staff.skill.twapBadge"), SmaUiTheme.PANEL, SmaUiTheme.GOLD))
 	box.add_child(head)
@@ -367,7 +369,7 @@ func _render_staff_skills() -> void:
 		if spec.is_empty():
 			continue
 		var rem: int = game.staff_skill_cooldown(rid)
-		var ready := rem == 0
+		var ready := rem == 0 and not exhausted
 		var col := Color(String(spec["colorHex"]))
 		var cell := PanelContainer.new()
 		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -389,6 +391,8 @@ func _render_staff_skills() -> void:
 		cb.add_child(desc)
 		var act_row := SmaKit.flow(6)
 		var btn_label := I18n.t("staff.skill.castBtn") if ready else I18n.t("staff.skill.cdBtn", {"days": rem})
+		if exhausted and rem == 0:
+			btn_label = I18n.t("staff.skill.errorQuota")
 		var cast_btn := SmaKit.button(btn_label, func():
 			var res: Dictionary = game.activate_staff_skill(rid)
 			if bool(res.get("ok", false)):
@@ -428,14 +432,18 @@ func _format_staff_intel(rid: String, intel: Dictionary) -> String:
 				"chg": SmaFormat.pct(float(intel.get("changePct", 0.0)), 2),
 			})
 		"quant":
-			return I18n.t("staff.skill.quant.result", {
+			var result := I18n.t("staff.skill.quant.result", {
 				"day": day_num,
 				"mom": String(intel.get("momentumTicker", "APLA")),
 				"momPct": SmaFormat.pct(float(intel.get("momentumPct", 0.0)), 2),
 				"rev": String(intel.get("reversionTicker", "MSFY")),
 				"revPct": SmaFormat.pct(float(intel.get("reversionPct", 0.0)), 2),
-				"rebate": SmaFormat.money(float(intel.get("rebate", 0.0))),
 			})
+			if String(intel.get("surpriseTicker", "")) != "":
+				result += "\n" + I18n.t("staff.skill.quant.surprise", {
+					"ticker": intel["surpriseTicker"], "pct": SmaFormat.pct(float(intel["surprisePct"]), 1),
+				})
+			return result
 		"risk":
 			return I18n.t("staff.skill.risk.result", {
 				"day": day_num,
@@ -447,7 +455,6 @@ func _format_staff_intel(rid: String, intel: Dictionary) -> String:
 			return I18n.t("staff.skill.trader.result", {
 				"day": day_num,
 				"until": int(intel.get("untilDay", day_num)) + 1,
-				"rebate": SmaFormat.money(float(intel.get("rebate", 0.0))),
 			})
 		"macro":
 			var hot_names: PackedStringArray = []
@@ -460,9 +467,12 @@ func _format_staff_intel(rid: String, intel: Dictionary) -> String:
 				"hot": " / ".join(hot_names),
 			})
 		"operations":
+			if not intel.has("untilDay"):
+				return I18n.t("staff.skill.operations.title")
 			return I18n.t("staff.skill.operations.result", {
 				"day": day_num,
-				"rebate": SmaFormat.money(float(intel.get("rebate", 0.0))),
+				"until": int(intel["untilDay"]) + 1,
+				"pct": SmaFormat.pct_plain(float(intel["discountPct"]), 0),
 			})
 		"compliance":
 			return I18n.t("staff.skill.compliance.result", {
@@ -630,6 +640,34 @@ func _render_setup(reopening: bool) -> void:
 		tax.add_item(I18n.t(String(SmaFund.TAX_PROFILES[tax_keys[index]]["nameKey"])))
 	grid.add_child(_field("fund.taxLabel", tax))
 
+	var preview_card := PanelContainer.new()
+	preview_card.name = "FundSetupStrategyPreview"
+	preview_card.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, SmaUiTheme.BORDER, 8, false))
+	var preview_box := SmaKit.vbox(3)
+	preview_card.add_child(preview_box)
+	var preview_title := SmaKit.label("", 12, SmaUiTheme.ACCENT)
+	preview_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var preview_mandate := SmaKit.muted("", 11)
+	preview_mandate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var preview_perk := SmaKit.label("", 10, SmaUiTheme.GOLD)
+	preview_perk.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preview_box.add_child(preview_title)
+	preview_box.add_child(preview_mandate)
+	preview_box.add_child(preview_perk)
+	var sync_strategy_preview := func(idx: int) -> void:
+		var sid := String(strategy_keys[clampi(idx, 0, strategy_keys.size() - 1)])
+		var spec: Dictionary = SmaFund.STRATEGIES[sid]
+		preview_title.text = I18n.t("fund.setupStrategyTitle", {
+			"name": I18n.t(String(spec["nameKey"])),
+			"desc": I18n.t(String(spec["descKey"])),
+		})
+		preview_mandate.text = I18n.t(String(spec["mandateKey"]))
+		preview_perk.text = "★ " + I18n.t(String(spec["perkKey"]))
+	sync_strategy_preview.call(strategy.selected)
+	strategy.item_selected.connect(sync_strategy_preview)
+	box.add_child(preview_card)
+
 	var create := SmaKit.button(I18n.t("fund.reopen" if reopening else "fund.create"),
 		Callable(), true)
 	create.pressed.connect(func():
@@ -718,8 +756,64 @@ func _render_metrics() -> void:
 	if perk_strip != null:
 		perk_strip.name = "FundPerkStrip"
 		_body.add_child(perk_strip)
+	_render_strategy_mandate()
 	_render_awards_banner()
 	_render_risk(metrics)
+
+
+func _render_strategy_mandate() -> void:
+	var strat: Dictionary = game.fund_strategy_status()
+	if strat.is_empty():
+		return
+	var status := String(strat.get("status", "neutral"))
+	var status_color := SmaUiTheme.POSITIVE if status == "aligned" \
+		else (SmaUiTheme.WARNING if status == "drift" else SmaUiTheme.INFO)
+	var bear_stress: Dictionary = game.fund.get("bearStress", {})
+	var bear_active := bool(bear_stress.get("active", false))
+	var panel := PanelContainer.new()
+	panel.name = "FundStrategyMandate"
+	var border := SmaUiTheme.WARNING if bear_active and float(strat.get("bearShield", 0.0)) < 0.50 \
+		else (status_color if status != "neutral" else SmaUiTheme.BORDER)
+	panel.add_theme_stylebox_override("panel",
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 8, false))
+	var box := SmaKit.vbox(4)
+	panel.add_child(box)
+	var head := SmaKit.flow(6)
+	head.add_child(SmaKit.label(I18n.t("fund.strategyStatus.title", {
+		"strategy": I18n.t(String(strat.get("nameKey", "fund.strategy.longOnly.name"))),
+	}), 12, SmaUiTheme.ACCENT))
+	head.add_child(SmaKit.badge(I18n.t("fund.strategyStatus.badge.%s" % status),
+		SmaUiTheme.PANEL, status_color))
+	var fee_disc := int(strat.get("feeDiscountPct", 0))
+	if fee_disc > 0:
+		head.add_child(SmaKit.badge(I18n.t("fund.strategyStatus.feeBadge", {
+			"discount": fee_disc}), SmaUiTheme.PANEL, SmaUiTheme.GOLD))
+	box.add_child(head)
+	var params: Dictionary = strat.get("params", {}).duplicate(true)
+	if params.has("regime"):
+		params["regime"] = I18n.t("macro.regime.%s" % String(params["regime"]))
+	var summary := SmaKit.label(I18n.t(String(strat.get("summaryKey", "")), params), 11, SmaUiTheme.TEXT)
+	summary.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(summary)
+	var rule_line := SmaKit.muted("%s · %s" % [
+		I18n.t(String(strat.get("mandateKey", ""))),
+		I18n.t(String(strat.get("perkKey", ""))),
+	], 10)
+	rule_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(rule_line)
+	if bear_active:
+		var shield_pct := int(round(float(strat.get("bearShield", 0.0)) * 100.0))
+		var drop_txt := SmaFormat.pct(float(bear_stress.get("marketDropPct", 0.0)), 1)
+		var bear_color := SmaUiTheme.POSITIVE if shield_pct >= 50 else SmaUiTheme.WARNING
+		var bear_lbl := SmaKit.label(I18n.t("fund.bearStress.banner", {
+			"drop": drop_txt, "shield": shield_pct}), 10, bear_color)
+		bear_lbl.name = "FundBearStressBanner"
+		bear_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(bear_lbl)
+	var waves := int(bear_stress.get("wavesTriggered", 0))
+	if waves > 0:
+		box.add_child(SmaKit.muted(I18n.t("fund.bearStress.wavesCount", {"count": waves}), 10))
+	_body.add_child(panel)
 
 
 func _render_awards_banner() -> void:
@@ -1509,7 +1603,7 @@ func _render_clients() -> void:
 		var value := float(client["units"]) * float(metrics.get("navPerUnit", 1.0))
 		var request: Variant = client.get("request", null)
 		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
-		line.add_child(SmaKit.label(String(client["name"]), 11))
+		line.add_child(SmaKit.label(game.fund_client_name(client), 11))
 		line.add_child(SmaKit.muted(I18n.t(String(client["typeKey"])), 10))
 		if not _mobile_layout:
 			line.add_child(SmaKit.hspacer())
@@ -1517,6 +1611,9 @@ func _render_clients() -> void:
 		line.add_child(SmaKit.muted(I18n.t("fund.clients.trust") + " " +
 			SmaFormat.num(float(client["trust"]), 0), 10))
 		if request != null:
+			if String(request.get("reason", "")) == "bearMarket":
+				line.add_child(SmaKit.badge(I18n.t("fund.clients.bearWaveTag"),
+					SmaUiTheme.PANEL_ALT, SmaUiTheme.WARNING))
 			line.add_child(SmaKit.label(I18n.t("fund.clients.requestPending", {
 				"days": maxi(0, int(request["dueDay"]) - game.get_day())}), 10,
 				SmaUiTheme.WARNING))
@@ -1532,7 +1629,7 @@ func _render_clients() -> void:
 	var alloc_bonus := float(game.office_perks().get("privateAllocationBonusPct", 0.0))
 	for candidate in game.fund["candidates"]:
 		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
-		line.add_child(SmaKit.label(String(candidate["name"]), 11))
+		line.add_child(SmaKit.label(game.fund_client_name(candidate), 11))
 		var base_p := float(candidate["principal"])
 		var ctype := String(candidate.get("typeKey", ""))
 		var p_txt := I18n.t("fund.clients.principal", {"value": SmaFormat.money(base_p)})
@@ -1585,13 +1682,18 @@ func _render_team() -> void:
 			line.add_child(SmaKit.button(I18n.t("fund.team.hire"),
 				_hire.bind(String(role["id"])), true))
 		else:
-			line.add_child(SmaKit.label(String(hired["name"]), 10, SmaUiTheme.MUTED))
+			line.add_child(SmaKit.label(_employee_name(hired), 10, SmaUiTheme.MUTED))
 			line.add_child(SmaKit.button(I18n.t("fund.team.fire"),
 				_fire.bind(String(role["id"]))))
 		box.add_child(line)
 	box.add_child(SmaKit.muted(I18n.t("fund.team.note", {
 		"max": SmaFund.MAX_UNPAID_DAYS}), 10))
 	_body.add_child(card)
+
+
+func _employee_name(record: Dictionary) -> String:
+	var key := SmaFund.employee_name_key(record)
+	return I18n.t(key) if I18n.has_key(key) else String(record.get("name", ""))
 
 
 func _hire(role_id: String) -> void:
@@ -1727,6 +1829,13 @@ func _render_insights() -> void:
 			text = I18n.t("fund.insight.quant", {
 				"ticker": String(insight["ticker"]),
 				"momentum": SmaFormat.pct(float(insight["momentum"]), 2)})
+		elif kind == "quantFactor":
+			text = I18n.t("fund.insight.quantFactor", {
+				"top": String(insight.get("topTicker", "")),
+				"topMove": SmaFormat.pct(float(insight.get("topMomentum", 0.0)), 1),
+				"lag": String(insight.get("lagTicker", "")),
+				"lagMove": SmaFormat.pct(float(insight.get("lagMomentum", 0.0)), 1),
+				"spread": SmaFormat.pct(float(insight.get("spread", 0.0)), 1)})
 		elif kind == "risk":
 			text = I18n.t("fund.insight.risk", {
 				"cash": SmaFormat.pct_plain(float(insight["cashRatio"]), 2),
@@ -1766,15 +1875,22 @@ func _event_text(event: Dictionary) -> String:
 				"amount": SmaFormat.money(float(event.get("amount", 0.0)))})
 		"subscription":
 			return I18n.t("fund.event.subscription", {
-				"name": String(event.get("name", "")),
+				"name": game.fund_client_name(event),
 				"amount": SmaFormat.money(float(event.get("amount", 0.0)))})
 		"redemption", "redemptionPaid":
 			return I18n.t("fund.event.redemption", {
-				"name": String(event.get("name", "")),
+				"name": game.fund_client_name(event),
 				"amount": SmaFormat.money(float(event.get("amount", 0.0)))})
 		"redemptionRequest":
 			return I18n.t("fund.event.redemptionRequest", {
-				"name": String(event.get("name", ""))})
+				"name": game.fund_client_name(event)})
+		"bearRedemptionWave":
+			return I18n.t("fund.event.bearRedemptionWave", {
+				"drop": SmaFormat.pct(float(event.get("marketDrop", 0.0)), 1),
+				"count": int(event.get("count", 1))})
+		"bearWaveShielded":
+			return I18n.t("fund.event.bearWaveShielded", {
+				"drop": SmaFormat.pct(float(event.get("marketDrop", 0.0)), 1)})
 		"dividend":
 			return I18n.t("fund.event.dividend", {
 				"amount": SmaFormat.money(float(event.get("amount", 0.0)))})
@@ -1795,11 +1911,11 @@ func _event_text(event: Dictionary) -> String:
 				"amount": SmaFormat.money(float(event.get("amount", 0.0)))})
 		"keyPerson":
 			return I18n.t("fund.event.keyPerson", {
-				"name": String(event.get("name", "")),
+				"name": _employee_name(event),
 				"role": I18n.t("fund.role.%s.name" % String(event.get("role", "")))})
 		"candidate":
 			return I18n.t("fund.event.candidate", {
-				"name": String(event.get("name", "")),
+				"name": game.fund_client_name(event),
 				"amount": SmaFormat.money(float(event.get("amount", 0.0)))})
 		"boardroom":
 			var eid := String(event.get("eventId", ""))

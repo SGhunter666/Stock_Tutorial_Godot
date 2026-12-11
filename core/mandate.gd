@@ -508,7 +508,7 @@ static func metrics(mandate: Dictionary, quotes: Dictionary, day: int) -> Dictio
 
 static func buy(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 		day: int, execution_improvement_pct: float = 0.0,
-		company_meta: Dictionary = {}) -> Dictionary:
+		company_meta: Dictionary = {}, fee_discount: float = 0.0) -> Dictionary:
 	if String(mandate.get("status", "none")) != "active":
 		return {"ok": false, "error": "mandate.errorNotActive"}
 	var symbol := ticker.to_upper()
@@ -518,8 +518,11 @@ static func buy(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: in
 	var quote: Dictionary = quotes.get(symbol, {})
 	if quote.is_empty():
 		return {"ok": false, "error": "error.unknownTicker"}
+	if bool(quote.get("halted", false)):
+		return {"ok": false, "error": "order.halted"}
 	if qty <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
+	var fee := SmaFormat.round_to(TRADE_FEE * (1.0 - clampf(fee_discount, 0.0, 1.0)), 2)
 	var price := SmaFormat.round_to(SmaOffice.execution_price(quote, true, execution_improvement_pct), 2)
 	if price <= 0.0:
 		return {"ok": false, "error": "error.priceInvalid"}
@@ -533,7 +536,7 @@ static func buy(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: in
 	if float(next_qty) * price > nav * float(terms(String(mandate["clientId"]))["position"]) + 0.0001:
 		return {"ok": false, "error": "mandate.errorPositionCap"}
 	var gross := float(qty) * price
-	var total_cost := gross + TRADE_FEE
+	var total_cost := gross + fee
 	var next_cash := float(mandate["cash"]) - total_cost
 	if next_cash < -0.0001:
 		return {"ok": false, "error": "mandate.errorInsufficientCash"}
@@ -545,17 +548,17 @@ static func buy(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: in
 		"avgCost": SmaFormat.round_to((prev_basis + gross) / float(next_qty), 4),
 	}
 	mandate["cash"] = SmaFormat.round_to(maxf(0.0, next_cash), 2)
-	mandate["feesPaid"] = SmaFormat.round_to(float(mandate.get("feesPaid", 0.0)) + TRADE_FEE, 2)
+	mandate["feesPaid"] = SmaFormat.round_to(float(mandate.get("feesPaid", 0.0)) + fee, 2)
 	var fill := {
 		"day": day, "side": "buy", "ticker": symbol, "qty": qty,
-		"price": price, "fee": TRADE_FEE, "realized": 0.0,
+		"price": price, "fee": fee, "realized": 0.0,
 	}
 	_record_trade(mandate, fill)
 	return {"ok": true, "trade": fill}
 
 
 static func sell(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: int,
-		day: int, execution_improvement_pct: float = 0.0) -> Dictionary:
+		day: int, execution_improvement_pct: float = 0.0, fee_discount: float = 0.0) -> Dictionary:
 	if String(mandate.get("status", "none")) != "active":
 		return {"ok": false, "error": "mandate.errorNotActive"}
 	var symbol := ticker.to_upper()
@@ -569,14 +572,17 @@ static func sell(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: i
 	var quote: Dictionary = quotes.get(symbol, {})
 	if quote.is_empty():
 		return {"ok": false, "error": "error.unknownTicker"}
+	if bool(quote.get("halted", false)):
+		return {"ok": false, "error": "order.halted"}
+	var fee := SmaFormat.round_to(TRADE_FEE * (1.0 - clampf(fee_discount, 0.0, 1.0)), 2)
 	var price := SmaFormat.round_to(SmaOffice.execution_price(quote, false, execution_improvement_pct), 2)
 	if price <= 0.0:
 		return {"ok": false, "error": "error.priceInvalid"}
 	var avg := float(entry.get("avgCost", price))
-	var proceeds := float(qty) * price - TRADE_FEE
-	var realized := SmaFormat.round_to((price - avg) * float(qty) - TRADE_FEE, 2)
+	var proceeds := float(qty) * price - fee
+	var realized := SmaFormat.round_to((price - avg) * float(qty) - fee, 2)
 	mandate["cash"] = SmaFormat.round_to(maxf(0.0, float(mandate["cash"]) + proceeds), 2)
-	mandate["feesPaid"] = SmaFormat.round_to(float(mandate.get("feesPaid", 0.0)) + TRADE_FEE, 2)
+	mandate["feesPaid"] = SmaFormat.round_to(float(mandate.get("feesPaid", 0.0)) + fee, 2)
 	mandate["realizedPnl"] = SmaFormat.round_to(float(mandate.get("realizedPnl", 0.0)) + realized, 2)
 	if qty == held:
 		positions.erase(symbol)
@@ -584,7 +590,7 @@ static func sell(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: i
 		entry["qty"] = held - qty
 	var fill := {
 		"day": day, "side": "sell", "ticker": symbol, "qty": qty,
-		"price": price, "fee": TRADE_FEE, "realized": realized,
+		"price": price, "fee": fee, "realized": realized,
 	}
 	_record_trade(mandate, fill)
 	return {"ok": true, "trade": fill}

@@ -357,7 +357,7 @@ func _build_shop(root: VBoxContainer) -> void:
 
 		var foot := SmaKit.hbox(8)
 		if min_rank > 1 and not _compact():
-			foot.add_child(SmaKit.caption("Rank %d+" % min_rank))
+			foot.add_child(SmaKit.caption(I18n.t("office.needRank", {"rank": min_rank})))
 		foot.add_child(SmaKit.hspacer())
 		if owned:
 			var toggle_label := I18n.t("office.displayed") if displayed else I18n.t("office.stored")
@@ -427,7 +427,9 @@ func _build_honors(root: VBoxContainer) -> void:
 	root.add_child(SmaKit.title(I18n.t("pixelOffice.honorsTitle"), 18))
 	var summary := SmaKit.hbox(12)
 	for pill in [
-		[I18n.t("nav.career"), "Rank %d · %s" % [rank_num, I18n.t(String(rank_def.get("titleKey", "career.rank.retail.title")))], SmaUiTheme.GOLD],
+		[I18n.t("nav.career"), I18n.t("career.rankWithTitle", {
+			"rank": rank_num, "title": I18n.t(String(rank_def["titleKey"])),
+		}), SmaUiTheme.GOLD],
 		[I18n.t("academy.levelLabel"), "Lv.%d · %d XP" % [int(lvl["level"]), int(lvl["xp"])], SmaUiTheme.ACCENT],
 		[I18n.t("academy.achievementsTitle"), "%d / %d" % [unlocked_ach.size(), SmaAcademy.ACHIEVEMENTS.size()], SmaUiTheme.POSITIVE],
 	]:

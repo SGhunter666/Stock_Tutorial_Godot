@@ -324,7 +324,8 @@ static func next_liquidation_target(state: Dictionary) -> Variant:
 	var positions: Dictionary = state["account"].get("positions", {})
 	for ticker in positions.keys():
 		var position: Dictionary = positions[ticker]
-		if int(position.get("qty", 0)) <= 0:
+		if int(position.get("qty", 0)) <= 0 \
+				or SmaExchange.is_company_halted(companies.get(ticker, {}), int(state["dayIndex"])):
 			continue
 		candidates.append({"ticker": ticker, "action": "closeLong",
 			"qty": int(position["qty"]),
@@ -332,7 +333,8 @@ static func next_liquidation_target(state: Dictionary) -> Variant:
 	var shorts: Dictionary = state["account"].get("shorts", {})
 	for ticker in shorts.keys():
 		var short: Dictionary = shorts[ticker]
-		if int(short.get("qty", 0)) <= 0:
+		if int(short.get("qty", 0)) <= 0 \
+				or SmaExchange.is_company_halted(companies.get(ticker, {}), int(state["dayIndex"])):
 			continue
 		candidates.append({"ticker": ticker, "action": "closeShort",
 			"qty": int(short["qty"]),

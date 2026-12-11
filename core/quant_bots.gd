@@ -512,6 +512,10 @@ static func run_step(store: Dictionary, exchange: SmaExchange, day: int,
 			continue
 		if bool(bot["paused"]) or (not force_same_day and int(bot["lastSignalDay"]) == day):
 			continue
+		if exchange.is_trading_halted(String(bot["ticker"])) or (
+				bot["strategy"] == "pairs_spread" and exchange.is_trading_halted(String(bot["pairTicker"]))):
+			bot["lastError"] = "order.halted"
+			continue
 		bot["lastSignalDay"] = day
 		if bot["strategy"] == "pairs_spread":
 			events.append_array(_pair_step(bot, exchange, execute, day))

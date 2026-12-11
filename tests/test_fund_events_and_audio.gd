@@ -140,6 +140,7 @@ func run() -> void:
 	describe("procedural-audio-option-b-catalog")
 	var keys: Array = AudioScript.SFX_KEYS
 	for expected_key in [
+		"market_open_bell", "day_close",
 		"headline_crisis", "headline_bull", "headline_wave", "headline_milestone",
 		"prestige_buy", "mandate_sign", "mandate_payout", "fund_event_open", "fund_event_win",
 	]:
@@ -148,3 +149,36 @@ func run() -> void:
 	eq(AudioScript.headline_sound("bull"), "headline_bull", "bull headline maps to bull fanfare")
 	eq(AudioScript.headline_sound("wave"), "headline_wave", "wave headline maps to radar sweep")
 	eq(AudioScript.headline_sound("milestone"), "headline_milestone", "milestone headline maps to gold chime")
+
+	describe("procedural market cues and independent music")
+	var opening := AudioScript.market_bell_notes("market_open_bell")
+	var closing := AudioScript.market_bell_notes("day_close")
+	eq(opening.size(), 2, "open uses two bell strikes")
+	check(opening[0]["wave"] == "bell" and opening[0]["freq"] < opening[1]["freq"], "open rings upward")
+	check(closing[0]["freq"] > closing.back()["freq"] and closing[0]["wave"] == "keys", "close settles downward")
+	var trading := AudioScript.music_bar("pixel_session", 0)
+	var calm := AudioScript.music_bar("pixel_calm", 0)
+	var crisis := AudioScript.music_bar("pixel_crisis", 0)
+	for layer in ["harmony", "bass", "melody", "hat", "kick"]:
+		check(trading[layer] != calm[layer] and trading[layer] != crisis[layer] and calm[layer] != crisis[layer],
+			"each mood has its own %s" % layer)
+	for mood in ["pixel_session", "pixel_calm", "pixel_crisis"]:
+		var first := AudioScript.music_bar(mood, 0)
+		eq(AudioScript.music_bar(mood, 8), first, "%s returns to its opening motif" % mood)
+		check(AudioScript.music_bar(mood, 12)["melody"] != first["melody"], "%s has a distinct final phrase" % mood)
+		approx(AudioScript.music_duration(mood), float(first["seconds"]) * 16.0, 0.0001, "sixteen-bar loop")
+		for index in 16:
+			var bar := AudioScript.music_bar(mood, index)
+			for step in bar["kick"] + bar["hat"]:
+				check(float(step[0]) >= 0.0 and float(step[0]) < 8.0, "drum hit stays in its bar")
+				le(float(step[1]), 0.05, "percussion stays gentle")
+	check(calm["seconds"] > trading["seconds"] and trading["seconds"] > crisis["seconds"],
+		"tempo tracks the mood")
+	if DisplayServer.get_name() == "headless":
+		var service := AudioScript.new()
+		service._ready()
+		service.set_music_mood("pixel_session")
+		service.play("market_open_bell")
+		check(not service._built and service._streams.is_empty() and service._bgm_cache.is_empty(),
+			"headless skips sound effects and score rendering")
+		service.free()

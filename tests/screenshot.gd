@@ -21,6 +21,23 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification == "core-quality-1":
+		await _verify_core_quality()
+		get_tree().quit()
+		return
+	if verification == "core-quality-2":
+		await _verify_core_layout()
+		get_tree().quit()
+		return
+	if verification == "core-quality-5":
+		await _verify_market_treemap()
+		var audio_ok := await _verify_procedural_audio()
+		get_tree().quit(0 if audio_ok else 1)
+		return
+	if verification == "core-quality-6":
+		await _verify_core_quality_6()
+		get_tree().quit(0)
+		return
 	if verification in ["1", "2", "3", "4", "4-phone", "5-phone", "6"]:
 		if verification == "1":
 			await _verify_opening_brand()
@@ -1223,6 +1240,161 @@ func _capture_beta12_showcase() -> void:
 		SmaSaveService.clear(Game.DAILY_RECORDS_PATH)
 
 
+func _verify_core_quality() -> void:
+	var scene := _verification_scene()
+	I18n.set_locale("zh_CN")
+	Game.settings["showPixelOffice"] = true
+	Game.settings["reducedMotion"] = true
+	Game.set_theme("pixel")
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.new_game("core-quality-1")
+	_dismiss_story()
+	Game.set_paused(true)
+	main.navigate("dashboard", true)
+	for key in ["toast.saved", "wallet.insufficient", "toast.importOk"]:
+		Game.toast(I18n.t(key))
+	for index in 3:
+		await _settle(3)
+		await _shot("core_quality_1_toast_%d" % (index + 1), window)
+		if index < 2:
+			await get_tree().create_timer(1.72).timeout
+
+	Game.exchange.apply_market_catalyst({
+		"ticker": "APLA", "headline": "short_squeeze_open",
+		"moves": [{"ticker": "APLA", "pct": 2.0}],
+	})
+	Game.select_ticker("APLA")
+	Game.set_chart_timeframe("1D")
+	main.navigate("earnings", true)
+	await _settle(4)
+	await _shot("core_quality_1_opening_quote", window)
+
+	Game.set_theme("light")
+	main.navigate("dashboard", true)
+	await _settle(4)
+	await _shot("core_quality_1_light", window)
+	main.navigate("trade", true)
+	await _settle(4)
+	await _shot("core_quality_1_light_trade", window)
+	main.navigate("dashboard", true)
+	window.size = Vector2i(1280, 720)
+	await _settle(4)
+	await _shot("core_quality_1_compact", window)
+	window.size = Vector2i(390, 720)
+	await _settle(4)
+	await _shot("core_quality_1_phone", window)
+	main._open_toast_history()
+	await _settle(4)
+	await _shot("core_quality_1_phone_history", main._toast_history)
+
+
+func _verify_core_layout() -> void:
+	var scene := _verification_scene()
+	I18n.set_locale("zh_CN")
+	Game.set_pixel_office_mode("auto")
+	Game.settings["reducedMotion"] = true
+	Game.set_theme("pixel")
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.new_game("core-quality-2")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.set_chart_timeframe("1D")
+	SmaIpoDesk.spawn_offering(Game.career, 0, "core-quality-2", 3.25, {"hot": ["technology"]}, "CLDA")
+	SmaMicroEvents.spawn_halt(Game.career, 0, "core-quality-2", {"LLLY": 195.0}, "halt_fda")
+	SmaVisitors.ensure_state(Game.office)["active"] = {
+		"id": "barista", "spawnDay": 0, "expiresDay": 1, "ticker": "NVDO",
+	}
+	for layout in [[Vector2i(1440, 900), "desktop"], [Vector2i(1280, 720), "compact"],
+			[Vector2i(390, 720), "phone"]]:
+		window.size = layout[0]
+		await _settle(4)
+		for screen in ["dashboard", "market", "trade"]:
+			main.navigate(screen, true)
+			if screen == "trade" and layout[1] == "phone":
+				main._screens["trade"]._select_mobile_tab("order")
+			await _settle(4)
+			await _shot("core_quality_2_%s_%s" % [layout[1], screen], window)
+
+
+func _verify_market_treemap() -> void:
+	var scene := _verification_scene()
+	Game.settings["reducedMotion"] = true
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.new_game("core-quality-5")
+	_dismiss_story()
+	Game.set_paused(true)
+	var rng := SmaRng.new("core-quality-5-market-returns")
+	var returns := {"APLA": -5.2, "NVDO": 5.0, "MSFY": -2.4, "GOGO": 2.9, "AMZO": 0.8}
+	for ticker: String in Game.exchange.state["companies"]:
+		var stock: Dictionary = Game.exchange.state["companies"][ticker]
+		var change := float(returns.get(ticker, rng.range_float(-5.5, 5.5)))
+		stock["prevClose"] = float(stock["last"]) / (1.0 + change / 100.0)
+
+	for theme in ["dark", "light"]:
+		Game.set_theme(theme)
+		I18n.set_locale("zh_CN" if theme == "dark" else "en")
+		for scheme in ["intl", "cn", "colorblind"]:
+			Game.set_color_scheme(scheme)
+			main.navigate("market", true)
+			main._screens["market"]._choose_heatmap_view(true)
+			await _settle(6)
+			var filename := "market" if theme == "dark" and scheme == "intl" else "market_%s_%s" % [theme, scheme]
+			await _shot(filename, window)
+	for layout in [[Vector2i(1280, 720), "compact"], [Vector2i(390, 720), "phone"]]:
+		window.size = layout[0]
+		await _settle(6)
+		var market: SmaMarketScreen = main._screens["market"]
+		market._set_heatmap_visible(false)
+		await _settle(6)
+		await _shot("market_%s" % layout[1], window)
+		market._choose_heatmap_view(true)
+		await _settle(6)
+		if layout[1] == "phone":
+			market._outer_scroll.scroll_vertical = roundi(
+				market._heatmap_card.global_position.y - market._outer_scroll.global_position.y)
+		await _settle(6)
+		await _shot("market_%s_heatmap" % layout[1], window)
+
+
+# The headless suites only inspect the audio plans. This run also exercises
+# the real audio service with quiet output and checks its generated streams.
+func _verify_procedural_audio() -> bool:
+	var audio := get_node("/root/Sfx")
+	audio.apply_settings({"masterVolume": 0.01, "musicVolume": 0.22})
+	for cue in ["market_open_bell", "day_close"]:
+		var stream: AudioStreamWAV = audio._streams.get(cue)
+		if stream == null or stream.get_length() < 0.4:
+			push_error("Missing synthesized market cue: " + cue)
+			return false
+	for mood in ["pixel_calm", "pixel_session", "pixel_crisis"]:
+		audio.set_music_mood(mood)
+		var deadline := Time.get_ticks_msec() + 12000
+		while not audio._bgm_cache.has(mood) and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		var stream: AudioStreamWAV = audio._bgm_cache.get(mood)
+		if stream == null or stream.loop_mode != AudioStreamWAV.LOOP_FORWARD \
+				or not is_equal_approx(stream.get_length(), audio.music_duration(mood)):
+			push_error("Missing or invalid synthesized music loop: " + mood)
+			return false
+		print("AUDIO OK ", mood, " ", stream.get_length(), "s")
+	return true
+
+
 func _verify_opening_brand() -> void:
 	var scene := _verification_scene()
 	main = scene.instantiate()
@@ -1722,6 +1894,87 @@ func _verify_release(phone_only: bool) -> void:
 	await _shot("daily_sprint", viewport)
 
 
+func _verify_core_quality_6() -> void:
+	var scene := _verification_scene()
+	Game.settings["reducedMotion"] = true
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.new_game("core-quality-6")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.set_theme("pixel")
+	Game.set_pixel_office_mode("auto")
+
+	# 1. Single-row topbar check at 1440x900 in zh_CN and en
+	I18n.set_locale("zh_CN")
+	main.navigate("market", true)
+	await _settle(6)
+	await _shot("market_1440_zh", window)
+	I18n.set_locale("en")
+	main.navigate("market", true)
+	await _settle(6)
+	await _shot("market_1440_en", window)
+
+	# 2. Academy playable micro-drill prominence on u3 (zh_CN)
+	I18n.set_locale("zh_CN")
+	for uid in ["u1", "u2"]:
+		SmaAcademy.ensure_unit(Game.academy, uid)["completed"] = true
+	main.navigate("academy", true)
+	main._screens["academy"]._select_unit("u3")
+	await _settle(6)
+	await _shot("academy_drill_1440", window)
+
+	# 3. Fund setup strategy mandate preview
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	main.navigate("fund", true)
+	await _settle(6)
+	await _shot("fund_setup_1440", window)
+
+	# 4. Active fund strategy mandate + bear-market redemption stress banner
+	Game.create_fund({"name": "远望中性对冲一号", "strategy": "marketNeutral", "riskProfile": "balanced",
+		"initialAum": 1000000.0, "managementRate": 0.02, "performanceRate": 0.2,
+		"benchmarkId": "index", "hurdleRate": 0.0, "leverageEnabled": false, "taxProfileId": "none"})
+	_dismiss_story()
+	if main._headline_banner != null:
+		main._headline_banner.dismiss()
+	Game.fund["bearStress"] = {"active": true, "marketDropPct": -9.8, "lastWaveDay": 0, "wavesTriggered": 1}
+	main.navigate("fund", true)
+	main._screens["fund"]._active_tab = "overview"
+	main._screens["fund"].refresh("shot")
+	await _settle(6)
+	main._toast_panel.hide()
+	await _shot("fund_mandate_1440", window)
+
+	# 5. Light theme contrast check on Academy + Fund
+	Game.set_theme("light")
+	main.navigate("fund", true)
+	await _settle(6)
+	main._toast_panel.hide()
+	await _shot("fund_light_1440", window)
+
+	# 6. Compact 1280x720 trade desk submit visibility
+	Game.set_theme("pixel")
+	window.size = Vector2i(1280, 720)
+	main.navigate("trade", true)
+	await _settle(6)
+	main._toast_panel.hide()
+	await _shot("trade_1280", window)
+
+	# 7. Mobile 390x720 check on Academy & Fund
+	window.size = Vector2i(390, 720)
+	main.navigate("academy", true)
+	main._screens["academy"]._select_unit("u3")
+	await _settle(6)
+	await _shot("academy_phone_390", window)
+	main.navigate("fund", true)
+	await _settle(6)
+	await _shot("fund_phone_390", window)
+
+
 func _dismiss_story() -> void:
 	for i in 24:
 		if Game.narrative == null or not Game.narrative.is_active():
@@ -1743,8 +1996,8 @@ func _shot(name: String, viewport: Viewport = null) -> void:
 	await RenderingServer.frame_post_draw
 	var target := get_viewport() if viewport == null else viewport
 	var image := target.get_texture().get_image()
-	if viewport is Window and viewport != get_viewport():
-		image.resize(390, 720, Image.INTERPOLATE_NEAREST)
+	if viewport is Window and viewport != get_viewport() and image.get_size() != viewport.size:
+		image.resize(viewport.size.x, viewport.size.y, Image.INTERPOLATE_NEAREST)
 	var path := "%s/%s.png" % [out_dir, name]
 	image.save_png(path)
 	print("SHOT ", path, " ", image.get_width(), "x", image.get_height())

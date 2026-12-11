@@ -189,7 +189,7 @@ static func summary(account: Dictionary, equity_value: float, day: int) -> Dicti
 ## Detects Disposition Effect, FOMO chasing, overtrading fee drag, sizing
 ## concentration, and drawdown/event discipline. Pure and UI-free.
 static func behavioral_diagnostics(account: Dictionary, equity_value: float,
-		day: int, companies: Dictionary = {}) -> Dictionary:
+		day: int, companies: Dictionary = {}, discipline_points: int = 0) -> Dictionary:
 	var trades: Array = account.get("trades", [])
 	var option_trades: Array = account.get("optionTrades", [])
 	var futures_trades: Array = account.get("futuresTrades", [])
@@ -310,7 +310,8 @@ static func behavioral_diagnostics(account: Dictionary, equity_value: float,
 	var chase_score := clampf(92.0 - chase_ratio_pct * 0.85 - float(add_to_loser_count) * 5.0, 18.0, 98.0)
 	var overtrade_score := clampf(95.0 - maxf(0.0, trades_per_day - 2.5) * 9.5 - fee_drag_pct * 18.0, 18.0, 98.0)
 	var sizing_score := clampf(96.0 - maxf(0.0, concentration_pct - 24.0) * 1.45, 15.0, 98.0)
-	var risk_score := clampf(94.0 - max_dd_pct * 2.4 - float(earnings_gamble_count) * 12.0, 15.0, 98.0)
+	var risk_score := clampf(94.0 - max_dd_pct * 2.4 - float(earnings_gamble_count) * 12.0 \
+		+ discipline_points, 15.0, 100.0)
 
 	var overall := (disp_score + chase_score + overtrade_score + sizing_score + risk_score) / 5.0
 	var grade := "S" if overall >= 88.0 else ("A" if overall >= 78.0 else (

@@ -71,6 +71,11 @@ var _available_label: Label
 var _short_info_label: Label
 var _micro_warn_label: Label
 var _mindset_strip: PanelContainer
+var _ticket_card: PanelContainer
+var _ticket_style: StyleBox
+var _tilted_ticket_style: StyleBoxFlat
+var _focused_hint: Label
+var _confirmed_order: Dictionary = {}
 var _mindset_avatar: TextureRect
 var _mindset_label: Label
 var _mindset_breath_btn: Button
@@ -84,6 +89,8 @@ var _oco_stop: SpinBox
 var _oco_submit: Button
 var _oco_feedback: Label
 var _lock_card: PanelContainer
+var _academy_link: Button
+var _auction_link: Button
 var _lock_title: Label
 var _lock_body: Label
 var _submit_button: Button
@@ -96,11 +103,16 @@ var _orders_box: VBoxContainer
 var _orders_key := ""
 var _order_buttons: Dictionary = {}
 var _right_scroll: ScrollContainer
+var _left_scroll: ScrollContainer
 var _body_scroll: ScrollContainer
+var _right_column: VBoxContainer
+var _root: VBoxContainer
+var _ticket_actions: PanelContainer
 var _mobile_tabs: HFlowContainer
 var _mobile_left: VBoxContainer
 var _quote_identity: VBoxContainer
 var _quote_head: HFlowContainer
+var _quote_body: VBoxContainer
 var _quote_actions: HFlowContainer
 var _quote_secondary: VBoxContainer
 var _quote_stats: Array[Control] = []
@@ -157,11 +169,12 @@ class SmaPixelDepthBar extends Control:
 func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var root := SmaKit.vbox(12)
+	var root := SmaKit.vbox(8)
+	_root = root
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
 
-	var quote_card := SmaKit.card(12)
+	var quote_card := SmaKit.card(8)
 	var quote_head := SmaKit.flow(14)
 	_quote_head = quote_head
 	var identity := SmaKit.vbox(2)
@@ -182,25 +195,24 @@ func _build() -> void:
 	_profile_label = SmaKit.caption("")
 	identity.add_child(id_head)
 	identity.add_child(_name_label)
-	identity.add_child(_meta_label)
-	identity.add_child(_profile_label)
 	_sensitivity_label = SmaKit.caption("")
-	identity.add_child(_sensitivity_label)
 	quote_head.add_child(identity)
-	var quote_actions := SmaKit.flow(8)
+	var quote_actions := SmaKit.flow(6)
 	_quote_actions = quote_actions
 	_watch_button = SmaKit.button(I18n.t("trade.watchAdd"), _toggle_watch)
 	_watch_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_watch_button.custom_minimum_size.x = 100
 	quote_actions.add_child(_watch_button)
 	var alert_button := SmaKit.button(I18n.t("trade.alertButton"), _open_alerts)
 	alert_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	alert_button.custom_minimum_size.x = 100
 	quote_actions.add_child(alert_button)
 	var financials_button := SmaKit.button(I18n.t("financials.open"), _open_financials)
 	financials_button.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	financials_button.custom_minimum_size.x = 100
 	quote_actions.add_child(financials_button)
+	_intro_review = SmaKit.button(I18n.t("intro.openReview"), _open_intro_review)
+	_intro_review.name = "TradeFirstFillReview"
+	_intro_review.visible = false
+	SmaKit.set_small_font(_intro_review, 11)
+	quote_actions.add_child(_intro_review)
 	var last_box := SmaKit.vbox(0)
 	_last_label = SmaKit.label("—", 30)
 	_change_label = SmaKit.label("—", 14)
@@ -217,10 +229,20 @@ func _build() -> void:
 		quote_head.add_child(stat)
 		_quote_stats.append(stat)
 	quote_head.add_child(quote_actions)
-	var quote_vbox := SmaKit.vbox(5)
+	var quote_vbox := SmaKit.vbox(3)
+	_quote_body = quote_vbox
 	quote_vbox.add_child(quote_head)
-	_quote_secondary = SmaKit.vbox(5)
+	_focused_hint = SmaKit.label("", 11, SmaUiTheme.POSITIVE)
+	_focused_hint.name = "TradeFocusedInsight"
+	_focused_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_focused_hint.hide()
+	quote_vbox.add_child(_focused_hint)
+	_quote_secondary = SmaKit.vbox(2)
 	quote_vbox.add_child(_quote_secondary)
+	var metadata := SmaKit.flow(12)
+	for item: Label in [_meta_label, _profile_label, _sensitivity_label]:
+		metadata.add_child(item)
+	_quote_secondary.add_child(metadata)
 	_reason_label = SmaKit.label("", 11, SmaUiTheme.GOLD)
 	_reason_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_quote_secondary.add_child(_reason_label)
@@ -244,7 +266,11 @@ func _build() -> void:
 	lock_box.add_child(_lock_body)
 	var lock_actions := SmaKit.hbox(8)
 	lock_actions.add_child(SmaKit.hspacer())
-	lock_actions.add_child(SmaKit.button(I18n.t("trade.lockedGoAcademy"), _go_academy, true))
+	_academy_link = SmaKit.button(I18n.t("trade.lockedGoAcademy"), _go_academy, true)
+	lock_actions.add_child(_academy_link)
+	_auction_link = SmaKit.button(I18n.t("trade.haltGoAuction"), _go_halt_auction, true)
+	_auction_link.name = "TradeHaltAuction"
+	lock_actions.add_child(_auction_link)
 	lock_box.add_child(lock_actions)
 	_lock_card.visible = false
 	root.add_child(_lock_card)
@@ -262,6 +288,7 @@ func _build() -> void:
 	root.add_child(_mobile_tabs)
 	var body_scroll := SmaKit.scroll()
 	_body_scroll = body_scroll
+	body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	body_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(body_scroll)
 	var body := SmaKit.hbox(12)
@@ -269,10 +296,13 @@ func _build() -> void:
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body_scroll.add_child(body)
 
-	var left := SmaKit.vbox(12)
+	_left_scroll = SmaKit.scroll()
+	_left_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_child(_left_scroll)
+	var left := SmaKit.vbox(10)
 	_mobile_left = left
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	body.add_child(left)
+	_left_scroll.add_child(left)
 
 	var chart_card := SmaKit.card(10)
 	var chart_box := SmaKit.vbox(8)
@@ -426,10 +456,12 @@ func _build() -> void:
 	book_box.add_child(_book_depth_hint)
 	left.add_child(book_card)
 
+	_right_column = SmaKit.vbox(6)
+	_right_column.custom_minimum_size.x = 400
+	_right_column.size_flags_horizontal = Control.SIZE_FILL
+	body.add_child(_right_column)
 	_right_scroll = SmaKit.scroll()
-	_right_scroll.custom_minimum_size.x = 360
-	_right_scroll.size_flags_horizontal = Control.SIZE_SHRINK_END
-	body.add_child(_right_scroll)
+	_right_column.add_child(_right_scroll)
 	var right := SmaKit.vbox(12)
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_right_scroll.add_child(right)
@@ -438,24 +470,32 @@ func _build() -> void:
 	_mobile_book = SmaKit.vbox(12)
 	right.add_child(_mobile_book)
 
-	var ticket_card := SmaKit.card(12)
-	var ticket := SmaKit.vbox(8)
+	var ticket_card := SmaKit.card(8)
+	_ticket_card = ticket_card
+	_ticket_style = ticket_card.get_theme_stylebox("panel")
+	_tilted_ticket_style = StyleBoxFlat.new()
+	_tilted_ticket_style.bg_color = SmaUiTheme.PANEL
+	_tilted_ticket_style.border_color = Color("#ab565d")
+	_tilted_ticket_style.set_border_width_all(2)
+	for side in [SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM]:
+		_tilted_ticket_style.set_content_margin(side, _ticket_style.get_margin(side))
+	_tilted_ticket_style.shadow_color = Color("#a9404955")
+	_tilted_ticket_style.shadow_size = 3
+	var ticket := SmaKit.vbox(4)
 	ticket_card.add_child(ticket)
 	ticket.add_child(SmaKit.label(I18n.t("trade.title"), 14))
-	_intro_review = SmaKit.button(I18n.t("intro.openReview"), _open_intro_review, true)
-	_intro_review.visible = false
-	ticket.add_child(_intro_review)
 	var side_row := SmaKit.flow(4)
 	for entry in [["buy", "trade.buy"], ["sell", "trade.sell"], ["short", "trade.short"], ["cover", "trade.cover"]]:
 		var side_id := String(entry[0])
 		var button := SmaKit.toggle(I18n.t(String(entry[1])), _side_group)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		button.custom_minimum_size.y = 34 if SmaUiTheme.is_pixel() else 30
+		button.custom_minimum_size.y = 28
+		SmaKit.set_small_font(button, 12)
 		if SmaUiTheme.is_pixel():
 			if side_id == "buy":
-				SmaUiTheme.apply_arcade_button(button, "buy", 6)
+				SmaUiTheme.apply_arcade_button(button, "buy", 4)
 			elif side_id == "sell":
-				SmaUiTheme.apply_arcade_button(button, "sell", 6)
+				SmaUiTheme.apply_arcade_button(button, "sell", 4)
 		button.pressed.connect(_on_side.bind(side_id))
 		_side_buttons[side_id] = button
 		side_row.add_child(button)
@@ -465,6 +505,8 @@ func _build() -> void:
 			["stop", "trade.stop"], ["trailing", "trade.trailing"]]:
 		var button := SmaKit.toggle(I18n.t(String(entry[1])), _type_group)
 		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.custom_minimum_size.y = 28
+		SmaKit.set_small_font(button, 12)
 		button.pressed.connect(_on_type.bind(String(entry[0])))
 		_type_buttons[String(entry[0])] = button
 		if String(entry[0]) == "limit":
@@ -472,7 +514,7 @@ func _build() -> void:
 		type_row.add_child(button)
 	ticket.add_child(type_row)
 	_limit_hint = SmaKit.caption("")
-	_limit_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_limit_hint.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	ticket.add_child(_limit_hint)
 	var qty_row := SmaKit.hbox(8)
 	qty_row.add_child(SmaKit.label(I18n.t("trade.qty"), 12, SmaUiTheme.MUTED))
@@ -537,18 +579,24 @@ func _build() -> void:
 	_trail_row.add_child(_trail_pct)
 	ticket.add_child(_trail_row)
 	ticket.add_child(SmaKit.separator())
-	var estimate_row := SmaKit.hbox(8)
-	estimate_row.add_child(SmaKit.label(I18n.t("trade.estimate"), 12, SmaUiTheme.MUTED))
-	estimate_row.add_child(SmaKit.hspacer())
+	var estimates := SmaKit.hbox(12)
+	var estimate_row := SmaKit.vbox(0)
+	estimate_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	estimate_row.add_child(SmaKit.caption(I18n.t("trade.estimate")))
 	_estimate_label = SmaKit.label("—", 13)
 	estimate_row.add_child(_estimate_label)
-	ticket.add_child(estimate_row)
-	var fee_row := SmaKit.hbox(8)
-	fee_row.add_child(SmaKit.label(I18n.t("trade.fee"), 12, SmaUiTheme.MUTED))
-	fee_row.add_child(SmaKit.hspacer())
+	estimates.add_child(estimate_row)
+	var fee_row := SmaKit.vbox(0)
+	fee_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	fee_row.add_child(SmaKit.caption(I18n.t("trade.fee")))
 	_fee_label = SmaKit.muted("—")
 	fee_row.add_child(_fee_label)
-	ticket.add_child(fee_row)
+	estimates.add_child(fee_row)
+	# Keep the current session's warning next to its order inputs.
+	_micro_warn_label = SmaKit.label("", 10, SmaUiTheme.WARNING)
+	_micro_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_micro_warn_label.visible = false
+	ticket.add_child(_micro_warn_label)
 	_weight_label = SmaKit.caption("")
 	ticket.add_child(_weight_label)
 	_available_label = SmaKit.caption("")
@@ -558,22 +606,19 @@ func _build() -> void:
 	_short_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_short_info_label.visible = false
 	ticket.add_child(_short_info_label)
-	_micro_warn_label = SmaKit.label("", 10, SmaUiTheme.WARNING)
-	_micro_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_micro_warn_label.visible = false
-	ticket.add_child(_micro_warn_label)
 	_mindset_strip = PanelContainer.new()
 	_mindset_strip.name = "TradeMindsetStrip"
-	var m_box := SmaKit.vbox(3)
-	_mindset_strip.add_child(m_box)
 	var m_row := SmaKit.hbox(6)
+	_mindset_strip.add_child(m_row)
 	_mindset_avatar = TextureRect.new()
 	_mindset_avatar.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	_mindset_avatar.custom_minimum_size = Vector2(28, 28)
+	_mindset_avatar.custom_minimum_size = Vector2(18, 18)
+	_mindset_avatar.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_mindset_avatar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_mindset_avatar.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	m_row.add_child(_mindset_avatar)
 	_mindset_label = SmaKit.label("", 10, SmaUiTheme.INFO)
-	_mindset_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_mindset_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_mindset_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	m_row.add_child(_mindset_label)
 	_mindset_breath_btn = SmaKit.button(I18n.t("mindset.quickBreath"), func():
@@ -583,20 +628,30 @@ func _build() -> void:
 	_mindset_breath_btn.name = "TradeMindsetBreathBtn"
 	SmaKit.set_small_font(_mindset_breath_btn, 10)
 	m_row.add_child(_mindset_breath_btn)
-	m_box.add_child(m_row)
+	_mindset_strip.visible = false
+	ticket.add_child(_mindset_strip)
 	_mindset_warn_label = SmaKit.label("", 10, SmaUiTheme.WARNING)
 	_mindset_warn_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mindset_warn_label.visible = false
-	m_box.add_child(_mindset_warn_label)
-	_mindset_strip.visible = false
-	ticket.add_child(_mindset_strip)
-	_submit_button = SmaKit.arcade_button(I18n.t("trade.submit"), "buy", _submit, 20 if SmaUiTheme.is_pixel() else 13)
-	_submit_button.custom_minimum_size.y = 44 if SmaUiTheme.is_pixel() else 38
-	ticket.add_child(_submit_button)
+	ticket.add_child(_mindset_warn_label)
+	_ticket_actions = SmaKit.card(6)
+	_ticket_actions.name = "TradeOrderActions"
+	var submission := SmaKit.vbox(3)
+	_ticket_actions.add_child(submission)
+	submission.add_child(estimates)
+	_submit_button = SmaKit.arcade_button(I18n.t("trade.submit"), "buy", _submit, 14)
+	_submit_button.name = "TradeSubmitOrder"
+	_submit_button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_submit_button.custom_minimum_size.y = 36
+	submission.add_child(_submit_button)
 	_feedback = SmaKit.muted("")
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	ticket.add_child(_feedback)
+	_feedback.hide()
+	submission.add_child(_feedback)
+	_right_column.add_child(_ticket_actions)
 	_mobile_order.add_child(ticket_card)
+	for button: Button in _side_buttons.values() + _type_buttons.values():
+		_compact_selector(button)
 
 	var rr_card := SmaKit.card(10)
 	var rr_wrap := SmaKit.vbox(6)
@@ -717,26 +772,51 @@ func set_mobile_layout(enabled: bool) -> void:
 	_mobile_layout = enabled
 	_mobile_tabs.visible = enabled
 	_book_card.reparent(_mobile_book if enabled else _mobile_left, false)
+	_intro_review.reparent(_quote_body if enabled else _quote_actions, false)
 	_quote_actions.reparent(_mobile_book if enabled else _quote_head, false)
+	_ticket_actions.reparent(_root if enabled else _right_column, false)
 	if enabled:
 		_mobile_book.move_child(_book_card, 0)
 		_mobile_book.move_child(_quote_actions, 0)
 	for stat in _quote_stats:
 		stat.visible = not enabled
-	_quote_secondary.reparent(_mobile_book if enabled else _quote_head.get_parent(), false)
+	_quote_secondary.reparent(_mobile_book if enabled else _quote_body, false)
+	if not enabled:
+		_quote_body.move_child(_quote_secondary, 1)
 	_meta_label.visible = not enabled
 	_profile_label.visible = not enabled
 	_sensitivity_label.visible = not enabled
-	_right_scroll.custom_minimum_size.x = 0.0 if enabled else 360.0
-	_right_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_SHRINK_END
-	_right_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED if enabled else ScrollContainer.SCROLL_MODE_AUTO
+	_right_column.custom_minimum_size.x = 0.0 if enabled else 400.0
+	_right_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL if enabled else Control.SIZE_FILL
+	_body_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if enabled else ScrollContainer.SCROLL_MODE_DISABLED
+	var scroll_mode := ScrollContainer.SCROLL_MODE_DISABLED if enabled else ScrollContainer.SCROLL_MODE_AUTO
+	_right_scroll.vertical_scroll_mode = scroll_mode
+	_left_scroll.vertical_scroll_mode = scroll_mode
 	_chart.custom_minimum_size.x = 260.0 if enabled else 320.0
 	_chart_hint_label.text = I18n.t("chart.touchHint" if enabled else "chart.hintPro")
 	_quote_identity.custom_minimum_size.x = 175.0 if enabled else 0.0
 	for label: Label in [_name_label, _meta_label, _profile_label, _sensitivity_label]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if enabled else TextServer.AUTOWRAP_OFF
 	SmaKit.set_touch_targets(self, enabled)
+	_size_quote_actions()
 	_apply_mobile_tab()
+
+
+func _size_quote_actions() -> void:
+	var width := 0.0
+	if not _mobile_layout:
+		for button: Control in _quote_actions.get_children():
+			if button.visible:
+				width += button.get_combined_minimum_size().x + 6.0
+	_quote_actions.custom_minimum_size.x = maxf(0.0, width - 6.0)
+
+
+func _compact_selector(button: Button) -> void:
+	for state in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var style := button.get_theme_stylebox(state).duplicate() as StyleBox
+		style.set_content_margin(SIDE_TOP, 4.0)
+		style.set_content_margin(SIDE_BOTTOM, 4.0)
+		button.add_theme_stylebox_override(state, style)
 
 
 func _select_mobile_tab(tab: String) -> void:
@@ -749,10 +829,11 @@ func _select_mobile_tab(tab: String) -> void:
 
 
 func _apply_mobile_tab() -> void:
-	_mobile_left.visible = not _mobile_layout or _mobile_tab == "chart"
-	_right_scroll.visible = not _mobile_layout or _mobile_tab != "chart"
+	_left_scroll.visible = not _mobile_layout or _mobile_tab == "chart"
+	_right_column.visible = not _mobile_layout or _mobile_tab != "chart"
 	_mobile_order.visible = not _mobile_layout or _mobile_tab == "order"
 	_mobile_book.visible = not _mobile_layout or _mobile_tab == "positions"
+	_ticket_actions.visible = not _mobile_layout or _mobile_tab == "order"
 
 
 func _create_book_row(accent: Color) -> Dictionary:
@@ -863,15 +944,22 @@ func _quick_close(side: String, qty: int) -> void:
 		"qty": qty,
 	})
 	if bool(result.get("ok", false)):
-		_feedback.text = I18n.t("trade.order_filled")
+		_set_ticket_feedback(I18n.t("trade.order_filled"))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.POSITIVE)
 		_orders_key = ""
 		_position_key = ""
 	else:
 		var error_key := String(result.get("error", "order.invalid"))
-		_feedback.text = I18n.t("error.%s" % error_key)
+		_set_ticket_feedback(I18n.error_text(error_key))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 	refresh()
+
+
+func _go_halt_auction() -> void:
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main != null:
+		main.navigate("news")
+		main._screens["news"].focus_halt_auction()
 
 
 func _go_academy() -> void:
@@ -939,6 +1027,8 @@ func _select_defaults() -> void:
 
 
 func refresh(reason: String = "") -> void:
+	if reason in ["nav", "selection", "loaded"]:
+		_confirmed_order.clear()
 	if game == null or not game.started or game.exchange == null:
 		_set_empty(true)
 		return
@@ -954,13 +1044,15 @@ func refresh(reason: String = "") -> void:
 		_right_scroll.set_deferred("scroll_vertical", 0)
 		_select_mobile_tab("order")
 	_intro_review.visible = show_intro_review
-	if show_intro_review:
-		var review_key := "intro.openReview" if game.intro["review"].is_empty() else "objective.goDashboard"
-		_intro_review.text = I18n.t("nav.dashboard" if game.has_opening_desk() else review_key)
 	var lock: Dictionary = game.market_lock_info(ticker)
 	var locked := bool(lock.get("locked", false))
+	var halted: bool = game.exchange.is_trading_halted(ticker)
+	var auction: Dictionary = game.active_halt_auction() if halted else {}
+	_submit_button.disabled = halted
 	if _lock_card != null:
-		_lock_card.visible = locked
+		_lock_card.visible = locked or halted
+		_academy_link.visible = locked and not halted
+		_auction_link.visible = auction.get("ticker") == ticker
 		_lock_title.text = I18n.t("trade.lockedTitle")
 		var unlock_day := int(lock.get("unlockDay", 0))
 		if unlock_day > 0:
@@ -974,6 +1066,9 @@ func refresh(reason: String = "") -> void:
 				"ticker": ticker,
 				"unit": I18n.t(String(lock.get("unitTitleKey", ""))),
 			})
+		if halted:
+			_lock_title.text = I18n.t("trade.haltTitle")
+			_lock_body.text = I18n.t("trade.haltBody", {"ticker": ticker})
 	var company: Dictionary = game.exchange.company(ticker)
 	var quote: Dictionary = game.exchange.quote(ticker)
 	var last := float(quote.get("last", 0.0))
@@ -989,6 +1084,7 @@ func refresh(reason: String = "") -> void:
 			_watch_button.text = watch_label
 			_watch_button.add_theme_color_override("font_color",
 				SmaUiTheme.ACCENT if watched else SmaUiTheme.TEXT)
+	_size_quote_actions()
 	_meta_label.text = "%s · %s · %s" % [
 		SmaKit.sector_label(String(company.get("sector", ""))),
 		SmaKit.liquidity_label(String(company.get("liquidity", ""))),
@@ -1231,6 +1327,7 @@ func _update_tool_gates() -> void:
 			hints.append(I18n.t("trade.toolsProgressiveHint"))
 		_limit_hint.visible = not hints.is_empty()
 		_limit_hint.text = " · ".join(hints)
+		_limit_hint.tooltip_text = _limit_hint.text
 	if not limit_ok and _order_type == "limit":
 		_order_type = "market"
 		_limit_row.visible = false
@@ -1539,10 +1636,10 @@ func _on_user_drawings_changed(lines: Array, trends: Array) -> void:
 func _on_chart_order_reprice(order_id: String, price: float) -> void:
 	var result: Dictionary = game.modify_order_price(order_id, price)
 	if bool(result.get("ok", false)):
-		_feedback.text = I18n.t("chart.orderRepriced", {"order": order_id, "price": SmaFormat.money(price)})
+		_set_ticket_feedback(I18n.t("chart.orderRepriced", {"order": order_id, "price": SmaFormat.money(price)}))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.INFO)
 	else:
-		_feedback.text = I18n.t("error.%s" % String(result["error"]))
+		_set_ticket_feedback(I18n.error_text(String(result["error"])))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 
 
@@ -1552,7 +1649,7 @@ func _on_chart_price_action(price: float, action: String) -> void:
 	var p := SmaFormat.round_to(maxf(0.01, price), 2)
 	if action == "limit_buy" or action == "limit_sell":
 		if not bool(game.academy_is_tool_unlocked("order.limit")):
-			_feedback.text = I18n.t("order.limitLocked")
+			_set_ticket_feedback(I18n.t("error.order.limitLocked"))
 			_feedback.add_theme_color_override("font_color", SmaUiTheme.WARNING)
 			return
 		_on_side("buy" if action == "limit_buy" else "sell")
@@ -1560,15 +1657,15 @@ func _on_chart_price_action(price: float, action: String) -> void:
 		_limit.value = p
 		_select_mobile_tab("order")
 		_update_estimate()
-		_feedback.text = I18n.t("chart.prefilledOrder", {
+		_set_ticket_feedback(I18n.t("chart.prefilledOrder", {
 			"side": I18n.t("trade.%s" % ("buy" if action == "limit_buy" else "sell")),
 			"type": I18n.t("trade.limit"),
 			"price": SmaFormat.money(p),
-		})
+		}))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.INFO)
 	elif action == "stop_sell":
 		if not bool(game.academy_is_tool_unlocked("order.stop")):
-			_feedback.text = I18n.t("order.stopLocked")
+			_set_ticket_feedback(I18n.t("error.order.stopLocked"))
 			_feedback.add_theme_color_override("font_color", SmaUiTheme.WARNING)
 			return
 		_on_side("sell")
@@ -1576,11 +1673,11 @@ func _on_chart_price_action(price: float, action: String) -> void:
 		_stop_price.value = p
 		_select_mobile_tab("order")
 		_update_estimate()
-		_feedback.text = I18n.t("chart.prefilledOrder", {
+		_set_ticket_feedback(I18n.t("chart.prefilledOrder", {
 			"side": I18n.t("trade.sell"),
 			"type": I18n.t("trade.stop"),
 			"price": SmaFormat.money(p),
-		})
+		}))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.INFO)
 
 
@@ -1926,14 +2023,16 @@ func _update_mindset_strip(order_weight_pct: float) -> void:
 		return
 	if game.sandbox_mode or game.daily_sprint_active or not game.has_method("mindset_summary"):
 		_mindset_strip.visible = false
+		_update_mindset_ticket("calm", false)
 		return
 	var ms: Dictionary = game.mindset_summary()
 	var sid := String(ms.get("state", "calm"))
+	_update_mindset_ticket(sid, SmaMindset.needs_confirmation(ms, order_weight_pct))
 	var meta: Dictionary = ms.get("meta", {})
 	var col := Color(String(meta.get("colorHex", "#60a5fa")))
 	_mindset_strip.visible = true
 	_mindset_strip.add_theme_stylebox_override("panel",
-		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, col, 6, false))
+		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, col, 3, false))
 	_mindset_avatar.texture = SmaPixelArt.mindset_avatar(sid, 2)
 	_mindset_label.text = "%s %s · %d" % [
 		String(meta.get("badge", "●")),
@@ -1946,7 +2045,7 @@ func _update_mindset_strip(order_weight_pct: float) -> void:
 		if String(act.get("id", "")) == "breath":
 			breath_ready = bool(act.get("ready", false))
 			break
-	_mindset_breath_btn.visible = sid in ["tilted", "euphoric"] or float(ms.get("composure", 72.0)) < 68.0
+	_mindset_breath_btn.visible = sid != "calm"
 	_mindset_breath_btn.disabled = not breath_ready or game.is_story_paused() or game.is_fast_forwarding()
 	var adv: Dictionary = game.mindset_order_advisory(order_weight_pct)
 	var akey := String(adv.get("key", ""))
@@ -1970,7 +2069,7 @@ func _on_side(side: String) -> void:
 	if _submit_button != null:
 		SmaUiTheme.apply_arcade_button(_submit_button,
 			"buy" if _side in ["buy", "cover"] else "sell", 8)
-	_feedback.text = ""
+	_set_ticket_feedback("")
 	if _order_type == "stop":
 		_reset_stop_price()
 	_update_available()
@@ -2021,14 +2120,39 @@ func show_replay_session(day: int) -> void:
 
 
 func _open_intro_review() -> void:
-	var main := get_tree().get_first_node_in_group("main")
-	if main != null and main.has_method("navigate"):
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main != null:
 		main.navigate("dashboard")
+		if not game.intro.get("review", {}).is_empty():
+			main._screens["dashboard"].show_first_trade_review()
 
 
-func _submit() -> void:
-	if game == null or not game.started:
-		return
+func _set_ticket_feedback(message: String) -> void:
+	_feedback.text = message
+	_feedback.visible = not message.is_empty()
+
+
+func _update_mindset_ticket(state: String, confirm: bool) -> void:
+	var skin: StyleBox = _tilted_ticket_style if state == "tilted" else _ticket_style
+	if _ticket_card.get_theme_stylebox("panel") != skin:
+		_ticket_card.add_theme_stylebox_override("panel", skin)
+	if not confirm or (not _confirmed_order.is_empty() and _confirmation_key() != _confirmed_order):
+		_confirmed_order.clear()
+	_submit_button.text = I18n.t("trade.submit" if _confirmed_order.is_empty() else "trade.mindsetConfirm")
+	var focused := state == "focused"
+	_focused_hint.visible = focused
+	if focused:
+		var levels: Dictionary = game.exchange.get_book(game.selected_ticker, 3)
+		var depth := {"bids": 0.0, "asks": 0.0}
+		for side: String in depth:
+			for level: Dictionary in levels[side]:
+				depth[side] += float(level["size"])
+		var total := float(depth["bids"] + depth["asks"])
+		var tilt := 100.0 * float(depth["bids"] - depth["asks"]) / total if total > 0.0 else 0.0
+		_focused_hint.text = I18n.t("trade.focusedBook", {"imbalance": SmaFormat.pct(tilt, 1)})
+
+
+func _order_params() -> Dictionary:
 	var params := {
 		"ticker": game.selected_ticker,
 		"side": _side,
@@ -2041,17 +2165,37 @@ func _submit() -> void:
 		params["stopPrice"] = _stop_price.value
 	elif _order_type == "trailing":
 		params["trailPct"] = _trail_pct.value / 100.0
+	return params
+
+
+func _confirmation_key() -> Dictionary:
+	return {"day": game.get_day(), "order": _order_params()}
+
+
+func _submit() -> void:
+	if game == null or not game.started or _submit_button.disabled:
+		return
+	var params := _order_params()
+	var weight := _current_price() * _qty.value / maxf(1.0, game.get_equity()) * 100.0
+	if _side in ["buy", "short"] and not game.sandbox_mode and not game.daily_sprint_active \
+			and SmaMindset.needs_confirmation(game.mindset_summary(), weight):
+		var key := _confirmation_key()
+		if key != _confirmed_order:
+			_confirmed_order = key
+			_submit_button.text = I18n.t("trade.mindsetConfirm")
+			return
+	_confirmed_order.clear()
 	var result: Dictionary = game.submit_order(params)
 	if bool(result.get("ok", false)):
 		var order: Dictionary = result.get("order", {})
 		var filled := int(order.get("filledQty", 0))
-		_feedback.text = I18n.t("trade.order_filled") if filled > 0 else I18n.t("trade.order_submitted")
+		_set_ticket_feedback(I18n.t("trade.order_filled") if filled > 0 else I18n.t("trade.order_submitted"))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.POSITIVE)
 		_orders_key = ""
 		_position_key = ""
 	else:
 		var error_key := String(result.get("error", "order.invalid"))
-		_feedback.text = I18n.t("error.%s" % error_key)
+		_set_ticket_feedback(I18n.error_text(error_key))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 	refresh()
 
@@ -2061,7 +2205,7 @@ func _cancel(order_id: String) -> void:
 	_orders_key = ""
 	refresh()
 	if not bool(result.get("ok", false)):
-		_feedback.text = I18n.t("error.%s" % String(result["error"]))
+		_set_ticket_feedback(I18n.error_text(String(result["error"])))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 
 
@@ -2082,7 +2226,7 @@ func _submit_oco() -> void:
 		refresh()
 		return
 	var error_key := String(result.get("error", "order.oco"))
-	_oco_feedback.text = I18n.t("error.%s" % error_key)
+	_oco_feedback.text = I18n.error_text(error_key)
 	_oco_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 
 
@@ -2178,18 +2322,18 @@ func _submit_risk_bracket() -> void:
 	refresh()
 	var error := String(res.get("error", "order.invalid"))
 	if not res.get("ok", false):
-		_feedback.text = I18n.t("error.%s" % error)
+		_set_ticket_feedback(I18n.error_text(error))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 		return
 	var exposed := int(res["unprotectedQty"])
 	if exposed > 0:
-		_feedback.text = I18n.t("riskSizer.bracketUnprotected", {
-			"qty": exposed, "error": I18n.t("error.%s" % error)})
+		_set_ticket_feedback(I18n.t("riskSizer.bracketUnprotected", {
+			"qty": exposed, "error": I18n.error_text(error)}))
 		_feedback.add_theme_color_override("font_color", SmaUiTheme.NEGATIVE)
 		game.toast(_feedback.text)
 		return
-	_feedback.text = I18n.t("riskSizer.bracketDone", {
+	_set_ticket_feedback(I18n.t("riskSizer.bracketDone", {
 		"filled": int(res["filledQty"]), "protected": int(res["protectedQty"]),
 		"closed": int(res["closedQty"]),
-	})
+	}))
 	_feedback.add_theme_color_override("font_color", SmaUiTheme.POSITIVE)

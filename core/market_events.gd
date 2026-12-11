@@ -130,6 +130,8 @@ static func active_event(state: Dictionary, academy: Dictionary) -> Dictionary:
 	if slot < 0:
 		return {}
 	var tmpl := _template_for_slot(state, slot)
+	if bool(state.get("openingPreview", false)) and tmpl["kind"] in ["ipo", "earnings_call"]:
+		return {}
 	var code := String(tmpl["code"])
 	var event_id := "mkt-evt-%d-%s" % [slot, code]
 	var store := _event_store(academy)

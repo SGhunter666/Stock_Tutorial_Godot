@@ -15,6 +15,24 @@ static func create() -> Dictionary:
 	return {"intraday": [], "current": null, "daily": []}
 
 
+static func last_close_index(bars: Array, date: String) -> int:
+	var lo := 0
+	var hi := bars.size()
+	while lo < hi:
+		var mid := (lo + hi) / 2
+		var bar: Dictionary = bars[mid]
+		if String(bar.get("d", bar.get("t", ""))) <= date:
+			lo = mid + 1
+		else:
+			hi = mid
+	return lo - 1
+
+
+static func close_at(bars: Array, date: String) -> float:
+	var index := last_close_index(bars, date)
+	return float(bars[index].get("c", 0.0)) if index >= 0 else 0.0
+
+
 static func minute_index_for_second(second: int) -> int:
 	return clampi(int(floor(float(second) / 60.0)), 0, SESSION_MINUTES - 1)
 
@@ -26,6 +44,11 @@ static func _clock_text(minutes: int) -> String:
 static func apply_trade(series: Dictionary, trade: Dictionary) -> Dictionary:
 	return _apply_sample(series, String(trade.get("date", "")), int(trade.get("second", 0)),
 		float(trade.get("price", 0.0)), int(trade.get("qty", 0)), 1)
+
+
+static func apply_auction_price(series: Dictionary, date: String, second: int, price: float) -> void:
+	_apply_sample(series, date, second, price, 0, 0)
+	apply_quote(series, date, second, price, price)
 
 
 static func apply_quote(series: Dictionary, date: String, second: int,
@@ -258,6 +281,12 @@ static func candles(series: Dictionary, timeframe: String, date: String,
 		return _aggregate_intraday(bars, int(_TIMEFRAME_MINUTES[timeframe]))
 	var daily: Array = series.get("daily", []).duplicate(true)
 	var today: Variant = _current_day_candle(series, date)
+	if today == null and opening_price > 0.0:
+		today = {
+			"d": date, "end": date, "o": opening_price, "h": opening_price,
+			"l": opening_price, "c": opening_price, "v": 0, "trades": 0,
+			"minutes": 0, "partial": true,
+		}
 	if today != null:
 		var replaced := false
 		for index in daily.size():

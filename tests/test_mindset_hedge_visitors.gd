@@ -15,6 +15,15 @@ func _test_mindset() -> void:
 	eq(String(st["state"]), "calm", "mindset starts in calm state")
 	eq(SmaMindset.xp_bonus_pct(st), 0, "calm grants 0% XP bonus")
 	check(SmaMindset.is_valid(st), "initial mindset passes is_valid")
+	var resting := SmaMindset.create_state()
+	resting["composure"] = 100.0
+	eq(SmaMindset.apply_action(resting, "breath", 1)["xp"], 0, "fully composed recovery cannot farm XP")
+	var tilted := {"state": "tilted", "composure": 28.0, "intensity": 48.0}
+	check(SmaMindset.needs_confirmation(tilted, 15.0) and not SmaMindset.needs_confirmation(tilted, 14.99),
+		"tilted large exposure requires confirmation at 15 percent")
+	SmaMindset.record_fill(tilted, {"side": "sell", "realized": -25.0}, 100000.0, 5000.0, 2)
+	eq(SmaMindset.discipline_points(SmaMindset.normalize_state(tilted), 0, 2), 3,
+		"cutting exposure on tilt earns persistent discipline credit")
 
 	# 2 disciplined winning closes bring trader into focused flow (composure >= 68, intensity 38..72)
 	SmaMindset.record_fill(st, {"side": "sell", "realized": 420.0}, 100000.0, 12000.0, 1)

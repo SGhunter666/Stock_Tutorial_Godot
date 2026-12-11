@@ -28,6 +28,29 @@ func _has_unsafe_glyph(value: Variant) -> bool:
 	return false
 
 
+func _scan_keys(path: String, pattern: RegEx, zh: Dictionary, en: Dictionary, missing: Array[String]) -> void:
+	for folder in DirAccess.get_directories_at(path):
+		_scan_keys(path.path_join(folder), pattern, zh, en, missing)
+	for file in DirAccess.get_files_at(path):
+		if not file.ends_with(".gd"):
+			continue
+		var source_file := path.path_join(file)
+		var lines := FileAccess.get_file_as_string(source_file).split("\n")
+		for index in lines.size():
+			for hit in pattern.search_all(lines[index]):
+				var error_code := not hit.get_string("error").is_empty()
+				for group in ["key", "alternative"]:
+					var key := hit.get_string(group)
+					if key.is_empty() or "%" in key or key.ends_with("."):
+						continue
+					if zh.has(key) and en.has(key):
+						continue
+					# The trade entry points also accept legacy codes without the error. prefix.
+					if error_code and zh.has("error." + key) and en.has("error." + key):
+						continue
+					missing.append("%s:%d: %s" % [source_file, index + 1, key])
+
+
 func run() -> void:
 	describe("i18n-parity")
 	var zh := _load(ZH_PATH)
@@ -52,6 +75,26 @@ func run() -> void:
 	check(zh.has("error.order.insufficientMargin"), "error keys are present")
 	check(zh.has("sector.technology"), "sector keys are present")
 	check(zh.has("story.seen"), "story keys are present")
+
+	describe("i18n-code-keys")
+	var pattern := RegEx.new()
+	pattern.compile(r'(?:(?<error>"error"\s*:\s*|\blast_error\s*=\s*)|(?:\bI18n\.t|\b_add_session_update)\(\s*)"(?<key>[^"]+)"(?:\s+if\b.*?\belse\s+"(?<alternative>[^"]+)")?')
+	var undefined: Array[String] = []
+	for path in ["res://core", "res://app", "res://ui"]:
+		_scan_keys(path, pattern, zh, en, undefined)
+	check(undefined.is_empty(), "literal UI and error codes have two translations: %s" % str(undefined))
+	check(zh.has("wallet.insufficient") and en.has("wallet.insufficient"), "operating wallet rejection translates")
+	var fund_keys: Array[String] = []
+	for role: Dictionary in SmaFund.ROLES:
+		fund_keys.append(role["personKey"])
+	for client: Dictionary in SmaFund.CLIENT_POOL:
+		fund_keys.append(client["nameKey"])
+	for key: String in SmaFund.EVENT_CLIENT_NAME_KEYS.values():
+		fund_keys.append(key)
+	for pair: Dictionary in SmaHedgeOps.CURATED_PAIRS:
+		fund_keys.append(pair["key"])
+	for key in fund_keys:
+		check(zh.has(key) and en.has(key), "fund names and hedge labels translate: %s" % key)
 
 	describe("i18n-pixel-glyphs")
 	var tables := {"zh_CN": zh, "en": en}

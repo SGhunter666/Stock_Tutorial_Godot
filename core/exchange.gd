@@ -16,6 +16,8 @@ const MARKET_TRADE_LIMIT := 800
 const ACCOUNT_TRADE_LIMIT := 500
 const HISTORY_LIMIT := 400
 const HISTORY_DAYS := 120
+const BREAKOUT_SECONDS := 75
+const BREAKOUT_EMA_RATIO := 1.012
 
 var state: Dictionary = {}
 ## Commission in basis points; sandbox difficulty changes it.
@@ -35,6 +37,9 @@ var _cached_day := -1
 var _cached_date := ""
 var _cached_clock_second := -1
 var _cached_clock := ""
+var _theme_day := -1
+var _theme_seed := ""
+var _hot_sectors: Array = []
 
 
 func _init(seed_value: String = "sim-exchange-v1", cash: float = START_CASH,
@@ -119,14 +124,11 @@ func _create_company_state(company: Dictionary, seed_value: String) -> Dictionar
 	book.set_market_maker(price - half, price + half, mm_size)
 	var series := SmaMinuteSeries.create()
 	series["daily"] = _seed_daily_history(company, seed_value)
-	var prev_close := price
-	if series["daily"].size() >= 2:
-		prev_close = float(series["daily"][series["daily"].size() - 2]["c"])
 	return {
 		"company": company,
 		"fairValue": price,
 		"last": price,
-		"prevClose": prev_close,
+		"prevClose": price,
 		"open": price,
 		"high": price,
 		"low": price,
@@ -266,6 +268,7 @@ func quote(ticker: String) -> Dictionary:
 	quote_data["fairValue"] = SmaFormat.round_to(float(cs["fairValue"]), 2)
 	quote_data["spreadMult"] = SmaFormat.round_to(float(cs.get("liquidityStress", 1.0)), 2)
 	quote_data["source"] = "SIMULATED"
+	quote_data["halted"] = is_trading_halted(symbol)
 	state["quotes"][symbol] = quote_data
 	return quote_data
 
@@ -285,6 +288,7 @@ func apply_market_catalyst(update: Dictionary) -> Dictionary:
 	var applied: Array = []
 	var primary_pct := 0.0
 	var effects: Dictionary = state["catalystEffects"]
+	var reopening := bool(update.get("reopening", false))
 	for move: Dictionary in update["moves"]:
 		var ticker := String(move["ticker"])
 		var cs: Dictionary = state["companies"].get(ticker, {})
@@ -298,15 +302,20 @@ func apply_market_catalyst(update: Dictionary) -> Dictionary:
 		var change := (next / previous - 1.0) * 100.0
 		cs["last"] = next
 		cs["fairValue"] = next
-		if second == 0:
+		var series: Dictionary = cs["series"]
+		var first_auction_print: bool = reopening and series.get("current") == null and series["intraday"].is_empty()
+		if second == 0 or first_auction_print:
 			cs["open"] = next
 			cs["high"] = next
 			cs["low"] = next
 		else:
 			cs["high"] = maxf(float(cs["high"]), next)
 			cs["low"] = minf(float(cs["low"]), next)
-		SmaMinuteSeries.apply_quote(cs["series"], _date_text(), second, next, previous)
-		effects[ticker] = move
+		if reopening:
+			SmaMinuteSeries.apply_auction_price(series, _date_text(), second, next)
+		else:
+			SmaMinuteSeries.apply_quote(series, _date_text(), second, next, previous)
+			effects[ticker] = move
 		refresh_liquidity(ticker)
 		_resting_dirty[ticker] = true
 		applied.append({"ticker": ticker, "pct": SmaFormat.round_to(change, 2)})
@@ -326,6 +335,8 @@ func apply_market_catalyst(update: Dictionary) -> Dictionary:
 func _record_trade(ticker: String, price: float, qty: int, meta: Dictionary = {}) -> void:
 	var cs: Dictionary = state["companies"][ticker]
 	cs["last"] = SmaFormat.round_to(price, 4)
+	if state.get("openingPreview", false) and not cs.get("isEtf", false) and float(cs["last"]) > float(cs["high"]):
+		cs["breakoutSecond"] = int(state["second"])
 	cs["high"] = maxf(float(cs["high"]), float(cs["last"]))
 	cs["low"] = minf(float(cs["low"]), float(cs["last"]))
 	cs["volume"] = int(cs["volume"]) + qty
@@ -389,15 +400,53 @@ func is_live_order(order: Dictionary) -> bool:
 
 
 func is_trading_halted(ticker: String) -> bool:
-	var cs: Dictionary = state["companies"].get(ticker.to_upper(), {})
-	if cs.is_empty():
-		return true
-	if bool(cs.get("delisted", false)):
+	return is_company_halted(state["companies"].get(ticker.to_upper(), {}), int(state["dayIndex"]))
+
+
+static func is_company_halted(cs: Dictionary, day: int) -> bool:
+	if cs.is_empty() or bool(cs.get("delisted", false)):
 		return true
 	var halted_until: Variant = cs.get("haltedUntilDay", null)
-	if halted_until != null and int(state["dayIndex"]) <= int(halted_until):
-		return true
-	return false
+	return halted_until != null and (day <= int(halted_until) or cs.has("haltReopenMultiplier"))
+
+
+func schedule_trading_halt(ticker: String, expires_day: int, reopen_multiplier: float) -> void:
+	var cs: Dictionary = state["companies"].get(ticker, {})
+	if cs.is_empty() or bool(cs.get("delisted", false)):
+		return
+	cs["haltedUntilDay"] = expires_day
+	cs["haltReopenMultiplier"] = reopen_multiplier
+
+
+func reopen_trading(ticker: String, multiplier: float) -> Dictionary:
+	var cs: Dictionary = state["companies"].get(ticker, {})
+	if cs.is_empty():
+		return {}
+	cs["haltedUntilDay"] = null
+	cs.erase("haltReopenMultiplier")
+	if bool(cs.get("delisted", false)):
+		return {}
+	var price := maxf(0.01, SmaFormat.round_to(float(cs["last"]) * multiplier, 2))
+	return apply_market_catalyst({
+		"ticker": ticker, "headline": "haltReopen", "reopening": true, "settled": true,
+		"offer": price, "moves": [{"ticker": ticker, "pct": 0.0, "target": price,
+			"splitFactor": float(cs["splitFactor"])}],
+	})
+
+
+func settle_expired_halts() -> bool:
+	var changed := false
+	for ticker: String in state["companies"]:
+		var cs: Dictionary = state["companies"][ticker]
+		var until: Variant = cs.get("haltedUntilDay")
+		if until == null or int(state["dayIndex"]) <= int(until):
+			continue
+		changed = true
+		if cs.has("haltReopenMultiplier"):
+			reopen_trading(ticker, float(cs["haltReopenMultiplier"]))
+		else:
+			cs["haltedUntilDay"] = null
+	return changed
 
 
 func _reserved_quantity(ticker: String, action: String, exclude_bot_orders: bool = false) -> int:
@@ -1222,18 +1271,33 @@ func _refresh_session_drifts() -> void:
 		cs["sessionDrift"] = clampf(daily_drift, -0.012, 0.012) / 780.0
 
 
+## Volatility and participant counts use independent multipliers.
+func intraday_activity() -> Vector2:
+	if not bool(state.get("openingPreview", false)):
+		return Vector2.ONE
+	var second := int(state["second"])
+	if second < 1800:
+		return Vector2(1.45, 1.30)
+	if second >= 7200 and second < 16200:
+		return Vector2(0.75, 0.75)
+	if second >= 21600:
+		return Vector2(1.30, 1.25)
+	return Vector2.ONE
+
+
 func _update_factors(rng: SmaRng) -> void:
-	state["marketFactor"] = float(state["marketFactor"]) * 0.92 + rng.normal() * 0.0009
+	var volatility := intraday_activity().x
+	state["marketFactor"] = float(state["marketFactor"]) * 0.92 + rng.normal() * 0.0009 * volatility
 	var factors: Dictionary = state["sectorFactors"]
 	for sector in factors.keys():
-		factors[sector] = float(factors[sector]) * 0.93 + rng.normal() * 0.0007
+		factors[sector] = float(factors[sector]) * 0.93 + rng.normal() * 0.0007 * volatility
 	for ticker in state["companies"].keys():
 		var cs: Dictionary = state["companies"][ticker]
 		if bool(cs.get("isEtf", false)) or is_trading_halted(ticker):
 			continue
 		var company: Dictionary = cs["company"]
 		var sector_value := float(factors.get(String(company["sector"]), 0.0))
-		var idio := rng.normal() * float(company["vol"]) * 0.012
+		var idio := rng.normal() * float(company["vol"]) * 0.012 * volatility
 		var drift := float(company["beta"]) * float(state["marketFactor"]) * 0.0012
 		drift += float(company["sectorCorrelation"]) * sector_value * 0.0009
 		drift += float(cs.get("sessionDrift", 0.0)) + idio
@@ -1288,15 +1352,52 @@ func _maybe_emit_intraday_flash(ticker: String, cs: Dictionary, move_pct: float)
 	state["news"] = items
 
 
+func _has_hot_breakout(cs: Dictionary) -> bool:
+	var second := int(state["second"])
+	if not bool(state.get("openingPreview", false)) or bool(cs.get("isEtf", false)) or second < 120:
+		return false
+	var last := float(cs["last"])
+	var breakout_age := second - int(cs.get("breakoutSecond", -1000))
+	var new_high := breakout_age >= 0 and breakout_age <= BREAKOUT_SECONDS \
+		and last >= float(cs["high"]) * 0.998
+	if not new_high and last < float(cs["ema"]) * BREAKOUT_EMA_RATIO:
+		return false
+	var day := int(state["dayIndex"])
+	var seed := String(state["seed"])
+	if _theme_day != day or _theme_seed != seed:
+		_hot_sectors = SmaMarketThemes.active(day, seed)["hot"]
+		_theme_day = day
+		_theme_seed = seed
+	if cs["company"]["sector"] not in _hot_sectors:
+		return false
+	# Compare the latest two minute buckets with the stock's own trading pace.
+	# Trade bars (unlike quote bars) also exist during fast-forward.
+	var series: Dictionary = cs["series"]
+	var minute := SmaMinuteSeries.minute_index_for_second(second)
+	var oldest := minute - 1
+	var recent := 0.0
+	var current: Variant = series.get("current")
+	if current != null and int(current["minute"]) >= oldest:
+		recent += float(current["v"])
+	var bars: Array = series["intraday"]
+	for index in range(bars.size() - 1, -1, -1):
+		if int(bars[index]["minute"]) < oldest:
+			break
+		recent += float(bars[index]["v"])
+	var typical := maxf(0.0, float(cs["volume"]) - recent) * 2.0 / float(minute - 1)
+	return recent >= maxf(160.0, typical * 1.35)
+
+
 func _choose_simulated_order(ticker: String, rng: SmaRng) -> Variant:
 	var cs: Dictionary = state["companies"][ticker]
 	var roll := rng.next()
-	if roll < 0.6:
+	var hot_breakout := roll >= 0.45 and roll < 0.85 and _has_hot_breakout(cs)
+	if roll < 0.6 and not hot_breakout:
 		return {"side": "buy" if rng.next() < 0.5 else "sell",
 			"type": "market", "qty": rng.rand_int(20, 320)}
 	if roll < 0.85:
 		var quote_data: Dictionary = quote(ticker)
-		var side := "buy" if float(cs["last"]) >= float(cs["ema"]) else "sell"
+		var side := "buy" if hot_breakout or float(cs["last"]) >= float(cs["ema"]) else "sell"
 		var last := float(cs["last"])
 		var raw_ask: Variant = quote_data.get("ask")
 		var ask := float(raw_ask) if typeof(raw_ask) in [TYPE_INT, TYPE_FLOAT] else last
@@ -1305,8 +1406,11 @@ func _choose_simulated_order(ticker: String, rng: SmaRng) -> Variant:
 		var limit := maxf(ask, last * 1.0005)
 		if side == "sell":
 			limit = minf(bid, last * 0.9995)
-		return {"side": side, "type": "limit", "qty": rng.rand_int(40, 500),
+		var intent := {"side": side, "type": "limit", "qty": rng.rand_int(40, 500),
 			"limitPrice": SmaFormat.round_to(limit, 2)}
+		if hot_breakout:
+			intent["trader"] = "momentum"
+		return intent
 	if float(cs["last"]) < float(cs["fairValue"]) * 0.985:
 		return {"side": "buy", "type": "limit", "qty": rng.rand_int(80, 650),
 			"limitPrice": SmaFormat.round_to(float(cs["fairValue"]) * 0.995, 2)}
@@ -1316,9 +1420,20 @@ func _choose_simulated_order(ticker: String, rng: SmaRng) -> Variant:
 	return null
 
 
+func _simulated_participant_count(rng: SmaRng) -> int:
+	var count := 2 + rng.rand_int(0, 3)
+	var intensity := intraday_activity().y
+	if intensity != 1.0:
+		var scaled := float(count) * intensity
+		count = floori(scaled)
+		if rng.next() < scaled - float(count):
+			count += 1
+	return count
+
+
 func _run_simulated_traders(rng: SmaRng) -> void:
 	var tickers: Array = state["companies"].keys()
-	var count := 2 + rng.rand_int(0, 3)
+	var count := _simulated_participant_count(rng)
 	for index in count:
 		var ticker := String(tickers[rng.rand_int(0, tickers.size() - 1)])
 		if is_trading_halted(ticker):
@@ -1326,13 +1441,15 @@ func _run_simulated_traders(rng: SmaRng) -> void:
 		var intent: Variant = _choose_simulated_order(ticker, rng)
 		if intent == null:
 			continue
+		var participant := String(intent["trader"]) if intent.has("trader") \
+			else String(TRADER_TYPES[rng.rand_int(0, TRADER_TYPES.size() - 1)])
 		submit_order({
 			"ticker": ticker,
 			"side": String(intent["side"]),
 			"type": String(intent["type"]),
 			"qty": int(intent["qty"]),
 			"limitPrice": float(intent.get("limitPrice", 0.0)),
-			"owner": "sim:%s" % TRADER_TYPES[rng.rand_int(0, TRADER_TYPES.size() - 1)],
+			"owner": "sim:%s" % participant,
 		})
 
 
@@ -1342,6 +1459,7 @@ func _sample_intraday_quotes() -> void:
 	var second := int(state["second"])
 	var date := _date_text()
 	var rng := SmaRng.new("%s|%d|%d|quotes" % [state["seed"], state["dayIndex"], second])
+	var volatility := intraday_activity().x
 	for ticker in state["companies"]:
 		if is_trading_halted(ticker):
 			continue
@@ -1351,7 +1469,7 @@ func _sample_intraday_quotes() -> void:
 		var anchor := float(cs["last"])
 		var initial_price := float(cs["open"]) if second == 1 else anchor
 		var previous := float(current["c"]) if current != null else initial_price
-		var amplitude := maxf(0.02, anchor * float(cs["company"]["vol"]) * 0.03)
+		var amplitude := maxf(0.02, anchor * float(cs["company"]["vol"]) * 0.03) * volatility
 		var movement := (anchor - previous) * 0.15 + rng.range_float(-amplitude, amplitude)
 		var price := maxf(0.01, SmaFormat.round_to(previous + movement, 2))
 		if price == SmaFormat.round_to(previous, 2):
@@ -1484,6 +1602,7 @@ func _close_session(rng: SmaRng) -> void:
 		cs["volume"] = 0
 		cs["trades"] = 0
 		cs["inventory"] = 0.0
+		cs.erase("breakoutSecond")
 	state["dayIndex"] = int(state["dayIndex"]) + 1
 	state["second"] = 0
 	var effects: Dictionary = state["catalystEffects"]
@@ -1494,6 +1613,8 @@ func _close_session(rng: SmaRng) -> void:
 	state["newsToday"] = SmaEarnings.opening_preview(state, int(state["dayIndex"])) \
 		+ SmaEarnings.maybe_emit(state, int(state["dayIndex"])) \
 		+ SmaNews.maybe_emit(state, rng)
+	_resting_dirty.clear()
+	settle_expired_halts()
 	_refresh_session_drifts()
 	_pay_dividends()
 	SmaEtfs.mark(state["companies"])
@@ -1528,7 +1649,6 @@ func _close_session(rng: SmaRng) -> void:
 	for ticker in state["companies"].keys():
 		refresh_liquidity(ticker)
 	_dirty_liquidity.clear()
-	_resting_dirty.clear()
 	var last_accrual := int(state["account"]["margin"].get("lastAccrualDay", 0))
 	SmaMargin.accrue_margin_charges(state, int(state["dayIndex"]) - last_accrual)
 	check_margin()
@@ -1736,8 +1856,10 @@ func get_candles(ticker: String, timeframe: String = "1m") -> Array:
 	var cs: Dictionary = state["companies"].get(ticker.to_upper(), {})
 	if cs.is_empty():
 		return []
+	# Opening events can change the latest mark before any trades are recorded.
+	var reference := float(cs["last"] if timeframe in ["1D", "1W", "1M"] else cs["open"])
 	return SmaMinuteSeries.candles(cs["series"], timeframe, _date_text(),
-		int(state["second"]), float(cs["open"]))
+		int(state["second"]), reference)
 
 
 func get_book(ticker: String, level_count: int = 6) -> Dictionary:
@@ -2284,14 +2406,19 @@ func to_dict() -> Dictionary:
 			"delisted": cs["delisted"],
 			"book": cs["book"].to_dict(),
 		}
+		if cs.has("haltReopenMultiplier"):
+			companies[ticker]["haltReopenMultiplier"] = cs["haltReopenMultiplier"]
 		if cs.has("lastEarnings") and cs["lastEarnings"] is Dictionary:
 			companies[ticker]["lastEarnings"] = cs["lastEarnings"]
 		if cs.has("flashDay"):
 			companies[ticker]["flashDay"] = int(cs["flashDay"])
+		if cs.has("breakoutSecond"):
+			companies[ticker]["breakoutSecond"] = int(cs["breakoutSecond"])
 	return {
 		"version": SAVE_VERSION,
 		"seed": state["seed"],
 		"openingPreview": state.get("openingPreview", false),
+		"rivalCloseCache": state.get("rivalCloseCache", {}),
 		"rngState": state["rngState"],
 		"feeBps": fee_bps,
 		"dayIndex": state["dayIndex"],
@@ -2391,6 +2518,8 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 	engine._has_pending = false
 	engine.state["rngState"] = data.get("rngState", engine.state["rngState"])
 	engine.state["openingPreview"] = data.get("openingPreview", false)
+	engine.state["rivalCloseCache"] = SmaRivals.normalize_cache(data.get("rivalCloseCache"),
+		int(data.get("dayIndex", 0)), seed_value)
 	engine.state["dayIndex"] = int(data.get("dayIndex", 0))
 	engine.state["second"] = int(data.get("second", 0))
 	engine.state["nextOrderId"] = int(data.get("nextOrderId", 1))
@@ -2404,6 +2533,8 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 	engine.state["orders"] = data.get("orders", []).duplicate(true)
 	engine.state["trades"] = data.get("trades", []).duplicate(true)
 	engine.state["news"] = data.get("news", []).duplicate(true)
+	engine.state["newsToday"] = engine.state["news"].filter(
+		func(item: Dictionary): return int(item.get("day", -1)) == int(engine.state["dayIndex"]))
 	engine.state["newsSeq"] = int(data.get("newsSeq", 1))
 	engine.state["corporateActions"] = data.get("corporateActions", []).duplicate(true)
 	var raw_effects: Variant = data.get("catalystEffects", {})
@@ -2433,14 +2564,27 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 			continue
 		for key in ["fairValue", "last", "prevClose", "open", "high", "low",
 				"volume", "trades", "inventory", "ema", "splitFactor",
-				"capitalFactor", "haltedUntilDay", "delisted"]:
+				"capitalFactor", "delisted"]:
 			if saved.has(key):
 				cs[key] = saved[key]
+		var until: Variant = saved.get("haltedUntilDay")
+		var multiplier: Variant = saved.get("haltReopenMultiplier")
+		if typeof(until) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(until)) and float(until) >= 0.0:
+			cs["haltedUntilDay"] = int(until)
+			if typeof(multiplier) in [TYPE_FLOAT, TYPE_INT] and is_finite(float(multiplier)) \
+					and float(multiplier) >= 0.78 and float(multiplier) <= 1.24:
+				cs["haltReopenMultiplier"] = float(multiplier)
 		if saved.has("lastEarnings") and saved["lastEarnings"] is Dictionary:
 			cs["lastEarnings"] = saved["lastEarnings"].duplicate(true)
 		if saved.has("flashDay"):
 			cs["flashDay"] = int(saved["flashDay"])
+		var breakout: Variant = saved.get("breakoutSecond")
+		if typeof(breakout) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(breakout)) \
+				and float(breakout) >= 0.0 and float(breakout) <= float(engine.state["second"]):
+			cs["breakoutSecond"] = int(breakout)
 		cs["series"] = saved.get("series", SmaMinuteSeries.create())
+		if int(engine.state["dayIndex"]) == 0:
+			_normalize_first_session_close(cs)
 		var book := SmaOrderBook.new(ticker)
 		var book_data: Dictionary = saved.get("book", {})
 		if book_data.is_empty():
@@ -2471,6 +2615,19 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 		})
 	engine._refresh_session_drifts()
 	return engine
+
+
+static func _normalize_first_session_close(company: Dictionary) -> void:
+	var daily: Variant = company["series"].get("daily", [])
+	if not daily is Array or daily.size() < 2:
+		return
+	var latest: Variant = daily[-1]
+	var penultimate: Variant = daily[-2]
+	if latest is Dictionary and penultimate is Dictionary and latest.get("d") == SmaCalendar.iso_date(-1) \
+			and float(latest.get("c", 0.0)) > 0.0 \
+			and is_equal_approx(float(company["prevClose"]), float(penultimate.get("c", -1.0))):
+		# Old saves used the second-to-last historical candle as the opening reference.
+		company["prevClose"] = float(latest["c"])
 
 
 static func _valid_stock_position(position: Variant, cost_key: String) -> bool:

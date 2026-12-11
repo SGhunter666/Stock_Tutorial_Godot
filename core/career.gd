@@ -212,6 +212,9 @@ static func _normalize_evaluation(evaluation: Dictionary, index: int) -> Diction
 		"equityEnd": float(evaluation.get("equityEnd", 0.0)),
 		"returnPct": float(evaluation.get("returnPct", 0.0)),
 		"drawdownPct": float(evaluation.get("drawdownPct", 0.0)),
+		"alphaBonus": maxf(0.0, float(evaluation.get("alphaBonus", 0.0))),
+		"alphaPct": float(evaluation.get("alphaPct", 0.0)),
+		"disciplinePoints": clampi(int(evaluation.get("disciplinePoints", 0)), 0, 9),
 		"reports": int(evaluation.get("reports", 0)),
 		"avgReportScore": float(evaluation.get("avgReportScore", 0.0)),
 		"score": score,
@@ -699,6 +702,47 @@ static func submit_report(career: Dictionary, input: Dictionary, ctx: Dictionary
 		"cash": cash, "passed": passed}
 
 
+static func trading_alpha(history: Array, adjustments: Array, from_day: int, day: int) -> Dictionary:
+	var previous_cash := 0.0
+	var start := 0.0
+	var benchmark_start := 0.0
+	var finish := 0.0
+	var benchmark_end := 0.0
+	var peak := 0.0
+	var drawdown := 0.0
+	var sample_day := -1
+	var base_cash := 0.0
+	for row: Dictionary in history:
+		var date := int(row.get("day", -1))
+		if date < from_day or date > day:
+			continue
+		previous_cash = 0.0
+		for adjustment: Dictionary in adjustments:
+			if int(adjustment.get("day", -1)) <= date:
+				previous_cash += float(adjustment.get("amount", 0.0))
+		if sample_day < 0:
+			if date != from_day:
+				return {}
+			base_cash = previous_cash
+			start = float(row["equity"])
+			benchmark_start = float(row.get("benchmark", 0.0))
+		sample_day = date
+		finish = float(row["equity"]) - (previous_cash - base_cash)
+		benchmark_end = float(row.get("benchmark", 0.0))
+		peak = maxf(peak, finish)
+		if peak > 0.0:
+			drawdown = maxf(drawdown, 1.0 - finish / peak)
+	if sample_day != day or minf(start, minf(benchmark_start, benchmark_end)) <= 0.0:
+		return {}
+	var realized := finish / start - 1.0
+	var alpha := realized - (benchmark_end / benchmark_start - 1.0)
+	var bonus := 0.0
+	if realized > 0.0 and alpha > 0.0 and drawdown < 0.20:
+		var rate := clampf(0.04 - drawdown * 0.10, 0.02, 0.04)
+		bonus = SmaFormat.round_to(minf(4500.0, start * minf(alpha, realized) * rate), 2)
+	return {"alphaPct": SmaFormat.round_to(alpha * 100.0, 2), "amount": bonus if bonus >= 300.0 else 0.0}
+
+
 static func evaluate(career: Dictionary, ctx: Dictionary, day: int) -> Dictionary:
 	if int(career.get("rank", 1)) < 2 and not bool(ctx.get("operatingWallet", false)):
 		return {"due": false, "evaluation": {}, "xp": 0}
@@ -742,6 +786,9 @@ static func evaluate(career: Dictionary, ctx: Dictionary, day: int) -> Dictionar
 	if avg_report >= 60.0:
 		score += minf(10.0, (avg_report - 60.0) / 4.0)
 	var final_score := clampi(int(roundf(score)), 0, 100)
+	var discipline := SmaMindset.discipline_points(career.get("mindset", {}), from_day, day)
+	final_score = mini(100, final_score + discipline)
+	var performance := trading_alpha(history, ctx.get("cashAdjustments", []), from_day, day)
 	var grade := evaluation_grade(final_score) if bool(ctx.get("operatingWallet", false)) else _grade(final_score)
 	var xp_table := {"S": 160, "A": 120, "B": 80, "C": 40, "D": 15, "F": 0}
 	var xp_gained := SmaAcademy.award_xp(ctx["academy"],
@@ -752,6 +799,9 @@ static func evaluate(career: Dictionary, ctx: Dictionary, day: int) -> Dictionar
 		"equityEnd": SmaFormat.round_to(finish, 2),
 		"returnPct": SmaFormat.round_to(return_pct, 2),
 		"drawdownPct": SmaFormat.round_to(drawdown_pct, 2),
+		"alphaPct": float(performance.get("alphaPct", 0.0)),
+		"alphaBonus": float(performance.get("amount", 0.0)),
+		"disciplinePoints": discipline,
 		"reports": passed_reports, "avgReportScore": SmaFormat.round_to(avg_report, 1),
 		"score": final_score, "grade": grade, "xp": xp_gained,
 	}

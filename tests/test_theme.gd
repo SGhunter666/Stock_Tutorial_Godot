@@ -2,6 +2,31 @@
 extends "res://tests/test_base.gd"
 
 
+func _check_arcade_buttons() -> void:
+	describe("arcade-button-legibility")
+	var button := Button.new()
+	for theme_mode in ["pixel", "light"]:
+		SmaUiTheme.set_theme_mode(theme_mode)
+		for pixel_size in [12, 16, 20, 24]:
+			button.add_theme_font_size_override("font_size", pixel_size)
+			SmaUiTheme.apply_arcade_button(button)
+			eq(button.get_theme_constant("outline_size"), 1 if pixel_size <= 16 else 2,
+				"%s %dpx text uses a thin outline" % [theme_mode, pixel_size])
+	for scheme in ["intl", "cn", "colorblind"]:
+		SmaUiTheme.set_color_scheme(scheme)
+		for kind in ["primary", "buy", "sell"]:
+			SmaUiTheme.apply_arcade_button(button, kind)
+			for state in ["normal", "hover", "pressed"]:
+				var style := button.get_theme_stylebox(state) as StyleBoxTexture
+				var texture := style.texture.get_image()
+				var face := texture.get_pixel(texture.get_width() / 2, texture.get_height() / 2)
+				ge(1.05 / (face.srgb_to_linear().get_luminance() + 0.05), 4.5,
+					"light %s %s %s white text meets 4.5:1 contrast" % [scheme, kind, state])
+	button.free()
+	SmaUiTheme.set_color_scheme("intl")
+	SmaUiTheme.set_theme_mode("pixel")
+
+
 func run() -> void:
 	describe("theme-light")
 	SmaUiTheme.set_theme_mode("light")
@@ -150,3 +175,4 @@ func run() -> void:
 	check(f_norm < f_comf and f_comf < f_large and f_large < f_xl,
 		"resolved body font size grows strictly across normal < comfortable < large < xlarge")
 	SmaUiTheme.set_font_preset("comfortable")
+	_check_arcade_buttons()

@@ -555,6 +555,30 @@ func run() -> void:
 	check(bool(gu_crash.get("marginCalled", false)), "Gu Yan triggers margin call on -12% basket crash")
 	approx(float(gu_crash.get("leverage", 0.0)), 0.85, 0.01, "Gu Yan leverage cut to 0.85x after blow-up")
 
+	var rotation := SmaExchange.new("rival-rotation")
+	var initial := SmaRivals.gu_yan_snapshot(rotation.state)
+	approx(float(initial["returnPct"]), 0.0, 0.001, "flat opening marks grant Gu Yan no invisible return")
+	for ticker: String in rotation.state["companies"]:
+		var stock: Dictionary = rotation.state["companies"][ticker]
+		var price := float(stock["last"])
+		for day in SmaRivals.REBALANCE_DAYS:
+			var close := price * 1.65 if ticker == "APLA" and day == SmaRivals.REBALANCE_DAYS - 1 else price
+			stock["series"]["daily"].append({"d": SmaCalendar.iso_date(day), "c": close})
+		stock["last"] = stock["series"]["daily"][-1]["c"]
+	rotation.state["dayIndex"] = SmaRivals.REBALANCE_DAYS
+	var rotated := SmaRivals.gu_yan_snapshot(rotation.state)
+	check("APLA" not in initial["basket"] and "APLA" in rotated["basket"],
+		"day-12 rotation selects today's strongest confirmed momentum")
+	var cached: Dictionary = rotation.state["rivalCloseCache"]["frames"]["gu_yan"]
+	var close_value := float(cached["equity"])
+	rotation.state["companies"]["APLA"]["last"] *= 1.04
+	check(float(SmaRivals.gu_yan_snapshot(rotation.state)["equity"]) > float(rotated["equity"]),
+		"intraday update reprices the cached rotation basket")
+	approx(float(cached["equity"]), close_value, 0.00001, "intraday prices do not rewrite closed net asset value")
+	var loaded := SmaExchange.from_dict(JSON.parse_string(JSON.stringify(rotation.to_dict())))
+	check(loaded != null and loaded.state["rivalCloseCache"]["frames"].has("gu_yan"),
+		"the normalized closed rival frame survives save/load")
+
 	describe("beta20-bailout-and-live-career")
 	var bail_host := FakeHost.new()
 	var bail_service := _make_service(bail_host)

@@ -85,6 +85,19 @@ func run() -> void:
 	eq(bool(evaluation.get("due", false)), true, "review is due after 21 days")
 	eq(career["evaluations"].size(), 1, "evaluation recorded")
 	check(int(evaluation["xp"]) > 0, "evaluation awards XP")
+	var review := SmaCareer.create_state(0)
+	var scored := _make_context(academy, 135000.0, 21)
+	scored["operatingWallet"] = true
+	scored["equityHistory"] = [{"day": 0, "equity": 100000.0, "benchmark": 100.0},
+		{"day": 21, "equity": 135000.0, "benchmark": 108.0}]
+	scored["cashAdjustments"] = [{"day": 12, "amount": 10000.0}]
+	var with_alpha := SmaCareer.evaluate(review, scored, 21)["evaluation"] as Dictionary
+	approx(float(with_alpha["alphaPct"]), 17.0, 0.001, "evaluation excludes non-trading cash injections from alpha")
+	approx(float(with_alpha["alphaBonus"]), 680.0, 0.01, "positive risk-controlled trading earns a dividend")
+	check(not SmaCareer.evaluate(review, scored, 21)["due"], "evaluation cannot pay twice in one cycle")
+	scored["equityHistory"].insert(1, {"day": 8, "equity": 74000.0, "benchmark": 96.0})
+	eq(SmaCareer.trading_alpha(scored["equityHistory"], scored["cashAdjustments"], 0, 21)["amount"],
+		0.0, "large drawdown disqualifies the same eventual excess return")
 
 	describe("career-salary")
 	var account := {"cash": 1000.0, "careerIncome": 0.0}

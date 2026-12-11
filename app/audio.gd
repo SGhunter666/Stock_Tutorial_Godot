@@ -9,7 +9,7 @@ const MUSIC_FADE_SECONDS := 0.22
 const LOOP_FADE_SECONDS := 0.02
 const SFX_KEYS := [
 	"click", "pixel_click", "pixel_coin", "pixel_coffee", "fill", "reject",
-	"day_close", "achievement", "promotion", "margin_call", "story", "alert",
+	"market_open_bell", "day_close", "achievement", "promotion", "margin_call", "story", "alert",
 	"quiz_pass", "quiz_fail", "crisis_alarm",
 	"headline_crisis", "headline_bull", "headline_wave", "headline_milestone",
 	"prestige_buy", "mandate_sign", "mandate_payout",
@@ -20,36 +20,52 @@ const SFX_KEYS := [
 	"ipo_bell", "duel_gong", "auction_chime",
 ]
 
-# Each of the A, B and C phrases is four bars. The same A phrase returns
-# after B, while C resolves to the opening harmony.
+# MIDI voicings are local to each arrangement. Phrases use four bars and
+# the bass and lead grids are expressed in eighth notes.
+const PHRASE_ORDER := [0, 1, 0, 2]
 const SCORES := {
 	"pixel_session": {
-		"barSeconds": 2.2, "wave": "fm", "lead": "pulse", "drive": 0.8,
-		"phrases": [[0, 1, 2, 3], [4, 0, 5, 3], [2, 5, 4, 3]],
+		"barSeconds": 2.2, "harmony": "fm", "lead": "pulse", "pad": 0.020, "bassLevel": 0.047,
+		"chords": [[53, 57, 64, 67], [55, 59, 65, 69], [52, 55, 62, 67], [57, 60, 67, 71],
+			[50, 53, 60, 64], [55, 59, 65, 68], [48, 52, 59, 62], [60, 64, 70, 74]],
+		"phrases": [[0, 1, 2, 3], [4, 5, 6, 7], [4, 2, 0, 1]],
+		"bass": [[0, 0, 1.65], [2.5, 1, 0.9], [4, 0, 1.3], [6.5, 2, 0.95]],
+		"motifs": [[[0.5, 2, 0.9, 12], [2.5, 3, 0.7, 12], [4, 1, 1.5, 12], [6.5, 2, 1.0, 12]],
+			[[1, 3, 1.8, 12], [3.5, 1, 0.75, 12], [5, 2, 1.2, 12], [7, 3, 0.7, 0]],
+			[[0, 3, 1.75, 12], [3, 2, 0.9, 12], [5.5, 1, 1.8, 12]]],
+		"kick": [[0, 0.045], [4.5, 0.030]], "hat": [[1.25, 0.011], [3.25, 0.014], [5.25, 0.010], [7.25, 0.013]],
 	},
 	"pixel_calm": {
-		"barSeconds": 2.9, "wave": "fm", "lead": "tri", "drive": 0.4,
-		"phrases": [[4, 0, 6, 1], [2, 6, 0, 3], [7, 2, 3, 4]],
+		"barSeconds": 3.0, "harmony": "keys", "lead": "tri", "pad": 0.026, "bassLevel": 0.034,
+		"chords": [[50, 57, 66, 73], [47, 54, 62, 69], [43, 50, 59, 66], [45, 52, 59, 62],
+			[42, 49, 57, 64], [52, 55, 62, 66], [45, 52, 61, 67], [50, 54, 64, 69]],
+		"phrases": [[0, 1, 2, 3], [4, 2, 5, 6], [1, 5, 6, 7]],
+		"bass": [[0, 0, 3.5], [4, 0, 2.5]],
+		"motifs": [[[1, 3, 2.7, 0], [4.75, 2, 2.6, 0]],
+			[[0.5, 2, 2.3, 0], [3.5, 3, 1.4, 0], [5.75, 1, 1.8, 12]],
+			[[2, 2, 1.75, 0], [4, 1, 1.4, 0], [6, 3, 1.7, 0]]],
+		"kick": [[0, 0.019]], "hat": [[3, 0.006], [7, 0.005]],
 	},
 	"pixel_crisis": {
-		"barSeconds": 2.0, "wave": "tri", "lead": "fm", "drive": 1.0,
-		"phrases": [[4, 7, 2, 5], [6, 4, 1, 5], [2, 7, 6, 5]],
+		"barSeconds": 2.0, "harmony": "tri", "lead": "fm", "pad": 0.017, "bassLevel": 0.054,
+		"chords": [[45, 52, 60, 71], [41, 48, 57, 64], [38, 45, 53, 60], [40, 47, 56, 65],
+			[46, 53, 61, 68], [47, 53, 57, 62], [43, 50, 58, 65], [45, 52, 60, 64]],
+		"phrases": [[0, 1, 2, 3], [4, 0, 5, 3], [6, 2, 3, 7]],
+		"bass": [[0, 0, 0.8], [1.5, 0, 0.8], [3, 1, 0.85], [4.75, 0, 0.75], [6, 0, 1.0], [7.25, 1, 0.6]],
+		"motifs": [[[0.75, 2, 0.55, 12], [2.5, 2, 0.55, 12], [3.75, 3, 1.2, 0], [6, 2, 0.9, 12]],
+			[[0, 3, 0.8, 12], [1.75, 2, 0.6, 12], [3.25, 1, 1.05, 12], [6.5, 3, 0.9, 0]],
+			[[1.5, 2, 0.65, 12], [3.0, 3, 1.4, 12], [5.5, 1, 1.85, 12]]],
+		"kick": [[0, 0.050], [3, 0.027], [5.5, 0.041]], "hat": [[1, 0.014], [3.75, 0.013], [6, 0.015], [7.5, 0.010]],
 	},
 	"ambient": {
-		"barSeconds": 3.2, "wave": "sine", "lead": "sine", "drive": 0.12,
-		"phrases": [[4, 0, 6, 3], [7, 0, 1, 6], [2, 4, 0, 3]],
+		"barSeconds": 3.2, "harmony": "sine", "lead": "sine", "pad": 0.018, "bassLevel": 0.025,
+		"chords": [[48, 55, 59, 62], [45, 52, 55, 60], [41, 48, 55, 57], [43, 50, 55, 62]],
+		"phrases": [[0, 1, 2, 3], [1, 0, 2, 3], [2, 1, 3, 0]],
+		"bass": [[0, 0, 5.0]],
+		"motifs": [[[2, 3, 2.4, 12]], [[1, 2, 2.2, 12], [5, 3, 1.4, 12]], [[3, 1, 3.0, 12]]],
+		"kick": [], "hat": [],
 	},
 }
-const CHORDS := [
-	[174.61, 220.00, 261.63, 329.63], # Fmaj7
-	[164.81, 196.00, 246.94, 293.66], # Em7
-	[146.83, 174.61, 220.00, 261.63], # Dm7
-	[196.00, 246.94, 293.66, 349.23], # G7
-	[220.00, 261.63, 329.63, 392.00], # Am7
-	[164.81, 207.65, 246.94, 293.66], # E7
-	[130.81, 164.81, 196.00, 246.94], # Cmaj7
-	[116.54, 146.83, 174.61, 220.00], # B-flat maj7
-]
 
 var _streams: Dictionary = {}
 var _bgm_cache: Dictionary = {}
@@ -66,6 +82,7 @@ var _master := 0.8
 var _music_volume := 0.22
 var _sfx_volume := 0.75
 var _muted := false
+var _close_cue_until := 0
 
 
 static func resolve_mood(is_pixel: bool, started: bool, paused: bool,
@@ -144,11 +161,8 @@ func _build() -> void:
 		{"freq": 880.0, "start": 0.06, "duration": 0.11, "volume": 0.16},
 	])
 	_streams["reject"] = _tone(150.0, 0.20, 0.16, 0.005, 0.18)
-	_streams["day_close"] = _chip_sequence([
-		{"freq": 523.25, "start": 0.0, "duration": 0.14, "volume": 0.13, "wave": "fm"},
-		{"freq": 659.25, "start": 0.12, "duration": 0.14, "volume": 0.13, "wave": "fm"},
-		{"freq": 783.99, "start": 0.24, "duration": 0.24, "volume": 0.14, "wave": "fm"},
-	])
+	for key in ["market_open_bell", "day_close"]:
+		_streams[key] = _chip_sequence(market_bell_notes(key))
 	_streams["achievement"] = _chip_sequence([
 		{"freq": 523.25, "start": 0.0, "duration": 0.10, "volume": 0.14, "wave": "pulse"},
 		{"freq": 659.25, "start": 0.09, "duration": 0.10, "volume": 0.14, "wave": "pulse"},
@@ -325,6 +339,10 @@ func _build() -> void:
 func _osc(phase: float, wave: String) -> float:
 	var p := fposmod(phase, 1.0)
 	match wave:
+		"bell":
+			return 0.80 * sin(TAU * phase) + 0.14 * sin(TAU * phase * 2.76) + 0.06 * sin(TAU * phase * 4.09)
+		"keys":
+			return 0.84 * sin(TAU * p) + 0.12 * sin(TAU * 2.0 * p) + 0.04 * sin(TAU * 3.0 * p)
 		"pulse":
 			return 0.72 if p < 0.25 else -0.28
 		"tri":
@@ -410,34 +428,77 @@ func _mix_note(buffer: PackedFloat32Array, freq: float, start: float, duration: 
 		buffer[idx] += _osc(freq * t, wave) * env * vol
 
 
+static func _pitch(midi: float) -> float:
+	return 440.0 * pow(2.0, (midi - 69.0) / 12.0)
+
+
+static func market_bell_notes(sound: String) -> Array:
+	if sound == "market_open_bell":
+		return [
+			{"freq": 784.0, "start": 0.0, "duration": 0.40, "volume": 0.16, "wave": "bell"},
+			{"freq": 1046.5, "start": 0.15, "duration": 0.50, "volume": 0.15, "wave": "bell"},
+		]
+	if sound == "day_close":
+		return [
+			{"freq": 659.25, "start": 0.0, "duration": 0.16, "volume": 0.12, "wave": "keys"},
+			{"freq": 523.25, "start": 0.12, "duration": 0.17, "volume": 0.12, "wave": "keys"},
+			{"freq": 392.0, "start": 0.24, "duration": 0.24, "volume": 0.13, "wave": "tri"},
+		]
+	return []
+
+
 static func music_duration(mood: String) -> float:
 	return float(SCORES.get(mood, SCORES["ambient"])["barSeconds"]) * 16.0
+
+
+## The arrangement can be inspected without allocating or synthesizing audio.
+static func music_bar(mood: String, index: int) -> Dictionary:
+	var score: Dictionary = SCORES.get(mood, SCORES["ambient"])
+	var bar := posmod(index, 16)
+	var phrase: int = PHRASE_ORDER[bar / 4]
+	var chord: Array = score["chords"][score["phrases"][phrase][bar % 4]]
+	var bass: Array = []
+	for step: Array in score["bass"]:
+		var pitch := float(chord[step[1]]) - (12.0 if int(step[1]) == 0 or float(chord[step[1]]) > 57.0 else 0.0)
+		bass.append([step[0], pitch, step[2]])
+	var melody: Array = []
+	for step: Array in score["motifs"][phrase]:
+		melody.append([step[0], float(chord[step[1]]) + float(step[3]), step[2]])
+	return {"seconds": score["barSeconds"], "harmony": chord.duplicate(), "bass": bass,
+		"melody": melody, "kick": score["kick"].duplicate(true), "hat": score["hat"].duplicate(true)}
 
 
 func _compose_music(mood: String) -> void:
 	_composing = mood
 	await get_tree().process_frame
 	var score: Dictionary = SCORES[mood]
-	var bar_seconds := float(score["barSeconds"])
-	var drive := float(score["drive"])
 	var buffer := PackedFloat32Array()
 	buffer.resize(roundi(music_duration(mood) * SAMPLE_RATE))
-	var bar := 0
-	for phrase in [0, 1, 0, 2]:
-		for chord_index in score["phrases"][phrase]:
-			if not _music_requested(mood):
-				_composing = ""
-				_request_music()
-				return
-			var chord: Array = CHORDS[chord_index]
-			var start := float(bar) * bar_seconds
-			for freq: float in chord:
-				_mix_note(buffer, freq, start, bar_seconds * 0.88,
-					0.022, score["wave"], 0.045 + (1.0 - drive) * 0.15, 0.32)
-				await get_tree().process_frame
-			_arrange_bar(buffer, chord, start, bar_seconds, drive, phrase, bar, score["lead"])
-			bar += 1
+	var drum_rng := SmaRng.new("sma-drum|" + mood)
+	for bar_index in 16:
+		if not _music_requested(mood):
+			_composing = ""
+			_request_music()
+			return
+		var bar := music_bar(mood, bar_index)
+		var seconds := float(bar["seconds"])
+		var start := float(bar_index) * seconds
+		var eighth := seconds / 8.0
+		for pitch: float in bar["harmony"]:
+			_mix_note(buffer, _pitch(pitch), start, seconds * 0.9, float(score["pad"]),
+				score["harmony"], 0.06, 0.28)
 			await get_tree().process_frame
+		for step: Array in bar["bass"]:
+			_mix_note(buffer, _pitch(step[1]), start + float(step[0]) * eighth, float(step[2]) * eighth,
+				float(score["bassLevel"]), "tri", 0.018, 0.10)
+		for step: Array in bar["melody"]:
+			_mix_note(buffer, _pitch(step[1]), start + float(step[0]) * eighth, float(step[2]) * eighth,
+				0.025, score["lead"], 0.016, 0.09)
+		for step: Array in bar["kick"]:
+			_mix_drum(buffer, start + float(step[0]) * eighth, float(step[1]), true, drum_rng)
+		for step: Array in bar["hat"]:
+			_mix_drum(buffer, start + float(step[0]) * eighth, float(step[1]), false, drum_rng)
+		await get_tree().process_frame
 	if _music_requested(mood):
 		var stream := await _finish_music_loop(buffer, mood)
 		if stream != null:
@@ -446,25 +507,25 @@ func _compose_music(mood: String) -> void:
 	_request_music()
 
 
-func _arrange_bar(buffer: PackedFloat32Array, chord: Array, start: float, seconds: float,
-		drive: float, phrase: int, bar: int, lead_wave: String) -> void:
-	var eighth := seconds * 0.125
-	var root := float(chord[0]) * 0.5
-	_mix_note(buffer, root, start, eighth * 2.2, 0.048, "tri")
-	if drive > 0.2:
-		_mix_note(buffer, float(chord[2]) * 0.5, start + eighth * 3.0, 0.18, 0.032, "tri")
-		_mix_note(buffer, root, start + eighth * 5.0, 0.16, 0.038, "tri")
-	if drive > 0.7:
-		_mix_note(buffer, root, start + eighth * 7.0, 0.13, 0.026, "pulse")
-	var motif: Array = [[0, 2, 3], [2, 1, 0], [3, 1, 2]][phrase]
-	_mix_note(buffer, float(chord[motif[0]]) * 2.0, start + eighth, eighth * 1.6,
-		0.022, lead_wave)
-	if bar % 4 != 3:
-		_mix_note(buffer, float(chord[motif[1]]) * 2.0, start + eighth * 4, eighth * 1.15,
-			0.017, lead_wave)
-	if phrase != 0 and bar % 2 == 0:
-		_mix_note(buffer, float(chord[motif[2]]), start + eighth * 6.0, eighth * 1.6,
-			0.016, "sine", 0.07, 0.11)
+func _mix_drum(buffer: PackedFloat32Array, start: float, volume: float, kick: bool, rng: SmaRng) -> void:
+	var first := int(start * SAMPLE_RATE)
+	var duration := 0.16 if kick else 0.065
+	var count := mini(roundi(duration * SAMPLE_RATE), buffer.size() - first)
+	var phase := 0.0
+	var low := 0.0
+	for i in count:
+		var time := float(i) / SAMPLE_RATE
+		var envelope := minf(1.0, time / 0.004) * exp(-time * (26.0 if kick else 61.0))
+		envelope *= minf(1.0, (duration - time) / 0.012)
+		var sample: float
+		if kick:
+			phase += (47.0 + 58.0 * exp(-time * 36.0)) / SAMPLE_RATE
+			sample = _osc(phase, "tri")
+		else:
+			var white := rng.range_float(-1.0, 1.0)
+			low += (white - low) * 0.24
+			sample = white - low
+		buffer[first + i] += sample * envelope * volume
 
 
 func _finish_music_loop(buffer: PackedFloat32Array, mood: String) -> AudioStreamWAV:
@@ -574,6 +635,17 @@ func _apply_volumes() -> void:
 func play(sound: String) -> void:
 	if not _built or _voices.is_empty():
 		return
+	if sound == "day_close":
+		_close_cue_until = Time.get_ticks_msec() + 480
+	elif sound == "market_open_bell":
+		var remaining := _close_cue_until - Time.get_ticks_msec()
+		if remaining > 0:
+			get_tree().create_timer(float(remaining) / 1000.0).timeout.connect(_play_clip.bind(sound))
+			return
+	_play_clip(sound)
+
+
+func _play_clip(sound: String) -> void:
 	var resolved := sound
 	if SmaUiTheme.is_pixel() and sound == "fill":
 		resolved = "pixel_coin"

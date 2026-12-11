@@ -1087,6 +1087,7 @@ func _ready() -> void:
 		etf_mark["last"] = old_etf_price
 		Game.tick.emit()
 	await _check_black_friday(main, failures)
+	await _check_core_quality_wps(main, failures)
 	main.navigate("portfolio")
 	await get_tree().process_frame
 	await get_tree().process_frame
@@ -1469,7 +1470,7 @@ func _check_mobile_trading_desk(main: SmaMain, failures: Array[String]) -> void:
 		await get_tree().process_frame
 	var trade: SmaTradeScreen = main._screens["trade"]
 	trade._select_mobile_tab("order")
-	if not trade._mobile_tabs.visible or not trade._mobile_order.visible or trade._mobile_left.visible:
+	if not trade._mobile_tabs.visible or not trade._mobile_order.visible or trade._left_scroll.visible:
 		failures.append("900 px did not reveal the mobile order tab")
 	var ticket := trade._qty
 	ticket.value = 7
@@ -1477,7 +1478,7 @@ func _check_mobile_trading_desk(main: SmaMain, failures: Array[String]) -> void:
 	if not trade._mobile_book.visible or trade._book_card.get_parent() != trade._mobile_book:
 		failures.append("book and positions did not share the mobile tab")
 	trade._select_mobile_tab("chart")
-	if trade._right_scroll.visible or not trade._mobile_left.visible:
+	if trade._right_column.visible or not trade._left_scroll.visible:
 		failures.append("mobile chart tab left the order column visible")
 	var chart := trade._chart
 	chart.set_visible_count(60)
@@ -2146,8 +2147,11 @@ func _check_opening_mandate_live_and_dashboard(main: SmaMain, failures: Array[St
 		if not await _advance_opening_desk(main, failures):
 			return
 	var dashboard: SmaDashboardScreen = main._screens["dashboard"]
-	if dashboard.find_child("DashboardMarketEvent", true, false) == null:
-		failures.append("dashboard did not restore the live market event card on Day 05")
+	if dashboard.find_child("DashboardActionInbox", true, false) == null:
+		failures.append("dashboard did not render DashboardActionInbox on Day 05")
+	var day5_mkt_evt := Game.active_market_event()
+	if not day5_mkt_evt.is_empty() and String(day5_mkt_evt.get("kind", "")) in ["ipo", "earnings_call"]:
+		failures.append("modern career should not spawn legacy duplicate IPO or earnings_call market events")
 	var dep := Game.deploy_quant_bot("APLA", "ma_cross", 10000.0, 6.0)
 	if bool(dep.get("ok", false)):
 		dashboard.refresh("bot")
@@ -3025,7 +3029,8 @@ func _check_rival_crash_and_intelligence(main: SmaMain, failures: Array[String])
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
 		click.pressed = true
-		click.position = Vector2(banner.size.x - 140.0, banner.size.y - 40.0)
+		click.position = banner._compact_mentor_rect().get_center() if banner.compact_mode \
+			else Vector2(banner.size.x - 140.0, banner.size.y - 40.0)
 		banner._gui_input(click)
 		if main._current_screen != "dashboard":
 			failures.append("clicking the rival intelligence did not open the leaderboard")
@@ -3456,6 +3461,9 @@ func _check_pixel_beta10(main: SmaMain, failures: Array[String]) -> void:
 		if not trade_scr._chart.pixel_stepped or not bool(Game.settings.get("chartPixelStepped", false)):
 			failures.append("StepPX toggle did not restore chart.pixel_stepped")
 
+	var prev_office_mode := Game.pixel_office_mode()
+	Game.set_pixel_office_mode("expanded")
+	await get_tree().process_frame
 	var banner := main._office_banner
 	banner.size = Vector2(1180, 118)
 	if String(banner._hit_test(Vector2(1180 - 40, 118 - 32)).get("zone", "")) != "mentor":
@@ -3467,6 +3475,7 @@ func _check_pixel_beta10(main: SmaMain, failures: Array[String]) -> void:
 		failures.append("office banner LED strip did not hit ticker hotspot")
 	if String(banner._hit_test(Vector2(210, 80)).get("zone", "")) != "coffee":
 		failures.append("office banner player desk did not hit coffee hotspot")
+	Game.set_pixel_office_mode(prev_office_mode)
 
 	for mode in ["mentor", "honors"]:
 		main._on_office_hotspot(mode, {"mentor": "lin_lan"})
@@ -3489,10 +3498,14 @@ func _check_pixel_beta12(main: SmaMain, failures: Array[String]) -> void:
 		failures.append("dialogue panel missing SmaPortraitAnimator")
 
 	# 2. Kairosoft Pixel Office Renovation (zero-cash-impact RP + persistence + shop hotspot)
+	var prev_office_mode2 := Game.pixel_office_mode()
+	Game.set_pixel_office_mode("expanded")
+	await get_tree().process_frame
 	var banner := main._office_banner
 	banner.size = Vector2(1180, 118)
 	if String(banner._hit_test(Vector2(24, 14)).get("zone", "")) != "shop":
 		failures.append("office banner top-left badge did not hit shop hotspot")
+	Game.set_pixel_office_mode(prev_office_mode2)
 
 	var eq_before_shop := Game.get_equity()
 	var cash_before_shop := Game.get_cash()
@@ -3903,5 +3916,165 @@ func _check_black_friday(main: SmaMain, failures: Array[String]) -> void:
 		ma_screen.refresh("tab")
 		if ma_screen._body.get_child_count() == 0:
 			failures.append("multiasset tab did not render: %s" % tab)
+	main.navigate("dashboard")
+	await get_tree().process_frame
+
+
+func _check_core_quality_wps(main: SmaMain, failures: Array[String]) -> void:
+	# 1. WP-1 + WP-6: Topbar stays strictly single-row at 1440x900 in both zh_CN and en,
+	#    ToastHistoryButton is accessible, and FIFO toast queue keeps bounded history.
+	var window := get_window()
+	var orig_size := window.size
+	var orig_scale := window.content_scale_factor
+	var orig_locale: String = I18n.locale
+	var orig_office_mode := Game.pixel_office_mode()
+	Game.set_pixel_office_mode("auto")
+	main.navigate("market")
+	for locale in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		window.size = Vector2i(1440, 900)
+		window.content_scale_factor = 1.0
+		for _f in 3:
+			await get_tree().process_frame
+		if main._topbar == null:
+			failures.append("topbar missing during 1440x900 check (%s)" % locale)
+		else:
+			if main._topbar.find_child("ToastHistoryButton", true, false) == null:
+				failures.append("topbar missing ToastHistoryButton (%s)" % locale)
+			var tb_h := main._topbar.size.y
+			if tb_h > 68.0:
+				failures.append("1440x900 topbar wrapped to multiple rows (%s): height=%.1f" % [locale, tb_h])
+			var flow := main._topbar.get_child(0) if main._topbar.get_child_count() > 0 else null
+			if flow != null and flow.get_child_count() > 0:
+				var base_y := -1.0
+				for ch in flow.get_children():
+					if ch is Control and ch.visible:
+						var cy: float = (ch as Control).position.y
+						if base_y < 0.0:
+							base_y = cy
+						elif absf(cy - base_y) > 12.0:
+							failures.append("1440x900 topbar child wrapped (%s): %s y=%.1f vs %.1f" % [
+								locale, ch.name, cy, base_y])
+							break
+
+	# 2. WP-2: Trade submit button visible without scrolling at 1440x900 and 1280x720
+	I18n.set_locale("zh_CN")
+	main.navigate("trade")
+	var trade_scr: SmaTradeScreen = main._screens["trade"]
+	for res: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720)]:
+		window.size = res
+		window.content_scale_factor = 1.0
+		for _f in 3:
+			await get_tree().process_frame
+		var sub_rect := trade_scr._submit_button.get_global_rect()
+		if sub_rect.end.y > main.size.y + 1.0:
+			failures.append("trade submit button clipped below viewport at %s: end_y=%.1f vs %.1f" % [
+				res, sub_rect.end.y, main.size.y])
+	# Verify pixel office banner 3-mode behavior
+	main.navigate("dashboard")
+	window.size = Vector2i(1440, 900)
+	for _f in 2:
+		await get_tree().process_frame
+	if main._office_banner != null and main._office_banner.compact_mode:
+		failures.append("auto pixel office mode should expand on 1440x900 dashboard")
+	main.navigate("market")
+	for _f in 2:
+		await get_tree().process_frame
+	if main._office_banner != null and not main._office_banner.compact_mode:
+		failures.append("auto pixel office mode should use compact strip on data screens")
+	Game.set_pixel_office_mode("hidden")
+	await get_tree().process_frame
+	if main._office_banner != null and main._office_banner.visible:
+		failures.append("hidden pixel office mode left office banner visible")
+	Game.set_pixel_office_mode(orig_office_mode)
+	window.size = orig_size
+	window.content_scale_factor = orig_scale
+	I18n.set_locale(orig_locale)
+	for _f in 2:
+		await get_tree().process_frame
+
+	# 3. WP-1: FIFO toast queue & history cap
+	main._clear_toasts()
+	for i in range(24):
+		main.show_toast("WP toast %d" % i)
+	if main._recent_toasts.size() != 20:
+		failures.append("toast history should keep recent 20 messages, got %d" % main._recent_toasts.size())
+	main._clear_toasts()
+	if not main._toast_queue.is_empty() or not main._recent_toasts.is_empty():
+		failures.append("clear_toasts did not reset toast queue and history")
+
+	# 4. WP-6.1: Academy playable micro-drill prominence + idempotent XP / practice award
+	var saved_u1: Dictionary = Game.academy.get("units", {}).get("u1", {}).duplicate(true)
+	var saved_u2: Dictionary = Game.academy.get("units", {}).get("u2", {}).duplicate(true)
+	SmaAcademy.ensure_unit(Game.academy, "u1")["completed"] = true
+	SmaAcademy.ensure_unit(Game.academy, "u2")["completed"] = true
+	main.navigate("academy")
+	await get_tree().process_frame
+	var acad: SmaAcademyScreen = main._screens["academy"]
+	acad._select_unit("u3")
+	await get_tree().process_frame
+	var drill_card := acad._content.find_child("AcademyUnitDrill_stop_discipline", true, false)
+	if drill_card == null:
+		failures.append("u3 did not display AcademyUnitDrill_stop_discipline card")
+	else:
+		if drill_card.get_index() > 4:
+			failures.append("u3 micro-drill card should appear above lesson text, got index %d" % drill_card.get_index())
+	var saved_drills: Dictionary = Game.academy.get("drills", {}).duplicate(true)
+	var saved_milestones: Dictionary = Game.academy.get("milestones", {}).duplicate(true)
+	var saved_xp_awards: Dictionary = Game.academy.get("xpAwards", {}).duplicate(true)
+	var saved_xp := int(Game.academy.get("xp", 0))
+	var saved_u3: Dictionary = Game.academy.get("units", {}).get("u3", {}).duplicate(true)
+	var saved_u19: Dictionary = Game.academy.get("units", {}).get("u19", {}).duplicate(true)
+	Game.academy["milestones"].erase("scenarioDrills")
+	Game.academy["xpAwards"].erase("drill:stop_discipline:first")
+	Game.academy["xpAwards"].erase("drill:stop_discipline:compare")
+	SmaAcademy.ensure_unit(Game.academy, "u3")["practiceDone"] = true
+	SmaAcademy.ensure_unit(Game.academy, "u19")["practiceDone"] = true
+	var d_run1 := SmaScenarioDrills.create("stop_discipline", 1)
+	SmaScenarioDrills.choose(d_run1, "honor_stop")
+	for _s in 6:
+		SmaScenarioDrills.advance(d_run1)
+	Game.record_scenario_drill(d_run1)
+	if int(Game.academy["xp"]) != saved_xp + SmaScenarioDrills.XP_FIRST_COMPLETE:
+		failures.append("completing first drill did not award first-clear XP")
+	var d_run2 := SmaScenarioDrills.create("stop_discipline", 2)
+	SmaScenarioDrills.choose(d_run2, "average_down")
+	for _s in 6:
+		SmaScenarioDrills.advance(d_run2)
+	Game.record_scenario_drill(d_run2)
+	if int(Game.academy["xp"]) != saved_xp + SmaScenarioDrills.XP_FIRST_COMPLETE + SmaScenarioDrills.XP_COMPARE_COMPLETE:
+		failures.append("completing compare drill did not award compare XP")
+	Game.academy["drills"] = saved_drills
+	Game.academy["milestones"] = saved_milestones
+	Game.academy["xpAwards"] = saved_xp_awards
+	Game.academy["xp"] = saved_xp
+	if not saved_u1.is_empty():
+		Game.academy["units"]["u1"] = saved_u1
+	else:
+		Game.academy["units"].erase("u1")
+	if not saved_u2.is_empty():
+		Game.academy["units"]["u2"] = saved_u2
+	else:
+		Game.academy["units"].erase("u2")
+	if not saved_u3.is_empty():
+		Game.academy["units"]["u3"] = saved_u3
+	if not saved_u19.is_empty():
+		Game.academy["units"]["u19"] = saved_u19
+
+	# 5. WP-6.2: Fund strategy mandate card & bear-stress banner rendering
+	main.navigate("fund")
+	await get_tree().process_frame
+	var fscreen: SmaFundScreen = main._screens["fund"]
+	fscreen._active_tab = "overview"
+	var prev_stress: Dictionary = Game.fund.get("bearStress", {}).duplicate(true)
+	Game.fund["bearStress"] = {"active": true, "marketDropPct": -9.4, "lastWaveDay": 0, "wavesTriggered": 1}
+	fscreen.refresh("wp6")
+	await get_tree().process_frame
+	if fscreen._body.find_child("FundStrategyMandate", true, false) == null:
+		failures.append("fund overview did not render FundStrategyMandate card")
+	if fscreen._body.find_child("FundBearStressBanner", true, false) == null:
+		failures.append("fund overview did not render FundBearStressBanner under bear stress")
+	Game.fund["bearStress"] = prev_stress
+	fscreen.refresh("wp6")
 	main.navigate("dashboard")
 	await get_tree().process_frame

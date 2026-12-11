@@ -8,6 +8,11 @@ const QA_INTERVAL := 4
 const HALT_INTERVAL := 8
 const HALT_WINDOW := 2
 const MAX_HISTORY := 20
+const LIVE_QUESTIONS := ["q_grossMargin", "q_guidanceCapex", "q_valuationRunup"]
+const REPORT_FIELDS := ["surprisePct", "yoyRevenuePct", "preRunupPct", "gmDeltaBps", "capexYoYPct", "impact"]
+const REACTION_REASONS := ["guidanceCutOnBeat", "sellTheNews", "marginSlipOnBeat",
+	"capexShockOnBeat", "macroHeadwindOnBeat", "beatAndRaise", "solidBeat",
+	"badNewsPricedIn", "doubleMiss", "valuationMiss", "inlineDigest"]
 
 const EARNINGS_QA := [
 	{
@@ -113,6 +118,7 @@ static func create_state() -> Dictionary:
 	return {
 		"activeQa": {},
 		"lastQaDay": -999,
+		"lastLiveQaDay": -999,
 		"qaSolved": [],
 		"qaHits": 0,
 		"qaTotal": 0,
@@ -148,6 +154,58 @@ static func _vnum(v: Variant) -> bool:
 	return typeof(v) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(v))
 
 
+static func _report_id(report: Dictionary) -> String:
+	return "report_%s_%d" % [report["ticker"], int(report["quarter"])]
+
+
+static func _valid_report(raw: Variant) -> bool:
+	if not raw is Dictionary:
+		return false
+	var report: Dictionary = raw
+	return report.get("ticker") is String and not SmaCompanyCatalog.get_company(report["ticker"]).is_empty() \
+		and _vnum(report.get("quarter")) and float(report["quarter"]) == floorf(float(report["quarter"])) \
+		and int(report["quarter"]) >= SmaFundamentals.FIRST_QUARTER \
+		and report.get("periodLabel", "") is String and _vnum(report.get("day", 0)) \
+		and report.get("guidance") in ["cut", "maintain", "raise"] \
+		and report.get("reactionReason") in REACTION_REASONS \
+		and REPORT_FIELDS.all(func(field): return _vnum(report.get(field)))
+
+
+static func _live_question(report: Dictionary) -> String:
+	match report["reactionReason"]:
+		"marginSlipOnBeat":
+			return "q_grossMargin"
+		"guidanceCutOnBeat", "capexShockOnBeat", "beatAndRaise", "doubleMiss":
+			return "q_guidanceCapex"
+		"badNewsPricedIn":
+			if report["guidance"] == "raise":
+				return "q_guidanceCapex"
+	return "q_valuationRunup"
+
+
+static func _report_snapshot(report: Dictionary, day: int) -> Dictionary:
+	var snapshot := {"ticker": report["ticker"], "quarter": int(report["quarter"]),
+		"periodLabel": String(report.get("periodLabel", "")), "day": int(report.get("day", day)),
+		"guidance": report["guidance"], "reactionReason": report["reactionReason"]}
+	for field: String in REPORT_FIELDS:
+		snapshot[field] = float(report[field])
+	snapshot["gmDeltaBps"] = int(report["gmDeltaBps"])
+	return snapshot
+
+
+static func _qa_definition(active: Dictionary) -> Dictionary:
+	if not active.has("report"):
+		return qa_by_id(String(active.get("id", "")))
+	var report: Dictionary = active["report"]
+	var impact := float(report["impact"])
+	return {
+		"id": active["id"], "ticker": report["ticker"],
+		"epsSurprise": report["surprisePct"], "revSurprise": report["yoyRevenuePct"],
+		"questions": LIVE_QUESTIONS, "bestQuestion": _live_question(report),
+		"correctCall": "hedge" if is_zero_approx(impact) else ("rally" if impact > 0.0 else "drop"),
+	}
+
+
 static func is_valid(raw: Variant) -> bool:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return false
@@ -155,15 +213,21 @@ static func is_valid(raw: Variant) -> bool:
 	for k in ["qaHits", "qaTotal", "haltSpawnCount", "haltResolved"]:
 		if d.has(k) and (not _vnum(d[k]) or int(d[k]) < 0):
 			return false
-	for dk in ["lastQaDay", "lastHaltDay"]:
+	for dk in ["lastQaDay", "lastLiveQaDay", "lastHaltDay"]:
 		if d.has(dk) and not _vnum(d[dk]):
 			return false
 	if d.has("activeQa"):
 		if typeof(d["activeQa"]) != TYPE_DICTIONARY:
 			return false
 		var aq: Dictionary = d["activeQa"]
-		if not aq.is_empty() and qa_by_id(String(aq.get("id", ""))).is_empty():
-			return false
+		if not aq.is_empty():
+			if aq.has("report") and (not _valid_report(aq["report"]) or aq.get("id") != _report_id(aq["report"])):
+				return false
+			var def := _qa_definition(aq)
+			if def.is_empty() or not _vnum(aq.get("spawnDay", 0)) or not aq.get("askedQuestion", "") is String:
+				return false
+			if aq.has("report") and aq.get("askedQuestion", "") != "" and aq["askedQuestion"] not in def["questions"]:
+				return false
 	if d.has("activeHalt"):
 		if typeof(d["activeHalt"]) != TYPE_DICTIONARY:
 			return false
@@ -188,6 +252,8 @@ static func normalize_state(raw: Variant) -> Dictionary:
 	st["haltResolved"] = maxi(0, int(d.get("haltResolved", 0)))
 	if _vnum(d.get("lastQaDay")):
 		st["lastQaDay"] = int(d["lastQaDay"])
+	if _vnum(d.get("lastLiveQaDay")):
+		st["lastLiveQaDay"] = int(d["lastLiveQaDay"])
 	if _vnum(d.get("lastHaltDay")):
 		st["lastHaltDay"] = int(d["lastHaltDay"])
 	if typeof(d.get("qaSolved")) == TYPE_ARRAY:
@@ -200,13 +266,16 @@ static func normalize_state(raw: Variant) -> Dictionary:
 	if typeof(d.get("activeQa")) == TYPE_DICTIONARY and not (d["activeQa"] as Dictionary).is_empty():
 		var aq: Dictionary = d["activeQa"]
 		var qid := String(aq.get("id", ""))
-		if not qa_by_id(qid).is_empty():
+		if is_valid({"activeQa": aq}):
 			st["activeQa"] = {
 				"id": qid,
 				"spawnDay": maxi(0, int(aq.get("spawnDay", 0))),
 				"askedQuestion": String(aq.get("askedQuestion", "")),
 				"gotSharpClue": bool(aq.get("gotSharpClue", false)),
 			}
+			if aq.has("report"):
+				st["activeQa"]["report"] = _report_snapshot(aq["report"], int(st["activeQa"]["spawnDay"]))
+				st["activeQa"]["gotSharpClue"] = aq.get("askedQuestion", "") == _live_question(aq["report"])
 	if typeof(d.get("activeHalt")) == TYPE_DICTIONARY and not (d["activeHalt"] as Dictionary).is_empty():
 		var ah: Dictionary = d["activeHalt"]
 		var hid := String(ah.get("id", ""))
@@ -236,8 +305,16 @@ static func normalize_state(raw: Variant) -> Dictionary:
 	return st
 
 
-static func spawn_qa(career: Dictionary, day: int, seed_str: String, force_id: String = "") -> Dictionary:
+static func spawn_qa(career: Dictionary, day: int, seed_str: String, force_id: String = "",
+		report: Dictionary = {}) -> Dictionary:
 	var st := ensure_state(career)
+	if _valid_report(report):
+		var snapshot := _report_snapshot(report, day)
+		st["activeQa"] = {"id": _report_id(snapshot), "report": snapshot, "spawnDay": day,
+			"askedQuestion": "", "gotSharpClue": false}
+		st["lastQaDay"] = day
+		st["lastLiveQaDay"] = day
+		return st["activeQa"].duplicate(true)
 	var def := qa_by_id(force_id) if force_id != "" else {}
 	if def.is_empty():
 		var total := int(st.get("qaTotal", 0))
@@ -266,7 +343,7 @@ static func ask_qa_question(career: Dictionary, question_id: String) -> Dictiona
 		return {"ok": false, "error": "micro.qa.errorNone"}
 	if String(aq.get("askedQuestion", "")) != "":
 		return {"ok": false, "error": "micro.qa.errorAlreadyAsked"}
-	var def := qa_by_id(String(aq["id"]))
+	var def := _qa_definition(aq)
 	if not (def.get("questions", []) as Array).has(question_id):
 		return {"ok": false, "error": "micro.qa.errorQuestion"}
 	var sharp := question_id == String(def["bestQuestion"])
@@ -289,7 +366,9 @@ static func answer_qa_call(career: Dictionary, wallet: Dictionary, call_id: Stri
 	if aq.is_empty():
 		return {"ok": false, "error": "micro.qa.errorNone"}
 	var qid := String(aq["id"])
-	var def := qa_by_id(qid)
+	var def := _qa_definition(aq)
+	if aq.has("report") and String(aq.get("askedQuestion", "")).is_empty():
+		return {"ok": false, "error": "micro.qa.errorAskFirst"}
 	var sharp := bool(aq.get("gotSharpClue", false))
 	var correct := String(def["correctCall"])
 	var hit := call_id == correct
@@ -304,17 +383,18 @@ static func answer_qa_call(career: Dictionary, wallet: Dictionary, call_id: Stri
 		payout = 280.0 if sharp else 200.0
 		xp = 55 if sharp else 40
 		composure_delta = 6.0
-		st["qaHits"] = int(st.get("qaHits", 0)) + 1
 	else:
 		payout = 0.0
 		xp = 18
 		composure_delta = -4.0
 
+	if hit:
+		st["qaHits"] = int(st.get("qaHits", 0)) + 1
 	if payout > 0.0:
 		SmaWallet.credit(wallet, payout, "micro_event", day)
 	st["qaTotal"] = int(st.get("qaTotal", 0)) + 1
 	var solved: Array = st.get("qaSolved", [])
-	if hit and not solved.has(qid):
+	if hit and not aq.has("report") and not solved.has(qid):
 		solved.append(qid)
 	st["qaSolved"] = solved
 	st["activeQa"] = {}
@@ -379,12 +459,7 @@ static func resolve_halt(career: Dictionary, wallet: Dictionary, choice_id: Stri
 		return {"ok": false, "error": "wallet.insufficient"}
 
 	var hid := String(ah["id"])
-	var def := halt_by_id(hid)
-	var sec := String(def.get("sector", ""))
-	var wave_adj := 0.03 if (wave.get("hot", []) as Array).has(sec) else (
-		-0.03 if (wave.get("cold", []) as Array).has(sec) else 0.0)
-	var rng := SmaRng.new("%s|halt-clear|%s|%d" % [seed_str, hid, day])
-	var gap := clampf(float(def["baseGap"]) + wave_adj + rng.range_float(-0.025, 0.025), -0.22, 0.24)
+	var gap := halt_gap(hid, day, seed_str, wave)
 	var ref_p := float(ah.get("refPrice", 100.0))
 	var clear_p := maxf(1.0, SmaFormat.round_to(ref_p * (1.0 + gap), 2))
 	var gap_pct := SmaFormat.round_to(gap * 100.0, 1)
@@ -438,6 +513,7 @@ static func resolve_halt(career: Dictionary, wallet: Dictionary, choice_id: Stri
 		"refPrice": ref_p,
 		"clearPrice": clear_p,
 		"gapPct": gap_pct,
+		"multiplier": 1.0 + gap,
 		"netPnl": net_pnl,
 		"hit": hit,
 		"xp": xp,
@@ -445,19 +521,39 @@ static func resolve_halt(career: Dictionary, wallet: Dictionary, choice_id: Stri
 	}
 
 
-static func advance_day(career: Dictionary, day: int, seed_str: String,
-		ref_prices: Dictionary = {}) -> Dictionary:
+static func halt_gap(id: String, day: int, seed_str: String, wave: Dictionary) -> float:
+	var def := halt_by_id(id)
+	var sector := String(def["sector"])
+	var wave_adj := 0.03 if sector in wave.get("hot", []) else (-0.03 if sector in wave.get("cold", []) else 0.0)
+	var rng := SmaRng.new("%s|halt-clear|%s|%d" % [seed_str, id, day])
+	return clampf(float(def["baseGap"]) + wave_adj + rng.range_float(-0.025, 0.025), -0.22, 0.24)
+
+
+static func expire_halt(career: Dictionary, day: int) -> String:
 	var st := ensure_state(career)
-	var out := {"qaSpawned": {}, "haltSpawned": {}, "haltExpired": ""}
 	var ah: Dictionary = st.get("activeHalt", {})
 	if not ah.is_empty() and day > int(ah.get("expiresDay", 0)):
-		out["haltExpired"] = String(ah.get("id", ""))
 		st["activeHalt"] = {}
+		return String(ah["id"])
+	return ""
 
-	if (st.get("activeQa", {}) as Dictionary).is_empty() and day >= 1:
-		if day - int(st.get("lastQaDay", -999)) >= QA_INTERVAL:
-			out["qaSpawned"] = spawn_qa(career, day, seed_str)
 
+static func advance_day(career: Dictionary, day: int, seed_str: String,
+		ref_prices: Dictionary = {}, reports: Array = [], unified: bool = false) -> Dictionary:
+	var st := ensure_state(career)
+	var out := {"qaSpawned": {}, "haltSpawned": {}, "haltExpired": expire_halt(career, day)}
+	var active: Dictionary = st.get("activeQa", {})
+	for report: Dictionary in reports:
+		if report.get("kind") != "earnings" or not _valid_report(report):
+			continue
+		st["lastLiveQaDay"] = day
+		# Preserve a briefing already in progress, including its asked question.
+		if active.get("askedQuestion", "") == "" and active.get("id", "") != _report_id(report):
+			out["qaSpawned"] = spawn_qa(career, day, seed_str, "", report)
+		break
+	if active.is_empty() and out["qaSpawned"].is_empty() and day >= (QA_INTERVAL if unified else 1) \
+			and day - maxi(int(st["lastQaDay"]), int(st.get("lastLiveQaDay", -999))) >= QA_INTERVAL:
+		out["qaSpawned"] = spawn_qa(career, day, seed_str)
 	if (st.get("activeHalt", {}) as Dictionary).is_empty() and day >= 4:
 		if day - int(st.get("lastHaltDay", -999)) >= HALT_INTERVAL:
 			out["haltSpawned"] = spawn_halt(career, day, seed_str, ref_prices)
@@ -473,7 +569,7 @@ static func qa_view(career: Dictionary) -> Dictionary:
 	if aq.is_empty():
 		return {}
 	var qid := String(aq.get("id", ""))
-	var def := qa_by_id(qid)
+	var def := _qa_definition(aq)
 	if def.is_empty():
 		return {}
 	return {
@@ -481,7 +577,8 @@ static func qa_view(career: Dictionary) -> Dictionary:
 		"ticker": String(def["ticker"]),
 		"epsSurprise": float(def["epsSurprise"]),
 		"revSurprise": float(def["revSurprise"]),
-		"questions": def["questions"],
+		"questions": def["questions"].duplicate(),
+		"report": aq.get("report", {}).duplicate(true),
 		"askedQuestion": String(aq.get("askedQuestion", "")),
 		"gotSharpClue": bool(aq.get("gotSharpClue", false)),
 		"solvedCount": (d.get("qaSolved", []) as Array).size(),

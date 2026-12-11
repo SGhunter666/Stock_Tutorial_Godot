@@ -195,13 +195,28 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 			if not opening_record.is_empty() else {},
 		"alerts": SmaAlerts.normalize_state(payload.get("alerts", {})),
 		"office": SmaOffice.normalize_state(payload.get("office", {})),
-		"lastCloseRecap": payload.get("lastCloseRecap", {}),
+		"lastCloseRecap": _normalize_close_recap(saved_recap),
 		"intro": saved_intro,
 		"openingGap": saved_gap,
 		"blackFriday": saved_bf,
 		"settings": saved_settings, "selectedTicker": payload.get("selectedTicker", default_ticker),
 		"chartDrawings": normalize_chart_drawings(payload.get("chartDrawings", {})),
 	}
+
+
+static func _normalize_close_recap(saved: Dictionary) -> Dictionary:
+	var recap := saved.duplicate(true)
+	var raw: Variant = recap.get("sessionUpdates", [])
+	var updates: Array = []
+	if raw is Array:
+		for entry: Variant in raw:
+			if entry is Dictionary and entry.get("key") is String and entry.get("params") is Dictionary:
+				updates.append(entry)
+	if updates.is_empty():
+		recap.erase("sessionUpdates")
+	else:
+		recap["sessionUpdates"] = updates
+	return recap
 
 
 static func normalize_chart_drawings(raw: Variant) -> Dictionary:

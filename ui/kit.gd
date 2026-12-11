@@ -815,7 +815,7 @@ static func build_ipo_desk_card(game_ref: Node, on_changed: Callable,
 		mobile: bool = false) -> Control:
 	if game_ref == null or not game_ref.has_method("active_ipo_offering"):
 		return null
-	var ipo: Dictionary = game_ref.active_ipo_offering()
+	var ipo: Dictionary = game_ref.active_ipo_offering(true)
 	if ipo.is_empty():
 		return null
 	var sym := String(ipo["symbol"])
@@ -881,6 +881,18 @@ static func build_ipo_desk_card(game_ref: Node, on_changed: Callable,
 
 	var blocked: bool = game_ref.is_story_paused() or game_ref.is_fast_forwarding() or game_ref.is_career_suspended()
 	if phase == "bookbuild":
+		var sector_market: Dictionary = ipo.get("sectorMarket", {})
+		if not sector_market.is_empty():
+			var pe: Variant = sector_market.get("medianPe")
+			var five_days: Variant = sector_market.get("fiveDayPct")
+			var market_line := muted(I18n.t("ipo.sectorMarket", {
+				"sector": sector_label(String(ipo["sector"])),
+				"pe": "—" if pe == null else SmaFormat.num(float(pe), 1),
+				"today": SmaFormat.pct(float(sector_market["dayPct"]), 1),
+				"fiveDays": "—" if five_days == null else SmaFormat.pct(float(five_days), 1),
+			}), 11)
+			market_line.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(market_line)
 		if bool(ipo.get("roadshowDone", false)):
 			var sig := String(ipo.get("demandSignal", "mixed"))
 			var scol := SmaUiTheme.POSITIVE if sig == "strong" else (SmaUiTheme.NEGATIVE if sig == "weak" else SmaUiTheme.GOLD)
@@ -1095,16 +1107,18 @@ static func build_earnings_qa_card(game_ref: Node, on_changed: Callable,
 
 	var qid := String(qa["id"])
 	var tk := String(qa["ticker"])
-	var brief := label("%s · EPS %s · REV %s — %s" % [
-		tk,
-		SmaFormat.pct(float(qa["epsSurprise"]), 1),
-		SmaFormat.pct(float(qa["revSurprise"]), 1),
-		I18n.t("micro.qa.%s.title" % qid),
-	], 12, SmaUiTheme.GOLD)
+	var report: Dictionary = qa.get("report", {})
+	var live := not report.is_empty()
+	var brief := label(I18n.t("micro.qa.reportBrief" if live else "micro.qa.practiceBrief", {
+		"ticker": tk, "eps": SmaFormat.pct(float(qa["epsSurprise"]), 1),
+		"revenue": SmaFormat.pct(float(qa["revSurprise"]), 1),
+		"period": String(report.get("periodLabel", "")),
+		"title": "" if live else I18n.t("micro.qa.%s.title" % qid),
+	}), 12, SmaUiTheme.GOLD)
 	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(brief)
 
-	var intro := muted(I18n.t("micro.qa.%s.intro" % qid), 11)
+	var intro := muted(I18n.t("micro.qa.reportIntro" if live else "micro.qa.%s.intro" % qid), 11)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(intro)
 
@@ -1121,7 +1135,8 @@ static func build_earnings_qa_card(game_ref: Node, on_changed: Callable,
 		qgrid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for qkey_raw in qa["questions"]:
 			var qkey := String(qkey_raw)
-			var qbtn := button(I18n.t("micro.qa.%s.%s" % [qid, qkey]), func():
+			var question_key := "micro.qa.report.%s" % qkey if live else "micro.qa.%s.%s" % [qid, qkey]
+			var qbtn := button(I18n.t(question_key), func():
 				var res: Dictionary = game_ref.ask_earnings_qa(qkey)
 				if bool(res.get("ok", false)) and on_changed.is_valid():
 					on_changed.call())
@@ -1142,7 +1157,19 @@ static func build_earnings_qa_card(game_ref: Node, on_changed: Callable,
 			SmaUiTheme.POSITIVE if sharp else SmaUiTheme.MUTED)
 		tag.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rb.add_child(tag)
-		var reply := label(I18n.t("micro.qa.%s.%s" % [qid, "sharpTell" if sharp else "genericTell"]), 11, SmaUiTheme.TEXT)
+		var reply_text := ""
+		if live:
+			reply_text = I18n.t("micro.qa.report.reply.%s" % asked, {
+				"margin": SmaFormat.num(float(report["gmDeltaBps"]), 0),
+				"guidance": I18n.t("news.guidance.%s" % report["guidance"]),
+				"capex": SmaFormat.pct(float(report["capexYoYPct"]), 1),
+				"runup": SmaFormat.pct(float(report["preRunupPct"]), 1),
+			})
+			if sharp:
+				reply_text += "\n" + I18n.t("earnings.reasonShort.%s" % report["reactionReason"])
+		else:
+			reply_text = I18n.t("micro.qa.%s.%s" % [qid, "sharpTell" if sharp else "genericTell"])
+		var reply := label(reply_text, 11, SmaUiTheme.TEXT)
 		reply.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		rb.add_child(reply)
 		box.add_child(resp_box)

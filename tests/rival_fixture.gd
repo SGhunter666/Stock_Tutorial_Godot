@@ -3,7 +3,7 @@ extends RefCounted
 
 static func close_with_selloff(game: Node) -> void:
 	var day: int = game.get_day()
-	var tickers: Array = [SmaEarnings.OPENING_PREVIEW_TICKER] + SmaRivals.RIVALS[0]["basket"]
+	var tickers: Array = SmaRivals.gu_yan_snapshot(game.exchange.state)["basket"]
 	for ticker: String in tickers:
 		var company: Dictionary = game.exchange.state["companies"][ticker]
 		var price := SmaFormat.round_to(float(company["prevClose"]) * 0.88, 2)
