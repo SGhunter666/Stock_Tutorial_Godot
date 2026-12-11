@@ -1316,6 +1316,9 @@ func _ready() -> void:
 	await _check_rival_crash_and_intelligence(main, failures)
 	await _check_wallet_and_restructure(main, failures)
 	await _check_license_studio_integration(main, failures)
+	await _check_v11_close_and_event_spacing(main, failures)
+	await _check_v11_macro_hedges_and_practical_tasks(main, failures)
+	await _check_v11_live_office_and_milestones(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -1329,6 +1332,199 @@ func _ready() -> void:
 		for failure in failures:
 			printerr("INTEGRATION FAIL: ", failure)
 		get_tree().quit(1)
+
+
+func _check_v11_close_and_event_spacing(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v11-close.json")
+	Game.new_game("v11-close-and-events")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	Game.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 10})
+	Game.create_fund({"name": "V11 Test Fund", "strategy": "quant"})
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.exchange.state["dayIndex"] = 20
+	Game._last_day = 20
+	SmaMindset.ensure_state(Game.career)["disciplineDays"] = [20]
+	var wallet_before := float(Game.wallet["cash"])
+	for day in range(21, 25):
+		Game.exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+		Game._advance_steps(1, false)
+		var board := SmaFundEvents.ensure_boardroom(Game.fund)
+		var hedge := SmaHedgeOps.ensure_state(Game.fund)
+		var visitors := SmaVisitors.ensure_state(Game.office)
+		var ipo := SmaIpoDesk.ensure_state(Game.career)
+		var spawn_days := [board["lastEventDay"], hedge["lastSpecialDay"],
+			visitors["lastSpawnDay"], ipo["lastSpawnDay"]]
+		if spawn_days.count(day) != 1 or spawn_days[day - 21] != day:
+			failures.append("expected boardroom, hedge, visitor then IPO on separate days: %s" % [spawn_days])
+		if day != 21:
+			continue
+		if Game.active_halt_auction().is_empty() or Game.active_earnings_qa().get("report", {}).is_empty() \
+				or int(hedge["spawnSpecialCount"]) != 0 \
+				or int(visitors["spawnCount"]) != 0 or int(ipo["spawnCount"]) != 0:
+			failures.append("new boardroom event blocked a halt or formal earnings, or consumed a deferred spawn")
+		var recap: Dictionary = Game.last_close_recap
+		var summary: Dictionary = recap.get("fundSummary", {})
+		var expected_change := SmaFormat.round_to((float(Game.fund_metrics()["navPerUnit"]) - 1.0) * 100.0, 2)
+		if not recap.has("walletDelta") or is_equal_approx(float(recap["walletDelta"]), 0.0) \
+				or not is_equal_approx(float(recap["walletDelta"]), float(Game.wallet["cash"]) - wallet_before) \
+				or int(recap.get("disciplineDelta", 0)) != 3 or not recap.has("mindsetScore") \
+				or summary.get("strategyStatus") != "drift" \
+				or not is_equal_approx(float(summary.get("navChangePct", INF)), expected_change) \
+				or recap.get("sessionUpdates", []).is_empty():
+			failures.append("close recap did not capture settled wallet, fund, discipline, or existing updates")
+		var current: Dictionary = SmaSaveService.read(Game.save_path)
+		var decoded := Game._decode_save(current)
+		var decoded_summary: Dictionary = decoded.get("lastCloseRecap", {}).get("fundSummary", {})
+		if decoded_summary.get("strategyStatus") != summary.get("strategyStatus") \
+				or not is_equal_approx(float(decoded_summary.get("navChangePct", INF)), expected_change) \
+				or not is_equal_approx(float(decoded_summary.get("navPerUnit", INF)), float(summary.get("navPerUnit", 0.0))):
+			failures.append("version 1 save did not preserve the fund recap")
+		for key in ["walletDelta", "mindsetScore", "mindsetState", "disciplineDelta", "fundSummary"]:
+			current["lastCloseRecap"].erase(key)
+		var old := Game._decode_save(current)
+		if old.get("lastCloseRecap", {}).get("date") != recap["date"] \
+				or old.get("fund", {}).get("status") != "active" \
+				or not old.get("exchange", Game.exchange).state["account"]["positions"].has("APLA"):
+			failures.append("legacy recap without optional fields lost career data")
+		main.navigate("dashboard", true)
+		await get_tree().process_frame
+		var badges := main._screens["dashboard"].find_child("CloseRecapBadges", true, false) as HFlowContainer
+		if badges == null or badges.get_child_count() < 4:
+			failures.append("dashboard did not render the wallet, mindset, discipline and fund badges")
+
+
+func _check_v11_macro_hedges_and_practical_tasks(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v11-practical.json")
+	Game.new_game("v11-practical")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	if not Game.career_practical_tasks().is_empty():
+		failures.append("practical assignments appeared before their desks unlocked")
+	Game.intro["complete"] = true
+	var seed_text := String(Game.exchange.state["seed"])
+	var day := maxi(SmaAcademy.tool_unlock_day("options.trade"), SmaAcademy.MULTIASSET_UNLOCK_DAY)
+	while SmaMacro.world(day, seed_text)["regime"] != "inflation":
+		day += 1
+		if day > 400:
+			failures.append("no inflation regime in the practical assignment fixture")
+			return
+	Game.exchange.state["dayIndex"] = day
+	Game._last_day = day
+	var order := Game.submit_order({"ticker": "APLA", "type": "market", "side": "buy", "qty": 110})
+	if not order.get("ok", false):
+		failures.append("could not build the protective-put fixture")
+		return
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	var career_screen: SmaCareerScreen = main._screens["career"]
+	career_screen._active_tab = "tasks"
+	main.navigate("career", true)
+	await get_tree().process_frame
+	var link := career_screen.find_child("CareerPracticalOpen_hedge_protective_put", true, false) as Button
+	if link == null:
+		failures.append("unlocked protective put assignment is missing")
+		return
+	link.pressed.emit()
+	await get_tree().process_frame
+	var option_screen: SmaOptionsScreen = main._screens["options"]
+	if main._current_screen != "options" or option_screen._ticker != "APLA" or option_screen._selected_type != "put" \
+			or option_screen._submit_button.disabled:
+		failures.append("protective put link did not open the selected stock's buy-put ticket")
+		return
+	option_screen._submit_button.pressed.emit()
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	main.navigate("career")
+	await get_tree().process_frame
+	var macro_link := career_screen.find_child("CareerPracticalOpen_macro_safe_haven", true, false) as Button
+	if macro_link == null:
+		failures.append("unlocked personal safe-haven assignment is missing")
+		return
+	macro_link.pressed.emit()
+	await get_tree().process_frame
+	var multi: SmaMultiAssetScreen = main._screens["multiasset"]
+	if main._current_screen != "multiasset" or multi._active_tab != "commodities" or multi._commodity_id != "gold":
+		failures.append("safe-haven assignment did not preselect gold in the personal desk during inflation")
+	var wallet_before := float(Game.wallet["cash"])
+	var xp_before := int(Game.academy["xp"])
+	var discipline_before := SmaMindset.discipline_points(Game.career["mindset"], day - 1, day)
+	main.navigate("career")
+	await get_tree().process_frame
+	var claim := career_screen.find_child("CareerPracticalClaim_hedge_protective_put", true, false) as Button
+	if claim == null:
+		failures.append("actual purchase of an APLA put did not unlock the claim button")
+		return
+	claim.pressed.emit()
+	if not is_equal_approx(float(Game.wallet["cash"]), wallet_before + 600.0) \
+			or int(Game.academy["xp"]) != xp_before + 100 \
+			or SmaMindset.discipline_points(Game.career["mindset"], day - 1, day) != discipline_before + 1:
+		failures.append("practical claim failed to grant all three rewards")
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	Game.create_fund({"name": "Macro Integration", "strategy": "macro"})
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	main.navigate("career")
+	await get_tree().process_frame
+	macro_link = career_screen.find_child("CareerPracticalOpen_macro_safe_haven", true, false) as Button
+	if macro_link == null:
+		failures.append("safe-haven assignment link disappeared after fund launch")
+		return
+	macro_link.pressed.emit()
+	await get_tree().process_frame
+	var fund_screen: SmaFundScreen = main._screens["fund"]
+	var card := fund_screen.find_child("FundMacroHedgeCard", true, false) as Control
+	var buy := fund_screen.find_child("FundMacroBuy25000_gold", true, false) as Button
+	if main._current_screen != "fund" or fund_screen._active_tab != "hedge" or card == null or buy == null or buy.disabled:
+		failures.append("safe-haven link did not display a usable FundMacroHedgeCard")
+		return
+	var quotes: Dictionary = Game.fund_macro_hedge_quotes()
+	var gold_qty := floori(25000.0 / float(quotes["gold"]["price"]))
+	var fund_cash := float(Game.fund["account"]["cash"])
+	buy.pressed.emit()
+	if int(Game.fund["account"]["macroHedges"].get("gold", {}).get("qty", 0)) != gold_qty \
+			or absf(float(Game.fund["account"]["cash"]) - fund_cash + gold_qty * float(quotes["gold"]["price"])) > 0.01 \
+			or not Game.career["practicalTasks"].has("macro_safe_haven"):
+		failures.append("the macro card's $25k button did not fill at the official price and complete the assignment")
+	var fund_ask := float(Game.fund_quotes()["APLA"]["ask"])
+	var long_order := Game.fund_buy("APLA", floori(220000.0 / fund_ask))
+	var hedge := Game.execute_fund_beta_hedge()
+	if not long_order.get("ok", false) or not hedge.get("ok", false) \
+			or not Game.career["practicalTasks"].has("beta_control_drill"):
+		failures.append("a qualifying fund MKT hedge did not complete the beta assignment")
+	wallet_before = float(Game.wallet["cash"])
+	xp_before = int(Game.academy["xp"])
+	if not Game.save_game(false) or not Game.load_game():
+		failures.append("version 1 save with macros and practical tasks did not reload")
+		return
+	if int(Game.fund["account"]["macroHedges"].get("gold", {}).get("qty", 0)) != gold_qty \
+			or Game.claim_career_practical_task("hedge_protective_put").get("ok", false) \
+			or float(Game.wallet["cash"]) != wallet_before or int(Game.academy["xp"]) != xp_before:
+		failures.append("macro holdings or once-only claim state did not survive reload")
+	fund_screen = main._screens["fund"]
+	fund_screen.select_hedge_tab("gold")
+	main.navigate("fund")
+	await get_tree().process_frame
+	var close := fund_screen.find_child("FundMacroSell_gold", true, false) as Button
+	if close == null or close.disabled:
+		failures.append("fund card cannot close the held hedge after reloading")
+	else:
+		close.pressed.emit()
+		if Game.fund["account"]["macroHedges"].has("gold"):
+			failures.append("fund card close did not liquidate the hedge")
+	var legacy: Dictionary = SmaSaveService.read(Game.save_path)
+	legacy["fund"]["account"].erase("macroHedges")
+	legacy["career"].erase("practicalTasks")
+	legacy["career"]["mindset"].erase("disciplineBonus")
+	var old := Game._decode_save(legacy)
+	if old.is_empty() or not old["fund"]["account"]["macroHedges"].is_empty() \
+			or not old["career"]["practicalTasks"].is_empty() \
+			or not old["fund"]["account"]["positions"].has("APLA") \
+			or int(old["academy"]["xp"]) != xp_before:
+		failures.append("legacy save without the new fields failed to preserve stock, fund and academy state")
 
 
 func _check_steam_desktop(main: SmaMain, failures: Array[String]) -> void:
@@ -1711,6 +1907,8 @@ func _check_scenario_drill(main: SmaMain, failures: Array[String]) -> void:
 		failures.append("training drill changed career equity or advanced its trading clock")
 	main.navigate("academy")
 	await get_tree().process_frame
+	if not Game.desk_intelligence().any(func(card: Dictionary): return card["tipKey"] == "pixelOffice.reaction.drill"):
+		failures.append("returning to the live floor after a drill missed its non-modal recognition")
 	var academy_screen: SmaAcademyScreen = main._screens["academy"]
 	academy_screen._select_unit("u21")
 	academy_screen._open_drill("iv_crush")
@@ -3921,8 +4119,7 @@ func _check_black_friday(main: SmaMain, failures: Array[String]) -> void:
 
 
 func _check_core_quality_wps(main: SmaMain, failures: Array[String]) -> void:
-	# 1. WP-1 + WP-6: Topbar stays strictly single-row at 1440x900 in both zh_CN and en,
-	#    ToastHistoryButton is accessible, and FIFO toast queue keeps bounded history.
+	# Test the toolbar and each nested flow at both desktop resolutions.
 	var window := get_window()
 	var orig_size := window.size
 	var orig_scale := window.content_scale_factor
@@ -3930,32 +4127,33 @@ func _check_core_quality_wps(main: SmaMain, failures: Array[String]) -> void:
 	var orig_office_mode := Game.pixel_office_mode()
 	Game.set_pixel_office_mode("auto")
 	main.navigate("market")
-	for locale in ["zh_CN", "en"]:
-		I18n.set_locale(locale)
-		window.size = Vector2i(1440, 900)
+	for dimensions in [Vector2i(1440, 900), Vector2i(1280, 720)]:
+		window.size = dimensions
 		window.content_scale_factor = 1.0
-		for _f in 3:
-			await get_tree().process_frame
-		if main._topbar == null:
-			failures.append("topbar missing during 1440x900 check (%s)" % locale)
-		else:
-			if main._topbar.find_child("ToastHistoryButton", true, false) == null:
-				failures.append("topbar missing ToastHistoryButton (%s)" % locale)
-			var tb_h := main._topbar.size.y
-			if tb_h > 68.0:
-				failures.append("1440x900 topbar wrapped to multiple rows (%s): height=%.1f" % [locale, tb_h])
-			var flow := main._topbar.get_child(0) if main._topbar.get_child_count() > 0 else null
-			if flow != null and flow.get_child_count() > 0:
-				var base_y := -1.0
-				for ch in flow.get_children():
-					if ch is Control and ch.visible:
-						var cy: float = (ch as Control).position.y
-						if base_y < 0.0:
-							base_y = cy
-						elif absf(cy - base_y) > 12.0:
-							failures.append("1440x900 topbar child wrapped (%s): %s y=%.1f vs %.1f" % [
-								locale, ch.name, cy, base_y])
-							break
+		for locale in ["zh_CN", "en"]:
+			I18n.set_locale(locale)
+			for _frame in 3:
+				await get_tree().process_frame
+			var tag := "%s %s" % [dimensions, locale]
+			var bar := main._topbar
+			if bar == null or not bar.is_visible_in_tree():
+				failures.append("topbar missing at " + tag)
+				continue
+			if bar.size.y > 68.0:
+				failures.append("%s topbar height %.1f exceeds 68 px" % [tag, bar.size.y])
+			if bar.find_child("ToastHistoryButton", true, false) == null:
+				failures.append("topbar missing ToastHistoryButton at " + tag)
+			for flow: HFlowContainer in bar.find_children("*", "HFlowContainer", true, false):
+				if flow.get_line_count() != 1:
+					failures.append("%s topbar flow %s has %d rows" % [tag, flow.name, flow.get_line_count()])
+				for child in flow.get_children():
+					if child is Control and child.is_visible_in_tree() \
+							and not bar.get_global_rect().grow(1.0).encloses(child.get_global_rect()):
+						failures.append("%s topbar control %s exceeds the toolbar bounds" % [tag, child.name])
+			for metric: Control in main._top_metric_pills.values():
+				if not metric.is_visible_in_tree():
+					failures.append("topbar metric hidden at " + tag)
+			print("DESKTOP TOPBAR %dx%d %s height=%.1f" % [dimensions.x, dimensions.y, locale, bar.size.y])
 
 	# 2. WP-2: Trade submit button visible without scrolling at 1440x900 and 1280x720
 	I18n.set_locale("zh_CN")
@@ -4078,3 +4276,180 @@ func _check_core_quality_wps(main: SmaMain, failures: Array[String]) -> void:
 	fscreen.refresh("wp6")
 	main.navigate("dashboard")
 	await get_tree().process_frame
+
+
+func _check_v11_live_office_and_milestones(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v11-live-office.json")
+	Game.new_game("v11-live-office")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	for id: String in Game.narrative.stories:
+		if id not in SmaStoryService.MILESTONE_ARCS:
+			Game.narrative.seen[id] = true
+	var seed := String(Game.exchange.state["seed"])
+	var day := 2
+	var before := String(SmaMacro.snapshot(day - 1, seed)["regime"])
+	var macro := SmaMacro.snapshot(day, seed)
+	while day < 400 and (macro["regime"] not in ["inflation", "slowdown"] or macro["regime"] == before):
+		day += 1
+		before = String(macro["regime"])
+		macro = SmaMacro.snapshot(day, seed)
+	if day >= 400:
+		failures.append("live office fixture could not find a macro transition")
+		return
+	Game.exchange.state["dayIndex"] = day - 1
+	Game._last_day = day - 1
+	Game.exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+	Game._start_fast_forward(1)
+	Game._advance_steps(1, false)
+	var macro_arc := SmaStoryService.MACRO_ARC
+	var queued: Dictionary = Game.narrative.flags.get(macro_arc, {})
+	if Game.is_story_paused() or not Game.is_fast_forwarding() or queued.is_empty() or queued.get("started", true):
+		failures.append("actual fast-forward close did not queue the macro transition without pausing")
+		Game.cancel_fast_forward()
+		return
+	Game.scenario_drill_active = true
+	Game.cancel_fast_forward()
+	if Game.is_story_paused():
+		failures.append("ending fast-forward inside a drill interrupted the drill")
+	Game.scenario_drill_active = false
+	for mode in ["sandbox_mode", "daily_sprint_active", "opening_gap_active", "black_friday_active"]:
+		Game.set(mode, true)
+		if Game._offer_milestone_story() or Game.is_story_paused():
+			failures.append("pending milestone opened inside " + mode)
+		Game.set(mode, false)
+	if not Game.load_game() or not Game._offer_milestone_story() or Game.narrative.active_id != macro_arc:
+		failures.append("saved pending macro transition did not open from the main career")
+		return
+	Game.set_paused(true)
+	var macro_line := String(Game.narrative.current_view()["text"])
+	if not macro_line.contains(SmaFormat.pct_plain(float(macro["policyRate"]), 1)) \
+			or not macro_line.contains(SmaFormat.pct_plain(float(macro["inflation"]), 1)) \
+			or not macro_line.contains(I18n.t(SmaMacro.regime_key(String(macro["regime"])))) or "{" in macro_line:
+		failures.append("macro story does not render the economic readings from its trigger day")
+	var points := SmaMindset.discipline_points(Game.career["mindset"], day - 1, day)
+	var academy_xp := int(Game.academy["xp"])
+	var macro_path: Dictionary = JSON.parse_string(JSON.stringify(SmaSaveCodec.build_payload(Game, 1)))
+	await _choose_milestone_in_ui(main, 0)
+	if int(Game.academy["xp"]) != academy_xp + 40:
+		failures.append("macro yield comparison did not award Academy XP")
+	Game._apply_loaded_save(Game._decode_save(macro_path))
+	Game.set_paused(true)
+	await _choose_milestone_in_ui(main, 1)
+	if SmaMindset.discipline_points(Game.career["mindset"], day - 1, day) != points + 1:
+		failures.append("macro hedge plan did not award one discipline point")
+	Game.career["mindset"]["state"] = "calm"
+	Game.state_changed.emit("story_choice")
+	var banner := main._office_banner
+	if not Game.desk_intelligence().any(func(card: Dictionary): return card["tipKey"] == "pixelOffice.reaction.discipline") \
+			or Game.is_story_paused():
+		failures.append("calm with a same-day discipline point did not produce non-modal praise")
+	Game.career["mindset"]["state"] = "tilted"
+	if Game.desk_intelligence().any(func(card: Dictionary): return card["tipKey"] == "pixelOffice.reaction.discipline"):
+		failures.append("trading floor praises discipline while the player is tilted")
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	Game.intro["complete"] = true
+	if not Game.create_fund({"name": "Live Office Fund", "strategy": "macro"}).get("ok", false):
+		failures.append("could not open the milestone fund fixture")
+		return
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.fund["bearStress"]["active"] = true
+	Game.set_show_pixel_office(true)
+	main.navigate("dashboard", true)
+	banner = main._office_banner
+	if banner._mentor_tip_info(false).get("tipKey") != "pixelOffice.reaction.bear.macro":
+		failures.append("macro fund did not receive its strategy-specific bear pressure tip")
+	var stress_sky := banner._sky_bands(false, 0.0)
+	Game.fund["bearStress"]["active"] = false
+	if stress_sky == banner._sky_bands(false, 0.0):
+		failures.append("bear pressure did not tint the office skyline")
+	var client: Dictionary = Game.fund["clients"][0]
+	client["trust"] = 62.0
+	client["request"] = {"units": 500.0, "requestedDay": day, "dueDay": day + 4, "reason": "bearMarket"}
+	var lp_path: Dictionary = JSON.parse_string(JSON.stringify(SmaSaveCodec.build_payload(Game, 1)))
+	var reputation := int(Game.career["reputation"])
+	if not Game.fund_settle_redemption(String(client["id"])).get("ok", false) \
+			or Game.narrative.active_id != SmaStoryService.BEAR_ARC:
+		failures.append("settling the last real bear redemption did not start the survival story")
+		return
+	await _choose_milestone_in_ui(main, 0)
+	if not is_equal_approx(float(Game.fund["clients"][0]["trust"]), 67.0):
+		failures.append("bear-wave letter did not grant 5 LP trust")
+	Game._apply_loaded_save(Game._decode_save(lp_path))
+	Game.set_paused(true)
+	Game.fund_settle_redemption(String(Game.fund["clients"][0]["id"]))
+	await _choose_milestone_in_ui(main, 1)
+	if not is_equal_approx(float(Game.fund["clients"][0]["trust"]), 65.0) \
+			or int(Game.career["reputation"]) != reputation + 2 \
+			or SmaMindset.discipline_points(Game.career["mindset"], day - 1, day) != points + 2:
+		failures.append("publishing bear-wave stress data did not update trust, reputation and discipline")
+	var award_day := day + SmaEndgame.AWARD_INTERVAL
+	Game.exchange.state["dayIndex"] = award_day
+	Game._last_day = award_day
+	Game.celebrate_day = award_day
+	if Game.office_new_trophy():
+		failures.append("unrelated celebration lit the trophy frame")
+	Game.fund["account"]["cash"] += float(Game.fund["initialAum"]) * 0.45
+	Game._advance_fund()
+	if not Game.office_new_trophy() or not Game._offer_milestone_story() or Game.narrative.active_id != SmaStoryService.TROPHY_ARC:
+		failures.append("first actual podium did not activate both the award frame and the trophy story")
+		return
+	banner = main._office_banner
+	var previous_motion := bool(Game.settings["reducedMotion"])
+	Game.settings["reducedMotion"] = true
+	banner._frame = 0
+	var first := banner._trophy_glow()
+	banner._frame = 4
+	if first <= 0.0 or not is_equal_approx(first, banner._trophy_glow()):
+		failures.append("reduced motion did not keep the award frame's light steady")
+	Game.settings["reducedMotion"] = false
+	var brighter := banner._trophy_glow()
+	banner._frame = 12
+	if brighter <= banner._trophy_glow():
+		failures.append("the live honors frame did not gently pulse after a trophy")
+	Game.settings["reducedMotion"] = previous_motion
+	var award_path: Dictionary = JSON.parse_string(JSON.stringify(SmaSaveCodec.build_payload(Game, 1)))
+	var cash := float(Game.wallet["cash"])
+	var lp_trust := float(Game.fund["clients"][0]["trust"])
+	var bonds := SmaDeskBonds.ensure_state(Game.career)
+	var affinity := SmaDeskBonds.affinity(bonds, "chen_xi")
+	await _choose_milestone_in_ui(main, 0)
+	if not is_equal_approx(float(Game.wallet["cash"]), cash + 500.0):
+		failures.append("trophy research decision did not credit the operating wallet")
+	Game._apply_loaded_save(Game._decode_save(award_path))
+	Game.set_paused(true)
+	await _choose_milestone_in_ui(main, 1)
+	if not is_equal_approx(float(Game.fund["clients"][0]["trust"]), minf(lp_trust + 3.0, 100.0)) \
+			or SmaDeskBonds.affinity(SmaDeskBonds.ensure_state(Game.career), "chen_xi") != affinity + 6 \
+			or not is_equal_approx(float(Game.wallet["cash"]), cash):
+		failures.append("trophy dinner did not grant its LP trust and team affinity")
+	Game.narrative.set_flag("rival_margin_call", award_day - 4)
+	Game.narrative.set_flag(SmaRivals.LEAD_DAY, award_day)
+	main._office_banner.refresh_state()
+	if not Game.office_rival_reflecting() \
+			or Game.desk_intelligence().any(func(card: Dictionary): return card["tipKey"] == "desk.intel.rivalLead") \
+			or not main._office_banner._visitor_quip("gu_yan").contains(I18n.t("pixelOffice.reaction.guQuip")):
+		failures.append("rival reflection did not replace Gu Yan's aggressive office lines")
+	if not Game.save_game(false) or not Game.load_game() or not Game.office_new_trophy() \
+			or Game._offer_milestone_story() or Game.is_story_paused() or not Game.office_rival_reflecting():
+		failures.append("reload repeated a completed arc or lost the same-day trophy or rival reaction")
+	for id: String in SmaStoryService.MILESTONE_ARCS:
+		if not bool(Game.narrative.flags.get(id, {}).get("started", false)):
+			failures.append("milestone completion flag did not survive v1 reload: " + id)
+	Game.exchange.state["dayIndex"] = award_day + 1
+	if Game.office_rival_reflecting() or Game.office_new_trophy():
+		failures.append("rival's fifth session or trophy day reaction did not expire")
+
+
+func _choose_milestone_in_ui(main: SmaMain, index: int) -> void:
+	for step in 8:
+		if not Game.is_story_paused():
+			return
+		if Game.narrative.current_view().get("type") == "choice":
+			var button := main._dialogue._choices.get_child(index) as Button
+			button.pressed.emit()
+		else:
+			main._dialogue._finish_typewriter()
+			main._dialogue._continue.pressed.emit()
+		await get_tree().process_frame

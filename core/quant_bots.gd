@@ -473,6 +473,9 @@ static func _pair_step(bot: Dictionary, exchange: SmaExchange, submit: Callable,
 	if buy_qty <= 0 or short_qty <= 0:
 		bot["lastError"] = "bots.pairUnavailable"
 		return []
+	var catalog := SmaCompanyCatalog.load_companies()
+	var before_nav := exchange.equity()
+	var before := SmaHedgeOps.personal_dollar_beta(exchange.state, catalog) / before_nav if before_nav > 0.0 else NAN
 	var buy := _execute_leg(bot, submit, day, long_leg, buy_qty, "buy", "pair_entry", true)
 	var events: Array = []
 	if not buy.is_empty():
@@ -488,6 +491,11 @@ static func _pair_step(bot: Dictionary, exchange: SmaExchange, submit: Callable,
 		events.append_array(close_all(bot, exchange, submit, day, "pair_unwind"))
 		bot["pairClosing"] = SmaQuantBotLegs.units(bot) > 0
 		bot["lastError"] = "bots.pairClosing" if bot["pairClosing"] else "bots.pairUnavailable"
+	elif is_finite(before):
+		var after_nav := exchange.equity()
+		if after_nav > 0.0:
+			var after := SmaHedgeOps.personal_dollar_beta(exchange.state, catalog) / after_nav
+			sell["betaReduction"] = absf(before) - absf(after)
 	return events
 
 

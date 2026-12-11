@@ -8,6 +8,7 @@ extends Control
 const INTEL_SECONDS := 5.0
 var _intel_elapsed := 0.0
 var _intel: Array[Dictionary] = []
+var _reaction_count := 0
 var _session_light_step := -1
 
 signal hotspot_clicked(kind: String, payload: Dictionary)
@@ -179,9 +180,15 @@ func _process(delta: float) -> void:
 	if light_step != _session_light_step:
 		_session_light_step = light_step
 		queue_redraw()
-	if game != null and bool(game.settings.get("reducedMotion", false)):
+	if _reaction_count > 1:
+		var previous_card := int(_intel_elapsed / INTEL_SECONDS)
+		_intel_elapsed += delta
+		if previous_card != int(_intel_elapsed / INTEL_SECONDS):
+			queue_redraw()
+	if _reduced_motion():
 		return
-	_intel_elapsed += delta
+	if _reaction_count == 0:
+		_intel_elapsed += delta
 	_anim_accum += delta
 	_tape_scroll += delta * 38.0
 	if _anim_accum >= 0.16:
@@ -238,9 +245,9 @@ func _hit_test(pos: Vector2) -> Dictionary:
 	if shop_rect.has_point(pos):
 		return {"zone": "shop", "rect": shop_rect}
 	# 1. Right-corner Mentor Avatar + Speech Bubble
-	if size.x >= 840.0:
-		var avatar := Rect2(size.x - 62.0, size.y - 66.0, 52.0, 52.0)
-		var bubble := Rect2(size.x - 320.0, size.y - 62.0, 258.0, 44.0)
+	if _show_expanded_tip():
+		var avatar := _mentor_avatar_rect().grow(2)
+		var bubble := _mentor_bubble_rect().grow(2)
 		if avatar.has_point(pos) or bubble.has_point(pos):
 			var info := _mentor_tip_info(_is_alert_state())
 			if bubble.has_point(pos) and info.has("page"):
@@ -313,7 +320,7 @@ func _gui_input(event: InputEvent) -> void:
 					tooltip_text = I18n.t("pixelOffice.hoverCoffee")
 				"visitor":
 					tooltip_text = I18n.t("pixelOffice.hoverVisitor", {
-						"name": I18n.t("rivals.%s.name" % _current_visitor_id()),
+						"name": I18n.t("story.char.%s.name" % _current_visitor_id()),
 					})
 				"pet":
 					tooltip_text = I18n.t("visitor.pet.hover")
@@ -386,6 +393,10 @@ func _refresh_intelligence() -> void:
 	var items: Array[Dictionary] = game.desk_intelligence()
 	if items != _intel:
 		_intel = items
+		_reaction_count = 0
+		for item in _intel:
+			if bool(item.get("reaction", false)):
+				_reaction_count += 1
 		_intel_elapsed = 0.0
 
 
@@ -439,11 +450,31 @@ func _tier() -> int:
 func _is_alert_state() -> bool:
 	if game == null or game.exchange == null:
 		return false
-	if game.exchange.state["account"]["margin"].get("call", null) != null:
+	if _has_personal_call():
 		return true
 	if game.is_fund_active() and game.get_fund_drawdown() >= 12.0:
 		return true
 	return false
+
+
+func _has_personal_call() -> bool:
+	return game != null and game.exchange != null and game.exchange.state["account"]["margin"].get("call") != null
+
+
+func _reduced_motion() -> bool:
+	return game != null and bool(game.settings.get("reducedMotion", false))
+
+
+func _bear_pressure() -> bool:
+	return game != null and game.office_bear_pressure()
+
+
+func _trophy_glow() -> float:
+	if game == null or not game.office_new_trophy():
+		return 0.0
+	if _reduced_motion():
+		return 0.5
+	return 0.55 + 0.40 * sin(float(_frame) * TAU / 16.0)
 
 
 func _session_ratio() -> float:
@@ -452,16 +483,20 @@ func _session_ratio() -> float:
 
 
 func _sky_bands(alert: bool, ratio: float) -> Array[Color]:
-	if alert:
+	if alert and (not _bear_pressure() or _has_personal_call()):
 		return [Color("#2b0912"), Color("#4c0f1d"), Color("#7f1d1d"), Color("#b91c1c"), Color("#ef4444")]
 	var day: Array[Color] = [Color("#5098d1"), Color("#6fb5e4"), Color("#99d1ef"), Color("#c3e6f4"), Color("#e9eff0")]
 	if ratio < 0.35:
-		return [Color("#579bc7"), Color("#78b9de"), Color("#acd8ec"), Color("#f5e3b8"), Color("#f7c981")]
+		day = [Color("#579bc7"), Color("#78b9de"), Color("#acd8ec"), Color("#f5e3b8"), Color("#f7c981")]
 	if ratio >= 0.72:
 		var dusk := [Color("#35254f"), Color("#674777"), Color("#ab6684"), Color("#e28d72"), Color("#fac365")]
 		var blend := smoothstep(0.72, 1.0, ratio)
 		for index in day.size():
 			day[index] = day[index].lerp(dusk[index], blend)
+	if _bear_pressure():
+		var red := [Color("#52354d"), Color("#794052"), Color("#a45a62"), Color("#ce7773"), Color("#e58f7f")]
+		for index in day.size():
+			day[index] = day[index].lerp(red[index], 0.72)
 	return day
 
 
@@ -529,7 +564,7 @@ func _position_expand_button() -> void:
 
 func _compact_mentor_rect() -> Rect2:
 	var right := size.x - _expand_button.get_combined_minimum_size().x - 9.0
-	var width := minf(292.0, size.x * 0.43)
+	var width := minf(292.0, size.x * (0.64 if _reaction_count > 0 else 0.43))
 	return Rect2(right - width, 4.0, width, size.y - 8.0)
 
 
@@ -546,19 +581,27 @@ func _draw_compact() -> void:
 	_draw_ticker_tape(tape.position.x + 4.0, tape.end.x - 4.0, 21.0, alert)
 	var mentor := _compact_mentor_rect()
 	var info := _mentor_tip_info(alert)
-	draw_rect(mentor, SmaUiTheme.PANEL)
-	draw_rect(mentor, SmaUiTheme.ACCENT if _hover_zone in ["mentor", "intel"] else SmaUiTheme.BORDER,
-		false)
+	var reaction := bool(info.get("reaction", false))
+	var bear_tip := reaction and String(info["tipKey"]).begins_with("pixelOffice.reaction.bear.")
+	draw_rect(mentor, Color("#fee2e2") if bear_tip else SmaUiTheme.PANEL)
+	var border := SmaUiTheme.BORDER.lerp(SmaUiTheme.GOLD, _trophy_glow())
+	draw_rect(mentor, SmaUiTheme.ACCENT if _hover_zone in ["mentor", "intel"] else border, false)
 	var tex := _load_portrait(String(info["char"]))
 	if tex != null:
 		var side := float(tex.get_width())
 		draw_texture_rect_region(tex, Rect2(mentor.position + Vector2(3, 3), Vector2(20, 20)),
 			Rect2(0, 0, side, minf(side, float(tex.get_height()))))
 	var font := SmaUiTheme.pixel_font_10()
-	var tip := font.get_string_size(String(info["tip"]), HORIZONTAL_ALIGNMENT_LEFT, -1, 10)
 	var width := maxf(0.0, mentor.size.x - 33.0)
-	draw_string(font, mentor.position + Vector2(28, 17), String(info["tip"]),
-		HORIZONTAL_ALIGNMENT_LEFT, minf(width, tip.x), 10, SmaUiTheme.TEXT)
+	var tip := String(info["tip"])
+	if reaction:
+		var color := Color("#541e2a") if bear_tip else SmaUiTheme.TEXT
+		var baseline := 11 if font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x > width else 17
+		draw_multiline_string(font, mentor.position + Vector2(28, baseline), tip,
+			HORIZONTAL_ALIGNMENT_LEFT, width, 10, 2, color)
+	else:
+		draw_string(font, mentor.position + Vector2(28, 17), tip,
+			HORIZONTAL_ALIGNMENT_LEFT, width, 10, SmaUiTheme.TEXT)
 
 
 func _draw_left_zone(tier: int, win_x: int, floor_y: int, alert: bool) -> void:
@@ -601,9 +644,13 @@ func _draw_left_zone(tier: int, win_x: int, floor_y: int, alert: bool) -> void:
 		_px(ex + 8, ey - 2, 2, 1, Color("#4ade80") if not alert else Color("#ef4444"))
 		# Framed Gold Award Plaque beside elevator
 		_px(ex + ew + 4, ey + 2, 12, 10, INK)
-		_px(ex + ew + 5, ey + 3, 10, 8, Color("#fbbf24"))
+		var glow := _trophy_glow()
+		_px(ex + ew + 5, ey + 3, 10, 8, Color("#fbbf24").lerp(Color("#fff3b6"), glow))
 		_px(ex + ew + 6, ey + 4, 8, 6, Color("#1e293b"))
 		_px(ex + ew + 7, ey + 6, 6, 2, Color("#5eead4"))
+		if glow > 0.0:
+			draw_rect(Rect2((ex + ew + 3) * PX, (ey + 1) * PX, 14 * PX, 12 * PX),
+				Color(1.0, 0.78, 0.30, glow * 0.48), false, 2.0)
 	else:
 		var sx := 4
 		var sy := 23
@@ -1080,7 +1127,7 @@ func _draw_mood_atmosphere(win_x: int, win_total_w: int, floor_y: int, alert: bo
 		_px(bx + 1, 16, 4, 2, Color("#ef4444") if blink_on else Color("#7f1d1d"))
 		if blink_on:
 			_px(win_x + 1, 15, win_total_w - 2, 1, Color(0.94, 0.27, 0.27, 0.45))
-	elif is_celebrate:
+	elif is_celebrate and not game.office_new_trophy():
 		var confetti_cols := [Color("#fde047"), Color("#4ade80"), Color("#38bdf8"), Color("#fb923c")]
 		var span := maxi(24, win_total_w - 148)
 		for ci in 10:
@@ -1090,10 +1137,14 @@ func _draw_mood_atmosphere(win_x: int, win_total_w: int, floor_y: int, alert: bo
 
 
 func _mentor_tip_info(alert: bool) -> Dictionary:
+	if alert and _has_personal_call():
+		return {"char": "su_he", "page": "portfolio", "tip": I18n.t("desk.intel.margin")}
+	if _reaction_count > 0 and (not alert or _bear_pressure()):
+		var reaction := _intel[int(_intel_elapsed / INTEL_SECONDS) % _reaction_count].duplicate()
+		reaction["tip"] = I18n.t(reaction["tipKey"])
+		return reaction
 	if alert:
-		var personal: bool = game.exchange.state["account"]["margin"].get("call") != null
-		return {"char": "su_he", "page": "portfolio" if personal else "fund",
-			"tip": I18n.t("desk.intel.margin" if personal else "desk.intel.fundRisk")}
+		return {"char": "su_he", "page": "fund", "tip": I18n.t("desk.intel.fundRisk")}
 	if not _intel.is_empty():
 		var index := int(_intel_elapsed / INTEL_SECONDS) % _intel.size()
 		var item := _intel[index].duplicate()
@@ -1118,9 +1169,22 @@ func _load_portrait(char_id: String) -> Texture2D:
 	return null
 
 
+func _show_expanded_tip() -> bool:
+	return size.x >= 840.0 or _reaction_count > 0
+
+
+func _mentor_avatar_rect() -> Rect2:
+	return Rect2(size.x - 60.0, size.y - 64.0, 48.0, 48.0)
+
+
+func _mentor_bubble_rect() -> Rect2:
+	var avatar := _mentor_avatar_rect()
+	var width := minf(250.0, size.x - 82.0)
+	return Rect2(avatar.position.x - width - 8.0, avatar.position.y + 4.0, width, 40.0)
+
+
 func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, alert: bool) -> void:
 	var font12 := SmaUiTheme.pixel_font_12()
-	var font10 := SmaUiTheme.pixel_font_10()
 	if font12 == null:
 		return
 
@@ -1147,32 +1211,35 @@ func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, aler
 	_draw_ticker_tape(led_left, led_right, float(10 * PX), alert)
 
 	# 3. Mentor Pixel Tip Bubble + Chibi Portrait Avatar in bottom-right corner (Reference B!)
-	if size.x >= 840.0:
+	if _show_expanded_tip():
 		var info := _mentor_tip_info(alert)
 		var tip_text := _quip_text if _quip_text != "" and not alert and _intel.is_empty() else String(info["tip"])
 		var tex := _load_portrait(String(info["char"]))
-		var avatar_size := 48.0
-		var avatar_x := size.x - avatar_size - 12.0
-		var avatar_y := size.y - avatar_size - 16.0
-		var bubble_w := 250.0
-		var bubble_h := 40.0
-		var bubble_x := avatar_x - bubble_w - 8.0
-		var bubble_y := avatar_y + 4.0
+		var avatar := _mentor_avatar_rect()
+		var avatar_size := avatar.size.x
+		var avatar_x := avatar.position.x
+		var avatar_y := avatar.position.y
+		var bubble := _mentor_bubble_rect()
+		var bubble_w := bubble.size.x
+		var bubble_h := bubble.size.y
+		var bubble_x := bubble.position.x
+		var bubble_y := bubble.position.y
+		var risk_tip: bool = alert or String(info.get("tipKey", "")).begins_with("pixelOffice.reaction.bear.")
 
 		# Cream speech bubble with crisp 2px pixel outline
 		var mentor_hovered := _hover_zone in ["mentor", "intel"]
 		draw_rect(Rect2(bubble_x - 2, bubble_y - 2, bubble_w + 4, bubble_h + 4),
 			SmaUiTheme.ACCENT if mentor_hovered else INK)
 		draw_rect(Rect2(bubble_x, bubble_y, bubble_w, bubble_h),
-			Color("#fef3c7") if not alert else Color("#fee2e2"))
+			Color("#fee2e2") if risk_tip else Color("#fef3c7"))
 		draw_rect(Rect2(bubble_x, bubble_y, bubble_w, 2), Color("#fffbeb"))
 		draw_rect(Rect2(bubble_x, bubble_y + bubble_h - 2, bubble_w, 2), Color("#fcd34d"))
 		# Speech pointer triangle toward mentor avatar
 		draw_rect(Rect2(bubble_x + bubble_w, bubble_y + 16, 4, 6), INK)
 		draw_rect(Rect2(bubble_x + bubble_w, bubble_y + 18, 2, 2),
-			Color("#fef3c7") if not alert else Color("#fee2e2"))
+			Color("#fee2e2") if risk_tip else Color("#fef3c7"))
 
-		draw_multiline_string(font12 if font10 == null else font12,
+		draw_multiline_string(font12,
 			Vector2(bubble_x + 8, bubble_y + 15), tip_text,
 			HORIZONTAL_ALIGNMENT_LEFT, bubble_w - 14.0, 12, 2, Color("#0f172a"))
 
@@ -1261,11 +1328,13 @@ func _draw_visiting_rival(gx: int, floor_y: int) -> void:
 
 func _visitor_quip(rid: String) -> String:
 	if game != null and game.started:
+		if rid == "gu_yan" and game.office_rival_reflecting():
+			return "%s · %s" % [I18n.t("story.char.gu_yan.name"), I18n.t("pixelOffice.reaction.guQuip")]
 		for entry in game.rival_leaderboard():
 			if String(entry.get("id", "")) == rid:
 				var qk := String(entry.get("quoteKey", ""))
 				if qk != "" and I18n.has_key(qk):
-					return "%s：%s" % [I18n.t("rivals.%s.name" % rid), I18n.t(qk)]
+					return "%s：%s" % [I18n.t("story.char.%s.name" % rid), I18n.t(qk)]
 	return I18n.t("pixelOffice.visitorFallback.%s" % rid)
 
 

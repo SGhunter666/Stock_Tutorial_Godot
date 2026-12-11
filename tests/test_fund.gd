@@ -283,3 +283,105 @@ func _test_strategy_differentiation_and_bear_waves() -> void:
 	var reloaded := SmaFund.normalize_state(JSON.parse_string(JSON.stringify(lo_bear)), 6, "bear-wave-test")
 	eq(int(reloaded["bearStress"]["wavesTriggered"]), 1, "bearStress wavesTriggered survives save/load")
 	eq(bool(reloaded["bearStress"]["active"]), true, "bearStress active state survives save/load")
+	_check_macro_hedge_book()
+
+
+func _check_macro_hedge_book() -> void:
+	describe("fund-macro-hedges")
+	var exchange := SmaExchange.new("macro-hedge-test")
+	var seed := String(exchange.state["seed"])
+	var fund: Dictionary = _new_hedge_fund(exchange, "macro")
+	var account: Dictionary = fund["account"]
+	var quotes := SmaFund.macro_hedge_quotes(exchange.state, 0)
+	var original_nav := SmaFund.equity(account, {})
+	var notional := 0.0
+	var expected_beta := 0.0
+	for asset: String in SmaFund.MACRO_HEDGE_ASSETS:
+		var expected := SmaBonds.bond_price(SmaBonds.bond_def(asset), exchange.macro_world()) if asset == "gov10" \
+			else SmaCommodities.price(SmaCommodities.definition(asset), 0, seed, exchange.macro_world())
+		eq(float(quotes[asset]["price"]), expected, "%s uses the existing price model" % asset)
+		var bought := SmaFund.buy_macro_hedge(fund, exchange.state, asset, 45, 0)
+		check(bool(bought.get("ok", false)), "%s buy fills" % asset)
+		eq(float(bought.get("fee", -1)), 0.0, "%s macro buy has no commission" % asset)
+		notional += expected * 45.0
+		expected_beta += expected * 45.0 * float(SmaFund.MACRO_HEDGE_ASSETS[asset]["beta"])
+	approx(float(account["cash"]), original_nav - notional, 0.01, "fund cash pays for all hedge fills")
+	approx(SmaFund.equity(account, {}), original_nav, 0.01, "cached hedges are included in NAV")
+	var exposure := SmaHedgeOps.exposure_summary(fund, exchange.state["companies"], SmaCompanyCatalog.load_companies())
+	approx(float(exposure["grossValue"]), notional, 0.01, "macro book counts toward gross long exposure")
+	approx(float(exposure["dollarBeta"]), expected_beta, 0.01, "hedges use the specified signed betas")
+	var next_quotes := SmaFund.macro_hedge_quotes(exchange.state, 17)
+	var marked := SmaFund.macro_hedge_value(account, next_quotes)
+	var expected_nav := float(account["cash"]) + marked
+	SmaFund.advance_day(fund, exchange, 17)
+	approx(SmaFund.macro_hedge_value(account), marked, 0.01, "daily settlement refreshes cached marks")
+	approx(float(fund["history"][-1]["nav"]), expected_nav, 0.01, "NAV curve reflects the new prices")
+	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(fund))
+	var restored := SmaFund.normalize_state(snapshot, 17, seed)
+	for asset: String in SmaFund.MACRO_HEDGE_ASSETS:
+		eq(restored["account"]["macroHedges"][asset], account["macroHedges"][asset], "hedge round-trips: " + asset)
+		var sold := SmaFund.sell_macro_hedge(fund, exchange.state, asset, 45, 17)
+		check(bool(sold.get("ok", false)), "%s sale fills" % asset)
+		eq(float(sold.get("fee", -1)), 0.0, "%s macro sale has no commission" % asset)
+	approx(float(account["cash"]), expected_nav, 0.01, "full close realizes marked equity in cash")
+	check(account["macroHedges"].is_empty(), "full sale removes each sleeve")
+	snapshot["account"].erase("macroHedges")
+	check(SmaFund.normalize_state(snapshot, 17, seed)["account"]["macroHedges"].is_empty(), "legacy fund gets an empty book")
+	var regular: Dictionary = _new_hedge_fund(exchange, "longOnly")
+	var buy := SmaFund.buy_macro_hedge(regular, exchange.state, "gold", 10, 0)
+	var sell := SmaFund.sell_macro_hedge(regular, exchange.state, "gold", 10, 0)
+	eq(float(buy.get("fee", -1)), 1.0, "non-macro buy uses ordinary fund commission")
+	eq(float(sell.get("fee", -1)), 1.0, "non-macro sell uses ordinary fund commission")
+	approx(float(regular["account"]["cash"]), original_nav - 2.0, 0.01, "commission reduces cash and NAV")
+	var gold_price := float(quotes["gold"]["price"])
+	eq(SmaFund.buy_macro_hedge(regular, exchange.state, "gold", ceili(310000.0 / gold_price), 0).get("error"),
+		"fund.macroHedge.errorCap", "individual hedge above 30% is rejected")
+	eq(SmaFund.sell_macro_hedge(regular, exchange.state, "gold", 1, 0).get("error"),
+		"fund.macroHedge.errorQuantity", "cannot sell an unowned hedge")
+	var constrained: Dictionary = _new_hedge_fund(exchange, "macro")
+	for asset: String in ["gov10", "gold"]:
+		check(SmaFund.buy_macro_hedge(constrained, exchange.state, asset,
+			floori(295000.0 / float(quotes[asset]["price"])), 0).get("ok", false), "first sleeve fits available cash")
+	eq(SmaFund.buy_macro_hedge(constrained, exchange.state, "oil", floori(295000.0 / float(quotes["oil"]["price"])), 0).get("error"),
+		"fund.errorCashFloor", "macro hedge buys preserve fund cash floor")
+	var geared: Dictionary = _new_hedge_fund(exchange, "macro")
+	var stock_quotes: Dictionary = exchange.state["companies"]
+	var mkt := float(stock_quotes["MKT"]["last"])
+	check(SmaFund.short_sell(geared, stock_quotes, "MKT", floori(800000.0 / mkt), 0).get("ok", false), "existing short consumes gross exposure")
+	eq(SmaFund.buy_macro_hedge(geared, exchange.state, "gold", floori(250000.0 / gold_price), 0).get("error"),
+		"fund.errorLeverage", "long hedges cannot bypass gross limit alongside shorts")
+	for scenario in [["inflation", "gold"], ["slowdown", "gov10"]]:
+		_check_macro_alignment(exchange, scenario[0], scenario[1])
+
+
+func _new_hedge_fund(exchange: SmaExchange, strategy: String) -> Dictionary:
+	return SmaFund.setup("Macro Test", strategy, "balanced", 1000000.0, 0.02, 0.2, "index",
+		0.0, false, "none", 0, String(exchange.state["seed"]), exchange.market_index())["fund"]
+
+
+func _check_macro_alignment(exchange: SmaExchange, regime: String, asset: String) -> void:
+	var day := -1
+	for candidate in 400:
+		if SmaMacro.world(candidate, String(exchange.state["seed"]))["regime"] == regime:
+			day = candidate
+			break
+	check(day >= 0, "test tape contains " + regime)
+	if day < 0:
+		return
+	var fund := _new_hedge_fund(exchange, "macro")
+	var quotes: Dictionary = exchange.state["companies"]
+	var sectors: Array = SmaFund.MACRO_REGIME_SECTORS[regime]
+	var catalog := SmaCompanyCatalog.load_companies()
+	var matching := catalog.keys().filter(func(ticker): return catalog[ticker]["sector"] in sectors)
+	var others := catalog.keys().filter(func(ticker): return catalog[ticker]["sector"] not in sectors)
+	for target in [[matching[0], 180000.0], [others[0], 170000.0], [others[1], 170000.0]]:
+		var price := float(quotes[target[0]]["last"])
+		check(SmaFund.buy(fund, quotes, target[0], floori(target[1] / price), day).get("ok", false), "stock fixture fills")
+	var before := SmaFund.metrics(fund, quotes, exchange.market_index(), float(quotes["MKT"]["last"]), day)
+	check(SmaFund.strategy_status(fund, quotes, exchange.state, before, day)["status"] != "aligned", regime + " starts below alignment threshold")
+	var price := float(SmaFund.macro_hedge_quotes(exchange.state, day)[asset]["price"])
+	check(SmaFund.buy_macro_hedge(fund, exchange.state, asset, floori(110000.0 / price), day).get("ok", false), "cycle-fit hedge fills")
+	var after := SmaFund.metrics(fund, quotes, exchange.market_index(), float(quotes["MKT"]["last"]), day)
+	var status := SmaFund.strategy_status(fund, quotes, exchange.state, after, day)
+	eq(status["status"], "aligned", "%s alignment improves when buying %s" % [regime, asset])
+	check(float(status["bearShield"]) >= 0.35 and float(status["trustDelta"]) > 0.0, "aligned macro gets LP and bear protection")

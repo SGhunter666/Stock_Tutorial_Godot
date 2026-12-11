@@ -1,0 +1,71 @@
+{
+  "id": "arc_bear_wave_survival",
+  "title": "story.arc_bear_wave_survival.title",
+  "start": "line1",
+  "nodes": {
+    "line1": {
+      "type": "line",
+      "speaker": "story.char.su_he.name",
+      "text": "story.arc_bear_wave_survival.line1",
+      "next": "line2"
+    },
+    "line2": {
+      "type": "line",
+      "speaker": "story.char.lin_lan.name",
+      "text": "story.arc_bear_wave_survival.line2",
+      "next": "line3"
+    },
+    "line3": {
+      "type": "line",
+      "speaker": "story.char.su_he.name",
+      "text": "story.arc_bear_wave_survival.line3",
+      "next": "line4"
+    },
+    "line4": {
+      "type": "line",
+      "speaker": "story.char.lin_lan.name",
+      "text": "story.arc_bear_wave_survival.line4",
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": "story.char.lin_lan.name",
+      "text": "story.arc_bear_wave_survival.decision",
+      "choices": [
+        {
+          "text": "story.arc_bear_wave_survival.lp_letter",
+          "effects": [
+            {
+              "milestone_choice": "lp_letter"
+            }
+          ],
+          "next": "lp_letter"
+        },
+        {
+          "text": "story.arc_bear_wave_survival.stress_data",
+          "effects": [
+            {
+              "milestone_choice": "stress_data"
+            }
+          ],
+          "next": "stress_data"
+        }
+      ]
+    },
+    "lp_letter": {
+      "type": "line",
+      "speaker": "story.char.lin_lan.name",
+      "text": "story.arc_bear_wave_survival.lp_letter.reply",
+      "next": "end"
+    },
+    "stress_data": {
+      "type": "line",
+      "speaker": "story.char.su_he.name",
+      "text": "story.arc_bear_wave_survival.stress_data.reply",
+      "next": "end"
+    },
+    "end": {
+      "type": "end"
+    }
+  }
+}

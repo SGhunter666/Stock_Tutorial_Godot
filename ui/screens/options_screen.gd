@@ -151,6 +151,14 @@ func select_ticker(ticker: String) -> void:
 	_selected_strike = 0.0
 
 
+func select_protective_put(ticker: String) -> void:
+	select_ticker(ticker)
+	_selected_type = "put"
+	_mode = "buy"
+	_selected_strike = 0.0
+	_qty = 1
+
+
 func _available_underlyings() -> Dictionary:
 	var result := {}
 	if game != null and game.exchange != null:

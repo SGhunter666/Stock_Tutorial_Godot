@@ -68,8 +68,10 @@ var last_close_recap: Dictionary = {}
 var last_headline: Dictionary = {}
 var _pending_headline: Dictionary = {}
 var celebrate_day := -1
+var _office_drill_day := -1
 var scenario_drill_active := false
 var _pending_recap: Dictionary = {}
+var _last_interactive_spawn_day := -1
 var daily_sprint_active := false
 var daily_sprint_code := ""
 var shared_daily_code := ""
@@ -234,6 +236,7 @@ func _process(_delta: float) -> void:
 	var now_usec := Time.get_ticks_usec()
 	var elapsed := float(now_usec - _last_clock_frame_usec) / 1000000.0
 	_last_clock_frame_usec = now_usec
+	_offer_milestone_story()
 	_advance_live_clock(minf(elapsed, MAX_CLOCK_FRAME_SECONDS))
 
 
@@ -313,7 +316,9 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	last_headline = {}
 	_pending_headline = {}
 	celebrate_day = -1
+	_office_drill_day = -1
 	_pending_recap = {}
+	_last_interactive_spawn_day = -1
 	intro = {"plan": {}, "receipt": {}, "review": {}, "complete": false}
 	opening_gap = {}
 	opening_gap_active = false
@@ -352,6 +357,7 @@ func _connect_narrative() -> void:
 	narrative.story_started.connect(_on_story_started)
 	narrative.story_finished.connect(_on_story_finished)
 	narrative.view_changed.connect(_on_story_view_changed)
+	narrative.milestone_decided.connect(func(): save_game(false))
 
 
 func _on_story_started(_story_id: String) -> void:
@@ -399,7 +405,8 @@ func _on_story_finished(story_id: String) -> void:
 			save_game(false)
 			academy_changed.emit()
 			state_changed.emit("bonds")
-	if story_id in ["opening", "first_trade", "day_one", "rival_margin_call"] and not sandbox_mode:
+	if (story_id in ["opening", "first_trade", "day_one", "rival_margin_call"] \
+			or story_id in SmaStoryService.MILESTONE_ARCS) and not sandbox_mode:
 		save_game.call_deferred(false)
 
 
@@ -441,6 +448,7 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 				_advance_micro_events(get_day())
 		_check_price_alerts()
 		if not exchange.last_player_fills.is_empty():
+			_record_personal_mkt_hedges(exchange.last_player_fills)
 			for fill in exchange.last_player_fills:
 				_record_intro_fill(fill)
 				_record_mindset_fill(fill)
@@ -490,7 +498,7 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		for item in exchange.news_today():
 			if String(item.get("kind", "")) == "earnings":
 				earnings_count += 1
-		_finalize_session_recap(day_after, paid)
+		_begin_session_recap(day_after, paid)
 		if paid_count > 0:
 			_add_session_update("toast.dividendPaid", {"amount": SmaFormat.money(paid), "count": paid_count})
 		if owed_count > 0:
@@ -528,6 +536,10 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		_check_challenges()
 		_advance_career()
 		_advance_fund()
+		if _milestone_career() and not narrative.flags.has(SmaStoryService.MACRO_ARC):
+			var seed := String(exchange.state["seed"])
+			var prior_regime := String(SmaMacro.snapshot(day_after - 1, seed)["regime"])
+			narrative.observe_macro_shift(day_after, prior_regime, SmaMacro.snapshot(day_after, seed))
 		_advance_mandate()
 		_advance_studio(day_after)
 		_advance_mindset_and_visitors(day_after)
@@ -542,6 +554,7 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 				"grade": String(sprint_res.get("grade", "B")),
 				"score": int(sprint_res.get("score", 1000)),
 			}))
+		_finalize_session_recap()
 		state_changed.emit("recap")
 	var call_after := _current_call_id()
 	if call_after != call_before and not call_after.is_empty():
@@ -555,7 +568,7 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		academy_sync_practice()
 	if session_closed:
 		_settling_session = false
-		if save_game(false):
+		if _offer_milestone_story() or save_game(false):
 			_autosave_accum = 0.0
 		day_closed.emit(day_after)
 
@@ -685,9 +698,20 @@ func _capture_session_recap_pre_close() -> void:
 		"worstTicker": worst_ticker if worst_pnl < INF * 0.5 else "",
 		"worstPnl": SmaFormat.round_to(worst_pnl, 2) if worst_pnl < INF * 0.5 else 0.0,
 	}
+	if not sandbox_mode and not daily_sprint_active:
+		_pending_recap["walletBefore"] = float(wallet["cash"])
+		if is_fund_active():
+			var nav_history: Array = fund["history"]
+			var previous: Dictionary = last_close_recap.get("fundSummary", {})
+			var unit_before := float(previous.get("navPerUnit", 0.0))
+			if fund.get("createdDay") == closed_day:
+				unit_before = 1.0
+			elif unit_before <= 0.0 and not nav_history.is_empty():
+				unit_before = float(nav_history[-1]["navPerUnit"])
+			_pending_recap["fundUnitBefore"] = unit_before
 
 
-func _finalize_session_recap(day_after: int, dividends_paid: float) -> void:
+func _begin_session_recap(day_after: int, dividends_paid: float) -> void:
 	if _pending_recap.is_empty():
 		return
 	var prev_rank := int(last_close_recap.get("rank", 0))
@@ -697,13 +721,40 @@ func _finalize_session_recap(day_after: int, dividends_paid: float) -> void:
 			now_rank = int(entry.get("rank", 1))
 			break
 	var recap := _pending_recap.duplicate(true)
-	_pending_recap = {}
+	recap.erase("walletBefore")
+	recap.erase("fundUnitBefore")
 	recap["nextDay"] = day_after
 	recap["dividends"] = SmaFormat.round_to(dividends_paid, 2)
 	recap["sessionUpdates"] = []
 	recap["rank"] = now_rank
 	recap["prevRank"] = prev_rank if prev_rank > 0 else now_rank
 	last_close_recap = recap
+
+
+func _finalize_session_recap() -> void:
+	var before := _pending_recap
+	_pending_recap = {}
+	if not before.has("walletBefore"):
+		return
+	last_close_recap["walletDelta"] = SmaFormat.round_to(float(wallet["cash"]) - float(before["walletBefore"]), 2)
+	var mindset := SmaMindset.ensure_state(career)
+	var closed_day := int(before["closedDay"])
+	last_close_recap["mindsetState"] = String(mindset["state"])
+	last_close_recap["mindsetScore"] = roundi(float(mindset["composure"]))
+	last_close_recap["disciplineDelta"] = SmaMindset.discipline_points(mindset, closed_day - 1, closed_day)
+	var unit_before := float(before.get("fundUnitBefore", 0.0))
+	if is_fund_active() and unit_before > 0.0:
+		var quotes := fund_quotes()
+		var metrics := SmaFund.metrics(fund, quotes, exchange.market_index(),
+			float(quotes.get("MKT", {}).get("last", 0.0)), get_day())
+		var strategy := SmaFund.strategy_status(fund, quotes, exchange.state, metrics, get_day())
+		var unit_change := (float(metrics["navPerUnit"]) / unit_before - 1.0) * 100.0
+		last_close_recap["fundSummary"] = {
+			"navChangePct": SmaFormat.round_to(unit_change, 2),
+			"navPerUnit": float(metrics["navPerUnit"]),
+			"strategyStatus": String(strategy["status"]),
+			"bearActive": bool(fund.get("bearStress", {}).get("active", false)),
+		}
 
 
 func _add_session_update(key: String, params: Dictionary) -> void:
@@ -729,6 +780,7 @@ func _record_rival_activity(day: int) -> void:
 		return
 	narrative.set_flag(String(activity["flag"]), day)
 	if activity["kind"] == "margin":
+		narrative.set_flag("rival_margin_call", day)
 		SmaNews.publish_desk_update(exchange.state, "rivalMargin", float(gu["returnPct"]))
 		SmaAcademy.record_milestone(academy, "rivalMarginWitness")
 		toast_requested.emit(I18n.t("desk.intel.rivalMargin"))
@@ -1331,6 +1383,8 @@ func record_scenario_drill(run: Dictionary) -> bool:
 	var outcome := SmaScenarioDrills.award_completion(academy, run, get_day())
 	if not bool(outcome.get("ok", false)):
 		return false
+	if not sandbox_mode and not daily_sprint_active:
+		_office_drill_day = get_day()
 	var xp_gained := int(outcome.get("xpGained", 0))
 	if xp_gained > 0 and not _fast_forward_active:
 		toast_requested.emit(I18n.t("drill.completedToast", {
@@ -1499,6 +1553,21 @@ func _end_fast_forward(cancelled: bool = false) -> void:
 		_pending_headline = {}
 		headline_requested.emit(queued)
 	state_changed.emit("clock")
+	_offer_milestone_story()
+
+
+func _milestone_career() -> bool:
+	return started and exchange != null and narrative != null and not sandbox_mode \
+		and not daily_sprint_active and not opening_gap_active and not black_friday_active and not scenario_drill_active
+
+
+func _offer_milestone_story() -> bool:
+	if _fast_forward_active or _settling_session or _story_pause or not _milestone_career():
+		return false
+	if not narrative.start_pending_milestone():
+		return false
+	save_game(false)
+	return true
 
 
 func jump_result_text(result: Dictionary) -> String:
@@ -1657,6 +1726,7 @@ func _execute_stock_order(params: Dictionary, bot_trade: bool = false) -> Dictio
 func _finish_stock_orders(fill_start: int, reason: String = "order", save_always: bool = false) -> void:
 	var fills: Array = exchange.last_player_fills.slice(fill_start)
 	exchange.clear_player_fills()
+	_record_personal_mkt_hedges(fills)
 	for fill in fills:
 		_record_intro_fill(fill)
 		_record_mindset_fill(fill)
@@ -1731,6 +1801,7 @@ func buy_option(ticker: String, option_type: String, strike: float, expiry_day: 
 		last_error = String(result.get("error", "error.priceInvalid"))
 		order_rejected.emit(last_error)
 		return result
+	_record_protective_put(result["trade"])
 	save_game(false)
 	academy_sync_practice()
 	if narrative != null:
@@ -1862,6 +1933,8 @@ func open_option_strategy(strategy_id: String, ticker: String, expiry_days: int,
 		order_rejected.emit(last_error)
 		return result
 	result["strategy"] = strategy
+	for trade: Dictionary in result["trades"]:
+		_record_protective_put(trade)
 	save_game(false)
 	academy_sync_practice()
 	if narrative != null:
@@ -2037,10 +2110,11 @@ func desk_intelligence() -> Array[Dictionary]:
 			pending_redemption = true
 			break
 	var flags: Dictionary = narrative.flags if narrative != null else {}
+	var reflecting := office_rival_reflecting()
 	var drawdown := 0.0
 	if is_mandate_active():
 		drawdown = float(mandate_metrics().get("drawdownPct", 0.0))
-	return SmaOffice.intelligence({
+	var cards := SmaOffice.intelligence({
 		"marketEvent": (not event.is_empty() and not event.get("resolved", false)) or not catalysts.is_empty(),
 		"marketKind": catalyst_key,
 		"fomcTomorrow": office_fomc_tomorrow(),
@@ -2049,9 +2123,49 @@ func desk_intelligence() -> Array[Dictionary]:
 		"mandateWarning": drawdown >= SmaFastForward.MANDATE_WARNING_PCT,
 		"promotion": bool(career_progress().get("ready", false)),
 		"fundSetup": fund_unlocked() and not is_fund_active(),
-		"rivalMargin": int(flags.get(SmaRivals.MARGIN_DAY, -99)) >= get_day() - 1,
-		"rivalLead": int(flags.get(SmaRivals.LEAD_DAY, -99)) >= get_day() - 1,
+		"rivalLead": not reflecting and int(flags.get(SmaRivals.LEAD_DAY, -99)) >= get_day() - 1,
 	})
+	var reactions: Array[Dictionary] = []
+	if office_bear_pressure():
+		reactions.append({"tipKey": "pixelOffice.reaction.bear.%s" % String(fund["strategy"]),
+			"char": "su_he", "page": "fund"})
+	if office_new_trophy():
+		reactions.append({"tipKey": "pixelOffice.reaction.trophy", "char": "lin_lan", "page": "fund"})
+	if reflecting:
+		reactions.append({"tipKey": "desk.intel.rivalMargin", "char": "gu_yan", "page": "dashboard"})
+	if not sandbox_mode and not daily_sprint_active and get_day() == _office_drill_day:
+		reactions.append({"tipKey": "pixelOffice.reaction.drill", "char": "lin_lan"})
+	var mindset: Dictionary = career.get("mindset", {})
+	if String(mindset.get("state", "")) == "calm" and SmaMindset.discipline_points(mindset, get_day() - 1, get_day()) > 0:
+		reactions.append({"tipKey": "pixelOffice.reaction.discipline", "char": "lao_chen"})
+	for entry in reactions:
+		entry["reaction"] = true
+	reactions.append_array(cards)
+	return reactions
+
+
+func office_bear_pressure() -> bool:
+	return is_fund_active() and bool(fund.get("bearStress", {}).get("active", false))
+
+
+func _has_trophy_today() -> bool:
+	var awards: Array = fund.get("awards", [])
+	return not awards.is_empty() and int(awards[-1].get("day", -1)) == get_day() \
+		and int(awards[-1].get("trophyCount", 0)) > 0
+
+
+func office_new_trophy() -> bool:
+	return celebrate_day == get_day() and _has_trophy_today()
+
+
+func office_rival_reflecting() -> bool:
+	if narrative == null or exchange == null:
+		return false
+	var call_day: Variant = narrative.flags.get("rival_margin_call", narrative.flags.get(SmaRivals.MARGIN_DAY, -1))
+	if typeof(call_day) not in [TYPE_INT, TYPE_FLOAT]:
+		call_day = narrative.flags.get(SmaRivals.MARGIN_DAY, -1)
+	var elapsed := get_day() - int(call_day)
+	return int(call_day) >= 0 and elapsed >= 0 and elapsed < 5
 
 
 func has_pending_market_event() -> bool:
@@ -2363,6 +2477,7 @@ func buy_bond(bond_id: String, qty: int) -> Dictionary:
 		last_error = String(result.get("error", "deskBond.errorUnknown"))
 		order_rejected.emit(last_error)
 		return result
+	_record_safe_haven(bond_id, float(result["price"]) * int(result["qty"]))
 	save_game(false)
 	_sync_achievements()
 	state_changed.emit("multiasset")
@@ -2437,6 +2552,7 @@ func buy_commodity(commodity_id: String, qty: int) -> Dictionary:
 		last_error = String(result.get("error", "commodity.errorUnknown"))
 		order_rejected.emit(last_error)
 		return result
+	_record_safe_haven(commodity_id, float(result["price"]) * int(result["qty"]))
 	save_game(false)
 	_sync_achievements()
 	state_changed.emit("multiasset")
@@ -2737,6 +2853,141 @@ func career_progress() -> Dictionary:
 	return SmaCareer.progress(career, career_context())
 
 
+func _practical_career_enabled() -> bool:
+	return started and exchange != null and not sandbox_mode and not daily_sprint_active \
+		and not opening_gap_active and not black_friday_active and not scenario_drill_active
+
+
+func career_practical_tasks() -> Array[Dictionary]:
+	var rows: Array[Dictionary] = []
+	if not _practical_career_enabled():
+		return rows
+	var targets := {}
+	if academy_is_tool_unlocked("options.trade"):
+		var stocks: Array = exchange.state["account"]["positions"].keys()
+		stocks.sort()
+		for ticker: String in stocks:
+			if _has_protective_underlying(ticker) and not market_lock_info(ticker).get("locked", false):
+				targets["hedge_protective_put"] = {"page": "options", "ticker": ticker}
+				break
+		if not targets.has("hedge_protective_put"):
+			targets["hedge_protective_put"] = {"hint": "career.practical.holdStock"}
+	var active_fund := is_fund_active()
+	if active_fund or multiasset_unlocked():
+		var regime := String(exchange.macro_world()["regime"])
+		if regime in ["inflation", "slowdown"]:
+			targets["macro_safe_haven"] = {"page": "fund" if active_fund else "multiasset",
+				"assetId": "gold" if regime == "inflation" else "gov10"}
+		else:
+			targets["macro_safe_haven"] = {"hint": "career.practical.waitForCycle"}
+	if active_fund:
+		targets["beta_control_drill"] = {"page": "fund"}
+	elif _personal_hedge_unlocked():
+		targets["beta_control_drill"] = {"page": "trade", "ticker": SmaHedgeOps.HEDGE_TICKER}
+	var records: Dictionary = career.get("practicalTasks", {})
+	for id: String in SmaCareer.PRACTICAL_TASKS:
+		if not targets.has(id) and not records.has(id):
+			continue
+		var row: Dictionary = SmaCareer.PRACTICAL_TASKS[id].duplicate()
+		row["id"] = id
+		row["target"] = targets.get(id, {})
+		row["status"] = "available"
+		if records.has(id):
+			row["status"] = "claimed" if records[id].has("claimedDay") else "completed"
+		rows.append(row)
+	return rows
+
+
+func claim_career_practical_task(task_id: String) -> Dictionary:
+	if not _practical_career_enabled():
+		return {"ok": false, "error": "career.practical.errorClaim"}
+	var rewards := SmaCareer.claim_practical_task(career, task_id, get_day())
+	if rewards.is_empty():
+		return {"ok": false, "error": "career.practical.errorClaim"}
+	SmaWallet.credit(wallet, float(rewards["rewardCash"]), "practical_task", get_day())
+	var xp := SmaAcademy.award_xp(academy, "career:practical:" + task_id, int(rewards["rewardXp"]))
+	SmaMindset.award_discipline(SmaMindset.ensure_state(career), get_day(), int(rewards["discipline"]))
+	save_game(false)
+	academy_changed.emit()
+	state_changed.emit("career")
+	toast_requested.emit(I18n.t("career.practical.claimedToast", {
+		"cash": SmaFormat.money(float(rewards["rewardCash"])), "xp": xp, "points": rewards["discipline"],
+	}))
+	return {"ok": true, "xp": xp, "cash": rewards["rewardCash"], "discipline": rewards["discipline"]}
+
+
+func _record_practical_trade(task_id: String, facts: Dictionary) -> bool:
+	if not _practical_career_enabled() or not SmaCareer.record_practical_trade(career, task_id, facts, get_day()):
+		return false
+	toast_requested.emit(I18n.t("career.practical.readyToast", {
+		"task": I18n.t("career.practical.%s.title" % task_id),
+	}))
+	return true
+
+
+func _has_protective_underlying(ticker: String) -> bool:
+	var stock: Dictionary = exchange.state["companies"].get(ticker, {})
+	return not stock.is_empty() and not SmaEtfs.is_etf(ticker) \
+		and not bool(stock.get("delisted", false)) and get_position_qty(ticker) > 0
+
+
+func _record_protective_put(trade: Dictionary) -> void:
+	var ticker := String(trade.get("ticker", ""))
+	if trade.get("optionType") != "put" or not _has_protective_underlying(ticker):
+		return
+	var facts := trade.duplicate()
+	facts["holdingQty"] = get_position_qty(ticker)
+	_record_practical_trade("hedge_protective_put", facts)
+
+
+func _record_safe_haven(asset_id: String, notional: float) -> void:
+	if asset_id in ["gov10", "gold"] and notional >= SmaCareer.SAFE_HAVEN_NOTIONAL:
+		_record_practical_trade("macro_safe_haven", {"assetId": asset_id,
+			"notional": notional, "regime": exchange.macro_world()["regime"]})
+
+
+func _personal_hedge_unlocked() -> bool:
+	return academy_is_tool_unlocked("trade.short") \
+		and not market_lock_info(SmaHedgeOps.HEDGE_TICKER).get("locked", false)
+
+
+func _record_personal_mkt_hedges(fills: Array) -> void:
+	if fills.is_empty() or not _practical_career_enabled() or not _personal_hedge_unlocked() \
+			or career.get("practicalTasks", {}).has("beta_control_drill"):
+		return
+	var evaluated := {}
+	var account: Dictionary = exchange.state["account"]
+	for fill: Dictionary in fills:
+		if fill.get("ticker") != SmaHedgeOps.HEDGE_TICKER or fill.get("action") not in ["openShort", "closeShort"]:
+			continue
+		var id := String(fill.get("orderId", ""))
+		if id.is_empty() or evaluated.has(id):
+			continue
+		evaluated[id] = true
+		if account["margin"]["forcedLiquidations"].any(func(entry): return entry.get("orderId") == id):
+			continue
+		var order := exchange._find_order(id)
+		var qty := int(order.get("filledQty", 0))
+		if qty <= 0:
+			continue
+		# Reverse this order's fills at the current marks. Other orders that
+		# happened on the same clock tick stay in both valuations.
+		var direction := -1.0 if fill["action"] == "openShort" else 1.0
+		var value := direction * qty * float(exchange.quote(SmaHedgeOps.HEDGE_TICKER)["last"])
+		var cash_change := -direction * qty * float(order["avgPrice"])
+		for trade: Dictionary in account["trades"]:
+			if trade.get("orderId") == id:
+				cash_change -= float(trade["fee"])
+		var nav := exchange.equity()
+		var nav_before := nav - value - cash_change
+		if nav <= 0.0 or nav_before <= 0.0:
+			continue
+		var beta_dollars := SmaHedgeOps.personal_dollar_beta(exchange.state, SmaCompanyCatalog.load_companies())
+		var reduction := absf((beta_dollars - value) / nav_before) - absf(beta_dollars / nav)
+		if _record_practical_trade("beta_control_drill", {"betaReduction": reduction}):
+			return
+
+
 func trading_return_pct() -> float:
 	if exchange == null:
 		return 0.0
@@ -2958,6 +3209,40 @@ func fund_quotes() -> Dictionary:
 	return quotes
 
 
+func fund_macro_hedge_quotes() -> Dictionary:
+	return {} if exchange == null else SmaFund.macro_hedge_quotes(exchange.state, get_day())
+
+
+func fund_buy_macro_hedge(asset_id: String, qty: int) -> Dictionary:
+	return _fund_trade_macro_hedge(asset_id, qty, true)
+
+
+func fund_sell_macro_hedge(asset_id: String, qty: int) -> Dictionary:
+	return _fund_trade_macro_hedge(asset_id, qty, false)
+
+
+func _fund_trade_macro_hedge(asset_id: String, qty: int, buying: bool) -> Dictionary:
+	if exchange == null:
+		return _reject_order("game.notStarted")
+	if is_career_suspended():
+		return _reject_order("wallet.reviewTradingBlocked")
+	if is_story_paused() or is_fast_forwarding():
+		return _reject_order("fund.macroHedge.errorPaused")
+	var result := SmaFund.buy_macro_hedge(fund, exchange.state, asset_id, qty, get_day()) if buying \
+		else SmaFund.sell_macro_hedge(fund, exchange.state, asset_id, qty, get_day())
+	if not bool(result["ok"]):
+		return _reject_order(String(result["error"]))
+	if buying:
+		_record_safe_haven(asset_id, float(result["notional"]))
+	var quote: Dictionary = fund_macro_hedge_quotes()[asset_id]
+	toast_requested.emit(I18n.t("fund.macroHedge.bought" if buying else "fund.macroHedge.sold", {
+		"asset": I18n.t(quote["nameKey"]), "qty": qty, "amount": SmaFormat.money(float(result["notional"])),
+	}))
+	save_game(false)
+	state_changed.emit("fund")
+	return result
+
+
 func fund_metrics() -> Dictionary:
 	if exchange == null:
 		return {}
@@ -3127,11 +3412,15 @@ func fund_client_name(record: Dictionary) -> String:
 func fund_settle_redemption(client_id: String) -> Dictionary:
 	if exchange == null:
 		return {"ok": false, "error": "game.notStarted"}
+	var had_bear_redemptions := SmaStoryService.has_pending_bear_redemption(fund)
 	var result := SmaFund.settle_redemption(fund, client_id, fund_metrics(),
 		int(exchange.state["dayIndex"]))
 	if not bool(result.get("ok", false)):
 		return result
-	save_game(false)
+	if _milestone_career():
+		narrative.observe_bear_wave(get_day(), fund, had_bear_redemptions)
+	if not _offer_milestone_story():
+		save_game(false)
 	state_changed.emit("fund")
 	return result
 
@@ -3234,6 +3523,7 @@ func _advance_fund() -> void:
 	_sync_office_financial_perks()
 	var previous_fee_day := int(fund.get("lastFeeDay", 0))
 	var previous_risk_days := int(fund.get("riskBreachDays", 0))
+	var had_bear_redemptions := SmaStoryService.has_pending_bear_redemption(fund)
 	var result := SmaFund.advance_day(fund, exchange, day)
 	SmaFund.settle_peer_window(fund, day, exchange.state)
 	if int(fund.get("lastFeeDay", 0)) > previous_fee_day:
@@ -3241,6 +3531,8 @@ func _advance_fund() -> void:
 	if int(fund.get("riskBreachDays", 0)) > previous_risk_days:
 		_mark_jump_event("fundWarning")
 	var events: Array = result.get("events", [])
+	if _milestone_career():
+		narrative.observe_bear_wave(day, fund, had_bear_redemptions, events)
 	for event in events:
 		var event_type := String(event.get("type", ""))
 		if event_type == "redemptionRequest":
@@ -3278,9 +3570,11 @@ func _advance_fund() -> void:
 			"applied": int(auto.get("applied", 0)), "failed": 0})
 	var br_changed := false
 	if not sandbox_mode and not daily_sprint_active and String(fund.get("status", "none")) == "active":
-		var br_res := SmaFundEvents.advance_day(fund, day, String(exchange.state.get("seed", DEFAULT_SEED)))
+		var event_seed := String(exchange.state.get("seed", DEFAULT_SEED))
+		var br_res := SmaFundEvents.advance_day(fund, day, event_seed, _last_interactive_spawn_day != day)
 		var spawned: Dictionary = br_res.get("spawned", {})
 		if not spawned.is_empty():
+			_last_interactive_spawn_day = day
 			br_changed = true
 			var eid := String(spawned["id"])
 			push_headline("headline.kicker.boardroom",
@@ -3293,10 +3587,11 @@ func _advance_fund() -> void:
 			br_changed = true
 		var sp_tickers: Array = SmaCompanyCatalog.load_companies().keys()
 		sp_tickers.sort()
-		var sp_res := SmaHedgeOps.advance_day(fund, day,
-			String(exchange.state.get("seed", DEFAULT_SEED)), sp_tickers)
+		var sp_res := SmaHedgeOps.advance_day(fund, day, event_seed,
+			sp_tickers, _last_interactive_spawn_day != day)
 		var sp_spawned: Dictionary = sp_res.get("spawned", {})
 		if not sp_spawned.is_empty():
+			_last_interactive_spawn_day = day
 			br_changed = true
 			var seid := String(sp_spawned["id"])
 			var stk := String(sp_spawned.get("ticker", "APLA"))
@@ -3304,13 +3599,18 @@ func _advance_fund() -> void:
 				"hedge.special.%s.title" % seid,
 				"hedge.special.%s.body" % seid,
 				String(sp_res.get("tone", "wave")),
-				"%s · %dd" % [stk, SmaHedgeOps.SPECIAL_WINDOW_DAYS],
+				"%s · %s" % [stk, I18n.t("fund.boardroom.windowBadge", {"days": SmaHedgeOps.SPECIAL_WINDOW_DAYS})],
 				"fund", {"ticker": stk}, "fund_event_open")
 		elif String(sp_res.get("expired", "")) != "":
 			br_changed = true
+		var had_podium: bool = fund["awards"].any(SmaStoryService.is_podium_award)
 		var award := SmaEndgame.evaluate_season_award(fund, wallet, fund_metrics(), fund_leaderboard(), day)
 		if not award.is_empty():
 			br_changed = true
+			if int(award["trophyCount"]) > 0:
+				celebrate_day = day
+			if _milestone_career():
+				narrative.observe_season_award(day, had_podium, award)
 			var award_xp := SmaOffice.scaled_xp(office, int(award.get("xp", 0)))
 			if award_xp > 0:
 				academy["xp"] = int(academy.get("xp", 0)) + award_xp
@@ -4202,6 +4502,49 @@ func localize(value: Variant) -> String:
 	return text
 
 
+func localize_milestone(value: Variant, context: Dictionary) -> String:
+	var text := localize(value)
+	if context.has("regime"):
+		text = text.replace("{regime}", I18n.t(SmaMacro.regime_key(String(context["regime"]))))
+		text = text.replace("{policy}", SmaFormat.pct_plain(float(context["policyRate"]), 1))
+		text = text.replace("{inflation}", SmaFormat.pct_plain(float(context["inflation"]), 1))
+	if context.has("rank"):
+		text = text.replace("{rank}", str(int(context["rank"])))
+	return text
+
+
+func story_apply_milestone_choice(id: String, choice: String) -> void:
+	if not _milestone_career() or is_fast_forwarding():
+		return
+	match [id, choice]:
+		[SmaStoryService.BEAR_ARC, "lp_letter"]:
+			_add_milestone_client_trust(5.0)
+		[SmaStoryService.BEAR_ARC, "stress_data"]:
+			_add_milestone_client_trust(3.0)
+			career["reputation"] = int(career.get("reputation", 0)) + 2
+			SmaMindset.award_discipline(SmaMindset.ensure_state(career), get_day(), 1)
+		[SmaStoryService.MACRO_ARC, "compare_yields"]:
+			SmaAcademy.award_xp(academy, "story:" + id, 40)
+			academy_changed.emit()
+		[SmaStoryService.MACRO_ARC, "hedge_plan"]:
+			SmaMindset.award_discipline(SmaMindset.ensure_state(career), get_day(), 1)
+		[SmaStoryService.TROPHY_ARC, "research"]:
+			SmaWallet.credit(wallet, 500.0, "fund_award", get_day())
+		[SmaStoryService.TROPHY_ARC, "team_dinner"]:
+			_add_milestone_client_trust(3.0)
+			var bonds := SmaDeskBonds.ensure_state(career)
+			for character_id in SmaDeskBonds.character_ids():
+				SmaDeskBonds.add_affinity(bonds, character_id, 6)
+			_sync_office_financial_perks()
+	state_changed.emit("story_choice")
+
+
+func _add_milestone_client_trust(points: float) -> void:
+	if is_fund_active():
+		for client: Dictionary in fund["clients"]:
+			client["trust"] = SmaFormat.round_to(clampf(float(client["trust"]) + points, 0.0, 100.0), 1)
+
+
 func story_add_cash(amount: float, memo: String = "story") -> void:
 	if exchange == null:
 		return
@@ -4316,7 +4659,9 @@ func start_sandbox(cash: float, seed_value: String, difficulty: String) -> Dicti
 	last_headline = {}
 	_pending_headline = {}
 	celebrate_day = -1
+	_office_drill_day = -1
 	_pending_recap = {}
+	_last_interactive_spawn_day = -1
 	narrative = SmaStoryService.new()
 	narrative.setup(self)
 	narrative.load_content()
@@ -4575,8 +4920,10 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	last_close_recap = loaded.get("lastCloseRecap", {})
 	last_headline = {}
 	_pending_headline = {}
-	celebrate_day = -1
+	celebrate_day = get_day() if _has_trophy_today() else -1
+	_office_drill_day = -1
 	_pending_recap = {}
+	_last_interactive_spawn_day = -1
 	daily_sprint_active = false
 	daily_sprint_code = ""
 	intro = loaded["intro"]
@@ -4937,9 +5284,12 @@ func _advance_mindset_and_visitors(day_after: int) -> void:
 			if hot_secs.has(String(co.get("sector", ""))):
 				spotlight = String(tk_raw)
 				break
+	var seed_str := String(exchange.state.get("seed", DEFAULT_SEED))
 	var v_res := SmaVisitors.advance_day(office, day_after,
-		String(exchange.state.get("seed", DEFAULT_SEED)), spotlight)
+		seed_str, spotlight, _last_interactive_spawn_day != day_after)
 	var spawned: Dictionary = v_res.get("spawned", {})
+	if not spawned.is_empty():
+		_last_interactive_spawn_day = day_after
 	if not spawned.is_empty() and not _fast_forward_active:
 		var vid := String(spawned["id"])
 		sound_requested.emit("visitor_knock")
@@ -4948,10 +5298,13 @@ func _advance_mindset_and_visitors(day_after: int) -> void:
 		}))
 
 	# 1. IPO Bookbuilding, Debut Bell & Lockup tick
-	var seed_str := String(exchange.state.get("seed", DEFAULT_SEED))
 	var policy_rate := float(exchange.state.get("macro", {}).get("policyRate", 3.5))
 	var ipo_res := SmaIpoDesk.advance_day(career, wallet, day_after, seed_str,
-		policy_rate, wave, office, int(career.get("reputation", 0)), exchange.state)
+		policy_rate, wave, office, int(career.get("reputation", 0)), exchange.state,
+		_last_interactive_spawn_day != day_after)
+	var ipo_spawned: Dictionary = ipo_res["spawned"]
+	if not ipo_spawned.is_empty():
+		_last_interactive_spawn_day = day_after
 	var ipo_listed: Dictionary = ipo_res.get("listed", {})
 	if not ipo_listed.is_empty():
 		var isym := String(ipo_listed["symbol"])
@@ -4968,8 +5321,8 @@ func _advance_mindset_and_visitors(day_after: int) -> void:
 				"pop": SmaFormat.pct(ipop, 1),
 				"shares": int(ipo_listed["shares"]),
 			}, "ipo_bell")
-	elif not (ipo_res.get("spawned", {}) as Dictionary).is_empty() and not _fast_forward_active:
-		var nsym := String(ipo_res["spawned"]["symbol"])
+	elif not ipo_spawned.is_empty() and not _fast_forward_active:
+		var nsym := String(ipo_spawned["symbol"])
 		toast_requested.emit(I18n.t("ipo.toastOpen", {
 			"symbol": nsym, "name": I18n.t("ipo.issuer.%s.name" % nsym),
 		}))
@@ -5097,12 +5450,14 @@ func fund_short(ticker: String, qty: int) -> Dictionary:
 		return {"ok": false, "error": "game.notStarted"}
 	if is_career_suspended():
 		return _reject_order("wallet.reviewTradingBlocked")
+	var beta_before := _beta_before_fund_ticker(ticker)
 	var result := SmaFund.short_sell(fund, fund_quotes(), ticker, qty,
 		int(exchange.state["dayIndex"]))
 	if not bool(result.get("ok", false)):
 		last_error = String(result.get("error", "fund.errorNotActive"))
 		order_rejected.emit(last_error)
 		return result
+	_record_fund_beta_reduction(beta_before)
 	if not _fast_forward_active:
 		sound_requested.emit("hedge_exec")
 	save_game(false)
@@ -5115,12 +5470,14 @@ func fund_cover(ticker: String, qty: int) -> Dictionary:
 		return {"ok": false, "error": "game.notStarted"}
 	if is_career_suspended():
 		return _reject_order("wallet.reviewTradingBlocked")
+	var beta_before := _beta_before_fund_ticker(ticker)
 	var result := SmaFund.cover(fund, fund_quotes(), ticker, qty,
 		int(exchange.state["dayIndex"]))
 	if not bool(result.get("ok", false)):
 		last_error = String(result.get("error", "fund.errorNotActive"))
 		order_rejected.emit(last_error)
 		return result
+	_record_fund_beta_reduction(beta_before)
 	if not _fast_forward_active:
 		sound_requested.emit("fill")
 	save_game(false)
@@ -5140,17 +5497,29 @@ func fund_suggested_pairs() -> Array[Dictionary]:
 	return SmaHedgeOps.suggested_pairs(fund_quotes(), SmaCompanyCatalog.load_companies(), active_market_theme())
 
 
+func _beta_before_fund_ticker(ticker: String) -> float:
+	return float(fund_exposure_summary().get("netBeta", NAN)) if ticker.to_upper() == SmaHedgeOps.HEDGE_TICKER else NAN
+
+
+func _record_fund_beta_reduction(before: float) -> void:
+	if is_finite(before):
+		var after := float(fund_exposure_summary().get("netBeta", 0.0))
+		_record_practical_trade("beta_control_drill", {"betaReduction": absf(before) - absf(after)})
+
+
 func execute_fund_pair(long_ticker: String, short_ticker: String, leg_notional: float) -> Dictionary:
 	if exchange == null or not is_fund_active():
 		return {"ok": false, "error": "fund.errorNotActive"}
 	if is_career_suspended():
 		return _reject_order("wallet.reviewTradingBlocked")
+	var beta_before := float(fund_exposure_summary()["netBeta"])
 	var res := SmaHedgeOps.execute_pair(fund, fund_quotes(), long_ticker, short_ticker,
 		leg_notional, get_day())
 	if not bool(res.get("ok", false)):
 		last_error = String(res.get("error", "hedge.errorPairFailed"))
 		order_rejected.emit(last_error)
 		return res
+	_record_fund_beta_reduction(beta_before)
 	var bonds := SmaDeskBonds.ensure_state(career)
 	SmaDeskBonds.add_affinity(bonds, "chen_xi", 2)
 	if not _fast_forward_active:
@@ -5179,6 +5548,7 @@ func execute_fund_beta_hedge() -> Dictionary:
 		return res
 	var bonds := SmaDeskBonds.ensure_state(career)
 	SmaDeskBonds.add_affinity(bonds, "su_he", 2)
+	_record_practical_trade("beta_control_drill", res)
 	SmaMindset.adjust(SmaMindset.ensure_state(career), 4.0, -4.0, get_day(), "mindset.trigger.hedge")
 	if not _fast_forward_active:
 		sound_requested.emit("hedge_exec")

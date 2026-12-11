@@ -224,7 +224,8 @@ static func spawn_specific(fund: Dictionary, event_id: String, day: int) -> Dict
 	return active_event(fund)
 
 
-static func advance_day(fund: Dictionary, day: int, seed_str: String) -> Dictionary:
+static func advance_day(fund: Dictionary, day: int, seed_str: String,
+		allow_spawn: bool = true) -> Dictionary:
 	var out := {"spawned": {}, "expired": ""}
 	if String(fund.get("status", "none")) != "active":
 		return out
@@ -239,7 +240,7 @@ static func advance_day(fund: Dictionary, day: int, seed_str: String) -> Diction
 	var last_day := int(br.get("lastEventDay", -999))
 	var spawn_count := int(br.get("spawnCount", 0))
 	var due_day := (created_day + FIRST_EVENT_OFFSET) if spawn_count == 0 else (last_day + COOLDOWN_DAYS)
-	if day < due_day:
+	if not allow_spawn or day < due_day:
 		return out
 	var picked := _pick_event_for_index(spawn_count, seed_str)
 	out["spawned"] = spawn_specific(fund, String(picked["id"]), day)

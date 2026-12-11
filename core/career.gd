@@ -15,6 +15,13 @@ const MAX_REPORTS := 40
 const MAX_EVALUATIONS := 24
 const MAX_CERTIFICATES := 12
 const REVIEW_BONUSES := {"S": 1500.0, "A": 750.0}
+const SAFE_HAVEN_NOTIONAL := 5000.0
+const BETA_DRILL_REDUCTION := 0.20
+const PRACTICAL_TASKS := {
+	"hedge_protective_put": {"rewardCash": 600.0, "rewardXp": 100, "discipline": 1},
+	"macro_safe_haven": {"rewardCash": 900.0, "rewardXp": 130, "discipline": 1},
+	"beta_control_drill": {"rewardCash": 1200.0, "rewardXp": 160, "discipline": 1},
+}
 
 const TASK_DEFS := [
 	{"kind": "equity", "titleKey": "career.task.equity.title",
@@ -128,6 +135,7 @@ static func create_state(day: int = 0) -> Dictionary:
 		"rank": 1, "promotedAtDay": day, "salaryPaidDay": day, "lastEvalDay": day,
 		"taskSeq": 1, "reportSeq": 1, "evalSeq": 1,
 		"tasks": [], "reports": [], "evaluations": [], "certificates": [],
+		"practicalTasks": {},
 		"riskReview": new_risk_review(), "reputation": 0,
 		"presetId": "standard", "ngCycle": 0,
 		"bonds": SmaDeskBonds.create_state(),
@@ -243,6 +251,7 @@ static func normalize_state(saved: Variant, day: int = 0) -> Dictionary:
 	state["ngCycle"] = maxi(0, int(data.get("ngCycle", 0)))
 	state["bonds"] = SmaDeskBonds.normalize_state(data.get("bonds"))
 	state["mindset"] = SmaMindset.normalize_state(data.get("mindset"))
+	state["practicalTasks"] = _normalize_practical_tasks(data.get("practicalTasks"), current_day)
 	if data.has("ipo"):
 		state["ipo"] = SmaIpoDesk.normalize_state(data.get("ipo"))
 	if data.has("duels"):
@@ -535,6 +544,57 @@ static func refresh_tasks(career: Dictionary, day: int, tickers: Array) -> Dicti
 	career["tasks"] = tasks.slice(maxi(0, tasks.size() - MAX_TASKS))
 	career["taskSeq"] = seq
 	return career
+
+
+static func _normalize_practical_tasks(raw: Variant, day: int) -> Dictionary:
+	var tasks := {}
+	if not raw is Dictionary:
+		return tasks
+	for id: String in PRACTICAL_TASKS:
+		var record: Variant = raw.get(id)
+		if not record is Dictionary:
+			continue
+		var completed: Variant = record.get("completedDay")
+		if not _practical_day(completed, day):
+			continue
+		var claimed: Variant = record.get("claimedDay")
+		tasks[id] = {"completedDay": int(completed)}
+		if _practical_day(claimed, day) and int(claimed) >= int(completed):
+			tasks[id]["claimedDay"] = int(claimed)
+	return tasks
+
+
+static func _practical_day(value: Variant, through_day: int) -> bool:
+	return (value is int or value is float) and float(value) >= 0 and float(value) <= through_day \
+		and floorf(float(value)) == float(value)
+
+
+static func record_practical_trade(career: Dictionary, task_id: String, facts: Dictionary, day: int) -> bool:
+	var tasks: Dictionary = career.get_or_add("practicalTasks", {})
+	if tasks.has(task_id):
+		return false
+	var qualifies := false
+	match task_id:
+		"hedge_protective_put":
+			qualifies = facts.get("side") == "buy" and facts.get("optionType") == "put" \
+				and int(facts.get("qty", 0)) >= 1 and int(facts.get("holdingQty", 0)) > 0
+		"macro_safe_haven":
+			qualifies = facts.get("regime") in ["inflation", "slowdown"] \
+				and facts.get("assetId") in ["gov10", "gold"] \
+				and float(facts.get("notional", 0.0)) >= SAFE_HAVEN_NOTIONAL
+		"beta_control_drill":
+			qualifies = float(facts.get("betaReduction", 0.0)) + 0.000000001 >= BETA_DRILL_REDUCTION
+	if qualifies:
+		tasks[task_id] = {"completedDay": day}
+	return qualifies
+
+
+static func claim_practical_task(career: Dictionary, task_id: String, day: int) -> Dictionary:
+	var record: Dictionary = career.get("practicalTasks", {}).get(task_id, {})
+	if not PRACTICAL_TASKS.has(task_id) or record.is_empty() or record.has("claimedDay"):
+		return {}
+	record["claimedDay"] = day
+	return PRACTICAL_TASKS[task_id].duplicate()
 
 
 static func accept_task(career: Dictionary, task_id: String, day: int) -> Dictionary:

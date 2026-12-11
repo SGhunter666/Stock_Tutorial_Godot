@@ -87,6 +87,15 @@ func _restore_scroll(pos: int) -> void:
 		_scroll.scroll_vertical = pos
 
 
+func select_macro_hedge_asset(asset_id: String) -> void:
+	if asset_id == "gov10":
+		_active_tab = "bonds"
+		_bond_id = asset_id
+	elif asset_id == "gold":
+		_active_tab = "commodities"
+		_commodity_id = asset_id
+
+
 func _render_tabs() -> void:
 	var row := SmaKit.flow(6)
 	var group := ButtonGroup.new()

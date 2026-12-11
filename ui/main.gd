@@ -117,6 +117,12 @@ var _font_quick_btn: Button
 var _palette_btn: Button
 var _top_metrics: Dictionary = {}
 var _top_metric_pills: Dictionary = {}
+var _top_metric_icons: Array[TextureRect] = []
+var _metric_style: StyleBox
+var _compact_metric_style: StyleBox
+var _brand_version: Label
+var _save_button: Button
+var _notifications_button: Button
 var _topbar_groups: Array[Control] = []
 var _topbar_mobile_hidden: Array[Control] = []
 var _native_trade_scale := false
@@ -372,6 +378,7 @@ func _build_ui() -> void:
 	_step_buttons.clear()
 	_top_metrics.clear()
 	_top_metric_pills.clear()
+	_top_metric_icons.clear()
 	_topbar_groups.clear()
 	_topbar_mobile_hidden.clear()
 	SmaKit.clear_children(self)
@@ -459,6 +466,7 @@ func _build_topbar() -> Control:
 		margin.add_theme_constant_override("margin_%s" % side, 5)
 	bar.add_child(margin)
 	var toolbar := SmaKit.flow(4)
+	toolbar.name = "TopbarFlow"
 	margin.add_child(toolbar)
 	var row := SmaKit.flow(4)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -483,6 +491,8 @@ func _build_topbar() -> Control:
 
 	if SmaUiTheme.is_pixel():
 		var logo := SmaKit.icon_rect("logo", Vector2(22, 22))
+		logo.mouse_filter = Control.MOUSE_FILTER_PASS
+		logo.tooltip_text = I18n.t("app.title")
 		logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		row.add_child(logo)
 		_topbar_mobile_hidden.append(logo)
@@ -494,7 +504,8 @@ func _build_topbar() -> Control:
 		16, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT)
 	brand.add_child(_brand_label)
 	var version := String(ProjectSettings.get_setting("application/config/version", ""))
-	brand.add_child(SmaKit.caption(version))
+	_brand_version = SmaKit.caption(version)
+	brand.add_child(_brand_version)
 	row.add_child(brand)
 	_topbar_mobile_hidden.append(brand)
 	_topbar_divider = _vertical_divider()
@@ -522,6 +533,8 @@ func _build_topbar() -> Control:
 	clock_row.add_child(clock_box)
 	row.add_child(clock_pill)
 
+	_metric_style = SmaUiTheme.readout_style(5, 3)
+	_compact_metric_style = SmaUiTheme.readout_style(4, 2)
 	for spec in [
 		["cash", "header.cash", "cash", Vector2(18, 14)],
 		["equity", "header.equity", "equity", Vector2(16, 16)],
@@ -529,13 +542,14 @@ func _build_topbar() -> Control:
 		["pnl", "header.day_pnl", "pnl", Vector2(14, 14)],
 	]:
 		var metric_pill := PanelContainer.new()
-		metric_pill.add_theme_stylebox_override("panel", SmaUiTheme.readout_style(5, 3))
+		metric_pill.add_theme_stylebox_override("panel", _metric_style)
 		var m_row := SmaKit.hbox(3)
 		metric_pill.add_child(m_row)
 		if SmaUiTheme.is_pixel():
 			var m_icon := SmaKit.icon_rect(String(spec[2]), spec[3])
 			m_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			m_row.add_child(m_icon)
+			_top_metric_icons.append(m_icon)
 		var box := VBoxContainer.new()
 		box.add_theme_constant_override("separation", 0)
 		var cap := SmaKit.caption(I18n.t(String(spec[1])))
@@ -610,14 +624,16 @@ func _build_topbar() -> Control:
 		modes.id_pressed.connect(func(id: int): _set_office_mode(PIXEL_OFFICE_MODES[id]))
 		actions.add_child(_office_toggle)
 
-	var save_button := SmaKit.button(I18n.t("header.save"), func(): Game.save_game(true))
-	SmaKit.set_small_font(save_button, 11)
-	actions.add_child(save_button)
+	_save_button = SmaKit.button(I18n.t("header.save"), func(): Game.save_game(true))
+	_save_button.tooltip_text = I18n.t("header.save")
+	SmaKit.set_small_font(_save_button, 11)
+	actions.add_child(_save_button)
 
-	var notifications := SmaKit.button(I18n.t("toast.historyButton"), _open_toast_history)
-	notifications.name = "ToastHistoryButton"
-	SmaKit.set_small_font(notifications, 11)
-	actions.add_child(notifications)
+	_notifications_button = SmaKit.button(I18n.t("toast.historyButton"), _open_toast_history)
+	_notifications_button.name = "ToastHistoryButton"
+	_notifications_button.tooltip_text = I18n.t("toast.historyTitle")
+	SmaKit.set_small_font(_notifications_button, 11)
+	actions.add_child(_notifications_button)
 
 	_palette_btn = SmaKit.button("⌘K" if OS.get_name() == "macOS" else "Ctrl+K", open_command_palette)
 	_palette_btn.tooltip_text = I18n.t("palette.title")
@@ -688,6 +704,7 @@ func _sync_compact_layout() -> void:
 	var compact := mobile or size.x < COMPACT_WIDTH or (display.x > 1 and display.x < COMPACT_WIDTH)
 	var width_now := float(display.x) if display.x > 1 else size.x
 	var tight_desktop := not mobile and width_now < 1560.0
+	var compact_desktop := not mobile and width_now < COMPACT_WIDTH
 	var use_speed_menu := compact or size.x < 1680.0 or SmaUiTheme.font_scale >= 1.15
 	var in_scenario: bool = Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active
 	_topbar.visible = not in_scenario
@@ -706,7 +723,17 @@ func _sync_compact_layout() -> void:
 	if _topbar_divider != null:
 		_topbar_divider.visible = not mobile and not tight_desktop
 	if _brand_label != null:
+		_brand_label.visible = not compact_desktop or not SmaUiTheme.is_pixel()
 		_brand_label.text = I18n.t("app.titleShort" if tight_desktop else "app.title")
+		_brand_version.visible = not compact_desktop
+	for icon in _top_metric_icons:
+		icon.visible = not compact_desktop
+	var metric_style := _compact_metric_style if compact_desktop else _metric_style
+	for pill: PanelContainer in _top_metric_pills.values():
+		if pill.get_theme_stylebox("panel") != metric_style:
+			pill.add_theme_stylebox_override("panel", metric_style)
+	_save_button.text = I18n.t("header.saveShort" if compact_desktop else "header.save")
+	_notifications_button.text = I18n.t("toast.historyButtonShort" if compact_desktop else "toast.historyButton")
 	if _wallet_caption != null:
 		_wallet_caption.text = I18n.t("wallet.titleShort" if tight_desktop else "wallet.title")
 	var use_short_steps := mobile or tight_desktop
@@ -1351,7 +1378,9 @@ func _update_topbar() -> void:
 		_sync_music_mood()
 		return
 	var day := int(Game.exchange.state["dayIndex"])
-	_day_label.text = "DAY %02d · %s" % [day + 1, SmaCalendar.format_date(day, I18n.locale)]
+	_day_label.text = "%s · %s" % [
+		I18n.t("header.dayCount", {"day": "%02d" % (day + 1)}), SmaCalendar.format_date(day, I18n.locale),
+	]
 	if _clock_dot != null:
 		_clock_dot.text = "⏸" if Game.paused else "●"
 		_clock_dot.add_theme_color_override("font_color",

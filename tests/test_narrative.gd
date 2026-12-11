@@ -8,6 +8,8 @@ class FakeHost:
 	var cash_effects: Array = []
 	var messages: Array = []
 	var story_clients: Array = []
+	var milestone_choices: Array = []
+	var translations: Dictionary = {}
 
 	func get_cash() -> float:
 		return cash
@@ -64,7 +66,10 @@ class FakeHost:
 		if typeof(value) == TYPE_DICTIONARY:
 			var table: Dictionary = value
 			return String(table.get("zh_CN", table.get("en", "")))
-		return String(value)
+		return String(translations.get(String(value), value))
+
+	func story_apply_milestone_choice(id: String, choice: String) -> void:
+		milestone_choices.append([id, choice])
 
 
 func _make_service(host: FakeHost) -> SmaStoryService:
@@ -89,7 +94,7 @@ func run() -> void:
 	describe("story-load")
 	var host := FakeHost.new()
 	var service := _make_service(host)
-	eq(service.stories.size(), 27, "twenty-seven stories registered")
+	eq(service.stories.size(), 30, "thirty stories registered")
 	eq(service.triggers.size(), 44, "forty-four trigger definitions registered")
 	eq(service.characters.size(), 7, "seven character portraits registered")
 	check(service.speaker_lookup.has("Lin Lan"), "english character alias registered")
@@ -199,7 +204,7 @@ func run() -> void:
 	service5.from_dict(saved)
 	eq(String(service5.flags.get("path", "")), "value", "flags survive restore")
 	check(bool(service5.seen.get("opening", false)), "seen stories survive restore")
-	eq(service5.stories.size(), 27, "stories are re-registered on load")
+	eq(service5.stories.size(), 30, "stories are re-registered on load")
 
 	describe("story-new-conditions")
 	var host8 := FakeHost.new()
@@ -622,3 +627,86 @@ func run() -> void:
 	var next_nvdo := SmaEarnings.next_for_ticker("NVDO", 10)
 	check(not next_nvdo.is_empty() and int(next_nvdo.get("daysUntil", -1)) >= 0,
 		"next_for_ticker computes upcoming earnings countdown")
+
+	_check_milestone_arcs()
+
+
+func _check_milestone_arcs() -> void:
+	describe("world-milestone-triggers")
+	var host := FakeHost.new()
+	var service := _make_service(host)
+	var bear := SmaStoryService.BEAR_ARC
+	var macro := SmaStoryService.MACRO_ARC
+	var trophy := SmaStoryService.TROPHY_ARC
+	var market := {"regime": "inflation", "policyRate": 4.2, "inflation": 3.8}
+	var fund := {"status": "active", "clients": [{"request": {"reason": "bearMarket"}}]}
+	service.observe_bear_wave(28, fund, true)
+	service.observe_macro_shift(28, "inflation", market)
+	service.observe_season_award(28, false, {"rank": 4, "trophyCount": 1})
+	service.observe_season_award(29, false, {"rank": 2, "trophyCount": 0})
+	service.observe_season_award(30, true, {"rank": 2, "trophyCount": 1})
+	check(not service.start_pending_milestone(), "ongoing wave, unchanged regime, and non-first podium do not trigger")
+	service.observe_bear_wave(30, {"status": "closed"}, true, [{"type": "bearWaveShielded"}])
+	check(not service.flags.has(bear), "closed fund cannot survive a wave")
+	var disarmed := _make_service(host)
+	disarmed.observe_bear_wave(32, {"status": "active", "clients": []}, false, [{"type": "bearWaveShielded"}])
+	eq(disarmed.flags.get(bear, {}).get("day"), 32, "shielded wave qualifies immediately")
+	fund["clients"][0]["request"] = null
+	service.observe_bear_wave(31, fund, true)
+	service.observe_macro_shift(31, "neutral", market)
+	service.observe_season_award(31, false, {"rank": 3, "trophyCount": 1})
+	service.observe_macro_shift(32, "neutral", {"regime": "slowdown", "policyRate": 1.6, "inflation": 1.3})
+	eq(service.flags.get(macro, {}).get("context"), market, "queued macro data preserves the first transition")
+	var slowdown := _make_service(host)
+	slowdown.observe_macro_shift(32, "inflation", {"regime": "slowdown", "policyRate": 1.6, "inflation": 1.3})
+	check(slowdown.flags.has(macro), "a shift into slowdown also qualifies")
+	service.start_story("day_one")
+	check(not service.start_pending_milestone() and service.queue.is_empty(), "milestones wait behind normal dialogue")
+	for step in 12:
+		if service.is_active():
+			if service.current_view()["type"] == "choice":
+				service.choose(0)
+			else:
+				service.advance()
+	check(not service.is_active(), "normal dialogue finishes independently")
+	var snapshot: Dictionary = JSON.parse_string(JSON.stringify(service.to_dict()))
+	for locale in ["zh_CN", "en"]:
+		describe("world-milestone-content-" + locale)
+		host.translations = JSON.parse_string(FileAccess.get_file_as_string("res://locales/%s.json" % locale))
+		var restored := _make_service(host)
+		restored.from_dict(snapshot.duplicate(true))
+		var branch := 0 if locale == "zh_CN" else 1
+		var choices_by_arc := {bear: ["lp_letter", "stress_data"], macro: ["compare_yields", "hedge_plan"],
+			trophy: ["research", "team_dinner"]}
+		for id in [bear, macro, trophy]:
+			check(restored.start_pending_milestone(), "saved queued milestone starts: " + id)
+			eq(restored.active_id, id, "expected milestone activates")
+			for step in 4:
+				var line := restored.current_view()
+				check(line["type"] == "line" and line["character"] != "", "identified speaker for each line")
+				check(not String(line["text"]).is_empty() and not String(line["text"]).begins_with("story.")
+					and not String(line["title"]).begins_with("story."), "title and line are translated")
+				restored.advance()
+			var decision := restored.current_view()
+			eq(decision["choices"].size(), 2, "milestone has exactly two choices")
+			for option in decision["choices"]:
+				check(not String(option["text"]).begins_with("story."), "choice is translated")
+			check(restored.choose(branch), "milestone decision accepted")
+			var last_choice: Array = [] if host.milestone_choices.is_empty() else host.milestone_choices[-1]
+			eq(last_choice, [id, choices_by_arc[id][branch]], "expected effect reaches host")
+			var reply := restored.current_view()
+			check(not String(reply["text"]).begins_with("story."), "decision response is translated")
+			restored.advance()
+		var completed := _make_service(host)
+		completed.from_dict(JSON.parse_string(JSON.stringify(restored.to_dict())))
+		completed.observe_bear_wave(40, fund, true)
+		completed.observe_macro_shift(40, "neutral", market)
+		completed.observe_season_award(40, false, {"rank": 1, "trophyCount": 1})
+		check(not completed.start_pending_milestone(), "completed flags prevent all three repeats after load")
+		for id in [bear, macro, trophy]:
+			check(not completed.start_story(id), "normal entry cannot reopen completed milestone")
+		var effect_count := host.milestone_choices.size()
+		check(completed.start_replay(trophy), "completed milestone is replayable")
+		_advance_to_choice(completed)
+		check(completed.choose(1 - branch), "alternate decision is readable in replay")
+		eq(host.milestone_choices.size(), effect_count, "replay cannot grant rewards")

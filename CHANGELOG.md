@@ -1,5 +1,31 @@
 # Changelog
 
+## v1.1.0
+
+### 中文
+
+- 专员可主动发动技能，并通过共事、访客和支线剧情积累羁绊。基金加入董事会事件、LP 路演、赛季奖杯和继承进度。
+- 交易员心态和纪律会影响实战评价。基金对冲台加入净 Beta 管理、配对交易与压力情境。历史实验室新增 1987 年股灾、1997 年亚洲金融危机、互联网泡沫和 2023 年银行危机四个合成行情场景。
+- IPO 询价与配售、1v1 对决、停牌后的集合竞价、两阶段财报问答均与模拟交易所联动。可从统一事件面板查看进展并跳到相应操作。
+- 改善交易台首屏、仪表盘行动区、导航、通知历史和开盘时钟。像素交易室支持自动、展开、隐藏三种模式。同期对手和同行基金会随行情与持仓变化，自营绩效分红进入经营钱包。
+- 盘中结构和异动提示更清楚。更新行业概览、市值热力图、分层背景音乐和事件音效。
+- 学院新增止损纪律、财报陷阱和保护性看跌演练，共 9 个可重复挑战的实战微剧本。四种基金策略有各自的合规激励和风险约束，并可遭遇熊市赎回潮。
+- 基金可持有十年期国债、黄金和原油。生涯实战任务覆盖保护性看跌、避险资产配置和净 Beta 控制。常规互动事件每天最多新开一个，收盘战报汇总经营钱包、纪律及基金状态。
+- 熊市赎回、基金夺奖、对手爆仓和纪律提升会改变交易室反馈。新增首次渡过赎回潮、首次宏观周期切换、首次赛季登台三段里程碑剧情。
+- 1280×720 和 1440×900 顶栏在中英文下保持单行。职业存档无损压缩 K 线数据，延续版本 1 的存档兼容性，并加入 120 日体积、读档与性能回归。
+
+### English
+
+- Specialists can activate skills and build bonds through shared work, visitors, and side stories. Funds gain boardroom events, LP roadshows, season trophies, and legacy progression.
+- Trader mindset and discipline affect career reviews. The fund hedge desk adds net beta controls, pairs trades, and stress scenarios. The History Lab adds four synthetic markets based on the 1987 crash, the Asian financial crisis, the dot-com bust, and the 2023 banking crisis.
+- IPO price discovery and allocation, one-on-one duels, reopening auctions, and two-stage earnings Q&A are tied to the simulated exchange. The event panel tracks their progress and opens the relevant desk.
+- The trading desk, dashboard actions, navigation, notification history, and market clock are easier to use. The pixel office has Auto, Expanded, and Hidden modes. Rivals and peer funds move with their holdings and the market. Proprietary-trading profit shares go to the operating wallet.
+- Intraday market structure and price-move explanations are easier to read. Sector summaries, the market-cap heatmap, layered music, and event cues have been refreshed.
+- Stop discipline, earnings traps, and protective puts bring the Academy to nine repeatable trading drills. The four fund strategies have distinct incentives and risk constraints, including responses to bear-market redemptions.
+- Funds can hold ten-year Treasuries, gold, and oil. Career tasks cover protective puts, safe-haven allocations, and net beta control. At most one new routine interactive event opens per day. The closing recap covers the operating wallet, discipline, and fund status.
+- The trading floor reacts to redemptions, trophies, a rival’s margin call, and discipline gains. New milestone stories follow the first survived redemption wave, macro regime shift, and season podium.
+- The desktop toolbar stays on one row in both languages at 1280×720 and 1440×900. Career files compress chart data losslessly, retain version 1 save compatibility, and have 120-session size, load, and performance coverage.
+
 ## v1.0.0
 
 - 首次启动按系统语言选择中英文，独立保存语言、主题、字号、窗口、声音和槽位。桌面增加返回标题页、退出与全屏快捷键。

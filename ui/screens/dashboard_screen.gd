@@ -350,6 +350,7 @@ func _scroll_to_rival_leaderboard() -> void:
 func _render_close_recap() -> Control:
 	var r: Dictionary = game.last_close_recap
 	var card := PanelContainer.new()
+	card.name = "CloseRecap"
 	var border_col := SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.ACCENT
 	card.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border_col, 10, false))
@@ -398,11 +399,19 @@ func _render_close_recap() -> Control:
 	row.add_child(SmaKit.label(I18n.t("recap.rankBadge", {
 		"rank": now_r, "delta": delta_txt,
 	}), 12, SmaUiTheme.ACCENT))
-	var updates := SmaKit.flow(8)
+	var badges := _close_recap_badges(r)
+	if badges.get_child_count() > 0:
+		body.add_child(badges)
+	else:
+		badges.free()
+	var updates: Container = SmaKit.vbox(3) if _mobile_layout else SmaKit.flow(8)
 	for entry: Dictionary in r.get("sessionUpdates", []):
 		var key := String(entry["key"])
 		if I18n.has_key(key):
-			updates.add_child(SmaKit.muted(I18n.t(key, entry["params"]), 11))
+			var update := SmaKit.muted(I18n.t(key, entry["params"]), 11)
+			if _mobile_layout:
+				update.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			updates.add_child(update)
 	if updates.get_child_count() > 0:
 		body.add_child(updates)
 	else:
@@ -411,8 +420,46 @@ func _render_close_recap() -> Control:
 		var description := I18n.t("news.template.%s" % story["template"], {
 			"company": story["ticker"], "offer": SmaFormat.money(float(story.get("offer", 0.0))),
 		})
-		body.add_child(SmaKit.muted(description, 11))
+		var catalyst := SmaKit.muted(description, 11)
+		catalyst.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		body.add_child(catalyst)
 	return card
+
+
+func _close_recap_badges(recap: Dictionary) -> HFlowContainer:
+	var row := SmaKit.flow(5)
+	row.name = "CloseRecapBadges"
+	var wallet_delta := float(recap.get("walletDelta", 0.0))
+	if not is_zero_approx(wallet_delta):
+		row.add_child(_close_recap_badge(I18n.t("recap.walletDelta", {
+			"amount": SmaFormat.signed_money(wallet_delta),
+		}), SmaKit.value_color(wallet_delta)))
+	var state := String(recap.get("mindsetState", ""))
+	if state in SmaMindset.STATES:
+		row.add_child(_close_recap_badge(I18n.t("recap.mindsetBadge", {
+			"state": I18n.t("mindset.state.%s.title" % state), "score": int(recap["mindsetScore"]),
+		}), SmaUiTheme.TEXT))
+	var discipline := int(recap.get("disciplineDelta", 0))
+	if discipline != 0:
+		row.add_child(_close_recap_badge(I18n.t("recap.disciplineDelta", {"points": "%+d" % discipline}),
+			SmaKit.value_color(discipline)))
+	var fund: Dictionary = recap.get("fundSummary", {})
+	if not fund.is_empty():
+		var status := String(fund["strategyStatus"])
+		var nav_change := float(fund["navChangePct"])
+		row.add_child(_close_recap_badge(I18n.t("recap.fundBadge", {
+			"pct": SmaFormat.pct(nav_change), "status": I18n.t("fund.strategyStatus.badge." + status),
+		}), SmaUiTheme.WARNING if status == "drift" else SmaKit.value_color(nav_change)))
+		if bool(fund["bearActive"]):
+			row.add_child(_close_recap_badge(I18n.t("recap.fundBearPressure"), SmaUiTheme.WARNING))
+	return row
+
+
+func _close_recap_badge(caption: String, color: Color) -> PanelContainer:
+	var badge := PanelContainer.new()
+	badge.add_theme_stylebox_override("panel", SmaPixelArt.readout_box(SmaUiTheme.PANEL, color, 7, 2))
+	badge.add_child(SmaKit.label(caption, 11, color))
+	return badge
 
 
 func _render_objective() -> Control:

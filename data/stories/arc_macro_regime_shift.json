@@ -1,0 +1,71 @@
+{
+  "id": "arc_macro_regime_shift",
+  "title": "story.arc_macro_regime_shift.title",
+  "start": "line1",
+  "nodes": {
+    "line1": {
+      "type": "line",
+      "speaker": "story.char.lao_chen.name",
+      "text": "story.arc_macro_regime_shift.line1",
+      "next": "line2"
+    },
+    "line2": {
+      "type": "line",
+      "speaker": "story.char.lao_chen.name",
+      "text": "story.arc_macro_regime_shift.line2",
+      "next": "line3"
+    },
+    "line3": {
+      "type": "line",
+      "speaker": "story.char.lao_chen.name",
+      "text": "story.arc_macro_regime_shift.line3",
+      "next": "line4"
+    },
+    "line4": {
+      "type": "line",
+      "speaker": "story.char.lao_chen.name",
+      "text": "story.arc_macro_regime_shift.line4",
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": "story.char.lao_chen.name",
+      "text": "story.arc_macro_regime_shift.decision",
+      "choices": [
+        {
+          "text": "story.arc_macro_regime_shift.compare_yields",
+          "effects": [
+            {
+              "milestone_choice": "compare_yields"
+            }
+          ],
+          "next": "compare_yields"
+        },
+        {
+          "text": "story.arc_macro_regime_shift.hedge_plan",
+          "effects": [
+            {
+              "milestone_choice": "hedge_plan"
+            }
+          ],
+          "next": "hedge_plan"
+        }
+      ]
+    },
+    "compare_yields": {
+      "type": "line",
+      "speaker": "story.char.lao_chen.name",
+      "text": "story.arc_macro_regime_shift.compare_yields.reply",
+      "next": "end"
+    },
+    "hedge_plan": {
+      "type": "line",
+      "speaker": "story.char.lao_chen.name",
+      "text": "story.arc_macro_regime_shift.hedge_plan.reply",
+      "next": "end"
+    },
+    "end": {
+      "type": "end"
+    }
+  }
+}

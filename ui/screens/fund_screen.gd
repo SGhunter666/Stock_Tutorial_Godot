@@ -109,6 +109,7 @@ func _refresh_page(_reason: String) -> void:
 	_render_tabs()
 	match _active_tab:
 		"hedge":
+			_render_macro_hedges()
 			_render_hedge_desk()
 		"quant":
 			_render_plan()
@@ -485,6 +486,20 @@ func _format_staff_intel(rid: String, intel: Dictionary) -> String:
 func _restore_scroll(pos: int) -> void:
 	if is_instance_valid(_scroll):
 		_scroll.scroll_vertical = pos
+
+
+func select_hedge_tab(focus_asset: String = "") -> void:
+	_active_tab = "hedge"
+	_focus_hedge_tab.call_deferred(focus_asset)
+
+
+func _focus_hedge_tab(focus_asset: String) -> void:
+	if not built or not is_visible_in_tree():
+		return
+	var target_name := "HedgeExposureCard" if focus_asset.is_empty() else "FundMacroAsset_" + focus_asset
+	var target := _body.find_child(target_name, true, false) as Control
+	if target != null:
+		_scroll.ensure_control_visible(target)
 
 
 func _render_tabs() -> void:
@@ -938,6 +953,17 @@ func _render_risk(metrics: Dictionary) -> void:
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("fund.risk.title"), 14))
+	var top_name := String(metrics["topTicker"])
+	var top_limit := float(metrics["maxPositionPct"])
+	var top_weight := float(metrics["topWeight"])
+	var macro_top: Dictionary = metrics.get("topMacroHedge", {})
+	var macro_weight := float(macro_top.get("weight", 0.0))
+	if macro_weight > top_weight:
+		var asset_id := String(macro_top["assetId"])
+		var definition := SmaBonds.bond_def(asset_id) if asset_id == "gov10" else SmaCommodities.definition(asset_id)
+		top_name = I18n.t(definition["nameKey"])
+		top_limit = SmaFund.MACRO_HEDGE_MAX_WEIGHT * 100.0
+		top_weight = macro_weight
 	var rows := [
 		["fund.risk.cash", SmaFormat.pct_plain(float(metrics["cashRatio"]), 2),
 			I18n.t("fund.risk.cashFloor", {
@@ -947,10 +973,10 @@ func _render_risk(metrics: Dictionary) -> void:
 			I18n.t("fund.risk.maxLeverage", {
 				"value": SmaFormat.num(float(metrics["leverageLimit"]), 2) + "x"}),
 			bool(metrics["leverageBreach"])],
-		["fund.risk.topPosition", String(metrics["topTicker"]),
+		["fund.risk.topPosition", "%s · %s" % [top_name, SmaFormat.pct_plain(top_weight, 1)] if not top_name.is_empty() else "—",
 			I18n.t("fund.risk.maxPosition", {
-				"value": SmaFormat.pct_plain(float(metrics["maxPositionPct"]), 2)}),
-			bool(metrics["positionBreach"])],
+				"value": SmaFormat.pct_plain(top_limit, 2)}),
+			bool(metrics["positionBreach"]) or bool(metrics.get("macroHedgeBreach", false))],
 		["fund.risk.drawdown", SmaFormat.pct_plain(float(metrics["drawdown"]), 2),
 			I18n.t("fund.risk.maxDrawdown", {"value": str(SmaFund.MAX_DRAWDOWN)}),
 			float(metrics["drawdown"]) >= SmaFund.MAX_DRAWDOWN],
@@ -1057,6 +1083,79 @@ func _short() -> void:
 func _cover() -> void:
 	game.fund_cover(_selected_ticker, _trade_qty)
 	refresh()
+
+
+func _render_macro_hedges() -> void:
+	var quotes: Dictionary = game.fund_macro_hedge_quotes()
+	var held: Dictionary = game.fund["account"].get("macroHedges", {})
+	var blocked: bool = game.is_story_paused() or game.is_fast_forwarding() or game.is_career_suspended()
+	var card := SmaKit.card(6 if _mobile_layout else 9)
+	card.name = "FundMacroHedgeCard"
+	var body := SmaKit.vbox(4)
+	card.add_child(body)
+	var head := SmaKit.flow(6)
+	head.add_child(SmaKit.label(I18n.t("fund.macroHedge.title"), 15, SmaUiTheme.ACCENT))
+	var regime := String(quotes.get("gov10", {}).get("regime", "neutral"))
+	head.add_child(SmaKit.badge(I18n.t("macro.regime." + regime), SmaUiTheme.PANEL, SmaUiTheme.TEXT))
+	if game.fund["strategy"] == "macro":
+		head.add_child(SmaKit.badge(I18n.t("fund.macroHedge.zeroFee"), SmaUiTheme.PANEL, SmaUiTheme.POSITIVE))
+	body.add_child(head)
+	var cap := {"pct": SmaFormat.pct_plain(SmaFund.MACRO_HEDGE_MAX_WEIGHT * 100.0, 0)}
+	var caption := SmaKit.muted(I18n.t("fund.macroHedge.limitShort" if _mobile_layout else "fund.macroHedge.limit", cap), 11)
+	caption.tooltip_text = I18n.t("fund.macroHedge.limit", cap)
+	caption.mouse_filter = Control.MOUSE_FILTER_PASS
+	caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.add_child(caption)
+	var assets := SmaKit.adaptive_stack(_mobile_layout, 4 if _mobile_layout else 6)
+	body.add_child(assets)
+	for asset_id: String in SmaFund.MACRO_HEDGE_ASSETS:
+		var quote: Dictionary = quotes[asset_id]
+		var quantity := int(held.get(asset_id, {}).get("qty", 0))
+		var tile := SmaKit.card(5 if _mobile_layout else 7)
+		tile.name = "FundMacroAsset_" + asset_id
+		tile.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var box := SmaKit.vbox(2)
+		tile.add_child(box)
+		var heading := SmaKit.flow(4)
+		heading.add_child(SmaKit.label(I18n.t(quote["nameKey"]), 12))
+		if bool(quote["aligned"]):
+			heading.add_child(SmaKit.label(I18n.t("fund.macroHedge.aligned"), 11, SmaUiTheme.POSITIVE))
+		box.add_child(heading)
+		var price := float(quote["price"])
+		var price_row := SmaKit.flow(4)
+		price_row.add_child(SmaKit.label(I18n.t("fund.macroHedge.price", {
+			"price": SmaFormat.money(price), "unit": I18n.t(quote["unitKey"]),
+		}), 11))
+		var change := float(quote["changePct"])
+		price_row.add_child(SmaKit.label(SmaFormat.pct(change), 11, SmaKit.value_color(change)))
+		box.add_child(price_row)
+		var position := SmaKit.muted(I18n.t("fund.macroHedge.position", {
+			"qty": quantity, "value": SmaFormat.money(quantity * price),
+		}), 11)
+		position.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(position)
+		var actions := SmaKit.flow(4)
+		for budget in [25000, 50000]:
+			var buy := SmaKit.button(I18n.t("fund.macroHedge.buy", {"amount": SmaFormat.money(budget, 0)}),
+				_buy_macro_hedge.bind(asset_id, budget))
+			buy.name = "FundMacroBuy%d_%s" % [budget, asset_id]
+			buy.disabled = blocked
+			SmaKit.set_small_font(buy, 11)
+			actions.add_child(buy)
+		var sell := SmaKit.button(I18n.t("fund.macroHedge.close"),
+			func(): game.fund_sell_macro_hedge(asset_id, quantity))
+		sell.name = "FundMacroSell_" + asset_id
+		sell.disabled = blocked or quantity == 0
+		SmaKit.set_small_font(sell, 11)
+		actions.add_child(sell)
+		box.add_child(actions)
+		assets.add_child(tile)
+	_body.add_child(card)
+
+
+func _buy_macro_hedge(asset_id: String, budget: int) -> void:
+	var price := float(game.fund_macro_hedge_quotes()[asset_id]["price"])
+	game.fund_buy_macro_hedge(asset_id, floori(float(budget) / price))
 
 
 func _render_hedge_desk() -> void:

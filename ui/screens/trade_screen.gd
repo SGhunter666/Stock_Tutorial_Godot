@@ -530,7 +530,7 @@ func _build() -> void:
 	ticket.add_child(qty_row)
 
 	var quick_row := SmaKit.hbox(4)
-	for spec in [["25%", 0.25], ["50%", 0.5], ["Max", 1.0]]:
+	for spec in [["25%", 0.25], ["50%", 0.5], [I18n.t("trade.qtyMax"), 1.0]]:
 		var btn := SmaKit.button(String(spec[0]), _apply_quick_ratio.bind(float(spec[1])))
 		SmaKit.set_small_font(btn, 11)
 		btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL

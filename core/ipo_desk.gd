@@ -440,7 +440,8 @@ static func exit_position(career: Dictionary, wallet: Dictionary, day: int,
 
 static func advance_day(career: Dictionary, wallet: Dictionary, day: int,
 		seed_str: String, policy_rate: float, wave: Dictionary,
-		office_state: Dictionary, reputation: int = 0, exchange_state: Dictionary = {}) -> Dictionary:
+		office_state: Dictionary, reputation: int = 0, exchange_state: Dictionary = {},
+		allow_spawn: bool = true) -> Dictionary:
 	var st := ensure_state(career)
 	var result := {"spawned": {}, "listed": {}, "autoSettled": {}, "skippedClosed": ""}
 	var act: Dictionary = st.get("active", {})
@@ -520,7 +521,7 @@ static func advance_day(career: Dictionary, wallet: Dictionary, day: int,
 			if day >= int(act.get("autoExitDay", day)):
 				result["autoSettled"] = exit_position(career, wallet, day, true)
 
-	if (st.get("active", {}) as Dictionary).is_empty() and day >= 2:
+	if allow_spawn and (st.get("active", {}) as Dictionary).is_empty() and day >= 2:
 		var elapsed := day - int(st.get("lastSpawnDay", -999))
 		if elapsed >= CYCLE_INTERVAL or (int(st.get("spawnCount", 0)) == 0 and day >= 3):
 			result["spawned"] = spawn_offering(career, day, seed_str, policy_rate, wave, "", exchange_state)

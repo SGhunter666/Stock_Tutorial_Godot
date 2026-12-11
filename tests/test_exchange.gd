@@ -1,9 +1,104 @@
 extends "res://tests/test_base.gd"
 
+func _check_long_career_save() -> void:
+	describe("120-session career save")
+	var exchange := SmaExchange.new("long-career-save", 100000.0)
+	var career := SmaCareer.create_state()
+	career["rank"] = SmaFund.RANK_REQUIREMENT
+	var academy := SmaAcademy.create_state()
+	SmaAcademy.ensure_unit(academy, "u1")["completed"] = true
+	var fund: Dictionary = SmaFund.setup("Long Career Fund", "macro", "balanced", 1000000.0,
+		0.02, 0.2, "index", 0.0, false, "none", 0,
+		"long-career-save", exchange.market_index())["fund"]
+	check(exchange.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 20})["ok"],
+		"initial equity position filled")
+	check(SmaFund.buy_macro_hedge(fund, exchange.state, "gold", 3, 0)["ok"],
+		"initial fund hedge filled")
+	check(SmaFund.buy(fund, {"APLA": exchange.quote("APLA")}, "APLA", 100, 0)["ok"],
+		"initial fund stock position filled")
+
+	var companies: Dictionary = exchange.state["companies"]
+	for session in 120:
+		# Use real exchange and fund settlement with a closing print for each
+		# instrument instead of simulating every matching tick in a unit test.
+		var close_second := SmaExchange.SESSION_SECONDS - 1
+		var date := SmaCalendar.iso_date(session)
+		for company: Dictionary in companies.values():
+			SmaMinuteSeries.apply_auction_price(company["series"], date, close_second, float(company["last"]))
+		exchange.state["second"] = close_second
+		exchange.advance_second(false)
+		SmaFund.advance_day(fund, exchange, session + 1)
+
+	var account: Dictionary = exchange.state["account"]
+	eq(int(exchange.state["dayIndex"]), 120, "120 sessions have settled")
+	eq(account["replayHistory"].size(), 120, "all 120 replay snapshots are retained")
+	check(exchange.state["news"].size() <= 160, "historical news remains bounded")
+	check(exchange.state["trades"].size() <= SmaExchange.MARKET_TRADE_LIMIT + 200
+		and account["trades"].size() <= SmaExchange.ACCOUNT_TRADE_LIMIT, "trade ledgers remain bounded")
+	check(fund["events"].size() <= 24, "fund event history remains bounded")
+	check(companies["APLA"]["series"]["intraday"].is_empty()
+		and not companies["APLA"]["series"].has("quotes"), "intraday streams reset after the close")
+
+	# Save late in the next session with market-wide quote and trade candles.
+	var date := SmaCalendar.iso_date(120)
+	var tape := SmaRng.new("long-career-intraday")
+	for minute in SmaMinuteSeries.SESSION_MINUTES:
+		var second := minute * 60 + 12
+		for ticker: String in companies:
+			var company: Dictionary = companies[ticker]
+			var mark := float(company["last"])
+			var price := maxf(0.01, SmaFormat.round_to(mark * tape.range_float(0.985, 1.015), 2))
+			SmaMinuteSeries.apply_trade(company["series"],
+				{"date": date, "second": second, "price": price, "qty": tape.rand_int(10, 2000)})
+			var quote := maxf(0.01, price + tape.rand_int(-7, 7) * 0.01)
+			SmaMinuteSeries.apply_quote(company["series"], date, second, quote, price)
+	exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+	var file_path := ProjectSettings.globalize_path("res://.godot/sma-career-120-%d.json" % OS.get_process_id())
+	var payload := {"version": 1, "exchange": exchange.to_dict(true),
+		"career": career, "academy": academy, "fund": fund}
+	check(SmaSaveService.write(payload, file_path), "120-session career writes to disk")
+	var save_bytes := FileAccess.get_size(file_path)
+	print("120-SESSION CAREER SAVE ", save_bytes, " bytes")
+	check(save_bytes > 0 and save_bytes < SmaExchange.CAREER_SAVE_TARGET_BYTES,
+		"120-session career stays below 2.5 MB: %d bytes" % save_bytes)
+	var saved := SmaSaveService.read(file_path)
+	var host := Node.new()
+	var decoded := SmaSaveCodec.decode(host, saved, 1, "APLA")
+	SmaSaveService.clear(file_path)
+	check(not decoded.is_empty(), "120-session career and its chart history load from disk")
+	if not decoded.is_empty():
+		var restored: SmaExchange = decoded["exchange"]
+		var restored_companies: Dictionary = restored.state["companies"]
+		var same_series := func(ticker): return restored_companies[ticker]["series"] == companies[ticker]["series"]
+		check(companies.keys().all(same_series),
+			"every daily and intraday candle survives the round trip exactly")
+		eq(int(restored.state["dayIndex"]), 120, "stored date survives")
+		eq(int(restored.state["second"]), SmaExchange.SESSION_SECONDS - 1, "stored time survives")
+		approx(restored.equity(), exchange.equity(), 0.0001, "personal equity survives")
+		var original_replay := SmaReplay.snapshot(exchange.state, 60)
+		var restored_replay := SmaReplay.snapshot(restored.state, 60)
+		approx(float(restored_replay["equity"]), float(original_replay["equity"]), 0.0001,
+			"historical replay equity survives")
+		approx(float(SmaFund.attribution(decoded["fund"], restored)["totalReturn"]),
+			float(SmaFund.attribution(fund, exchange)["totalReturn"]), 0.0001,
+			"fund performance attribution survives")
+		eq(int(decoded["fund"]["account"]["macroHedges"]["gold"]["qty"]), 3, "fund hedge survives")
+		eq(int(decoded["career"]["rank"]), SmaFund.RANK_REQUIREMENT, "career rank survives")
+		check(decoded["academy"]["units"]["u1"]["completed"], "academy completion survives")
+	var legacy := payload.duplicate()
+	legacy["exchange"] = exchange.to_dict()
+	check(not SmaSaveCodec.decode(host, legacy, 1, "APLA").is_empty(),
+		"uncompressed version 1 career still loads")
+	saved["exchange"]["packedSeries"]["bytes"] = SmaExchange.MAX_PACKED_SERIES_BYTES + 1
+	check(SmaSaveCodec.decode(host, saved, 1, "APLA").is_empty(), "oversized packed chart data is rejected")
+	host.free()
+
+
 
 func run() -> void:
 	_check_order_repricing()
 	_check_intraday_structure()
+	_check_long_career_save()
 	describe("exchange-init")
 	var exchange := SmaExchange.new("test-seed", 100000.0)
 	eq(exchange.state["companies"].size(), 108, "universe has 100 companies and 8 ETFs")

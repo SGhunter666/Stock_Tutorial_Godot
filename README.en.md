@@ -10,7 +10,7 @@ Farview Trading Floor is a **single-player trading simulator with 16-bit pixel a
 2. Place your first order and check the fill receipt. Choose **Advance to the close**, then review the execution price, fees, and position size against your plan.
 3. After the review, open **Opening Gap** from the dashboard. Make an opening decision in a separate training account, then try a different choice on the same price path.
 
-React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 mandate from Day 05. Manage a separate operating wallet for rent, renovation and payroll. Hire specialists at Rank 3, bring them into your fund and navigate Black Friday. Earn six licenses through placement exams or study the full 38-course library. Choose a standard, $30,000 bootstrap or bull-and-bear opening preset.
+React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 mandate from Day 05. Manage a separate operating wallet for rent, renovation and payroll. Hire specialists at Rank 3, bring them into your fund and navigate Black Friday. Earn six licenses through placement exams or study the full 38-course library. Choose from six career presets, including Standard, $30,000 Bootstrap, and Bull-and-Bear Whipsaw.
 
 > **Disclaimer**
 >
@@ -20,6 +20,8 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 
 ## Highlights
 
+**v1.1.0** brings cross-asset risk management, live rivals, and the closing recap into career play. See [CHANGELOG.md](CHANGELOG.md#v110) for release details.
+
 | Item | Count / Content |
 | --- | --- |
 | Simulated stocks | **100 fictional issuers** across 11 sectors, with at least 4 issuers per sector |
@@ -27,13 +29,16 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 | Academy | 32 core units (core + 4 parallel tracks, 85% placement test-out) + 6 branch units = 38 units |
 | Academy stages | 8 |
 | Glossary | 85 terms |
-| Story & Campaigns | 21 stories, 43 triggers, 7 animated PC-98 pixel characters + playable Opening Gap & Black Friday crisis campaigns |
+| Story & campaigns | 30 stories, 44 event trigger rules, 7 animated pixel portraits, and two playable campaigns, Opening Gap and Black Friday |
+| Academy drills | **9** repeatable scenarios, including stop discipline, earnings traps, and protective puts |
+| Fund management | **Four fund strategies**, bear-market redemptions, ten-year Treasuries, gold and oil hedges, and market-driven peer funds |
+| Career feedback | Rivals react to trading and positions. The closing recap covers P&L, the operating wallet, discipline, and fund status |
 | Challenges & Daily Sprint | 14 goal-based challenges + **Daily Same-Seed 10-Day Sprint** with risk-adjusted leaderboard |
-| Pixel Office Renovation | Zero-ledger-impact `RP` workshop (8 toggleable pixel props) + 7 hired fund specialist roles stationed live on the trading floor |
+| Pixel office | Auto, Expanded, and Hidden modes, 12 purchasable furnishings, and specialists who react to market and career events |
 | Achievements & Posters | 30 achievements + 1-click **16-Bit Gold-Rimmed Pixel Diploma / Battle Poster PNG** export |
 | Career ranks | 8 |
 | Fund roles | 7 |
-| History lab | 4 synthetic daily-bar scenarios |
+| History lab | 8 synthetic daily-bar scenarios |
 | Pages | 32 including 2 playable scenario screens |
 | Save | Local JSON, 4 independent career slots, export/import & Graduation Report Card JSON export |
 
@@ -53,7 +58,7 @@ The default seed is `academy-2026` and the default starting cash is **USD 100,00
 
 ![Fund hall](docs/screenshots/fund_hall.png)
 
-### Trading Desk & Upgraded Pixel Floor (Kairosoft Oak Desk × CRT Pixel Hybrid — Default Style A+B)
+### Trading Desk, Market Ticker, and Order Ticket
 
 ![Trading desk](docs/screenshots/trade.png)
 
@@ -126,7 +131,7 @@ The default seed is `academy-2026` and the default starting cash is **USD 100,00
 | Fund | Fund creation, clients, staff, NAV, attribution, risk model, leaderboard and redemptions |
 | Quant | 5 strategies, backtests, optimization, factor research, regression and ML experiments |
 | Tax | UK 2026/27 tax estimate, CGT, dividends, disposals and cost-pool matching |
-| History | Four synthetic daily-bar scenarios with day-by-day lab trading |
+| History | Eight synthetic daily-bar scenarios with day-by-day lab trading |
 | Replay | Day-by-day account snapshots and position history |
 | Statements | Up to 8 quarters of simulated financial statements |
 | Glossary | 85 financial terms with definitions and examples |
@@ -177,7 +182,7 @@ New careers begin with Today’s Task on the dashboard. Write an optional trade 
 
 ### Windows and macOS downloads
 
-Download the ZIP for your platform from the [latest release](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest). Extract it and open the `.exe` on Windows or the `.app` on macOS. The game's top bar shows the version.
+Download the ZIP for your platform from the [latest release](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest). Extract it and open the `.exe` on Windows or the `.app` on macOS. The version is shown in the wide desktop toolbar and Settings.
 
 ---
 
@@ -206,6 +211,8 @@ Mouse actions:
 - Click `☆ / ★` on a market row to toggle the watchlist.
 - Use the trade header to follow the current ticker or open price alerts.
 - In the alert dialog, choose **Above / Below**, enter a target price, then add or delete alerts.
+
+The desktop toolbar stays on a single row at 1440×900 and 1280×720. The 720p layout keeps cash, equity, the operating wallet, day P&L, and all playback controls visible.
 
 ---
 
@@ -378,7 +385,7 @@ The market page shows average performance for 11 stock sectors plus ETFs:
 
 ### Story
 
-- 21 stories, 43 triggers and 7 main characters.
+- 30 stories, 44 event trigger rules, and 7 main characters. New milestone stories unlock after the first survived redemption wave, macro regime shift, or season podium.
 - Characters: Lin Lan, Gu Yan, Su He, Zhou Heng, Mr. Wang, Chen Xi and Lao Chen.
 - Dialogue supports half-body portraits, character theme colors and flag-dependent narration.
 - Conditions include flags, seen stories, finished stories, unit completion and fund state.
@@ -410,7 +417,8 @@ Promotion requires units, trades, equity, demos, reports, challenges or evaluati
 ### Fund management
 
 - Create a fund with name, strategy, risk profile, initial AUM, management fee, performance fee, benchmark, hurdle rate, leverage and tax profile.
-- Client subscriptions, a story-driven client and redemption settlement.
+- Long-only, macro, quant, and market-neutral funds have distinct holding, cash, or exposure requirements. Client trust and bear-market redemptions reflect how the fund is managed.
+- Funds can trade ten-year Treasuries, gold, and oil. Macro funds trade them commission-free, and allocations that fit the macro regime count toward strategy compliance.
 - Seven staff roles: research, trading, risk, quant, macro, operations and compliance.
 - Fund NAV, returns, drawdown, attribution, risk model and leaderboard.
 - Portfolio optimizer with applicable weights.
@@ -444,8 +452,12 @@ Features: backtest, parameter optimization, factor research, regression and mach
 | 2015–2026 long cycle | 2015-01 to 2026-10 | Low rates, pandemic, hikes and AI |
 | 2020 crash and rebound | 2020-01 to 2020-12 | Circuit breakers, zero rates and tech |
 | 2022 rate-hike drawdown | 2022-01 to 2022-12 | Inflation, hikes and de-rating |
+| 1987 stock-market crash | 1987-07 to 1988-06 | Liquidity shock and market recovery |
+| 1997 Asian financial crisis | 1997-06 to 1998-11 | Currency pressure and contagion |
+| Dot-com bust | 2000-01 to 2001-12 | Technology-stock de-rating |
+| 2023 banking crisis | 2023-01 to 2023-12 | Bank runs and policy response |
 
-- Uses four reproducible offline datasets and the fictional benchmark `SMA-MKT`.
+- Uses eight reproducible offline datasets and the fictional benchmark `SMA-MKT`.
 - Day-by-day trading with an independent run account.
 - "Daily mode" disables intraday ticks and trades at the simulated close.
 - Replay shows career-account snapshots by day.
@@ -479,7 +491,7 @@ Features: backtest, parameter optimization, factor research, regression and mach
 - Automatic save every **20 seconds**.
 - Manual save with `Ctrl + S` / `Cmd + S` or the top-bar save button.
 - Saves keep the previous successful write as `career.json.bak`. The game can read that backup if the primary save is damaged.
-- Format: JSON, current `version = 1`.
+- Career files use version 1 JSON with lossless compression for daily and intraday candles. Read support includes older uncompressed files.
 - Saved state includes settings, selected ticker, exchange, story, academy, history lab, challenges, career, quant config, fund, watchlist and price alerts.
 - Missing fields in old saves are normalized.
 - Sandbox mode never overwrites the career save.
@@ -506,7 +518,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 Expected output:
 
 ```text
-ALL TESTS PASSED (31788 checks)
+ALL TESTS PASSED (42718 checks)
 ```
 
 ### Integration test
@@ -518,15 +530,27 @@ godot --headless --path . res://tests/integration.tscn
 Expected output:
 
 ```text
-INTEGRATION OK equity=99913.39 day=1 stories=16
+INTEGRATION OK equity=100000.00 day=177 stories=30
 ```
+
+The integration suite covers 32 screens in each language at 390×720 and a single-row desktop toolbar at 1280×720 and 1440×900.
+
+### Long career and autoplay
+
+```bash
+godot --headless --path . --script res://tools/balance_audit.gd
+godot --headless --path . res://tests/autoplay_smoke.tscn
+```
+
+The balance audit runs 12 seeds for 120 sessions each and records career save size, write time, and the time to fast-forward one full trading day. Autoplay settles 45 sessions through the opening, mandate, studio, and fund flows.
 
 ### Screenshot check
 
 Requires a real renderer:
 
 ```bash
-SMA_SHOT_DIR=/tmp/sma_shots godot --path . res://tests/screenshot.tscn
+SMA_VERIFY_WP=v11-4 SMA_SHOT_DIR=/tmp/sma-layout godot --path . res://tests/screenshot.tscn
+SMA_VERIFY_WP=v11-5 SMA_SHOT_DIR=/tmp/sma-gallery godot --path . res://tests/screenshot.tscn
 ```
 
 macOS app bundle:
@@ -577,13 +601,13 @@ The three ZIP files are written to `build/releases/`. Package names and the game
 ├── data/
 │   ├── companies.json
 │   ├── academy/curriculum.json
-│   ├── stories/            # manifest, triggers, characters and 21 stories
-│   └── history/            # catalog and 4 synthetic daily-bar scenarios
+│   ├── stories/            # manifest, triggers, characters and 30 stories
+│   └── history/            # catalog and 8 synthetic daily-bar scenarios
 ├── narrative/story_service.gd
 ├── ui/
 │   ├── main.tscn / main.gd
 │   ├── kit.gd / theme.gd / screen.gd
-│   ├── screens/            # 28 screens
+│   ├── screens/            # 32 screens
 │   └── components/         # charts, dialogue, dialogs and alerts
 ├── locales/
 │   ├── zh_CN.json
@@ -623,7 +647,7 @@ Code layers:
 ## Boundaries
 
 - All stocks, ETFs, news, statements, clients and stories are simulated.
-- The history lab has four synthetic scenarios. Previous lab runs are preserved in the career file, and the new scenarios start with independent virtual accounts.
+- The history lab has eight synthetic scenarios. Previous lab runs are preserved in the career file, and the new scenarios start with independent virtual accounts.
 - No broker connection, real orders, real money, live quotes, cloud saves, multiplayer or accounts.
 - ETF prices track component NAV throughout the session.
 - Price alerts are checked every 10 simulated seconds, not every tick.

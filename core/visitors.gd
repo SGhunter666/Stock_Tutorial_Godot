@@ -176,7 +176,7 @@ static func normalize_state(raw: Variant) -> Dictionary:
 
 
 static func advance_day(office: Dictionary, day: int, seed_str: String,
-		spotlight_ticker: String = "APLA") -> Dictionary:
+		spotlight_ticker: String = "APLA", allow_spawn: bool = true) -> Dictionary:
 	var st := ensure_state(office)
 	# Gentle daily cat mood drift toward baseline 55 so daily pets feel cozy.
 	var mood := int(st.get("petMood", 64))
@@ -191,7 +191,7 @@ static func advance_day(office: Dictionary, day: int, seed_str: String,
 		expired_id = String(act.get("id", ""))
 		st["active"] = {}
 
-	if not (st["active"] as Dictionary).is_empty() or day < FIRST_SPAWN_DAY:
+	if not allow_spawn or not (st["active"] as Dictionary).is_empty() or day < FIRST_SPAWN_DAY:
 		return {"expired": expired_id, "spawned": {}}
 
 	var elapsed := day - int(st.get("lastSpawnDay", -999))

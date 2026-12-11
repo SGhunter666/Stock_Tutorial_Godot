@@ -220,6 +220,11 @@ static func exposure_summary(fund: Dictionary, quotes: Dictionary, catalog: Dict
 		dollar_beta += val * ticker_beta(tk, catalog)
 		if tk == HEDGE_TICKER:
 			mkt_qty = qty
+	for asset_id: String in account.get("macroHedges", {}):
+		var value := SmaFund.macro_hedge_position_value(account, asset_id)
+		long_val += value
+		long_count += 1
+		dollar_beta += value * float(SmaFund.MACRO_HEDGE_ASSETS[asset_id]["beta"])
 
 	var gross_val := long_val + short_val
 	var net_val := long_val - short_val
@@ -270,6 +275,7 @@ static func exposure_summary(fund: Dictionary, quotes: Dictionary, catalog: Dict
 		"longCount": long_count,
 		"shortCount": short_count,
 		"portfolioBeta": SmaFormat.round_to(port_beta, 2),
+		"netBeta": port_beta,
 		"dollarBeta": SmaFormat.round_to(dollar_beta, 2),
 		"mktPrice": mkt_price,
 		"mktQty": mkt_qty,
@@ -282,6 +288,19 @@ static func exposure_summary(fund: Dictionary, quotes: Dictionary, catalog: Dict
 		"cappedByLeverage": capped,
 		"projectedBeta": SmaFormat.round_to(projected_beta, 2),
 	}
+
+
+static func personal_dollar_beta(exchange_state: Dictionary, catalog: Dictionary) -> float:
+	var account: Dictionary = exchange_state["account"]
+	var companies: Dictionary = exchange_state["companies"]
+	var beta := 0.0
+	for side: String in ["positions", "shorts"]:
+		var direction := 1.0 if side == "positions" else -1.0
+		for ticker: String in account.get(side, {}):
+			var qty := int(account[side][ticker].get("qty", 0))
+			var price := float(companies.get(ticker, {}).get("last", 0.0))
+			beta += direction * qty * price * ticker_beta(ticker, catalog)
+	return beta
 
 
 static func suggested_pairs(quotes: Dictionary, catalog: Dictionary,
@@ -449,12 +468,13 @@ static func execute_beta_hedge(fund: Dictionary, quotes: Dictionary,
 		"price": float(res.get("price", 0.0)),
 		"betaBefore": beta_before,
 		"betaAfter": float(after.get("portfolioBeta", 0.0)),
+		"betaReduction": absf(float(exp["netBeta"])) - absf(float(after["netBeta"])),
 		"capped": bool(exp.get("cappedByLeverage", false)),
 	}
 
 
 static func advance_day(fund: Dictionary, day: int, seed_str: String,
-		catalog_tickers: Array = []) -> Dictionary:
+		catalog_tickers: Array = [], allow_spawn: bool = true) -> Dictionary:
 	if fund.is_empty() or String(fund.get("status", "")) != "active":
 		return {}
 	var hop := ensure_state(fund)
@@ -465,7 +485,7 @@ static func advance_day(fund: Dictionary, day: int, seed_str: String,
 		hop["activeSpecial"] = {}
 
 	var created_day := int(fund.get("createdDay", day)) if fund.get("createdDay") != null else day
-	if not (hop["activeSpecial"] as Dictionary).is_empty():
+	if not allow_spawn or not (hop["activeSpecial"] as Dictionary).is_empty():
 		return {"expired": expired_id, "spawned": {}}
 	if day < created_day + FIRST_SPECIAL_OFFSET:
 		return {"expired": expired_id, "spawned": {}}

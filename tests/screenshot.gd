@@ -21,6 +21,27 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification == "v11-3":
+		var office_ok := await _verify_v11_live_office()
+		get_tree().quit(0 if office_ok else 1)
+		return
+	if verification == "v11-4":
+		var topbar_ok := await _verify_v11_topbar()
+		get_tree().quit(0 if topbar_ok else 1)
+		return
+	if verification == "v11-5":
+		await _verify_release(false, true)
+		print("V11-5 GALLERY RENDERED")
+		get_tree().quit(0)
+		return
+	if verification == "v11-2":
+		var practical_ok := await _verify_v11_practical_desks()
+		get_tree().quit(0 if practical_ok else 1)
+		return
+	if verification == "v11-1":
+		var recap_ok := await _verify_v11_close_recap()
+		get_tree().quit(0 if recap_ok else 1)
+		return
 	if verification == "core-quality-1":
 		await _verify_core_quality()
 		get_tree().quit()
@@ -1567,11 +1588,26 @@ func _wallet_shots(layout: String, viewport: Viewport) -> void:
 			Game.office["owned"].erase("bull_statue")
 
 
-func _verify_release(phone_only: bool) -> void:
+func _verify_release(phone_only: bool, docs_gallery: bool = false) -> void:
 	var scene := _verification_scene()
 	Game.settings_path = ""
 	var viewport: Viewport = get_viewport()
-	if phone_only:
+	if docs_gallery:
+		SmaSaveService.clear(Game.save_path)
+		Game.settings["playerName"] = ""
+		Game.settings["fontScale"] = "comfortable"
+		Game.legacy_path = out_dir.path_join("legacy.json")
+		Game.legacy = SmaEndgame.create_legacy()
+		Game.daily_records = []
+		Game.set_process(false)
+		var window := Window.new()
+		window.size = Vector2i(1440, 900)
+		window.unresizable = true
+		add_child(window)
+		main = scene.instantiate()
+		window.add_child(main)
+		viewport = window
+	elif phone_only:
 		viewport = _verification_phone(scene)
 	else:
 		main = scene.instantiate()
@@ -1606,16 +1642,19 @@ func _verify_release(phone_only: bool) -> void:
 		while Game.get_day() < Game.FIRST_MANDATE_DAY:
 			Game._advance_steps(SmaExchange.SESSION_SECONDS, false)
 			_dismiss_story()
-		Game.last_close_recap = {}
+		if not docs_gallery:
+			Game.last_close_recap = {}
 		main.navigate("dashboard")
-		var scale_before := get_window().content_scale_factor
-		get_window().content_scale_factor = 0.78
+		var capture_window := viewport as Window
+		var scale_before := capture_window.content_scale_factor
+		if not docs_gallery:
+			capture_window.content_scale_factor = 0.78
 		await _settle(6)
 		main._toast_panel.hide()
 		if main._headline_banner != null:
 			main._headline_banner.dismiss()
 		await _shot("dashboard", viewport)
-		get_window().content_scale_factor = scale_before
+		capture_window.content_scale_factor = scale_before
 		Game.accept_opening_mandate()
 		Game.mandate_buy("APLA", 12)
 		Game.mandate_buy("MSFY", 10)
@@ -1659,6 +1698,8 @@ func _verify_release(phone_only: bool) -> void:
 	_dismiss_story()
 	for screen_id: String in ["fund", "market", "portfolio", "watchlist", "screener", "earnings"]:
 		main.navigate(screen_id)
+		if docs_gallery and screen_id == "market":
+			main._screens["market"]._choose_heatmap_view(true)
 		await _settle(5)
 		main._toast_panel.hide()
 		if main._headline_banner != null:
@@ -1671,6 +1712,9 @@ func _verify_release(phone_only: bool) -> void:
 	await _settle(7)
 	await poster.capture_to_png(out_dir.path_join("diploma_poster.png"))
 	poster._close()
+	if docs_gallery:
+		await _shot_release_themes(viewport, "2026-12-11")
+		return
 	# Extra Option A visual showcase shots (not overwriting unrelated shots)
 	Game.legacy_path = out_dir.path_join("legacy.json")
 	Game.legacy = SmaEndgame.create_legacy()
@@ -1876,6 +1920,10 @@ func _verify_release(phone_only: bool) -> void:
 	await _settle(5)
 	main._toast_panel.hide()
 	await _shot("mandate_roster", viewport)
+	await _shot_release_themes(viewport, "2026-12-08")
+
+
+func _shot_release_themes(viewport: Viewport, sprint_date: String) -> void:
 	Game.set_theme("light")
 	main.navigate("dashboard")
 	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
@@ -1887,10 +1935,11 @@ func _verify_release(phone_only: bool) -> void:
 	main._toast_panel.hide()
 	await _shot("kairosoft_light", viewport)
 	Game.set_theme("pixel")
-	Game.start_daily_sprint("2026-12-08")
+	Game.start_daily_sprint(sprint_date)
 	_dismiss_story()
 	main.navigate("challenges")
 	await _settle(6)
+	main._clear_toasts()
 	await _shot("daily_sprint", viewport)
 
 
@@ -1975,6 +2024,178 @@ func _verify_core_quality_6() -> void:
 	await _shot("fund_phone_390", window)
 
 
+func _verify_v11_close_recap() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.new_game("v11-close-recap")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	for ticker in ["APLA", "MSFY"]:
+		Game.submit_order({"ticker": ticker, "side": "buy", "type": "market", "qty": 12})
+		_dismiss_story()
+	Game.create_fund({"name": "Farview Fund", "strategy": "quant"})
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.exchange.state["dayIndex"] = 20
+	Game._last_day = 20
+	Game.settings["reducedMotion"] = true
+	Game.narrative.seen["wang_letter"] = true
+	SmaMindset.ensure_state(Game.career)["disciplineDays"] = [20]
+	Game.exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+	Game._advance_steps(1, false)
+	for index in 4:
+		await get_tree().process_frame
+		_dismiss_story()
+	Game.set_paused(true)
+	# Exercise the longest layout when strategy drift and bear pressure coexist.
+	Game.last_close_recap["fundSummary"]["bearActive"] = true
+	var recap_data: Dictionary = Game.last_close_recap.duplicate(true)
+	var layouts := [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in layouts:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				Game.fund["name"] = "远望一号" if locale == "zh_CN" else "Farview Fund"
+				main.navigate("dashboard", true)
+				main._clear_toasts()
+				main._headline_banner.dismiss()
+				var dashboard: SmaDashboardScreen = main._screens["dashboard"]
+				if dimensions == Vector2i(1440, 900):
+					var legacy_recap := recap_data.duplicate(true)
+					for key in ["walletDelta", "mindsetState", "mindsetScore", "disciplineDelta", "fundSummary"]:
+						legacy_recap.erase(key)
+					Game.last_close_recap = legacy_recap
+					dashboard.refresh("shot")
+					await _settle(4)
+					var before: Control = dashboard.find_child("CloseRecap", true, false)
+					var height := before.size.y
+					Game.last_close_recap = recap_data
+					dashboard.refresh("shot")
+					await _settle(4)
+					var after: Control = dashboard.find_child("CloseRecap", true, false)
+					var added := after.size.y - height
+					print("RECAP HEIGHT ", theme, "/", locale, " +", added, " px")
+					ok = ok and added > 0.0 and added < 32.0
+				else:
+					await _settle(4)
+				var card := dashboard.find_child("CloseRecap", true, false) as Control
+				var badges := card.find_child("CloseRecapBadges", true, false) as HFlowContainer
+				dashboard._scroll.ensure_control_visible(card)
+				await _settle(4)
+				var card_rect := card.get_global_rect()
+				var view_rect := dashboard._scroll.get_global_rect()
+				var fits := badges.get_child_count() == 5 \
+					and view_rect.grow(1.0).encloses(card_rect) and view_rect.end.x <= dimensions.x + 1.0
+				for badge: Control in badges.get_children():
+					var badge_rect := badge.get_global_rect()
+					var label: Label = badge.get_child(0)
+					fits = fits and card_rect.encloses(badge_rect) \
+						and label.size.x >= label.get_combined_minimum_size().x
+				if not fits:
+					printerr("RECAP OVERFLOW ", theme, "/", locale, "/", dimensions, " ", card_rect, " within ", view_rect)
+					for child: Control in dashboard._body.get_children():
+						if child.get_combined_minimum_size().x > dimensions.x - 34:
+							print("WIDE DASHBOARD CHILD ", child.name, " ", child.get_combined_minimum_size().x)
+				ok = ok and fits
+				await _shot("recap_%s_%s_%s" % [theme, dimensions.x, locale], window)
+	if ok:
+		print("RECAP CHECK OK (12 combinations)")
+	return ok
+
+
+func _verify_v11_practical_desks() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.settings["reducedMotion"] = true
+	Game.new_game("v11-practical")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	var day := maxi(SmaAcademy.tool_unlock_day("options.trade"), SmaAcademy.MULTIASSET_UNLOCK_DAY)
+	while SmaMacro.world(day, "v11-practical")["regime"] != "inflation" and day < 400:
+		day += 1
+	Game.exchange.state["dayIndex"] = day
+	Game._last_day = day
+	Game.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 110})
+	_dismiss_story()
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	Game.create_fund({"name": "Farview Fund", "strategy": "macro"})
+	for _frame in 3:
+		_dismiss_story()
+		await get_tree().process_frame
+	Game.set_paused(true)
+	Game.fund_buy_macro_hedge("gov10", 8)
+	Game.fund_buy_macro_hedge("gold", 110)
+	Game.fund_buy_macro_hedge("oil", 160)
+	main._clear_toasts()
+	main._headline_banner.dismiss()
+	var ok := true
+	var layouts := [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in layouts:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				Game.fund["name"] = "远望一号" if locale == "zh_CN" else "Farview Fund"
+				var tag := "%s_%d_%s" % [theme, dimensions.x, locale]
+				var fund: SmaFundScreen = main._screens["fund"]
+				fund._active_tab = "hedge"
+				main.navigate("fund", true)
+				await _settle(4)
+				var fund_card := fund.find_child("FundMacroHedgeCard", true, false) as Control
+				if fund_card == null or not await _verify_practical_card(fund._scroll, fund_card, dimensions):
+					printerr("MACRO CARD OVERFLOW ", tag)
+					ok = false
+				await _shot("macro_fund_" + tag, window)
+				var career: SmaCareerScreen = main._screens["career"]
+				career._active_tab = "tasks"
+				main.navigate("career", true)
+				await _settle(4)
+				var task_card := career.find_child("CareerPracticalTasks", true, false) as Control
+				if task_card == null:
+					printerr("MISSING PRACTICAL TASK CARD ", tag)
+					ok = false
+					continue
+				if dimensions.x == 390 and task_card.size.y > career._scroll.size.y:
+					for id: String in SmaCareer.PRACTICAL_TASKS:
+						var row := task_card.find_child("CareerPractical_" + id, true, false) as Control
+						if row == null or not await _verify_practical_card(career._scroll, row, dimensions):
+							printerr("TASK ROW OVERFLOW ", tag, " ", id)
+							ok = false
+						await _shot("career_" + id + "_" + tag, window)
+				else:
+					if not await _verify_practical_card(career._scroll, task_card, dimensions):
+						printerr("TASK CARD OVERFLOW ", tag)
+						ok = false
+					await _shot("career_tasks_" + tag, window)
+	if ok:
+		print("V11-2 VISUAL CHECK OK")
+	return ok
+
+
+func _verify_practical_card(scroll: ScrollContainer, card: Control, dimensions: Vector2i) -> bool:
+	scroll.ensure_control_visible(card)
+	await _settle(3)
+	var bounds := card.get_global_rect()
+	return scroll.get_global_rect().grow(1.0).encloses(bounds) and bounds.end.x <= dimensions.x + 1
+
+
 func _dismiss_story() -> void:
 	for i in 24:
 		if Game.narrative == null or not Game.narrative.is_active():
@@ -2001,3 +2222,167 @@ func _shot(name: String, viewport: Viewport = null) -> void:
 	var path := "%s/%s.png" % [out_dir, name]
 	image.save_png(path)
 	print("SHOT ", path, " ", image.get_width(), "x", image.get_height())
+
+
+func _verify_v11_live_office() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v11-live-office-visuals")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	Game.exchange.state["dayIndex"] = 48
+	Game._last_day = 48
+	Game.create_fund({"name": "Farview Fund", "strategy": "macro"})
+	_dismiss_story()
+	main._clear_toasts()
+	main._headline_banner.dismiss()
+	Game.set_reduced_motion(true)
+	var day := Game.get_day()
+	var base_story := Game.narrative.to_dict().duplicate(true)
+	var ok := true
+	var layouts := [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in layouts:
+			window.size = dimensions
+			Game.set_pixel_office_mode("auto" if dimensions.x == 390 else "expanded")
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				Game.fund["name"] = "远望一号" if locale == "zh_CN" else "Farview Fund"
+				main.navigate("dashboard", true)
+				await _settle(4)
+				for reaction: String in ["bear", "trophy", "rival", "discipline", "drill"]:
+					Game.fund["bearStress"]["active"] = reaction == "bear"
+					var awards: Array = [{"day": day, "rank": 2, "trophyCount": 1,
+						"badges": ["silver_podium"], "season": 1}] if reaction == "trophy" else []
+					Game.fund["awards"] = awards
+					Game.celebrate_day = day if reaction == "trophy" else -1
+					Game.narrative.set_flag("rival_margin_call", day - 3 if reaction == "rival" else -1)
+					Game._office_drill_day = day if reaction == "drill" else -1
+					var mindset := SmaMindset.ensure_state(Game.career)
+					mindset["state"] = "calm"
+					mindset["disciplineBonus"] = {str(day): 1} if reaction == "discipline" else {}
+					var banner: SmaPixelOfficeBanner = main._office_banner
+					banner.refresh_state()
+					var info := banner._mentor_tip_info(banner._is_alert_state())
+					var expected: String = "desk.intel.rivalMargin" if reaction == "rival" else \
+						("pixelOffice.reaction.bear.macro" if reaction == "bear" else "pixelOffice.reaction." + reaction)
+					if info.get("tipKey") != expected or not _live_office_tip_fits(banner, String(info["tip"])):
+						printerr("V11-3 OFFICE OVERFLOW OR MISSING TIP ", reaction, "/", tag)
+						ok = false
+					await _settle(2)
+					await _shot("office_%s_%s" % [reaction, tag], window)
+				Game._office_drill_day = -1
+				main._office_banner.refresh_state()
+				for id: String in SmaStoryService.MILESTONE_ARCS:
+					Game.narrative.from_dict(base_story.duplicate(true))
+					match id:
+						SmaStoryService.BEAR_ARC:
+							Game.narrative.observe_bear_wave(day, Game.fund, false, [{"type": "bearWaveShielded"}])
+						SmaStoryService.MACRO_ARC:
+							Game.narrative.observe_macro_shift(day, "neutral",
+								{"regime": "inflation", "policyRate": 4.2, "inflation": 3.8})
+						SmaStoryService.TROPHY_ARC:
+							Game.narrative.observe_season_award(day, false, {"rank": 2, "trophyCount": 1})
+					if not Game._offer_milestone_story():
+						printerr("V11-3 STORY FAILED TO START ", id, "/", tag)
+						ok = false
+						continue
+					if id == SmaStoryService.MACRO_ARC:
+						await _settle(3)
+						if not _live_office_dialogue_fits(main._dialogue):
+							printerr("V11-3 MACRO SNAPSHOT OVERFLOW ", tag)
+							ok = false
+						await _shot("macro_readings_" + tag, window)
+					for step in 4:
+						Game.narrative.advance()
+					await _settle(4)
+					if not _live_office_dialogue_fits(main._dialogue) or main._dialogue._choices.get_child_count() != 2:
+						printerr("V11-3 STORY OVERFLOW ", id, "/", tag)
+						ok = false
+					await _shot(id + "_" + tag, window)
+					_dismiss_story()
+	print("V11-3 VISUAL CHECK OK" if ok else "V11-3 VISUAL CHECK FAIL")
+	return ok
+
+
+func _live_office_tip_fits(banner: SmaPixelOfficeBanner, text: String) -> bool:
+	var font_size := 10 if banner.compact_mode else 12
+	var rect := banner._compact_mentor_rect() if banner.compact_mode else banner._mentor_bubble_rect()
+	var font := SmaUiTheme.pixel_font_10() if banner.compact_mode else SmaUiTheme.pixel_font_12()
+	var lines := TextParagraph.new()
+	lines.width = rect.size.x - (33.0 if banner.compact_mode else 14.0)
+	lines.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+	lines.add_string(text, font, font_size)
+	return banner.is_visible_in_tree() and not text.is_empty() and lines.get_line_count() <= 2 \
+		and Rect2(Vector2.ZERO, banner.size).encloses(rect)
+
+
+func _live_office_dialogue_fits(dialogue: SmaDialoguePanel) -> bool:
+	if not dialogue.visible or not Rect2(Vector2.ZERO, main.size).encloses(dialogue._panel.get_global_rect()):
+		return false
+	for button: Button in dialogue._choices.get_children():
+		var font := button.get_theme_font("font")
+		var font_size := button.get_theme_font_size("font_size")
+		var text_width := font.get_string_size(button.text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
+		var margins := button.get_theme_stylebox("normal").get_minimum_size().x
+		if text_width + margins > button.size.x + 1.0:
+			return false
+	return true
+
+
+func _verify_v11_topbar() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v11-compact-desktop")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	Game.select_ticker("APLA")
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				main.navigate("trade", true)
+				var trade: SmaTradeScreen = main._screens["trade"]
+				trade._on_timeframe("1D")
+				main._clear_toasts()
+				main._headline_banner.dismiss()
+				await _settle(4)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				var bar: Control = main._topbar
+				var valid := bar.get_global_rect().end.x <= dimensions.x + 1
+				if dimensions.x != 390:
+					valid = valid and bar.size.y <= 68.0 \
+						and trade._submit_button.get_global_rect().end.y <= main.size.y + 1.0
+					for flow: HFlowContainer in bar.find_children("*", "HFlowContainer", true, false):
+						valid = valid and flow.get_line_count() == 1
+				if not valid:
+					printerr("V11-4 TRADE LAYOUT OVERFLOW ", tag, " topbar height=", bar.size.y)
+					ok = false
+				print("V11-4 TOPBAR ", tag, " height=", bar.size.y)
+				await _shot("trade_" + tag, window)
+	print("V11-4 VISUAL CHECK OK" if ok else "V11-4 VISUAL CHECK FAIL")
+	return ok

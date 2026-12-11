@@ -27,6 +27,12 @@ const BEAR_WAVE_FUND_DD := 6.0
 const BEAR_WAVE_COOLDOWN := 10
 const NEUTRAL_BETA_LIMIT := 0.25
 const NEUTRAL_BETA_DRIFT := 0.45
+const MACRO_HEDGE_MAX_WEIGHT := 0.30
+const MACRO_HEDGE_ASSETS := {
+	"gov10": {"beta": -0.15, "regimes": ["slowdown", "neutral"]},
+	"gold": {"beta": 0.05, "regimes": ["inflation", "slowdown"]},
+	"oil": {"beta": 0.25, "regimes": ["inflation", "expansion"]},
+}
 const MACRO_REGIME_SECTORS := {
 	"expansion": ["technology", "financials", "industrials", "consumer"],
 	"inflation": ["energy", "materials"],
@@ -168,7 +174,7 @@ static func _round2(value: float) -> float:
 
 static func _account(cash: float) -> Dictionary:
 	return {
-		"cash": cash, "initialCash": cash, "positions": {}, "trades": [],
+		"cash": cash, "initialCash": cash, "positions": {}, "macroHedges": {}, "trades": [],
 		"dividends": [], "fees": 0.0, "realizedPnl": 0.0, "careerIncome": 0.0,
 		"equityHistory": [{"day": 0, "equity": cash}],
 	}
@@ -236,6 +242,7 @@ static func normalize_state(saved: Variant, day: int = 0, seed: String = "academ
 			state[key] = data[key]
 	if typeof(state["account"]) != TYPE_DICTIONARY:
 		state["account"] = _account(float(state.get("initialAum", 0.0)))
+	state["account"]["macroHedges"] = _normalize_macro_hedges(state["account"].get("macroHedges"))
 	for key in ["positions", "trades", "dividends", "equityHistory"]:
 		if typeof(state["account"].get(key)) != TYPE_ARRAY and key != "positions":
 			state["account"][key] = []
@@ -279,14 +286,72 @@ static func unlocked(career: Dictionary) -> bool:
 # Account valuation
 # ---------------------------------------------------------------------------
 
-static func equity(account: Dictionary, quotes: Dictionary) -> float:
-	var value := float(account.get("cash", 0.0))
+static func _normalize_macro_hedges(raw: Variant) -> Dictionary:
+	var holdings := {}
+	if not raw is Dictionary:
+		return holdings
+	for asset_id: String in MACRO_HEDGE_ASSETS:
+		var position: Variant = raw.get(asset_id)
+		if not position is Dictionary:
+			continue
+		var qty: Variant = position.get("qty")
+		var cost: Variant = position.get("avgCost")
+		var last: Variant = position.get("lastPrice")
+		if not _peer_number(qty, 1.0) or float(qty) != floorf(float(qty)) \
+				or not _peer_number(cost, 0.01) or not _peer_number(last, 0.01):
+			continue
+		if not is_finite(float(qty) * maxf(float(cost), float(last))) or float(qty) >= float(9223372036854775807):
+			continue
+		holdings[asset_id] = {"qty": int(qty), "avgCost": float(cost), "lastPrice": float(last)}
+	return holdings
+
+
+static func macro_hedge_quotes(exchange_state: Dictionary, day: int) -> Dictionary:
+	var seed := String(exchange_state.get("seed", "academy-2026"))
+	var macro := SmaMacro.world(day, seed)
+	var previous_macro := SmaMacro.world(day - 1, seed)
+	var quotes := {}
+	for asset_id: String in MACRO_HEDGE_ASSETS:
+		var definition := SmaBonds.bond_def(asset_id) if asset_id == "gov10" else SmaCommodities.definition(asset_id)
+		var price := SmaBonds.bond_price(definition, macro) if asset_id == "gov10" \
+			else SmaCommodities.price(definition, day, seed, macro)
+		var previous := SmaBonds.bond_price(definition, previous_macro) if asset_id == "gov10" \
+			else SmaCommodities.price(definition, day - 1, seed, previous_macro)
+		quotes[asset_id] = {
+			"price": price, "changePct": (price / previous - 1.0) * 100.0,
+			"nameKey": definition["nameKey"], "unitKey": definition.get("unitKey", "fund.macroHedge.bondUnit"),
+			"regime": macro["regime"], "aligned": macro["regime"] in MACRO_HEDGE_ASSETS[asset_id]["regimes"],
+		}
+	return quotes
+
+
+static func macro_hedge_position_value(account: Dictionary, asset_id: String, quotes: Dictionary = {}) -> float:
+	var position: Dictionary = account.get("macroHedges", {}).get(asset_id, {})
+	return float(position.get("qty", 0)) * float(quotes.get(asset_id, {}).get("price", position.get("lastPrice", 0.0)))
+
+
+static func macro_hedge_value(account: Dictionary, hedge_quotes: Dictionary = {}) -> float:
+	var value := 0.0
+	for asset_id: String in account.get("macroHedges", {}):
+		value += macro_hedge_position_value(account, asset_id, hedge_quotes)
+	return value
+
+
+static func equity(account: Dictionary, quotes: Dictionary, hedge_quotes: Dictionary = {}) -> float:
+	var value := float(account.get("cash", 0.0)) + macro_hedge_value(account, hedge_quotes)
 	for ticker in account.get("positions", {}).keys():
 		var position: Dictionary = account["positions"][ticker]
 		var quote: Dictionary = quotes.get(String(ticker), {})
 		value += float(position.get("qty", 0)) * float(quote.get("last",
 			position.get("last", position.get("avgCost", 0.0))))
 	return _round2(value)
+
+
+static func _gross_value(account: Dictionary, quotes: Dictionary, hedge_quotes: Dictionary = {}) -> float:
+	var total := macro_hedge_value(account, hedge_quotes)
+	for row in position_rows(account, quotes):
+		total += absf(float(row["value"]))
+	return total
 
 
 static func position_rows(account: Dictionary, quotes: Dictionary) -> Array:
@@ -444,9 +509,17 @@ static func metrics(fund: Dictionary, quotes: Dictionary, index_value: float,
 			top = row
 	var top_weight := absf(float(top.get("value", 0.0))) / nav * 100.0 if nav > 0.0 else 0.0
 	var benchmark := benchmark_return(fund, index_value, mkt_price)
-	var holdings := 0.0
+	var macro_value := macro_hedge_value(account)
+	var holdings := macro_value
 	for row in rows:
 		holdings += absf(float(row["value"]))
+	var largest_hedge := ""
+	var largest_hedge_value := 0.0
+	for asset_id: String in account.get("macroHedges", {}):
+		var value := macro_hedge_position_value(account, asset_id)
+		if value > largest_hedge_value:
+			largest_hedge = asset_id
+			largest_hedge_value = value
 	var leverage := holdings / nav if nav > 0.0 else 0.0
 	var leverage_limit := maxf(1.0, float(fund.get("leverageLimit", 1.0)))
 	var cash_floor := -(leverage_limit - 1.0) * 100.0 if leverage_limit > 1.0 \
@@ -463,7 +536,11 @@ static func metrics(fund: Dictionary, quotes: Dictionary, index_value: float,
 		"benchmark": benchmark, "alpha": total_return - benchmark,
 		"benchmarkId": String(fund.get("benchmarkId", "index")),
 		"hurdleRate": float(fund.get("hurdleRate", 0.0)), "feePayable": fee_payable,
-		"cash": float(account.get("cash", 0.0)), "positionCount": rows.size(),
+		"cash": float(account.get("cash", 0.0)), "positionCount": rows.size() + account.get("macroHedges", {}).size(),
+		"macroHedgeValue": _round2(macro_value),
+		"macroHedgeBreach": largest_hedge_value > nav * MACRO_HEDGE_MAX_WEIGHT,
+		"topMacroHedge": {"assetId": largest_hedge,
+			"weight": largest_hedge_value / nav * 100.0 if nav > 0.0 else 0.0},
 		"maxPositionPct": float(fund.get("maxPosition", 0.0)) * 100.0,
 		"minCashPct": float(fund.get("minCash", 0.0)) * 100.0,
 		"cashFloorPct": cash_floor, "cashBreach": cash_ratio < cash_floor,
@@ -693,10 +770,14 @@ static func strategy_status(fund: Dictionary, quotes: Dictionary, exchange_state
 				var co := SmaCompanyCatalog.get_company(String(row["ticker"]))
 				if favored.has(String(co.get("sector", ""))):
 					aligned_val += absf(float(row["value"]))
+			for asset_id: String in account.get("macroHedges", {}):
+				if regime in MACRO_HEDGE_ASSETS[asset_id]["regimes"]:
+					aligned_val += macro_hedge_position_value(account, asset_id)
 			var cash_ratio := float(metrics_data.get("cashRatio", 0.0))
 			var aligned_pct := aligned_val / nav * 100.0
 			if regime in ["inflation", "slowdown"]:
-				aligned_pct += maxf(0.0, cash_ratio)
+				# Cash dampens drawdown, while an aligned asset also hedges this regime.
+				aligned_pct += maxf(0.0, cash_ratio) * 0.5
 			aligned_pct = clampf(aligned_pct, 0.0, 100.0)
 			detail_params = {"regime": regime, "pct": SmaFormat.pct_plain(aligned_pct, 0)}
 			if aligned_pct >= 45.0:
@@ -766,6 +847,85 @@ static func _trade_fee(fund: Dictionary, day: int) -> float:
 	return SmaFormat.round_to(base * (1.0 - SmaStaffSkills.operations_discount(fund, day)), 2)
 
 
+static func buy_macro_hedge(fund: Dictionary, exchange_state: Dictionary, asset_id: String,
+		qty: int, day: int) -> Dictionary:
+	return _trade_macro_hedge(fund, exchange_state, asset_id, qty, day, true)
+
+
+static func sell_macro_hedge(fund: Dictionary, exchange_state: Dictionary, asset_id: String,
+		qty: int, day: int) -> Dictionary:
+	return _trade_macro_hedge(fund, exchange_state, asset_id, qty, day, false)
+
+
+static func _trade_macro_hedge(fund: Dictionary, exchange_state: Dictionary, asset_id: String,
+		qty: int, day: int, buying: bool) -> Dictionary:
+	if fund.get("status", "") != "active":
+		return {"ok": false, "error": "fund.errorNotActive"}
+	if not MACRO_HEDGE_ASSETS.has(asset_id):
+		return {"ok": false, "error": "fund.macroHedge.errorAsset"}
+	if qty <= 0:
+		return {"ok": false, "error": "error.qtyInvalid"}
+	var account: Dictionary = fund["account"]
+	var holdings: Dictionary = account.get("macroHedges", {})
+	var position: Dictionary = holdings.get(asset_id, {})
+	var held := int(position.get("qty", 0))
+	if not buying and qty > held:
+		return {"ok": false, "error": "fund.macroHedge.errorQuantity"}
+	var hedge_quotes := macro_hedge_quotes(exchange_state, day)
+	var price := float(hedge_quotes[asset_id]["price"])
+	var notional := _round2(float(qty) * price)
+	var fee := 0.0 if fund["strategy"] == "macro" else _trade_fee(fund, day)
+	var tax_profile_data := tax_profile(String(fund.get("taxProfileId", "none")))
+	var levy := _round2(notional * float(tax_profile_data["levyRate"]))
+	var next_cash := float(account["cash"])
+	var realized := 0.0
+	var tax := 0.0
+	var next_qty := held - qty
+	var avg_cost := float(position.get("avgCost", 0.0))
+	if buying:
+		var stock_quotes: Dictionary = exchange_state.get("companies", {})
+		var nav := equity(account, stock_quotes, hedge_quotes) - float(fund.get("feePayable", 0.0))
+		if nav <= 0.0:
+			return {"ok": false, "error": "fund.errorNoNav"}
+		var net_after_costs := nav - fee - levy
+		if float(held) * price + notional > net_after_costs * MACRO_HEDGE_MAX_WEIGHT + 0.000001:
+			return {"ok": false, "error": "fund.macroHedge.errorCap"}
+		var limit := maxf(1.0, float(fund["leverageLimit"]))
+		if _gross_value(account, stock_quotes, hedge_quotes) + notional > net_after_costs * limit + 0.000001:
+			return {"ok": false, "error": "fund.errorLeverage"}
+		next_cash -= notional + fee + levy
+		if next_cash < net_after_costs * float(fund["minCash"]) - 0.000001:
+			return {"ok": false, "error": "fund.errorCashFloor"}
+		next_qty = held + qty
+		avg_cost = (avg_cost * float(held) + notional + fee + levy) / float(next_qty)
+	else:
+		realized = _round2(notional - fee - levy - avg_cost * float(qty))
+		tax = _round2(maxf(0.0, realized) * float(tax_profile_data["capitalGainsRate"]))
+		next_cash += notional - fee - levy - tax
+	if next_qty == 0:
+		holdings.erase(asset_id)
+	else:
+		holdings[asset_id] = {"qty": next_qty, "avgCost": avg_cost, "lastPrice": price}
+	account["macroHedges"] = holdings
+	_mark_macro_hedges(account, hedge_quotes)
+	account["cash"] = _round2(next_cash)
+	account["fees"] = _round2(float(account.get("fees", 0.0)) + fee)
+	account["realizedPnl"] = _round2(float(account.get("realizedPnl", 0.0)) + realized)
+	var trades: Array = account["trades"]
+	trades.append({"assetClass": "macroHedge", "ticker": asset_id, "side": "buy" if buying else "sell",
+		"qty": qty, "price": price, "fee": fee, "levy": levy, "tax": tax, "day": day})
+	if trades.size() > 300:
+		trades.pop_front()
+	return {"ok": true, "assetId": asset_id, "qty": qty, "price": price, "notional": notional,
+		"fee": fee, "levy": levy, "tax": tax, "realized": realized}
+
+
+static func _mark_macro_hedges(account: Dictionary, quotes: Dictionary) -> void:
+	var holdings: Dictionary = account.get("macroHedges", {})
+	for asset_id: String in holdings:
+		holdings[asset_id]["lastPrice"] = quotes[asset_id]["price"]
+
+
 static func buy(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 		day: int) -> Dictionary:
 	if String(fund.get("status", "")) != "active":
@@ -795,9 +955,7 @@ static func buy(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 	var next_value := float(existing + quantity) * price
 	if next_value > nav * float(fund.get("maxPosition", 1.0)) + 0.000001:
 		return {"ok": false, "error": "fund.errorPositionCap"}
-	var holdings := 0.0
-	for row in position_rows(account, quotes):
-		holdings += absf(float(row["value"]))
+	var holdings := _gross_value(account, quotes)
 	var leverage_limit := maxf(1.0, float(fund.get("leverageLimit", 1.0)))
 	if holdings + float(quantity) * price > nav * leverage_limit + 0.000001:
 		return {"ok": false, "error": "fund.errorLeverage"}
@@ -895,9 +1053,7 @@ static func short_sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty
 	var next_abs_value := float(absi(existing) + quantity) * price
 	if next_abs_value > nav * max_pos + 0.000001:
 		return {"ok": false, "error": "fund.errorPositionCap"}
-	var holdings := 0.0
-	for row in position_rows(account, quotes):
-		holdings += absf(float(row["value"]))
+	var holdings := _gross_value(account, quotes)
 	var leverage_limit := maxf(1.0, float(fund.get("leverageLimit", 1.0)))
 	if holdings + float(quantity) * price > nav * leverage_limit + 0.000001:
 		return {"ok": false, "error": "fund.errorLeverage"}
@@ -1327,6 +1483,8 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 		quotes[SmaHedgeOps.HEDGE_TICKER] = mkt_quote
 	var events: Array = []
 	var account: Dictionary = fund["account"]
+	if not (account.get("macroHedges", {}) as Dictionary).is_empty():
+		_mark_macro_hedges(account, macro_hedge_quotes(exchange.state, day))
 	var borrow_rate := 0.00006 if String(fund.get("strategy", "")) == "marketNeutral" else 0.00012
 	var borrow_total := 0.0
 	for tk_raw in account.get("positions", {}).keys():
@@ -1576,9 +1734,7 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 			_close(fund, day, "risk", events)
 	else:
 		fund["riskBreachDays"] = 0
-	var holdings_now := 0.0
-	for row in position_rows(account, quotes):
-		holdings_now += absf(float(row["value"]))
+	var holdings_now := _gross_value(account, quotes)
 	var gross_exposure := holdings_now / nav_now if nav_now > 0.0 else 0.0
 	if String(fund["status"]) == "active" and gross_exposure > leverage_limit + 0.0001:
 		fund["leverageBreachDays"] = int(fund["leverageBreachDays"]) + 1

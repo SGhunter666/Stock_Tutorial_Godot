@@ -51,6 +51,7 @@ func _refresh_page(_reason: String) -> void:
 	_render_tabs()
 	match _active_tab:
 		"tasks":
+			_render_practical_tasks()
 			_render_tasks(data)
 			_render_reports(data)
 		"certs":
@@ -307,6 +308,76 @@ func _requirement_value(requirement: Dictionary) -> String:
 func _promote() -> void:
 	game.promote_career()
 	refresh()
+
+
+func _render_practical_tasks() -> void:
+	var tasks: Array = game.career_practical_tasks()
+	if tasks.is_empty():
+		return
+	var card := SmaKit.card(10)
+	card.name = "CareerPracticalTasks"
+	var body := SmaKit.vbox(6)
+	card.add_child(body)
+	body.add_child(SmaKit.label(I18n.t("career.practical.title"), 15, SmaUiTheme.ACCENT))
+	for task: Dictionary in tasks:
+		var id := String(task["id"])
+		var status := String(task["status"])
+		var target: Dictionary = task["target"]
+		var tile := SmaKit.card(7)
+		tile.name = "CareerPractical_" + id
+		var box := SmaKit.vbox(3)
+		tile.add_child(box)
+		var head := SmaKit.flow(5)
+		head.add_child(SmaKit.label(I18n.t("career.practical.%s.title" % id), 13))
+		head.add_child(SmaKit.label(I18n.t("career.practical.status." + status), 11,
+			SmaUiTheme.POSITIVE if status != "available" else SmaUiTheme.INFO))
+		box.add_child(head)
+		var detail := SmaKit.muted(I18n.t("career.practical.%s.desc" % id), 11)
+		detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(detail)
+		var reward := SmaKit.muted(I18n.t("career.practical.reward", {
+			"cash": SmaFormat.money(float(task["rewardCash"]), 0), "xp": task["rewardXp"],
+			"points": task["discipline"],
+		}), 11)
+		reward.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(reward)
+		if status == "completed":
+			var claim := SmaKit.button(I18n.t("career.practical.claim"), game.claim_career_practical_task.bind(id), true)
+			claim.name = "CareerPracticalClaim_" + id
+			var row := SmaKit.flow(5)
+			row.add_child(claim)
+			box.add_child(row)
+		elif status == "available" and target.has("page"):
+			var go := SmaKit.button(I18n.t("career.practical.open." + String(target["page"])),
+				_open_practical_target.bind(target))
+			go.name = "CareerPracticalOpen_" + id
+			var row := SmaKit.flow(5)
+			row.add_child(go)
+			box.add_child(row)
+		elif status == "available" and target.has("hint"):
+			var hint := SmaKit.muted(I18n.t(target["hint"]), 11)
+			hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(hint)
+		body.add_child(tile)
+	_body.add_child(card)
+
+
+func _open_practical_target(target: Dictionary) -> void:
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main == null:
+		return
+	match String(target["page"]):
+		"options":
+			main._screens["options"].select_protective_put(String(target["ticker"]))
+			main.open_ticker(String(target["ticker"]), "options")
+		"multiasset":
+			main._screens["multiasset"].select_macro_hedge_asset(String(target["assetId"]))
+			main.navigate("multiasset")
+		"fund":
+			main._screens["fund"].select_hedge_tab(String(target.get("assetId", "")))
+			main.navigate("fund")
+		"trade":
+			main.open_ticker(String(target["ticker"]))
 
 
 func _render_tasks(data: Dictionary) -> void:

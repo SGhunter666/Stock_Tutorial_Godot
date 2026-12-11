@@ -1,0 +1,71 @@
+{
+  "id": "arc_first_season_trophy",
+  "title": "story.arc_first_season_trophy.title",
+  "start": "line1",
+  "nodes": {
+    "line1": {
+      "type": "line",
+      "speaker": "story.char.gu_yan.name",
+      "text": "story.arc_first_season_trophy.line1",
+      "next": "line2"
+    },
+    "line2": {
+      "type": "line",
+      "speaker": "story.char.chen_xi.name",
+      "text": "story.arc_first_season_trophy.line2",
+      "next": "line3"
+    },
+    "line3": {
+      "type": "line",
+      "speaker": "story.char.lin_lan.name",
+      "text": "story.arc_first_season_trophy.line3",
+      "next": "line4"
+    },
+    "line4": {
+      "type": "line",
+      "speaker": "story.char.lin_lan.name",
+      "text": "story.arc_first_season_trophy.line4",
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": "story.char.lin_lan.name",
+      "text": "story.arc_first_season_trophy.decision",
+      "choices": [
+        {
+          "text": "story.arc_first_season_trophy.research",
+          "effects": [
+            {
+              "milestone_choice": "research"
+            }
+          ],
+          "next": "research"
+        },
+        {
+          "text": "story.arc_first_season_trophy.team_dinner",
+          "effects": [
+            {
+              "milestone_choice": "team_dinner"
+            }
+          ],
+          "next": "team_dinner"
+        }
+      ]
+    },
+    "research": {
+      "type": "line",
+      "speaker": "story.char.chen_xi.name",
+      "text": "story.arc_first_season_trophy.research.reply",
+      "next": "end"
+    },
+    "team_dinner": {
+      "type": "line",
+      "speaker": "story.char.gu_yan.name",
+      "text": "story.arc_first_season_trophy.team_dinner.reply",
+      "next": "end"
+    },
+    "end": {
+      "type": "end"
+    }
+  }
+}

@@ -14,7 +14,7 @@ static func build_payload(host: Node, save_version: int) -> Dictionary:
 		"settings": host.settings,
 		"selectedTicker": host.selected_ticker,
 		"chartDrawings": host.chart_drawings,
-		"exchange": host.exchange.to_dict(),
+		"exchange": host.exchange.to_dict(true),
 		"narrative": host.narrative.to_dict() if host.narrative != null else {},
 		"academy": host.academy,
 		"history": host.history.to_dict() if host.history != null else {},
@@ -216,7 +216,36 @@ static func _normalize_close_recap(saved: Dictionary) -> Dictionary:
 		recap.erase("sessionUpdates")
 	else:
 		recap["sessionUpdates"] = updates
+	if not _is_recap_number(recap.get("walletDelta")):
+		recap.erase("walletDelta")
+	var mindset_score: Variant = recap.get("mindsetScore")
+	if recap.get("mindsetState") not in SmaMindset.STATES or not _is_recap_number(mindset_score):
+		recap.erase("mindsetState")
+		recap.erase("mindsetScore")
+	else:
+		recap["mindsetScore"] = clampi(int(mindset_score), 0, 100)
+	var discipline: Variant = recap.get("disciplineDelta")
+	if not _is_recap_number(discipline):
+		recap.erase("disciplineDelta")
+	else:
+		recap["disciplineDelta"] = int(discipline)
+	var summary: Variant = recap.get("fundSummary")
+	if summary is Dictionary and _is_recap_number(summary.get("navChangePct")) \
+			and summary.get("strategyStatus") in ["aligned", "neutral", "drift"]:
+		recap["fundSummary"] = {
+			"navChangePct": float(summary["navChangePct"]),
+			"strategyStatus": summary["strategyStatus"],
+			"bearActive": summary.get("bearActive", false) == true,
+		}
+		if _is_recap_number(summary.get("navPerUnit")) and float(summary["navPerUnit"]) > 0.0:
+			recap["fundSummary"]["navPerUnit"] = float(summary["navPerUnit"])
+	else:
+		recap.erase("fundSummary")
 	return recap
+
+
+static func _is_recap_number(value: Variant) -> bool:
+	return (value is float or value is int) and is_finite(float(value))
 
 
 static func normalize_chart_drawings(raw: Variant) -> Dictionary:

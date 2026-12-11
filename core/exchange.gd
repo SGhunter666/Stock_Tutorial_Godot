@@ -16,6 +16,9 @@ const MARKET_TRADE_LIMIT := 800
 const ACCOUNT_TRADE_LIMIT := 500
 const HISTORY_LIMIT := 400
 const HISTORY_DAYS := 120
+const CAREER_SAVE_TARGET_BYTES := 2500000
+## Enough for the seeded daily history and two full intraday streams per symbol.
+const MAX_PACKED_SERIES_BYTES := 48 * 1024 * 1024
 const BREAKOUT_SECONDS := 75
 const BREAKOUT_EMA_RATIO := 1.012
 
@@ -2384,7 +2387,7 @@ func crypto_rows() -> Array:
 # Persistence
 # ---------------------------------------------------------------------------
 
-func to_dict() -> Dictionary:
+func to_dict(pack_series: bool = false) -> Dictionary:
 	var companies := {}
 	for ticker in state["companies"].keys():
 		var cs: Dictionary = state["companies"][ticker]
@@ -2414,7 +2417,7 @@ func to_dict() -> Dictionary:
 			companies[ticker]["flashDay"] = int(cs["flashDay"])
 		if cs.has("breakoutSecond"):
 			companies[ticker]["breakoutSecond"] = int(cs["breakoutSecond"])
-	return {
+	var saved := {
 		"version": SAVE_VERSION,
 		"seed": state["seed"],
 		"openingPreview": state.get("openingPreview", false),
@@ -2439,6 +2442,52 @@ func to_dict() -> Dictionary:
 		"account": state["account"],
 		"stats": state["stats"],
 	}
+	if pack_series:
+		var packed := _pack_chart_series(companies)
+		if not packed.is_empty():
+			saved["packedSeries"] = packed
+			for company: Dictionary in companies.values():
+				company.erase("series")
+	return saved
+
+
+static func _pack_chart_series(companies: Dictionary) -> Dictionary:
+	var series := {}
+	for ticker in companies:
+		series[ticker] = companies[ticker]["series"]
+	# Variant encoding preserves candle prices and volumes and avoids converting
+	# every OHLC value to decimal text on the autosave path.
+	var raw := var_to_bytes(series)
+	if raw.is_empty() or raw.size() > MAX_PACKED_SERIES_BYTES:
+		return {}
+	var compressed := raw.compress(FileAccess.COMPRESSION_ZSTD)
+	if compressed.is_empty() or compressed.size() >= raw.size():
+		return {}
+	return {"bytes": raw.size(), "zstd": Marshalls.raw_to_base64(compressed)}
+
+
+static func _unpack_chart_series(packed: Variant, companies: Dictionary) -> Dictionary:
+	if not packed is Dictionary or typeof(packed.get("bytes")) not in [TYPE_INT, TYPE_FLOAT] \
+			or not packed.get("zstd") is String:
+		return {}
+	var raw_size: float = packed["bytes"]
+	var encoded: String = packed["zstd"]
+	if raw_size <= 0 or raw_size > MAX_PACKED_SERIES_BYTES or raw_size != floorf(raw_size) \
+			or encoded.is_empty() or encoded.length() > 4 * ceili(raw_size / 3.0):
+		return {}
+	var compressed := Marshalls.base64_to_raw(encoded)
+	if compressed.is_empty():
+		return {}
+	var raw := compressed.decompress(int(raw_size), FileAccess.COMPRESSION_ZSTD)
+	if raw.size() != int(raw_size):
+		return {}
+	var series: Variant = bytes_to_var(raw)
+	if not series is Dictionary or series.size() != companies.size():
+		return {}
+	for ticker in companies:
+		if not series.get(ticker) is Dictionary:
+			return {}
+	return series
 
 
 static func from_dict(data: Dictionary) -> SmaExchange:
@@ -2490,6 +2539,11 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 	if typeof(data.get("seed", "")) != TYPE_STRING \
 			or typeof(data.get("openingPreview", false)) != TYPE_BOOL:
 		return null
+	var packed_series := {}
+	if data.has("packedSeries"):
+		packed_series = _unpack_chart_series(data["packedSeries"], saved_companies)
+		if packed_series.is_empty():
+			return null
 	var seed_value := String(data.get("seed", "sim-exchange-v1"))
 	var cash := float(account_data.get("cash", START_CASH))
 	var engine := SmaExchange.new(seed_value, cash)
@@ -2582,7 +2636,8 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 		if typeof(breakout) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(breakout)) \
 				and float(breakout) >= 0.0 and float(breakout) <= float(engine.state["second"]):
 			cs["breakoutSecond"] = int(breakout)
-		cs["series"] = saved.get("series", SmaMinuteSeries.create())
+		cs["series"] = packed_series[ticker] if packed_series.has(ticker) \
+			else saved.get("series", SmaMinuteSeries.create())
 		if int(engine.state["dayIndex"]) == 0:
 			_normalize_first_session_close(cs)
 		var book := SmaOrderBook.new(ticker)

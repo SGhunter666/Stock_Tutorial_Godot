@@ -223,7 +223,8 @@ func _build_poster_card() -> PanelContainer:
 	var seed_str := String(daily_data.get("seed", ""))
 	if seed_str == "" and game != null and game.exchange != null:
 		seed_str = String(game.exchange.state.get("seed", "academy-2026"))
-	var seed_pill := SmaKit.label(String(_history_data["badge"]) if is_history else "SEED · %s" % seed_str,
+	var seed_text := String(_history_data["badge"]) if is_history else I18n.t("daily.seedBadge", {"seed": seed_str})
+	var seed_pill := SmaKit.label(seed_text,
 		11, ret_col if is_history else Color("#5eead4"))
 	head.add_child(seed_pill)
 	root.add_child(head)
@@ -397,7 +398,7 @@ func _build_poster_card() -> PanelContainer:
 	if not is_history:
 		if pts.size() < 2:
 			pts = [100000.0, eq_val]
-		chart.set_series(pts, ret_col, "money", "DAY 01", "NOW")
+		chart.set_series(pts, ret_col, "money", I18n.t("header.dayCount", {"day": "01"}), I18n.t("common.today"))
 	right_col.add_child(chart)
 
 	var foot := SmaKit.hbox(8)

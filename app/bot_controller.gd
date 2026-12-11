@@ -156,6 +156,8 @@ static func step(host: Node, target_bot_id: int = -1, force_same_day: bool = fal
 	save_store(host, result["store"])
 	var evts: Array = result["events"]
 	for ev in evts:
+		if ev.has("betaReduction"):
+			host._record_practical_trade("beta_control_drill", ev)
 		var act := String(ev.get("action", "buy"))
 		if act in ["buy", "short"]:
 			host.toast_requested.emit(I18n.t("bots.shortToast" if act == "short" else "bots.buyToast", {

@@ -105,6 +105,7 @@ static func create_state() -> Dictionary:
 		"calmActionsUsed": 0,
 		"tiltRecoveries": 0,
 		"disciplineDays": [],
+		"disciplineBonus": {},
 		"lastTriggerKey": "mindset.trigger.steady",
 		"history": [],
 	}
@@ -193,6 +194,16 @@ static func normalize_state(raw: Variant) -> Dictionary:
 				st["disciplineDays"].append(int(date))
 		st["disciplineDays"].sort()
 		st["disciplineDays"] = st["disciplineDays"].slice(-42)
+	var bonuses: Variant = d.get("disciplineBonus")
+	if bonuses is Dictionary:
+		var dates := []
+		for key: Variant in bonuses:
+			if key is String and key.is_valid_int() and int(key) >= 0 and _valid_num(bonuses[key]):
+				dates.append(int(key))
+		dates.sort()
+		for date: int in dates.slice(-42):
+			var key := str(date)
+			st["disciplineBonus"][key] = clampi(int(bonuses.get(key, 0)), 0, 3)
 	var trig := String(d.get("lastTriggerKey", "mindset.trigger.steady"))
 	st["lastTriggerKey"] = trig if not trig.is_empty() else "mindset.trigger.steady"
 	var clean_cd := {}
@@ -434,11 +445,21 @@ static func _record_discipline(st: Dictionary, day: int) -> void:
 			days.pop_front()
 
 
+static func award_discipline(st: Dictionary, day: int, points: int) -> void:
+	var bonuses: Dictionary = st.get_or_add("disciplineBonus", {})
+	var key := str(day)
+	bonuses[key] = clampi(int(bonuses.get(key, 0)) + points, 0, 3)
+
+
 static func discipline_points(st: Dictionary, from_day: int, through_day: int) -> int:
 	var points := 0
 	for date in st.get("disciplineDays", []):
 		if int(date) > from_day and int(date) <= through_day:
 			points += 3
+	var bonuses: Dictionary = st.get("disciplineBonus", {})
+	for date: String in bonuses:
+		if int(date) > from_day and int(date) <= through_day:
+			points += int(bonuses[date])
 	return mini(9, points)
 
 

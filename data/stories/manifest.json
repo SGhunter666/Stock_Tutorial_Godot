@@ -26,7 +26,10 @@
     "chen_factor_lab.json",
     "lao_chen_crash_tea.json",
     "su_he_stress_test.json",
-    "lin_lan_partner_talk.json"
+    "lin_lan_partner_talk.json",
+    "arc_bear_wave_survival.json",
+    "arc_macro_regime_shift.json",
+    "arc_first_season_trophy.json"
   ],
   "triggers": "triggers.json"
 }

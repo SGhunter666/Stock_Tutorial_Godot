@@ -10,10 +10,15 @@ extends RefCounted
 signal view_changed
 signal story_started(story_id: String)
 signal story_finished(story_id: String)
+signal milestone_decided
 
 const MANIFEST_PATH := "res://data/stories/manifest.json"
 const CHARACTERS_PATH := "res://data/stories/characters.json"
 const HISTORY_LIMIT := 200
+const BEAR_ARC := "arc_bear_wave_survival"
+const MACRO_ARC := "arc_macro_regime_shift"
+const TROPHY_ARC := "arc_first_season_trophy"
+const MILESTONE_ARCS := [BEAR_ARC, MACRO_ARC, TROPHY_ARC]
 
 var host: Object = null
 var stories: Dictionary = {}
@@ -100,9 +105,67 @@ func is_active() -> bool:
 	return not active_id.is_empty()
 
 
+static func has_pending_bear_redemption(fund: Dictionary) -> bool:
+	for client: Dictionary in fund.get("clients", []):
+		var request: Variant = client.get("request")
+		if request is Dictionary and request.get("reason") == "bearMarket":
+			return true
+	return false
+
+
+func observe_bear_wave(day: int, fund: Dictionary, had_pending: bool, events: Array = []) -> void:
+	if fund.get("status") != "active":
+		return
+	var shielded := events.any(func(event: Dictionary): return event.get("type") == "bearWaveShielded")
+	if shielded or (had_pending and not has_pending_bear_redemption(fund)):
+		_remember_milestone(BEAR_ARC, day)
+
+
+func observe_macro_shift(day: int, previous_regime: String, macro: Dictionary) -> void:
+	var regime := String(macro.get("regime", ""))
+	if regime != previous_regime and regime in ["inflation", "slowdown"]:
+		_remember_milestone(MACRO_ARC, day, {
+			"regime": regime, "policyRate": float(macro["policyRate"]), "inflation": float(macro["inflation"]),
+		})
+
+
+static func is_podium_award(award: Dictionary) -> bool:
+	var rank := int(award.get("rank", 0))
+	return rank >= 1 and rank <= 3 and int(award.get("trophyCount", 0)) > 0
+
+
+func observe_season_award(day: int, had_podium: bool, award: Dictionary) -> void:
+	if not had_podium and is_podium_award(award):
+		_remember_milestone(TROPHY_ARC, day, {"rank": int(award["rank"])})
+
+
+func _remember_milestone(id: String, day: int, context: Dictionary = {}) -> void:
+	if not flags.has(id):
+		flags[id] = {"day": day, "started": false, "context": context}
+
+
+## Milestones wait outside the normal story queue until the host permits them.
+func start_pending_milestone() -> bool:
+	if is_active() or not queue.is_empty():
+		return false
+	var next := ""
+	var earliest := 0
+	for id: String in MILESTONE_ARCS:
+		var entry: Dictionary = flags.get(id, {})
+		if not entry.is_empty() and not entry["started"] and (next.is_empty() or int(entry["day"]) < earliest):
+			next = id
+			earliest = int(entry["day"])
+	return not next.is_empty() and start_story(next)
+
+
 func start_story(story_id: String) -> bool:
 	if not stories.has(story_id):
 		return false
+	if story_id in MILESTONE_ARCS:
+		var entry: Dictionary = flags.get(story_id, {})
+		if is_active() or entry.is_empty() or entry["started"]:
+			return false
+		entry["started"] = true
 	if is_active():
 		if active_id != story_id and not queue.has(story_id):
 			queue.append(story_id)
@@ -168,6 +231,7 @@ func choose(index: int) -> bool:
 	var choice: Dictionary = choices[index]
 	if not evaluate(choice.get("condition", null)):
 		return false
+	var milestone := not replay_mode and active_id in MILESTONE_ARCS
 	if not replay_mode:
 		_apply_effects(choice.get("effects", []))
 	var next_id := String(choice.get("next", ""))
@@ -175,6 +239,8 @@ func choose(index: int) -> bool:
 		_finish()
 	else:
 		_goto(next_id)
+	if milestone:
+		milestone_decided.emit()
 	return true
 
 
@@ -367,6 +433,9 @@ func _apply_effects(effects: Array) -> void:
 			continue
 		if effect.has("set_flag"):
 			flags[String(effect["set_flag"])] = effect.get("value", true)
+		if effect.has("milestone_choice") and active_id in MILESTONE_ARCS \
+				and host != null and host.has_method("story_apply_milestone_choice"):
+			host.story_apply_milestone_choice(active_id, String(effect["milestone_choice"]))
 		if effect.has("add_cash"):
 			var amount := float(effect["add_cash"])
 			if host != null and host.has_method("story_add_cash"):
@@ -416,6 +485,9 @@ func _node_text(node: Dictionary) -> String:
 
 func _resolve(value: Variant) -> String:
 	if host != null and host.has_method("localize"):
+		if active_id in MILESTONE_ARCS and host.has_method("localize_milestone"):
+			var entry: Dictionary = flags.get(active_id, {})
+			return String(host.localize_milestone(value, entry.get("context", {})))
 		return String(host.localize(value))
 	if typeof(value) == TYPE_DICTIONARY:
 		var table: Dictionary = value
@@ -481,6 +553,7 @@ func to_dict() -> Dictionary:
 func from_dict(data: Dictionary) -> void:
 	replay_mode = false
 	flags = data.get("flags", {})
+	_normalize_milestone_flags()
 	seen = data.get("seen", {})
 	history = data.get("history", [])
 	queue.clear()
@@ -492,3 +565,31 @@ func from_dict(data: Dictionary) -> void:
 	if active_id.is_empty():
 		active_story = {}
 	view_changed.emit()
+
+
+func _normalize_milestone_flags() -> void:
+	for id: String in MILESTONE_ARCS:
+		if not flags.has(id):
+			continue
+		var event: Variant = flags[id]
+		if not event is Dictionary or not _is_finite_number(event.get("day")) or event["day"] < 0:
+			flags.erase(id)
+			continue
+		var raw: Variant = event.get("context", {})
+		var context: Dictionary = raw if raw is Dictionary else {}
+		if id == MACRO_ARC:
+			if context.get("regime") not in ["slowdown", "inflation"] \
+					or not _is_finite_number(context.get("policyRate")) \
+					or not _is_finite_number(context.get("inflation")):
+				flags.erase(id)
+				continue
+		elif id == TROPHY_ARC:
+			var rank: Variant = context.get("rank")
+			if not _is_finite_number(rank) or rank < 1 or rank > 3 or rank != floorf(float(rank)):
+				flags.erase(id)
+				continue
+		flags[id] = {"day": int(event["day"]), "started": event.get("started", false) == true, "context": context}
+
+
+static func _is_finite_number(value: Variant) -> bool:
+	return typeof(value) in [TYPE_INT, TYPE_FLOAT] and is_finite(float(value))

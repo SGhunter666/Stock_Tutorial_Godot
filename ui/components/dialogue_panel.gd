@@ -169,6 +169,7 @@ func _apply_mobile_choices() -> void:
 	SmaKit.set_touch_targets(self, _mobile)
 	for choice: Button in _choices.get_children():
 		choice.clip_text = _mobile
+		choice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if _mobile else TextServer.AUTOWRAP_OFF
 		if _mobile:
 			SmaKit.set_small_font(choice, 11)
 			choice.tooltip_text = choice.text
@@ -298,6 +299,8 @@ func refresh() -> void:
 			var button := SmaKit.button(label_text, _choose.bind(int(choice["index"])))
 			button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			button.focus_mode = Control.FOCUS_ALL
+			if SmaUiTheme.mode == "light":
+				button.add_theme_color_override("font_focus_color", SmaUiTheme.TEXT)
 			button.custom_minimum_size.y = 38
 			button.set_meta("choice_index", int(choice["index"]))
 			_choices.add_child(button)
