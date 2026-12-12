@@ -195,6 +195,19 @@ func run() -> void:
 	var held_out_trades := SmaQuant.run_backtest(split_fixture, "buyHold", {}, 100000.0, 0.0, 140)
 	eq(held_out_trades["trades"][0]["entryIndex"], 140, "held-out fills begin at the split")
 
+	var partial := SmaQuant.run_backtest(candles, "buyHold", {}, 10000.0, 0.0, 10)
+	for run_result in [cross, partial]:
+		var baseline: Array = run_result["benchmarkCurve"]
+		var strategy_curve: Array = run_result["equityCurve"]
+		var cash := float(strategy_curve[0]["equity"])
+		eq(baseline.size(), strategy_curve.size(), "matching benchmark length")
+		eq(baseline[0]["equity"], cash, "benchmark begins at initial cash")
+		for i in baseline.size():
+			eq(baseline[i]["index"], strategy_curve[i]["index"], "matching benchmark bar")
+			eq(baseline[i]["day"], strategy_curve[i]["day"], "matching benchmark date")
+		approx((baseline[-1]["equity"] / cash - 1.0) * 100.0,
+			run_result["metrics"]["benchmarkReturnPct"], 1e-10, "benchmark retains full precision")
+
 	describe("quant-normalise")
 	var config := SmaQuant.normalize_config({
 		"strategy": "unknown", "mode": "bad", "initialCash": 123.0,

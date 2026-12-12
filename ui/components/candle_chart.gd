@@ -21,6 +21,12 @@ const MAX_VISIBLE := 250
 const DEFAULT_VISIBLE := 60
 const DRAWING_HIT_RADIUS := 8.0
 const CONTEXT_DELETE_DRAWING := 6
+const CONTEXT_ALERT := 7
+const EVENT_STYLE := {
+	"earnings": ["E", Color("#fbbf24")],
+	"dividend": ["D", Color("#5eead4")],
+	"split": ["S", Color("#a5a0ff")],
+}
 
 var candles: Array = []
 var title_text: String = ""
@@ -38,6 +44,9 @@ var show_vwap := false
 var _trend_start: Dictionary = {}
 var _drawing_anchors := PackedInt64Array()
 var trade_markers: Array = []
+var event_markers: Array = []
+var _events_by_date := {}
+var _event_hit_boxes := {}
 var price_lines: Array = []
 var comparison_label := ""
 var comparison_closes := {}
@@ -63,6 +72,7 @@ var rr_plan: Dictionary = {}
 var _visible_start := 0
 var _ctx_menu: PopupMenu = null
 var _ctx_price := 0.0
+var _ctx_alert_price := 0.0
 var _ctx_order_id := ""
 var _ctx_drawing := {}
 var _drawing_revision := 0
@@ -417,6 +427,7 @@ func _compute_bollinger() -> void:
 
 
 func _draw() -> void:
+	_event_hit_boxes.clear()
 	var use_12 := SmaUiTheme.font_scale >= 1.15
 	_font = SmaUiTheme.pixel_font_12() if use_12 else SmaUiTheme.pixel_font_10()
 	var title_f := SmaUiTheme.resolve_font(12, false)
@@ -442,7 +453,7 @@ func _draw() -> void:
 	_visible = candles.slice(start, start + count)
 	_left = 12.0
 	_right = size.x - (82.0 if use_12 else 74.0)
-	_top = 62.0
+	_top = 80.0 if timeframe == "1D" and not event_markers.is_empty() else 62.0
 	_price_bottom = size.y - (94.0 if subpane_mode != "volume" else 76.0)
 	_volume_top = _price_bottom + 14.0
 	_volume_bottom = size.y - 22.0
@@ -541,6 +552,7 @@ func _draw() -> void:
 	_draw_last_price()
 	_draw_legend(start)
 	_draw_time_axis()
+	_draw_event_markers()
 	if _hover_index >= 0 and _hover_index < _visible.size():
 		_draw_crosshair()
 
@@ -1087,7 +1099,13 @@ func _draw_trade_markers(start: int) -> void:
 		var bar: Dictionary = _visible[index]
 		var x := _left + _slot * (float(index) + 0.5)
 		var color := SmaUiTheme.CRT_POSITIVE if is_buy else SmaUiTheme.CRT_NEGATIVE
-		if pixel:
+		if trade.has("signalIndex"):
+			var y := _price_y(float(bar["l"])) + 3.0 if is_buy else _price_y(float(bar["h"])) - 17.0
+			y = clampf(roundf(y), _top, _price_bottom - 14)
+			draw_rect(Rect2(roundf(x) - 6, y, 12, 14), color)
+			draw_string(_font, Vector2(roundf(x) - 6, y + 11), "B" if is_buy else "S",
+				HORIZONTAL_ALIGNMENT_CENTER, 12, 10, ink)
+		elif pixel:
 			var cx := roundf(x / 2.0) * 2.0
 			if is_buy:
 				var ty := roundf((_price_y(float(bar["l"])) + 3.0) / 2.0) * 2.0
@@ -1118,6 +1136,8 @@ func _draw_trade_markers(start: int) -> void:
 
 
 func _bar_index_for_trade(trade: Dictionary, _start: int) -> int:
+	if trade.has("signalIndex"):
+		return int(trade["signalIndex"]) - _start
 	var date := String(trade.get("date", ""))
 	if date == "":
 		var day_index := int(trade.get("day", -1))
@@ -1393,7 +1413,10 @@ func _draw_tooltip(bar: Dictionary, candle_index: int) -> void:
 			SmaFormat.num(float(bar["c"]), 2)],
 		"V %s" % SmaFormat.compact(float(bar.get("v", 0))),
 	]
-	var driver := _candle_driver_line(bar)
+	var events: Array = _events_by_date.get(bar.get("d", ""), []) if timeframe == "1D" else []
+	for event in events:
+		lines.append(event_description(event))
+	var driver := _candle_driver_line(bar) if events.is_empty() or events.any(func(e): return e["kind"] == "earnings") else ""
 	if driver != "":
 		lines.append(driver)
 	var width := 0.0
@@ -1406,8 +1429,8 @@ func _draw_tooltip(bar: Dictionary, candle_index: int) -> void:
 		box.position.x = _hover_pos.x - box.size.x - 14.0
 	if box.position.y + box.size.y > _price_bottom:
 		box.position.y = _hover_pos.y - box.size.y - 14.0
-	box.position.x = clampf(box.position.x, _left + 2.0, _right - box.size.x - 2.0)
-	box.position.y = clampf(box.position.y, _top + 2.0, _price_bottom - box.size.y - 2.0)
+	box.position.x = clampf(box.position.x, _left + 2.0, maxf(_left + 2.0, _right - box.size.x - 2.0))
+	box.position.y = clampf(box.position.y, _top + 2.0, maxf(_top + 2.0, _price_bottom - box.size.y - 2.0))
 	if SmaUiTheme.is_pixel():
 		box.position = Vector2(roundf(box.position.x), roundf(box.position.y))
 		box.size = Vector2(roundf(box.size.x), roundf(box.size.y))
@@ -1653,6 +1676,7 @@ func _update_order_preview(point: Vector2) -> void:
 func _open_context_menu(point: Vector2, price: float, order_id: String, drawing: Dictionary) -> void:
 	if not allow_price_actions:
 		return
+	_ctx_alert_price = price
 	_ctx_price = SmaFormat.round_to(maxf(0.01, price), 2)
 	_ctx_order_id = order_id
 	_ctx_drawing = drawing
@@ -1668,6 +1692,8 @@ func _open_context_menu(point: Vector2, price: float, order_id: String, drawing:
 	_ctx_menu.add_item(I18n.t("chart.ctx.limitBuy", {"price": p_txt}), 0)
 	_ctx_menu.add_item(I18n.t("chart.ctx.limitSell", {"price": p_txt}), 1)
 	_ctx_menu.add_item(I18n.t("chart.ctx.stopSell", {"price": p_txt}), 2)
+	if chart_price_action.get_connections().size() > 0:
+		_ctx_menu.add_item(I18n.t("chart.ctx.alert", {"price": p_txt}), CONTEXT_ALERT)
 	_ctx_menu.add_separator()
 	_ctx_menu.add_item(I18n.t("chart.ctx.drawHline", {"price": p_txt}), 3)
 	if not _ctx_drawing.is_empty():
@@ -1694,6 +1720,8 @@ func _on_context_menu_id(id: int) -> void:
 		5:
 			if not _ctx_order_id.is_empty():
 				order_cancel_requested.emit(_ctx_order_id)
+		CONTEXT_ALERT:
+			chart_price_action.emit(_ctx_alert_price, "alert")
 		CONTEXT_DELETE_DRAWING:
 			if _ctx_drawing.get("kind") == "hline":
 				remove_user_hline(_ctx_drawing["index"])
@@ -1706,6 +1734,12 @@ func _update_hover(position: Vector2) -> void:
 	var order := _order_line_at(position, true)
 	_hover_order_id = String(order.get("orderId", ""))
 	mouse_default_cursor_shape = Control.CURSOR_VSIZE if _hover_order_id != "" else Control.CURSOR_CROSS
+	if position.y < _top and timeframe == "1D":
+		for index in _event_hit_boxes:
+			if _event_hit_boxes[index].has_point(position):
+				_hover_index = index
+				queue_redraw()
+				return
 	if _plot.size.x <= 0.0 or _slot <= 0.0 or not _plot.has_point(position):
 		_hover_index = -1
 		queue_redraw()
@@ -1723,3 +1757,48 @@ func _on_mouse_exited() -> void:
 	_hover_index = -1
 	_hover_pos = Vector2(-1, -1)
 	queue_redraw()
+
+
+func set_event_markers(markers: Array) -> void:
+	event_markers = markers
+	_events_by_date.clear()
+	_event_hit_boxes.clear()
+	for event in markers:
+		var date := String(event.get("date", ""))
+		if date.is_empty() or not EVENT_STYLE.has(event.get("kind")):
+			continue
+		if not _events_by_date.has(date):
+			_events_by_date[date] = []
+		_events_by_date[date].append(event)
+	queue_redraw()
+
+
+static func event_description(event: Dictionary) -> String:
+	match event["kind"]:
+		"dividend":
+			return I18n.t("chart.exDividend", {"amount": SmaFormat.money(event["dps"], 4)})
+		"split":
+			var ratio := float(event["ratio"])
+			var text := "%s:1" % str(ratio).trim_suffix(".0") if ratio >= 1.0 else "1:%s" % str(1.0 / ratio).trim_suffix(".0")
+			return I18n.t("chart.split", {"ratio": text})
+		_:
+			return I18n.t("chart.earnings", {"period": event["period"]})
+
+
+func _draw_event_markers() -> void:
+	if timeframe != "1D" or _events_by_date.is_empty():
+		return
+	for i in _visible.size():
+		var events: Array = _events_by_date.get(_visible[i].get("d", ""), [])
+		if events.is_empty():
+			continue
+		var x := roundf(_left + _slot * (i + 0.5))
+		var start := clampf(x - 7 * events.size(), _left, _right - 14 * events.size())
+		_event_hit_boxes[i] = Rect2(start, _top - 19, 14 * events.size(), 19)
+		draw_line(Vector2(x, _top - 5), Vector2(x, _top), Color("#b8d0eb"))
+		for j in events.size():
+			var style: Array = EVENT_STYLE[events[j]["kind"]]
+			var left := start + j * 14
+			draw_rect(Rect2(left, _top - 19, 13, 14), style[1])
+			draw_string(_font, Vector2(left, _top - 8), style[0], HORIZONTAL_ALIGNMENT_CENTER,
+				13, 10, Color("#04070e"))

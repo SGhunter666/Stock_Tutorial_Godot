@@ -56,6 +56,7 @@ func on_tick() -> void:
 		var labels: Dictionary = _watch_rows[ticker]
 		var quote: Dictionary = game.exchange.quote(String(ticker))
 		var change := float(quote.get("changePct", 0.0))
+		labels["gap"].text = _alert_gap(ticker, quote["last"])
 		labels["last"].text = SmaFormat.money(float(quote.get("last", 0.0)))
 		labels["change"].text = SmaFormat.pct(change, 2)
 		labels["change"].add_theme_color_override("font_color",
@@ -91,15 +92,12 @@ func _render_watchlist() -> void:
 		box.add_child(SmaKit.muted(I18n.t("watchlist.watchEmpty"), 12))
 		_body.add_child(card)
 		return
-	box.add_child(SmaKit.header_row(
-		["watchlist.ticker", "watchlist.company", "watchlist.sector",
-			"watchlist.last", "watchlist.change", "watchlist.alertCount",
-			"watchlist.action", ""],
-		[0.7, 2.0, 1.0, 0.9, 0.9, 0.7, 0.7, 0.5],
-		[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT,
-			HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
-			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_CENTER,
-			HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_CENTER]))
+	if not _mobile_layout:
+		box.add_child(SmaKit.header_row(
+			["watchlist.ticker", "watchlist.company", "watchlist.sector", "watchlist.trend",
+				"watchlist.last", "watchlist.change", "watchlist.alertCount", "", "", ""],
+			[0.7, 1.7, 1.0, 1.0, 0.9, 0.9, 1.45, 0.8, 0.8, 0.5],
+			[0, 0, 0, 1, 2, 2, 1, 1, 1, 1]))
 	for ticker in tickers:
 		box.add_child(_watch_row(String(ticker)))
 	_body.add_child(card)
@@ -115,29 +113,41 @@ func _watch_row(ticker: String) -> Control:
 	var ticker_cell := SmaKit.cell(ticker, 0.7)
 	ticker_cell.add_theme_color_override("font_color", SmaUiTheme.ACCENT)
 	row.add_child(ticker_cell)
-	row.add_child(SmaKit.cell(String(info.get("name", ticker)), 2.0))
-	var sector := String(info.get("sector", ""))
-	if SmaEtfs.is_etf(ticker):
-		sector = SmaEtfs.ETF_SECTOR
-	row.add_child(SmaKit.cell(SmaKit.sector_label(sector), 1.0,
-		HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.MUTED))
+	if not _mobile_layout:
+		row.add_child(SmaKit.cell(String(info.get("name", ticker)), 1.7))
+		var sector := SmaEtfs.ETF_SECTOR if SmaEtfs.is_etf(ticker) else String(info.get("sector", ""))
+		row.add_child(SmaKit.cell(SmaKit.sector_label(sector), 1.0, HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.MUTED))
+	var spark := SmaSparkline.daily_cell(game.exchange.state["companies"][ticker]["series"]["daily"], change)
+	row.add_child(spark)
 	var last_cell := SmaKit.cell(SmaFormat.money(float(quote.get("last", 0.0))),
 		0.9, HORIZONTAL_ALIGNMENT_RIGHT)
 	var change_cell := SmaKit.cell(SmaFormat.pct(change, 2), 0.9,
 		HORIZONTAL_ALIGNMENT_RIGHT, SmaKit.value_color(change))
 	row.add_child(last_cell)
 	row.add_child(change_cell)
-	row.add_child(SmaKit.cell(str(_active_alerts(ticker)), 0.7,
-		HORIZONTAL_ALIGNMENT_CENTER))
+	var actions := SmaKit.hbox(5) if _mobile_layout else row
+	var gap := SmaKit.cell(_alert_gap(ticker, quote["last"]), 1.45, HORIZONTAL_ALIGNMENT_CENTER)
+	gap.mouse_filter = Control.MOUSE_FILTER_PASS
+	gap.tooltip_text = "%s · %d" % [I18n.t("watchlist.alertCount"), _active_alerts(ticker)]
+	actions.add_child(gap)
+	var alert := SmaKit.button(I18n.t("watchlist.newAlert"), _new_alert.bind(ticker))
+	alert.name = "WatchAlert" + ticker
+	actions.add_child(_action_cell(alert, 0.8))
 	var open_button := SmaKit.button(I18n.t("watchlist.trade"),
 		_open_ticker.bind(ticker))
 	open_button.custom_minimum_size.x = 64
-	row.add_child(_action_cell(open_button, 0.7))
+	actions.add_child(_action_cell(open_button, 0.8))
 	var remove_button := SmaKit.button("★", _remove_watch.bind(ticker))
 	remove_button.custom_minimum_size.x = 36
 	remove_button.tooltip_text = I18n.t("watchlist.removeWatch", {"ticker": ticker})
-	row.add_child(_action_cell(remove_button, 0.5))
-	_watch_rows[ticker] = {"last": last_cell, "change": change_cell}
+	actions.add_child(_action_cell(remove_button, 0.5))
+	_watch_rows[ticker] = {"last": last_cell, "change": change_cell, "gap": gap, "spark": spark}
+	if _mobile_layout:
+		var stack := SmaKit.vbox(4)
+		stack.add_child(row)
+		stack.add_child(actions)
+		stack.add_child(SmaKit.separator())
+		return stack
 	return row
 
 
@@ -151,6 +161,14 @@ func _action_cell(button: Button, ratio: float) -> HBoxContainer:
 	return holder
 
 
+func _new_alert(ticker: String) -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main != null:
+		var dialog := SmaPriceAlertDialog.new()
+		main.add_child(dialog)
+		dialog.setup(game, ticker)
+
+
 func _active_alerts(ticker: String) -> int:
 	var count := 0
 	for alert in game.price_alerts():
@@ -158,6 +176,20 @@ func _active_alerts(ticker: String) -> int:
 				and bool(alert.get("active", false)):
 			count += 1
 	return count
+
+
+func _alert_gap(ticker: String, last: float) -> String:
+	var nearest := INF
+	var side := ""
+	if last > 0:
+		for alert in game.alerts["alerts"]:
+			if alert["ticker"] != ticker or not alert["active"]:
+				continue
+			var gap := (float(alert["price"]) / last - 1.0) * 100.0
+			if absf(gap) < absf(nearest):
+				nearest = gap
+				side = alert["side"]
+	return "—" if side.is_empty() else I18n.t("watchlist.gap." + side, {"gap": SmaFormat.pct(nearest, 1)})
 
 
 func _render_alerts() -> void:
@@ -189,15 +221,16 @@ func _render_alerts() -> void:
 		box.add_child(SmaKit.muted(I18n.t("watchlist.alertsEmpty"), 12))
 		_body.add_child(card)
 		return
-	box.add_child(SmaKit.header_row(
-		["watchlist.ticker", "watchlist.direction", "watchlist.target",
-			"watchlist.status", "watchlist.created", "watchlist.triggered",
-			"watchlist.action", ""],
-		[0.7, 0.8, 0.9, 0.8, 0.8, 1.2, 0.7, 0.5],
-		[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT,
-			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_CENTER,
-			HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_LEFT,
-			HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_CENTER]))
+	if not _mobile_layout:
+		box.add_child(SmaKit.header_row(
+			["watchlist.ticker", "watchlist.direction", "watchlist.target",
+				"watchlist.status", "watchlist.created", "watchlist.triggered",
+				"watchlist.action", ""],
+			[0.7, 0.8, 0.9, 0.8, 0.8, 1.2, 0.7, 0.5],
+			[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT,
+				HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_CENTER,
+				HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_LEFT,
+				HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_CENTER]))
 	var scroll := SmaKit.scroll(clampf(40.0 + float(alerts.size()) * 26.0, 80.0, 300.0))
 	_alerts_box = SmaKit.vbox(3)
 	scroll.add_child(_alerts_box)
@@ -210,10 +243,18 @@ func _render_alerts() -> void:
 func _alert_row(alert: Dictionary) -> Control:
 	var ticker := String(alert.get("ticker", ""))
 	var active := bool(alert.get("active", false))
+	if _mobile_layout:
+		var compact := SmaKit.hbox(5)
+		var status := I18n.t("alerts.active" if active else "alerts.triggered")
+		var info := SmaKit.vbox(1)
+		info.add_child(SmaKit.label(ticker + " · " + status, 12))
+		info.add_child(SmaKit.muted(I18n.t("alerts." + alert["side"]) + " " + SmaFormat.money(alert["price"]), 11))
+		compact.add_child(info)
+		compact.add_child(SmaKit.button(I18n.t("watchlist.trade"), _open_ticker.bind(ticker)))
+		compact.add_child(SmaKit.button("×", _delete_alert.bind(alert["id"])))
+		return compact
 	var row := SmaKit.hbox(8)
-	var ticker_cell := SmaKit.cell(ticker, 0.7)
-	ticker_cell.add_theme_color_override("font_color", SmaUiTheme.ACCENT)
-	row.add_child(ticker_cell)
+	row.add_child(SmaKit.cell(ticker, 0.7, HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.ACCENT))
 	row.add_child(SmaKit.cell(I18n.t("alerts.%s" % String(alert.get("side", "above"))),
 		0.8, HORIZONTAL_ALIGNMENT_LEFT))
 	row.add_child(SmaKit.cell(SmaFormat.money(float(alert.get("price", 0.0))),

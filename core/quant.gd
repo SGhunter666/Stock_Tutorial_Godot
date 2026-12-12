@@ -390,13 +390,19 @@ static func run_backtest(candles: Array, strategy_id: String, params: Dictionary
 	metrics["excessReturnPct"] = float(metrics["totalReturnPct"]) - benchmark
 	metrics["openPosition"] = qty > 0
 	var points: Array = []
+	var benchmark_curve: Array = []
 	for index in curve.size():
 		var candle_index := first_bar - 1 + index
-		points.append({"index": candle_index,
-			"day": String(candles[maxi(test_start, candle_index)].get("d", "")),
+		var date := String(candles[maxi(test_start, candle_index)].get("d", ""))
+		points.append({"index": candle_index, "day": date,
 			"equity": SmaFormat.round_to(float(curve[index]), 2)})
+		# Keep the initial cash anchor before the first scored open in holdout runs.
+		var held := cash_start
+		if index > 0 and benchmark_entry > 0.0:
+			held *= float(candles[candle_index].get("c", 0.0)) / benchmark_entry
+		benchmark_curve.append({"index": candle_index, "day": date, "equity": held})
 	return {"ok": true, "strategy": strategy_id, "params": normalized,
-		"metrics": metrics, "trades": trades, "equityCurve": points,
+		"metrics": metrics, "trades": trades, "equityCurve": points, "benchmarkCurve": benchmark_curve,
 		"lastPrice": final_close}
 
 

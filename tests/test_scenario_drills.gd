@@ -45,8 +45,8 @@ func run() -> void:
 	SmaScenarioDrills.record_attempt(loaded, hedge)
 	eq(SmaScenarioDrills.completed_count(loaded), 2, "completed count increments for a second distinct drill")
 
-	describe("nine drills, isolated risk controls, academy XP and attempt history")
-	eq(SmaScenarioDrills.DRILLS.size(), 9, "nine independent drills")
+	describe("twelve drills, isolated risk controls, academy XP and attempt history")
+	eq(SmaScenarioDrills.DRILLS.size(), 12, "twelve independent drills")
 	var leveraged := _play("margin_cascade", "hold_margin")
 	var deleveraged := _play("margin_cascade", "deleverage_half", 2)
 	check(leveraged["forced"] and not deleveraged["forced"], "only the uncut leveraged position is forced out")
@@ -97,7 +97,7 @@ func run() -> void:
 	var r3 := SmaScenarioDrills.award_completion(reward_academy, _play("stop_discipline", "trim_and_trail", 2), 5)
 	eq(int(r3["xpGained"]), 0, "third replay awards no extra XP")
 	var nine := SmaAcademy.create_state()
-	for id: String in SmaScenarioDrills.DRILLS:
+	for id: String in SmaScenarioDrills.DRILLS.keys().slice(0, 9):
 		var chosen: String = SmaScenarioDrills.DRILLS[id]["choices"][0]
 		var completed := _play(id, chosen)
 		SmaScenarioDrills.record_attempt(nine, completed)
@@ -108,3 +108,37 @@ func run() -> void:
 	reinstated.erase("equityHistory")
 	eq(SmaScenarioDrills.attempt_curve("margin_cascade", reinstated),
 		leveraged["equityHistory"], "legacy attempts without a saved curve are replayed deterministically")
+
+
+	eq(SmaScenarioDrills.drills_for_unit("u24"), ["iv_crush", "short_vol_tail"], "preserve u24 precedence")
+	eq(SmaScenarioDrills.drill_for_unit("u25"), "merger_break", "preserve u25 precedence")
+	var specs := {
+		"short_vol_tail": [["u24", "u25"], [100.0, 100.5, 99.8, 100.2, 84.0, 79.0, 81.5]],
+		"rate_shock_duration": [["u13", "u14"], [100.0, 96.0, 91.5, 86.0, 82.0, 79.0, 78.5]],
+		"overfit_backtest": [["u27", "u28", "u29"], [100.0, 102.0, 98.5, 101.8, 97.8, 101.2, 99.0]],
+	}
+	for id in specs:
+		var spec: Dictionary = SmaScenarioDrills.DRILLS[id]
+		eq(spec["units"], specs[id][0], "linked academy units")
+		eq(spec["path"], specs[id][1], "six-phase reference path")
+		var risky := _play(id, spec["choices"][0])
+		var alternate := _play(id, spec["choices"][1], 2)
+		var small := _play(id, spec["choices"][2], 2)
+		check(risky["cash"] < minf(alternate["cash"], small["cash"]), "risk control protects capital: " + id)
+		if id == "short_vol_tail":
+			eq(spec["iv"], [0.24, 0.23, 0.24, 0.25, 0.68, 0.72, 0.62], "volatility shock")
+			check(risky["forced"] and not alternate["forced"] and not small["forced"], "only naked puts liquidated")
+			check(alternate["cash"] > small["cash"], "defined loss beats the unhedged single put here")
+			check(alternate["equityHistory"].min() >= 9498.0, "spread loss capped by strike width plus fees")
+		elif id == "rate_shock_duration":
+			check(alternate["cash"] > small["cash"] and small["cash"] > 9700, "defensive and cash buffer compression")
+		else:
+			check(risky["cost"] > alternate["cost"] and risky["fills"].size() >= 6 and small["cash"] > alternate["cash"],
+				"whipsaw costs exceed filtered rule and half size limits loss")
+		SmaScenarioDrills.award_completion(nine_restored, risky)
+		SmaScenarioDrills.award_completion(nine_restored, alternate)
+		eq(SmaScenarioDrills.award_completion(nine_restored, alternate)["xpGained"], 0, "repeat is idempotent")
+	var restored := SmaAcademy.normalize_state(JSON.parse_string(JSON.stringify(nine_restored)))
+	eq(SmaScenarioDrills.completed_count(restored), 12, "twelve drills survive save round trip")
+	for id in specs:
+		eq(SmaScenarioDrills.attempts(restored, id).size(), 2, "both attempts persisted")

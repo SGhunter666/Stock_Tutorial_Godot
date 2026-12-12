@@ -2801,10 +2801,13 @@ func quant_backtest(config: Dictionary) -> Dictionary:
 	if ticker == "":
 		ticker = selected_ticker
 		normalized["ticker"] = ticker
-	var result := SmaQuant.run_backtest(SmaQuant.history_for(exchange, ticker),
+	var candles := SmaQuant.history_for(exchange, ticker)
+	var result := SmaQuant.run_backtest(candles,
 		String(normalized["strategy"]), normalized["params"],
 		float(normalized["initialCash"]), float(normalized["commission"]))
 	if bool(result.get("ok", false)):
+		result["candles"] = candles
+		result["ticker"] = ticker
 		SmaAcademy.record_milestone(academy, "quant")
 		_push_side_comment("note_quant", "story.char.chen_xi.name", "note.quantOverfit")
 		_sync_achievements()
@@ -4031,6 +4034,20 @@ func toggle_watch(ticker: String) -> bool:
 	save_game(false)
 	state_changed.emit("alerts")
 	return watched
+
+
+func add_to_watchlist(tickers: Array) -> int:
+	if exchange == null:
+		return 0
+	var added := 0
+	for ticker: String in tickers:
+		if exchange.state["companies"].has(ticker) and not is_watched(ticker):
+			if SmaAlerts.toggle_watch(alerts, ticker):
+				added += 1
+	if added > 0:
+		save_game(false)
+		state_changed.emit("alerts")
+	return added
 
 
 func watchlist() -> Array:

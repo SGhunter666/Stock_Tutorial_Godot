@@ -242,20 +242,42 @@ func _render_detail() -> void:
 	box.add_child(SmaKit.muted(I18n.t("etf.premiumNote"), 10))
 
 	box.add_child(SmaKit.separator())
+	_render_comparison(box)
 	box.add_child(SmaKit.label(I18n.t("etf.holdingsTitle"), 13))
 	box.add_child(SmaKit.header_row(
-		["etf.holding", "etf.weight", "etf.change", "etf.contribution"],
+		["etf.holding", "etf.weight", "etf.change", "etf.contribShort" if _mobile_layout else "etf.contribution"],
 		[2.4, 1.0, 1.0, 1.0],
 		[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
 	for row in game.etf_holdings(_selected):
-		var line := SmaKit.data_row([
-			"%s · %s" % [String(row["ticker"]), String(row["name"])],
-			SmaFormat.num(float(row["weight"]) * 100.0, 1) + "%", "", "",
-		], [2.4, 1.0, 1.0, 1.0], [SmaUiTheme.TEXT, SmaUiTheme.MUTED],
-		[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
-			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT])
-		_holding_rows[String(row["ticker"])] = line
+		var line := SmaKit.hbox(8)
+		var symbol := String(row["ticker"])
+		var title := "%s · %s" % [symbol, row["name"]]
+		var link := SmaKit.button(symbol if _mobile_layout else title, _open_chart.bind(symbol))
+		link.tooltip_text = title
+		link.clip_text = true
+		link.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		link.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		link.size_flags_stretch_ratio = 2.4
+		line.add_child(link)
+		var column := SmaKit.vbox(2)
+		column.alignment = BoxContainer.ALIGNMENT_CENTER
+		var weight := SmaKit.label(SmaFormat.pct_plain(float(row["weight"]) * 100.0, 1), 12)
+		weight.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		column.add_child(weight)
+		var bar := ProgressBar.new()
+		bar.show_percentage = false
+		bar.value = float(row["weight"]) * 100.0
+		bar.custom_minimum_size.y = 5
+		for part in ["background", "fill"]:
+			var style := StyleBoxFlat.new()
+			style.bg_color = SmaUiTheme.ACCENT if part == "fill" else SmaUiTheme.BORDER
+			bar.add_theme_stylebox_override(part, style)
+		column.add_child(bar)
+		line.add_child(column)
+		line.add_child(SmaKit.cell("", 1.0, HORIZONTAL_ALIGNMENT_RIGHT))
+		line.add_child(SmaKit.cell("", 1.0, HORIZONTAL_ALIGNMENT_RIGHT))
+		_holding_rows[symbol] = line
 		box.add_child(line)
 
 	box.add_child(SmaKit.separator())
@@ -385,3 +407,53 @@ func on_tick() -> void:
 func _set_colored(label: Label, label_text: String, amount: float) -> void:
 	label.text = label_text
 	label.add_theme_color_override("font_color", SmaKit.value_color(amount))
+
+
+func _open_chart(ticker: String) -> void:
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main != null:
+		main.open_ticker(ticker)
+
+
+func _render_comparison(box: VBoxContainer) -> void:
+	var companies: Dictionary = game.exchange.state["companies"]
+	var bars: Array = companies[_selected]["series"]["daily"]
+	var market: Array = companies["MKT"]["series"]["daily"]
+	# Join completed sessions by date, even when an old save has gaps.
+	var dates := []
+	var prices := []
+	var benchmark := []
+	var j := market.size() - 1
+	for i in range(bars.size() - 1, -1, -1):
+		var date := String(bars[i]["d"])
+		while j >= 0 and String(market[j]["d"]) > date:
+			j -= 1
+		if j < 0 or dates.size() >= 60:
+			break
+		if market[j]["d"] == date and bars[i]["c"] > 0 and market[j]["c"] > 0:
+			dates.push_front(date)
+			prices.push_front(float(bars[i]["c"]))
+			benchmark.push_front(float(market[j]["c"]))
+	var head := SmaKit.flow(8)
+	head.add_child(SmaKit.label(I18n.t("etf.comparison"), 14))
+	head.add_child(SmaKit.button(I18n.t("etf.chartDesk"), _open_chart.bind(_selected)))
+	box.add_child(head)
+	if dates.size() < 2:
+		return
+	for series: Array in [prices, benchmark]:
+		var base := float(series[0])
+		for i in series.size():
+			series[i] = (float(series[i]) / base - 1.0) * 100.0
+	var chart := SmaLineChart.new()
+	chart.name = "EtfComparisonChartCard"
+	chart.zero_line = true
+	chart.set_series(prices, Color("#5eead4"), "pct", dates.front(), dates.back())
+	chart.set_x_labels(dates, _selected)
+	var legend := SmaKit.flow(12)
+	legend.add_child(SmaKit.label(_selected + "  " + SmaFormat.pct(prices.back()), 12, SmaUiTheme.ACCENT))
+	if _selected != "MKT":
+		chart.set_overlay_series(benchmark, SmaUiTheme.GOLD, "MKT")
+		legend.add_child(SmaKit.label("MKT  " + SmaFormat.pct(benchmark.back()), 12,
+			SmaUiTheme.TEXT if SmaUiTheme.mode == "light" else SmaUiTheme.GOLD))
+	box.add_child(legend)
+	box.add_child(chart)

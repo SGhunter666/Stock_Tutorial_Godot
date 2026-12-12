@@ -35,11 +35,12 @@ func _build() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := SmaKit.modal_card(20)
-	panel.custom_minimum_size = Vector2(640, 420)
+	var narrow := get_viewport_rect().size.x < 680
+	panel.custom_minimum_size = Vector2(344 if narrow else 640, 420)
 	center.add_child(panel)
 	var root := SmaKit.vbox(10)
 	panel.add_child(root)
-	var header := SmaKit.hbox(10)
+	var header := SmaKit.adaptive_row(narrow, 8)
 	header.add_child(SmaKit.label(I18n.t("alerts.title"), 20))
 	_subtitle = SmaKit.muted(I18n.t("alerts.subtitle", {
 		"ticker": _ticker, "price": SmaFormat.money(_current_price())}), 12)
@@ -47,7 +48,7 @@ func _build() -> void:
 	header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.button(I18n.t("common.close"), _close))
 	root.add_child(header)
-	var form := SmaKit.hbox(8)
+	var form := SmaKit.adaptive_row(narrow, 8)
 	form.add_child(SmaKit.caption(I18n.t("alerts.direction")))
 	_side_option = OptionButton.new()
 	_side_option.add_item(I18n.t("alerts.above"))
@@ -69,7 +70,7 @@ func _build() -> void:
 	_feedback = SmaKit.muted("", 11)
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_feedback)
-	var scroll := SmaKit.scroll(280)
+	var scroll := SmaKit.scroll(190 if narrow else 280)
 	_list = SmaKit.vbox(6)
 	scroll.add_child(_list)
 	root.add_child(scroll)
@@ -100,7 +101,7 @@ func _refresh_list() -> void:
 
 
 func _alert_row(alert: Dictionary) -> Control:
-	var row := SmaKit.hbox(8)
+	var row := SmaKit.adaptive_row(get_viewport_rect().size.x < 680, 8)
 	var active := bool(alert.get("active", false))
 	var direction := I18n.t("alerts.%s" % String(alert.get("side", "above")))
 	row.add_child(SmaKit.label("%s %s" % [direction,

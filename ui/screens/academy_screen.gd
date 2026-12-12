@@ -29,6 +29,7 @@ var _body_split: BoxContainer
 var _title: Label
 var _subtitle: Label
 var _left_card: PanelContainer
+var _reading_unit := false
 
 
 func set_mobile_layout(enabled: bool) -> void:
@@ -232,7 +233,8 @@ func _on_unit_input(event: InputEvent, unit_id: String) -> void:
 
 func _select_unit(unit_id: String) -> void:
 	_show_licenses = false
-	_left_card.show()
+	_reading_unit = true
+	_sync_library_layout()
 	_selected_unit = unit_id
 	var entry := SmaAcademy.unit(unit_id)
 	_selected_section = ""
@@ -245,19 +247,30 @@ func _select_unit(unit_id: String) -> void:
 		_selected_section = String(entry["sections"][0]["id"])
 	_refresh_unit_list()
 	_render_unit()
+	(_content.get_parent() as ScrollContainer).scroll_vertical = 0
 	if _mobile_layout:
 		SmaKit.set_touch_targets(self, true)
 		SmaKit.set_mobile_wrap(self, true)
 
 
 func _switch_library(licenses: bool) -> void:
+	_reading_unit = false
 	_show_licenses = licenses
 	refresh("section")
 	(_content.get_parent() as ScrollContainer).scroll_vertical = 0
 
 
+func _sync_library_layout() -> void:
+	# On a phone the library tab returns from a lesson to the full unit list.
+	var compact := _mobile_layout and not _show_licenses
+	_title.get_parent().visible = not compact
+	_left_card.visible = not _show_licenses and (not compact or not _reading_unit)
+	_body_split.get_child(1).visible = not compact or _reading_unit
+	_left_card.size_flags_vertical = Control.SIZE_EXPAND_FILL if compact else Control.SIZE_FILL
+
+
 func _render_library_page() -> void:
-	_left_card.visible = not _show_licenses
+	_sync_library_layout()
 	if not _show_licenses:
 		_render_unit()
 		return

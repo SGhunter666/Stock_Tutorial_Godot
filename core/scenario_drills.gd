@@ -27,6 +27,14 @@ const DRILLS := {
 		"choices": ["chase_beat", "wait_confirmation", "fade_exhaustion"], "units": ["u9", "u10", "u11"]},
 	"protective_put": {"path": [100.0, 97.0, 91.0, 82.0, 76.0, 79.0, 81.0],
 		"choices": ["unhedged_hold", "buy_put_shield", "sell_half_cash"], "units": ["u23", "u30"]},
+	"short_vol_tail": {"path": [100.0, 100.5, 99.8, 100.2, 84.0, 79.0, 81.5],
+		"iv": [0.24, 0.23, 0.24, 0.25, 0.68, 0.72, 0.62],
+		"choices": ["naked_short_put", "defined_put_spread", "small_covered_put"], "units": ["u24", "u25"]},
+	"rate_shock_duration": {"path": [100.0, 96.0, 91.5, 86.0, 82.0, 79.0, 78.5],
+		"choices": ["hold_high_pe", "rotate_defensive", "cash_and_gold"], "units": ["u13", "u14"]},
+	"overfit_backtest": {"path": [100.0, 102.0, 98.5, 101.8, 97.8, 101.2, 99.0],
+		"choices": ["overfit_high_turnover", "robust_low_turnover", "walk_forward_light"],
+		"units": ["u27", "u28", "u29"]},
 }
 
 
@@ -86,7 +94,9 @@ static func quote(run: Dictionary) -> Dictionary:
 	var spread := 0.12
 	var depth := 100
 	var iv := 0.42
-	if id == "iv_crush":
+	if id == "short_vol_tail":
+		iv = DRILLS[id]["iv"][step]
+	elif id == "iv_crush":
 		iv = 0.85 if step < 3 else 0.32
 	elif id == "squeeze_night":
 		iv = 0.65
@@ -152,6 +162,22 @@ static func choose(run: Dictionary, choice: String) -> bool:
 			_open_option(run, {"type": "put", "strike": 95.0, "qty": 1})
 		"sell_half_cash":
 			_trade_stock(run, "sell", 48)
+		"naked_short_put":
+			_open_option(run, {"type": "put", "strike": 95.0, "qty": -6})
+		"defined_put_spread":
+			_open_option(run, {"type": "put", "strike": 95.0, "qty": -1, "wing": 90.0})
+		"small_covered_put":
+			_open_option(run, {"type": "put", "strike": 80.0, "qty": -1})
+		"hold_high_pe", "robust_low_turnover":
+			_trade_stock(run, "buy", 99)
+		"rotate_defensive", "cash_and_gold":
+			var price := _defensive_price(run)
+			var budget := 6000.0 if choice == "rotate_defensive" else 2000.0
+			run["defensiveShares"] = floori(budget / price)
+			run["cash"] -= price * run["defensiveShares"] + 1.0
+			run["cost"] += 1.0
+		"walk_forward_light":
+			_trade_stock(run, "buy", 50)
 	_mark(run)
 	return true
 
@@ -199,6 +225,22 @@ static func advance(run: Dictionary) -> bool:
 				_trade_stock(run, "sell", 35)
 			elif step == 5 and int(run["shares"]) < 0:
 				_trade_stock(run, "buy", -int(run["shares"]))
+	if id == "short_vol_tail" and choice == "naked_short_put" and not run["option"].is_empty():
+		var liability := _option_mark(run, run["option"]) * absi(run["option"]["qty"]) * SmaOptions.CONTRACT_SIZE
+		if _equity(run) < liability * SmaMargin.MAINTENANCE_SHORT:
+			run["forced"] = true
+			run["cash"] -= liability + absi(run["option"]["qty"])
+			run["cost"] += absi(run["option"]["qty"])
+			run["option"] = {}
+	if id == "overfit_backtest" and choice != "walk_forward_light":
+		var threshold := 1.0 if choice == "overfit_high_turnover" else 5.0
+		var path: Array = DRILLS[id]["path"]
+		var bars := [{"c": path[step - 1]}, {"c": path[step]}]
+		var signal_side := SmaQuant.signal_at("momentum", {"lookback": 1, "threshold": threshold}, bars, 1)
+		if signal_side == "buy" and run["shares"] == 0 and not finish:
+			_trade_stock(run, "buy", floori(run["cash"] / (path[step] * 1.002)))
+		elif signal_side == "sell" and run["shares"] > 0:
+			_trade_stock(run, "sell", run["shares"])
 	if finish:
 		if int(run["defensiveShares"]) > 0:
 			run["cash"] += _defensive_price(run) * int(run["defensiveShares"]) - 1.0
@@ -223,12 +265,17 @@ static func _option_mark(run: Dictionary, option: Dictionary) -> float:
 		remaining = maxf(0.0, (6.0 - int(run["step"])) / 3.0)
 	else:
 		remaining = 30.0 - int(run["step"])
-	return float(SmaOptions.black_scholes({"type": option["type"], "strike": option["strike"],
-		"spot": mark["price"], "vol": mark["iv"], "years": remaining / SmaOptions.TRADING_DAYS})["price"])
+	var inputs := {"type": option["type"], "strike": option["strike"], "spot": mark["price"],
+		"vol": mark["iv"], "years": remaining / SmaOptions.TRADING_DAYS}
+	var price := float(SmaOptions.black_scholes(inputs)["price"])
+	if option.has("wing"):
+		inputs["strike"] = option["wing"]
+		price -= float(SmaOptions.black_scholes(inputs)["price"])
+	return price
 
 
 static func _open_option(run: Dictionary, position: Dictionary) -> void:
-	var fee := absi(int(position["qty"])) * 1.0
+	var fee := absi(int(position["qty"])) * (2.0 if position.has("wing") else 1.0)
 	run["cash"] -= _option_mark(run, position) * int(position["qty"]) * SmaOptions.CONTRACT_SIZE + fee
 	run["cost"] += fee
 	run["option"] = position
@@ -260,6 +307,11 @@ static func _trade_stock(run: Dictionary, side: String, quantity: int, limit: fl
 
 
 static func _defensive_price(run: Dictionary) -> float:
+	if run["choice"] == "cash_and_gold":
+		var step := int(run["step"])
+		var macro := SmaMacro.snapshot(step, run["id"])
+		macro["realRate"] = 1.5 + step * 0.25
+		return SmaCommodities.price(SmaCommodities.definition("gold"), step, run["id"], macro)
 	return [100.0, 100.3, 100.6, 101.1, 102.0, 102.0, 102.4][int(run["step"])]
 
 

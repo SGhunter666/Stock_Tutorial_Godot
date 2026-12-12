@@ -30,6 +30,7 @@ var _sort_option: OptionButton
 var _search: LineEdit
 var _results_box: VBoxContainer
 var _count_label: Label
+var _watch_top: Button
 var _rows: Dictionary = {}
 var _filters: Dictionary = DEFAULT_FILTERS.duplicate(true)
 
@@ -61,6 +62,9 @@ func _build() -> void:
 
 func refresh(_reason: String = "") -> void:
 	if not built:
+		return
+	if _reason == "alerts":
+		_populate_results()
 		return
 	_filters = _stored_filters()
 	_load_controls()
@@ -183,6 +187,9 @@ func _render_results() -> void:
 	title_row.add_child(SmaKit.label(I18n.t("screener.resultsTitle"), 14))
 	_count_label = SmaKit.muted("", 11)
 	title_row.add_child(_count_label)
+	_watch_top = SmaKit.button("", _watch_results)
+	_watch_top.name = "ScreenerWatchTop"
+	title_row.add_child(_watch_top)
 	box.add_child(title_row)
 	_results_box = SmaKit.vbox(3)
 	box.add_child(_results_box)
@@ -203,6 +210,7 @@ func _populate_results() -> void:
 	if _count_label != null:
 		_count_label.text = I18n.t("screener.resultCount", {
 			"shown": rows.size(), "total": SmaCompanyCatalog.load_companies().size()})
+	_watch_top.visible = not rows.is_empty()
 	if rows.is_empty():
 		_results_box.add_child(SmaKit.muted(I18n.t("screener.empty"), 12))
 		SmaKit.set_touch_targets(_body, _mobile_layout)
@@ -212,15 +220,18 @@ func _populate_results() -> void:
 		_results_box.add_child(SmaKit.header_row(
 		["watchlist.ticker", "watchlist.company", "watchlist.sector",
 			"watchlist.last", "watchlist.change", "screener.pe",
-			"screener.yield", "screener.marketCap", "", ""],
-		[0.7, 1.8, 1.0, 0.9, 0.9, 0.6, 0.7, 0.9, 0.5, 0.6],
+			"screener.yield", "screener.marketCap", "watchlist.trend", "", ""],
+		[0.7, 1.8, 1.0, 0.9, 0.9, 0.6, 0.7, 0.9, 1.0, 0.5, 0.6],
 		[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT,
 			HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
-			HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_CENTER]))
+			HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_CENTER, HORIZONTAL_ALIGNMENT_CENTER]))
 	for entry in rows:
 		_results_box.add_child(_result_row(entry))
+	var top := _rows.keys().slice(0, 10)
+	_watch_top.disabled = top.all(game.is_watched)
+	_watch_top.text = I18n.t("screener.watchedTop" if _watch_top.disabled else "screener.watchTop", {"count": top.size()})
 	SmaKit.set_touch_targets(_body, _mobile_layout)
 	SmaKit.set_mobile_wrap(_body, _mobile_layout)
 
@@ -320,6 +331,7 @@ func _result_row(entry: Dictionary) -> Control:
 			HORIZONTAL_ALIGNMENT_RIGHT))
 		row.add_child(SmaKit.cell("%s B" % SmaFormat.num(float(entry["capB"]), 1), 0.9,
 			HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.MUTED))
+		row.add_child(SmaSparkline.daily_cell(game.exchange.state["companies"][ticker]["series"]["daily"], change))
 	var watch_button := SmaKit.button("★" if game.is_watched(ticker) else "☆",
 		_toggle_watch.bind(ticker))
 	watch_button.custom_minimum_size.x = 34
@@ -445,3 +457,12 @@ func _number(value: Variant) -> float:
 	if value == null:
 		return 0.0
 	return float(value)
+
+
+func _watch_results() -> void:
+	var top := _rows.keys().slice(0, 10)
+	if top.is_empty():
+		return
+	var count: int = game.add_to_watchlist(top)
+	game.toast(I18n.t("screener.watchAdded" if count > 0 else "screener.watchedTop",
+		{"count": count if count > 0 else top.size()}))

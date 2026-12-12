@@ -6,6 +6,7 @@ extends SmaScreen
 var _body: VBoxContainer
 var _ticker := "APLA"
 var _quarter_index := 0
+var _financial_chart: SmaFinancialChart
 
 
 var _mobile_layout := false
@@ -157,12 +158,22 @@ func _render_financial_chart(history: Array) -> void:
 			["exchange.statement.netIncome", SmaUiTheme.POSITIVE],
 			["exchange.statement.freeCashFlow", SmaFinancialChart.FREE_CASH_FLOW],
 			["exchange.statement.netMargin", SmaFinancialChart.MARGIN]]:
-		legend.add_child(SmaKit.label(I18n.t(spec[0]), 11, spec[1]))
+		var tint: Color = spec[1]
+		if SmaUiTheme.mode == "light" and spec[1] != SmaUiTheme.POSITIVE:
+			tint = tint.darkened(0.52)
+		legend.add_child(SmaKit.label(I18n.t(spec[0]), 11, tint))
 	box.add_child(legend)
 	var chronological := history.duplicate()
 	chronological.reverse()
 	var chart := SmaFinancialChart.new()
 	chart.set_history(chronological, history.size() - 1 - _quarter_index)
+	_financial_chart = chart
+	chart.quarter_clicked.connect(func(index: int):
+		var selected := history.size() - 1 - index
+		if selected != _quarter_index:
+			_quarter_index = selected
+			refresh()
+			_financial_chart._show_quarter(index))
 	box.add_child(chart)
 	_body.add_child(card)
 

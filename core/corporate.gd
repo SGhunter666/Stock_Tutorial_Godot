@@ -449,3 +449,69 @@ static func decline_rights(state: Dictionary, offering_id: String) -> Dictionary
 
 static func recent_actions(state: Dictionary, limit: int = 8) -> Array:
 	return state.get("corporateActions", []).slice(0, limit)
+
+
+## Only ledger entries and executed actions produce historical split markers.
+## The quarterly ex-date also applies to non-holders, who have no cash ledger row.
+static func daily_events(state: Dictionary, ticker: String) -> Array:
+	var company: Dictionary = state["companies"].get(ticker, {})
+	if company.is_empty() or company.get("isEtf", false):
+		return []
+	var today := int(state["dayIndex"])
+	var events := []
+	var cash_by_day := {}
+	var splits := {}
+	for action in state.get("corporateActions", []):
+		if action.get("ticker") != ticker:
+			continue
+		var day := int(action.get("day", -1))
+		if day < 0 or day > today:
+			continue
+		if action.get("type") == "split" and float(action.get("ratio", 0)) > 0:
+			splits[day] = float(action["ratio"])
+		elif float(action.get("dps", 0)) > 0:
+			cash_by_day[day] = float(action["dps"])
+	for payment in state["account"].get("dividends", []):
+		var day := int(payment.get("day", -1))
+		if payment.get("ticker") == ticker and day >= 0 and day <= today and float(payment.get("dps", 0)) > 0:
+			cash_by_day[day] = float(payment["dps"])
+	var annual := float(company.get("company", {}).get("financials", {}).get("dividendPerShare", 0.0))
+	var factor := maxf(0.0001, float(company.get("splitFactor", 1.0)))
+	if annual > 0 and not company.get("delisted", false):
+		for day in range(today - today % QUARTER_DAYS, 0, -QUARTER_DAYS):
+			if not cash_by_day.has(day):
+				cash_by_day[day] = SmaFormat.round_to(annual / 4.0 / factor, 4)
+			# Splits are applied before the ex-date adjustment on the same day.
+			if splits.has(day):
+				factor /= float(splits[day])
+	for day in cash_by_day:
+		events.append({"kind": "dividend", "date": SmaCalendar.iso_date(day), "dps": cash_by_day[day]})
+	for day in splits:
+		events.append({"kind": "split", "date": SmaCalendar.iso_date(day), "ratio": splits[day]})
+	var latest := SmaFundamentals.latest_quarter(today, ticker)
+	for q in range(maxi(SmaFundamentals.FIRST_QUARTER, -4), latest + 1):
+		var day := SmaFundamentals.report_day_for(ticker, q)
+		if day <= today:
+			events.append({"kind": "earnings", "date": SmaCalendar.iso_date(day),
+				"period": SmaFundamentals.period_label(q)})
+	return events
+
+
+## Scheduled actions are hints only. Never attach them to the last existing bar.
+static func upcoming_actions(state: Dictionary, ticker: String) -> Array:
+	var today := int(state["dayIndex"])
+	var day := today - today % QUARTER_DAYS + QUARTER_DAYS
+	var company: Dictionary = state["companies"].get(ticker, {})
+	if day > today + 8 or company.is_empty() or company.get("delisted", false):
+		return []
+	var events := []
+	var factor := maxf(0.0001, float(company.get("splitFactor", 1.0)))
+	for split in SPLITS.get(ticker, []):
+		if int(split["quarter"]) * QUARTER_DAYS == day:
+			factor *= float(split["ratio"])
+			events.append({"kind": "split", "date": SmaCalendar.iso_date(day), "ratio": split["ratio"]})
+	var annual := float(company.get("company", {}).get("financials", {}).get("dividendPerShare", 0.0))
+	if annual > 0:
+		events.append({"kind": "dividend", "date": SmaCalendar.iso_date(day),
+			"dps": SmaFormat.round_to(annual / 4.0 / factor, 4)})
+	return events

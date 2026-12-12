@@ -103,6 +103,10 @@ static func add_alert(state: Dictionary, ticker: String, side: String,
 		entries = []
 	if entries.size() >= MAX_ALERTS:
 		return {"ok": false, "alert": {}, "error": "alerts.limitReached"}
+	for entry in entries:
+		if entry.get("active", false) and entry.get("ticker") == symbol and entry.get("side") == direction \
+				and roundi(float(entry["price"]) * 100) == roundi(price * 100):
+			return {"ok": false, "alert": {}, "error": "alerts.duplicate"}
 	var alert := {
 		"id": _next_id(state),
 		"ticker": symbol,

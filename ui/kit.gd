@@ -1276,3 +1276,22 @@ static func scroll_center(root: Control, margin: int = 12) -> CenterContainer:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	scroll_view.add_child(center)
 	return center
+
+
+static func draw_chart_tip(canvas: Control, lines: Array[String], anchor: Vector2) -> void:
+	var font := SmaUiTheme.pixel_font_10()
+	var width := 0.0
+	for line in lines:
+		width = maxf(width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x)
+	width = minf(width + 16.0, canvas.size.x - 12.0)
+	var height := 12.0 + lines.size() * 15.0
+	var x := anchor.x + 10.0 if anchor.x < canvas.size.x * 0.5 else anchor.x - width - 10.0
+	var y := 7.0 if anchor.y >= canvas.size.y * 0.5 else canvas.size.y - height - 24.0
+	var rect := Rect2(clampf(x, 6.0, maxf(6.0, canvas.size.x - width - 6.0)), y, width, height)
+	var light := SmaUiTheme.mode == "light"
+	var ink := Color("#302012") if light else Color("#e2efff")
+	canvas.draw_rect(rect, Color("#fff5df") if light else Color("#081629"))
+	canvas.draw_rect(rect, Color("#80613c") if light else Color("#80b6d7"), false)
+	for index in lines.size():
+		canvas.draw_string(font, rect.position + Vector2(8, 17 + index * 15), lines[index],
+			HORIZONTAL_ALIGNMENT_LEFT, width - 14.0, 10, ink)

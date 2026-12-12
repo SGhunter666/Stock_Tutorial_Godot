@@ -28,6 +28,8 @@ func run() -> void:
 	eq(String(alert.get("side", "")), "above", "side stored")
 	approx(float(alert.get("price", 0.0)), 120.56, 0.001, "price rounded to cents")
 	eq(int(alert.get("createdDay", -1)), 3, "creation day stored")
+	eq(SmaAlerts.add_alert(state, "APLA", "above", 120.56, 3)["error"], "alerts.duplicate",
+		"active alert deduplicated at cent precision")
 	check(bool(alert.get("active", false)), "new alert is active")
 	eq(SmaAlerts.alerts_for(state, "APLA").size(), 1, "alerts_for filters ticker")
 	eq(SmaAlerts.alerts_for(state, "GOGL").size(), 0, "other ticker has no alerts")

@@ -21,6 +21,10 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification.begins_with("v13-"):
+		var terminal_ok := await _verify_v13(int(verification.trim_prefix("v13-")))
+		get_tree().quit(0 if terminal_ok else 1)
+		return
 	if verification == "v12-1":
 		var chart_ok := await _verify_v12_line_charts()
 		get_tree().quit(0 if chart_ok else 1)
@@ -2865,3 +2869,223 @@ func _verify_v12_trade_workflow() -> bool:
 			Game.set_reduced_motion(true)
 	print("V12-6 VISUAL CHECK OK" if ok else "V12-6 VISUAL CHECK FAIL")
 	return ok
+
+
+func _verify_v13(wp: int) -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v13-terminal")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	Game.select_ticker("APLA")
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				main.navigate("trade", true)
+				main._clear_toasts()
+				await _settle(3)
+				if dimensions.x >= 1280:
+					var desk: SmaTradeScreen = main._screens["trade"]
+					var submit := desk._submit_button
+					if not submit.is_visible_in_tree() or submit.get_global_rect().end.y > dimensions.y + 1.0:
+						printerr("ORDER ACTION OFF SCREEN ", tag)
+						ok = false
+					for flow: HFlowContainer in main._topbar.find_children("*", "HFlowContainer", true, false):
+						if flow.get_line_count() != 1:
+							printerr("WRAPPED TOPBAR ", tag)
+							ok = false
+				match wp:
+					1: ok = await _v13_1(window, tag) and ok
+					5: ok = await _v13_5(window, tag) and ok
+					4: ok = await _v13_4(window, tag) and ok
+					3: ok = await _v13_3(window, tag) and ok
+					2: ok = await _v13_2(window, tag) and ok
+					_: return false
+	print("V13-%d VISUAL CHECK %s" % [wp, "OK" if ok else "FAIL"])
+	return ok
+
+
+func _v13_capture(node: Control, window: Window, caption: String) -> bool:
+	await _shot(caption, window)
+	var rect := node.get_global_rect()
+	if not node.is_visible_in_tree() or rect.position.x < -1 or rect.end.x > window.size.x + 1 \
+			or rect.position.y < -1 or rect.end.y > window.size.y + 1:
+		printerr("BAD VISUAL BOUNDS ", caption, " ", rect)
+		return false
+	return true
+
+
+func _v13_1(window: Window, tag: String) -> bool:
+	main.navigate("statements", true)
+	await _settle(4)
+	var statements: SmaStatementsScreen = main._screens["statements"]
+	var chart := statements._financial_chart
+	await _reveal_v12_control(chart)
+	var motion := InputEventMouseMotion.new()
+	motion.position = chart._plot_rect().end - Vector2(8, 10)
+	chart._gui_input(motion)
+	var ok := await _v13_capture(chart, window, "financial_" + tag)
+	ok = ok and chart._hover_index == 7
+	chart.mouse_exited.emit()
+	ok = ok and chart._hover_index == -1
+	main.navigate("portfolio", true)
+	await _settle(4)
+	var radar: SmaRadarChart = main._screens["portfolio"]._diag_radar
+	await _reveal_v12_control(radar)
+	motion.position = radar._center() + Vector2.UP.rotated(TAU / 5.0) * radar._radius()
+	radar._gui_input(motion)
+	ok = await _v13_capture(radar, window, "radar_" + tag) and ok
+	return ok and radar._hover_axis == 1
+
+
+func _v13_2(window: Window, tag: String) -> bool:
+	if Game.watchlist().is_empty():
+		Game.add_to_watchlist(["APLA", "MSFY", "TECH"])
+		Game.add_price_alert("APLA", "above", Game.exchange.quote("APLA")["last"] * 1.024)
+		Game.add_price_alert("TECH", "below", Game.exchange.quote("TECH")["last"] * 0.982)
+	main.navigate("etf", true)
+	var etf: SmaEtfScreen = main._screens["etf"]
+	etf._selected = "TECH"
+	etf.refresh()
+	await _settle(3)
+	var chart := etf.find_child("EtfComparisonChartCard", true, false) as SmaLineChart
+	await _reveal_v12_control(etf._holding_rows["NVDO"])
+	chart._set_hover(48)
+	var ok := await _v13_capture(chart, window, "etf_" + tag)
+	main.navigate("watchlist", true)
+	await _settle(4)
+	var watch: SmaWatchlistScreen = main._screens["watchlist"]
+	var alert := watch.find_child("WatchAlertAPLA", true, false) as Button
+	await _reveal_v12_control(watch._watch_rows["TECH"]["gap"])
+	ok = await _v13_capture(alert, window, "watchlist_" + tag) and ok
+	alert.pressed.emit()
+	await _settle(3)
+	for child in main.get_children():
+		if child is SmaPriceAlertDialog:
+			ok = await _v13_capture(child._price_spin, window, "alert_" + tag) and ok
+			child._close()
+	main.navigate("screener", true)
+	await _settle(4)
+	var screener: SmaScreenerScreen = main._screens["screener"]
+	await _reveal_v12_control(screener._results_box.get_child(3))
+	return await _v13_capture(screener._watch_top, window, "screener_" + tag) and ok
+
+
+func _v13_3(window: Window, tag: String) -> bool:
+	main.navigate("quant", true)
+	var lab: SmaQuantScreen = main._screens["quant"]
+	lab._draft = SmaQuant.normalize_config({"ticker": "APLA", "strategy": "smaCross"})
+	lab.refresh()
+	lab._run()
+	await _settle(3)
+	var curve := lab.find_child("QuantEquityChart", true, false) as SmaLineChart
+	await _reveal_v12_control(curve)
+	curve._set_hover(curve.values.size() * 3 / 4)
+	var ok := await _v13_capture(curve, window, "benchmark_" + tag)
+	var toggle := lab.find_child("QuantSignalToggle", true, false) as Button
+	toggle.button_pressed = true
+	await _settle(3)
+	var chart := lab.find_child("QuantSignalChart", true, false) as SmaCandleChart
+	await _reveal_v12_control(chart)
+	return await _v13_capture(chart, window, "signals_" + tag) and ok and not chart.trade_markers.is_empty()
+
+
+func _v13_4(window: Window, tag: String) -> bool:
+	for number in range(1, 31):
+		SmaAcademy.ensure_unit(Game.academy, "u" + str(number))["completed"] = true
+	main.navigate("academy", true)
+	var academy: SmaAcademyScreen = main._screens["academy"]
+	academy._switch_library(false)
+	academy._select_unit("u27")
+	await _settle(3)
+	var button := academy._content.find_child("AcademyDrillBtn_overfit_backtest", true, false) as Button
+	await _reveal_v12_control(button)
+	var ok := await _v13_capture(button, window, "academy_" + tag)
+	main.navigate("drill", true)
+	var screen: SmaDrillScreen = main._screens["drill"]
+	for id in ["short_vol_tail", "rate_shock_duration", "overfit_backtest"]:
+		screen._start(id, 1)
+		await _settle(3)
+		var actions := screen._body.get_child(-1).get_child(0).get_child(-1) as Control
+		await _reveal_v12_control(actions)
+		ok = await _v13_capture(actions, window, id + "_" + tag) and ok
+		if id == "short_vol_tail":
+			for choice in ["naked_short_put", "defined_put_spread"]:
+				if choice == "defined_put_spread":
+					screen._start(id, 2)
+				screen._choose(choice)
+				for phase in 6:
+					screen._next()
+			main._clear_toasts()
+			await _settle(3)
+			var chart := screen._body.get_child(-1).get_child(0).get_child(-3) as SmaLineChart
+			await _reveal_v12_control(chart)
+			ok = await _v13_capture(chart, window, "compare_" + tag) and ok
+	return ok
+
+
+func _v13_5(window: Window, tag: String) -> bool:
+	window.gui_embed_subwindows = true
+	if Game.get_day() == 75:
+		Game.exchange.state["dayIndex"] = SmaCorporate.QUARTER_DAYS * 6 - 1
+		Game.exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+		Game.submit_order({"ticker": "APLA", "side": "buy", "qty": 4, "type": "market"})
+		Game.exchange.advance_second()
+		Game._last_day = Game.get_day()
+		_dismiss_story()
+		Game.set_paused(true)
+	Game.set_chart_timeframe("1D")
+	main.open_ticker("APLA")
+	main._clear_toasts()
+	var desk: SmaTradeScreen = main._screens["trade"]
+	desk._select_mobile_tab("chart")
+	var chart := desk._chart
+	await _settle(4)
+	await _reveal_v12_control(chart)
+	var hover := Vector2(chart._right - chart._slot * 0.5, chart._top + 22)
+	chart._update_hover(hover)
+	var ok := await _v13_capture(chart, window, "events_" + tag)
+	var events: Array = chart._events_by_date.get(chart._visible[-1]["d"], [])
+	var last := chart._visible.size() - 1
+	ok = ok and events.size() >= 2 and chart._hover_index == last
+	chart._on_mouse_exited()
+	chart._update_hover(Vector2(chart._right - 21, chart._top - 12))
+	ok = ok and chart._hover_index == last
+	chart._on_mouse_exited()
+	var point := Vector2(chart._left + 12, chart._top + 15)
+	chart._open_context_menu(point, chart._price_from_y(point.y), "", {})
+	await _settle(3)
+	await _shot("menu_" + tag, window)
+	ok = ok and chart._ctx_menu.get_item_index(SmaCandleChart.CONTEXT_ALERT) >= 0
+	chart._ctx_menu.hide()
+	desk._select_mobile_tab("positions")
+	await _settle(3)
+	var button := desk._position_box.find_child("FlattenPositionBtn", true, false) as Button
+	if button == null:
+		printerr("MISSING FLATTEN BUTTON ", tag)
+		return false
+	await _reveal_v12_control(button)
+	button.pressed.emit()
+	await _settle(2)
+	ok = await _v13_capture(button, window, "flatten_" + tag) and ok
+	desk._right_scroll.scroll_vertical = 0
+	desk._body_scroll.scroll_vertical = 0
+	return ok and button.text == I18n.t("trade.flattenConfirm")

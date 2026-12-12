@@ -1325,6 +1325,11 @@ func _ready() -> void:
 	await _check_v12_market_tape(main, failures)
 	await _check_v12_fund_archive(main, failures)
 	await _check_v12_trade_workflow(main, failures)
+	await _check_v13_1(main, failures)
+	await _check_v13_2(main, failures)
+	await _check_v13_3(main, failures)
+	await _check_v13_4(main, failures)
+	await _check_v13_5(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -4809,3 +4814,304 @@ func _trade_key(code: Key, ctrl: bool = false, meta: bool = false) -> InputEvent
 
 func _push_trade_key(code: Key, ctrl: bool = false, meta: bool = false) -> void:
 	get_viewport().push_input(_trade_key(code, ctrl, meta))
+
+
+func _check_v13_1(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v13-chart.json")
+	Game.new_game("v13-terminal")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	Game.select_ticker("APLA")
+	main.navigate("statements", true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var screen: SmaStatementsScreen = main._screens["statements"]
+	var chart := screen._financial_chart
+	if chart == null or chart._history.size() != 8:
+		failures.append("missing eight-quarter financial chart")
+		return
+	var plot := chart._plot_rect()
+	if chart._quarter_at(-80) != 0 or chart._quarter_at(chart.size.x + 80) != 7 \
+			or chart._quarter_at(plot.get_center().x) != 4 or chart._readout_rows(7).size() != 7 \
+			or chart._readout_rows(0).size() != 5 or chart.mouse_filter != Control.MOUSE_FILTER_PASS:
+		failures.append("financial column bounds or relative comparisons invalid")
+	var clicked: Array = []
+	chart.quarter_clicked.connect(func(i): clicked.append(i))
+	var click := InputEventMouseButton.new()
+	click.position = plot.position + Vector2(plot.size.x * 0.3125, 20)
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	chart.interactive = false
+	chart._gui_input(click)
+	if not clicked.is_empty():
+		failures.append("noninteractive chart accepted a click")
+	chart.interactive = true
+	chart._gui_input(click)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	chart = screen._financial_chart
+	if clicked != [2] or screen._quarter_index != 5 or chart._selected != 2:
+		failures.append("statement chart failed to reverse the displayed quarter index")
+	var tap := InputEventScreenTouch.new()
+	tap.position = chart._plot_rect().get_center()
+	tap.pressed = true
+	chart._gui_input(tap)
+	tap.pressed = false
+	tap.position.y += 28.0
+	chart._gui_input(tap)
+	if screen._quarter_index != 5:
+		failures.append("statement scrolling inadvertently selected a quarter")
+	tap.pressed = true
+	chart._gui_input(tap)
+	tap.pressed = false
+	chart._gui_input(tap)
+	if screen._quarter_index != 3 or (DisplayServer.get_name() == "headless" and screen._financial_chart._hover_index != -1):
+		failures.append("quarter tap or headless hover fallback failed")
+	var radar := SmaRadarChart.new()
+	radar.size = radar.custom_minimum_size
+	var north := radar._center() + Vector2.UP * radar._radius()
+	if radar._axis_at(north) != -1:
+		failures.append("empty radar selected an axis")
+	radar.set_data([{}, {}], "", 0.0)
+	if radar._axis_at(north) != -1:
+		failures.append("two-axis radar selected an axis")
+	radar.set_data([{}, {}, {}, {}, {}], "", 0.0)
+	for i in 5:
+		var motion := InputEventMouseMotion.new()
+		motion.position = radar._center() + Vector2.UP.rotated(i * TAU / 5.0) * radar._radius()
+		radar._gui_input(motion)
+		if radar._hover_axis != i:
+			failures.append("radar hover missed axis %d" % i)
+	radar.mouse_exited.emit()
+	if radar._hover_axis != -1 or radar._axis_at(Vector2.ZERO) != -1:
+		failures.append("radar hover did not clear")
+	radar.free()
+
+
+func _check_v13_2(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v13-research.json")
+	Game.new_game("v13-terminal")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	main.navigate("etf", true)
+	var etf: SmaEtfScreen = main._screens["etf"]
+	etf._selected = "MKT"
+	etf.refresh()
+	var chart := etf.find_child("EtfComparisonChartCard", true, false) as SmaLineChart
+	if chart == null or not chart.overlay_values.is_empty():
+		failures.append("MKT must use one line")
+	etf._selected = "TECH"
+	etf.refresh()
+	chart = etf.find_child("EtfComparisonChartCard", true, false)
+	var bars: Array = Game.exchange.state["companies"]["TECH"]["series"]["daily"]
+	if chart == null or chart.values.size() != 60 or chart.overlay_values.size() != 60 			or chart.values[0] != 0.0 or chart.overlay_values[0] != 0.0 or chart.x_labels[-1] != bars[-1]["d"] 			or not is_equal_approx(chart.values[-1], (bars[-1]["c"] / bars[-60]["c"] - 1.0) * 100):
+		failures.append("ETF comparison requires 60 aligned rebased closes")
+	etf._holding_rows["NVDO"].get_child(0).pressed.emit()
+	if Game.selected_ticker != "NVDO" or main._current_screen != "trade":
+		failures.append("ETF holding failed to open trading desk")
+	main.navigate("screener", true)
+	var screener: SmaScreenerScreen = main._screens["screener"]
+	screener._reset()
+	var first := screener._rows.keys().slice(0, 10)
+	Game.add_to_watchlist([first[0]])
+	screener._watch_top.pressed.emit()
+	var saved := Game.watchlist()
+	screener._watch_results()
+	if first.size() != 10 or saved != first or Game.watchlist() != first or not screener._watch_top.disabled:
+		failures.append("screener must add only the first ten sorted tickers once")
+	Game.add_to_watchlist(["APLA"])
+	var last := float(Game.exchange.quote("APLA")["last"])
+	Game.add_price_alert("APLA", "above", last * 1.06)
+	main.navigate("watchlist", true)
+	var watch: SmaWatchlistScreen = main._screens["watchlist"]
+	watch.find_child("WatchAlertAPLA", true, false).pressed.emit()
+	for child in main.get_children():
+		if child is SmaPriceAlertDialog and child._ticker == "APLA":
+			child._side_option.select(1)
+			child._price_spin.value = last * 0.98
+			child._add_alert()
+			child._close()
+	var entry: Dictionary = watch._watch_rows["APLA"]
+	if Game.price_alerts().size() != 2 or entry["spark"]._values.size() != 20 			or entry["gap"].text != I18n.t("watchlist.gap.below", {"gap": SmaFormat.pct(-2.0, 1)}) 			or main._current_screen != "watchlist":
+		failures.append("watchlist alert, nearest live gap or 20-day series missing")
+	await get_tree().process_frame
+
+
+func _check_v13_3(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v13-quant.json")
+	Game.new_game("v13-terminal")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	main.navigate("quant", true)
+	var lab: SmaQuantScreen = main._screens["quant"]
+	lab._mode = "backtest"
+	lab._draft = SmaQuant.normalize_config({"ticker": "APLA", "strategy": "smaCross"})
+	lab.refresh()
+	lab._run()
+	var curve := lab.find_child("QuantEquityChart", true, false) as SmaLineChart
+	if curve == null or curve.overlay_values.size() != curve.values.size() or curve._readout_rows(1).size() != 5:
+		failures.append("missing strategy vs buy-and-hold readout")
+	lab.set_mobile_layout(true)
+	lab.size.x = 390
+	var card := lab.find_child("QuantSignalChartCard", true, false) as Control
+	var chart := lab.find_child("QuantSignalChart", true, false) as SmaCandleChart
+	if card == null or chart == null:
+		failures.append("missing quant preview")
+		return
+	var toggle := lab.find_child("QuantSignalToggle", true, false) as Button
+	toggle.button_pressed = false
+	if chart.is_visible_in_tree():
+		failures.append("signal preview did not collapse")
+	toggle.button_pressed = true
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not chart.is_visible_in_tree() or chart.candles != lab._result["candles"] or card.get_combined_minimum_size().x > 390:
+		failures.append("quant preview exceeds phone or uses stale bars")
+	var expected := []
+	for trade in lab._result["trades"]:
+		expected.append(["buy", trade["entryIndex"]])
+		if not trade.get("open", false):
+			expected.append(["sell", trade["exitIndex"]])
+	if expected.is_empty() or chart.trade_markers.map(func(m): return [m["side"], m["signalIndex"]]) != expected:
+		failures.append("backtest fill markers do not match closed and open trades")
+	lab.set_mobile_layout(false)
+
+
+func _check_v13_4(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v13-drills.json")
+	Game.new_game("v13-terminal")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	var ids := SmaScenarioDrills.DRILLS.keys()
+	main.navigate("drill", true)
+	var screen: SmaDrillScreen = main._screens["drill"]
+	for i in ids.size():
+		if i == 9:
+			if not Game.save_game(false) or not Game.load_game():
+				failures.append("nine-drill career failed to reload")
+				return
+			main.navigate("academy", true)
+			var academy: SmaAcademyScreen = main._screens["academy"]
+			if academy._drill_header_btn.text != I18n.t("drill.progressBtn", {"done": 9, "total": 12}):
+				failures.append("expected 9/12 in legacy career")
+			for number in range(1, 31):
+				SmaAcademy.ensure_unit(Game.academy, "u" + str(number))["completed"] = true
+			for id in ids.slice(9):
+				for unit in SmaScenarioDrills.DRILLS[id]["units"]:
+					academy._select_unit(unit)
+					var card := academy._content.find_child("AcademyUnitDrill_" + id, true, false)
+					if card == null or card.get_index() > 5:
+						failures.append("missing drill above lesson " + unit)
+			main.navigate("drill", true)
+			screen = main._screens["drill"]
+		var id: String = ids[i]
+		var choices: Array = SmaScenarioDrills.DRILLS[id]["choices"]
+		for attempt in (2 if i >= 9 else 1):
+			screen.open_drill(id)
+			screen._choose(choices[attempt])
+			for phase in 6:
+				screen._next()
+			if not screen._run["done"] or SmaScenarioDrills.attempts(Game.academy, id).size() != attempt + 1:
+				failures.append("UI drill did not complete " + id)
+	await get_tree().process_frame
+	if not Game.save_game(false) or not Game.load_game() or SmaScenarioDrills.completed_count(Game.academy) != 12:
+		failures.append("complete twelve-drill career did not reload")
+
+
+func _check_v13_5(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v13-trade.json")
+	if not Game.start_sandbox(100000.0, "v13-trade", "normal").get("ok", false):
+		failures.append("could not start V13 trade sandbox")
+		return
+	Game.set_paused(true)
+	main.open_ticker("APLA")
+	var desk: SmaTradeScreen = main._screens["trade"]
+	var chart := desk._chart
+	for side in ["buy", "short"]:
+		var key := "positions" if side == "buy" else "shorts"
+		var order := Game.submit_order({"ticker": "APLA", "type": "market", "side": side, "qty": 4})
+		if not order["ok"]:
+			failures.append("failed to open " + side + " " + str(order.get("error")))
+			continue
+		var company: Dictionary = Game.exchange.state["companies"]["APLA"]
+		company["haltedUntilDay"] = Game.get_day()
+		desk.on_tick()
+		var button := desk._position_box.find_child("FlattenPositionBtn", true, false) as Button
+		if button == null or not button.disabled:
+			failures.append("flatten must be disabled during a halt")
+		company.erase("haltedUntilDay")
+		desk.on_tick()
+		button = desk._position_box.find_child("FlattenPositionBtn", true, false)
+		if button == null:
+			failures.append("missing flatten button")
+			continue
+		var ledger: Dictionary = Game.exchange.state["account"][key]
+		button.pressed.emit()
+		if button.text != I18n.t("trade.flattenConfirm") or not ledger.has("APLA"):
+			failures.append("first flatten click should arm only")
+		if side == "buy":
+			await get_tree().create_timer(3.15).timeout
+			if button.text != I18n.t("trade.closeAll"):
+				failures.append("flatten timeout did not reset")
+			button.pressed.emit()
+		button.pressed.emit()
+		var direction := "long" if side == "buy" else "short"
+		if ledger.has("APLA") or not desk._close_review_card.visible or Game.last_stock_close_review.get("direction") != direction:
+			failures.append("flatten did not close and review " + side)
+	var last := float(Game.exchange.quote("APLA")["last"])
+	chart._left = 12.0
+	chart._right = 300.0
+	chart._top = 50.0
+	chart._price_bottom = 250.0
+	chart._low = last - 10.0
+	chart._high = last + 10.0
+	for side in ["above", "below", "above"]:
+		var click := InputEventMouseButton.new()
+		click.button_index = MOUSE_BUTTON_RIGHT
+		click.pressed = true
+		click.position = Vector2(101, 100 if side == "above" else 200)
+		chart._gui_input(click)
+		if chart._ctx_menu == null or chart._ctx_menu.get_item_index(SmaCandleChart.CONTEXT_ALERT) < 0:
+			failures.append("missing chart alert action")
+			break
+		chart._ctx_menu.id_pressed.emit(SmaCandleChart.CONTEXT_ALERT)
+		chart._ctx_menu.hide()
+	for invalid in [-1.0, 1000001.0]:
+		chart._open_context_menu(Vector2(101, 100), invalid, "", {})
+		chart._ctx_menu.id_pressed.emit(SmaCandleChart.CONTEXT_ALERT)
+		chart._ctx_menu.hide()
+	desk._on_chart_price_action(last, "alert")
+	var alerts := Game.price_alerts()
+	if alerts.size() != 2 or alerts[0]["side"] != "above" or alerts[1]["side"] != "below" \
+			or not is_equal_approx(alerts[0]["price"], SmaFormat.round_to(last + 5, 2)):
+		failures.append("chart alerts duplicated or wrong direction")
+	var day := SmaCorporate.QUARTER_DAYS * 6
+	Game.exchange.state["dayIndex"] = day - 1
+	Game.exchange.state["second"] = SmaExchange.SESSION_SECONDS - 1
+	if not SmaCorporate.upcoming_actions(Game.exchange.state, "APLA").any(func(e): return e["kind"] == "split"):
+		failures.append("missing scheduled split")
+	Game.submit_order({"ticker": "APLA", "type": "market", "side": "buy", "qty": 1})
+	Game.exchange.advance_second()
+	desk._on_timeframe("1D")
+	desk.refresh()
+	var events: Array = chart._events_by_date.get(SmaCalendar.iso_date(day), [])
+	var payments: Array = Game.exchange.state["account"]["dividends"]
+	if payments.is_empty() or events.size() < 2 or not events.any(func(e): return e["kind"] == "split" and e["ratio"] == 4.0) \
+			or not events.any(func(e): return e["kind"] == "dividend" and e["dps"] == payments[-1]["dps"]):
+		failures.append("same-session split and dividend must match the exchange records")
+	if not chart.event_markers.any(func(e): return e["kind"] == "earnings"):
+		failures.append("daily earnings marker missing")
+	desk._on_timeframe("1m")
+	if not chart.event_markers.is_empty():
+		failures.append("daily markers leaked to minute candles")
+	Game.exit_sandbox()

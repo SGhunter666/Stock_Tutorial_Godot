@@ -9,6 +9,7 @@ var _draft: Dictionary = {}
 var _mode := "backtest"
 var _result: Dictionary = {}
 var _backtest_config: Dictionary = {}
+var _signal_fold := {}
 var _result_mode := ""
 var _factor_result: Dictionary = {}
 var _fields: Dictionary = {}
@@ -433,6 +434,7 @@ func _render_backtest() -> void:
 	use_result.tooltip_text = I18n.t(String(preset["error"])) if use_result.disabled else ""
 	_body.add_child(use_result)
 	_add_chart(_result["equityCurve"], "quant.chartTitle", "quant.chartNote")
+	_render_signals()
 	_render_trades()
 	if not _factor_result.is_empty():
 		_render_factor()
@@ -495,7 +497,15 @@ func _add_chart(points: Array, title_key: String, note_key: String) -> void:
 	var first := String(points[0].get("day", ""))
 	var last := String(points[-1].get("day", ""))
 	chart.set_series(values, SmaUiTheme.ACCENT, "money", first, last)
-	chart.set_x_labels(dates, I18n.t("portfolio.equity"))
+	if _mode == "backtest":
+		chart.name = "QuantEquityChart"
+		chart.set_x_labels(dates, I18n.t("quant.strategyLabel"))
+		var baseline: Array = _result.get("benchmarkCurve", [])
+		if baseline.size() == values.size():
+			chart.set_overlay_series(baseline.map(func(point): return point["equity"]),
+				SmaUiTheme.GOLD, I18n.t("quant.buyAndHold"))
+	else:
+		chart.set_x_labels(dates, I18n.t("portfolio.equity"))
 	box.add_child(SmaKit.muted(I18n.t(note_key), 10))
 	_body.add_child(card)
 
@@ -1017,4 +1027,46 @@ func _render_live_bots() -> void:
 
 			box.add_child(row_card)
 
+	_body.add_child(card)
+
+
+func _render_signals() -> void:
+	var candles: Array = _result.get("candles", [])
+	if candles.is_empty():
+		return
+	var card := SmaKit.card(12)
+	card.name = "QuantSignalChartCard"
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	var toggle := SmaKit.button(I18n.t("quant.signalPreview"))
+	toggle.name = "QuantSignalToggle"
+	toggle.toggle_mode = true
+	toggle.button_pressed = _signal_fold.get(_mobile_layout, not _mobile_layout)
+	box.add_child(toggle)
+	var preview := SmaKit.vbox(4)
+	preview.visible = toggle.button_pressed
+	toggle.toggled.connect(func(expanded):
+		_signal_fold[_mobile_layout] = expanded
+		preview.visible = expanded)
+	box.add_child(preview)
+	var chart := SmaCandleChart.new()
+	chart.name = "QuantSignalChart"
+	chart.allow_price_actions = false
+	chart.mouse_filter = Control.MOUSE_FILTER_PASS
+	chart.custom_minimum_size = Vector2(240, 300)
+	chart.set_candles(candles, "1D", _result["ticker"])
+	chart.set_visible_count(30 if _mobile_layout else 75)
+	var markers := []
+	for trade in _result["trades"]:
+		for side in ["buy", "sell"]:
+			if side == "sell" and trade.get("open", false):
+				continue
+			var index := int(trade["entryIndex" if side == "buy" else "exitIndex"])
+			if index >= 0 and index < candles.size():
+				markers.append({"signalIndex": index, "date": candles[index]["d"], "side": side})
+	chart.set_trade_markers(markers)
+	if not markers.is_empty():
+		chart._set_pan(candles.size() - 1 - int(markers[-1]["signalIndex"]) - chart.visible_count / 3)
+	preview.add_child(chart)
+	preview.add_child(SmaKit.muted(I18n.t("quant.signalHint" if not markers.is_empty() else "quant.tradesEmpty"), 11))
 	_body.add_child(card)

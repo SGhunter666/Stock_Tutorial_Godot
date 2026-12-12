@@ -1362,6 +1362,9 @@ func _update_quote_numbers(quote: Dictionary) -> void:
 						"period": period, "days": d_left,
 					})
 					_earnings_badge_label.add_theme_color_override("font_color", SmaUiTheme.INFO)
+			for action in SmaCorporate.upcoming_actions(game.exchange.state, sym):
+				_earnings_badge_label.text += " · " + I18n.t("chart.scheduled", {
+					"date": action["date"], "action": SmaCandleChart.event_description(action)})
 		if _desk_sentiment_label != null:
 			var perks: Dictionary = game.office_perks()
 			if bool(perks.get("hasDeskSentiment", false)) and game.exchange.state["companies"].has(sym):
@@ -1503,7 +1506,7 @@ func on_tick() -> void:
 	_update_quote_numbers(quote)
 	_update_book(ticker)
 	_update_chart(ticker)
-	_update_position_pnl_live(ticker, float(quote.get("last", 0.0)))
+	_update_position(ticker)
 	_update_orders()
 	_update_available()
 	_update_estimate()
@@ -1668,7 +1671,10 @@ func _update_chart(ticker: String) -> void:
 		int(game.exchange.state.get("newsSeq", 0)),
 		int(game.exchange.state.get("corporateActions", []).size()),
 	]
+	cat_key += "|%s|%s|%d" % [_timeframe, game.exchange.get_instance_id(),
+		game.exchange.state["account"].get("dividends", []).size()]
 	if cat_key != _catalyst_cache_key:
+		_chart.set_event_markers(SmaCorporate.daily_events(game.exchange.state, ticker) if _timeframe == "1D" else [])
 		_catalyst_cache_key = cat_key
 		_chart.set_candle_notes(SmaKit.format_candle_catalysts(game.exchange.state, ticker))
 	var account: Dictionary = game.exchange.state["account"]
@@ -1839,6 +1845,23 @@ func _on_chart_price_action(price: float, action: String) -> void:
 	if game == null:
 		return
 	var p := SmaFormat.round_to(maxf(0.01, price), 2)
+	if action == "alert":
+		var ticker: String = game.selected_ticker
+		var last := float(game.exchange.quote(ticker)["last"])
+		if not is_finite(price) or price < 0.01 or price > 1000000.0:
+			game.toast(I18n.t("alerts.invalidPrice"))
+			return
+		if p == SmaFormat.round_to(last, 2):
+			game.toast(I18n.t("alerts.atMarket"))
+			return
+		var side := "above" if p > last else "below"
+		var result: Dictionary = game.add_price_alert(ticker, side, p)
+		if result["ok"]:
+			game.toast(ticker + " · " + I18n.t("alerts.added", {
+				"direction": I18n.t("alerts." + side), "price": SmaFormat.money(p)}))
+		else:
+			game.toast(I18n.t(result["error"]))
+		return
 	if action == "limit_buy" or action == "limit_sell":
 		if not bool(game.academy_is_tool_unlocked("order.limit")):
 			_set_ticket_feedback(I18n.t("error.order.limitLocked"))
@@ -1934,6 +1957,7 @@ func _update_position(ticker: String) -> void:
 	]
 	var quote: Dictionary = game.exchange.quote(ticker)
 	var last := float(quote.get("last", 0.0))
+	key += "|%s|%d|%d" % [game.exchange.is_trading_halted(ticker), game.get_day(), game.exchange.get_instance_id()]
 	if key == _position_key:
 		_update_position_pnl_live(ticker, last)
 		return
@@ -1962,10 +1986,7 @@ func _update_position(ticker: String) -> void:
 				_quick_close.bind("sell", int(floor(manual_qty / 2.0))))
 			SmaKit.set_small_font(half_btn, 11)
 			actions.add_child(half_btn)
-		var close_btn := SmaKit.button(I18n.t("trade.closeAll"), _quick_close.bind("sell", manual_qty))
-		close_btn.disabled = manual_qty == 0
-		SmaKit.set_small_font(close_btn, 11)
-		actions.add_child(close_btn)
+		actions.add_child(_flatten_button(ticker, "sell", manual_qty))
 		_position_box.add_child(actions)
 	if not short_position.is_empty():
 		var qty := int(short_position["qty"])
@@ -1986,10 +2007,7 @@ func _update_position(ticker: String) -> void:
 				_quick_close.bind("cover", int(floor(manual_short / 2.0))))
 			SmaKit.set_small_font(half_btn, 11)
 			actions.add_child(half_btn)
-		var close_btn := SmaKit.button(I18n.t("trade.closeAll"), _quick_close.bind("cover", manual_short))
-		close_btn.disabled = manual_short <= 0
-		SmaKit.set_small_font(close_btn, 11)
-		actions.add_child(close_btn)
+		actions.add_child(_flatten_button(ticker, "cover", manual_short))
 		_position_box.add_child(actions)
 	if _mobile_layout:
 		SmaKit.set_touch_targets(_position_box, true)
@@ -2529,3 +2547,34 @@ func _submit_risk_bracket() -> void:
 		"closed": int(res["closedQty"]),
 	}))
 	_feedback.add_theme_color_override("font_color", SmaUiTheme.POSITIVE)
+
+
+func _flatten_button(ticker: String, side: String, qty: int) -> Button:
+	var button := SmaKit.button(I18n.t("trade.closeAll"))
+	button.name = "FlattenPositionBtn"
+	button.disabled = qty <= 0 or game.exchange.is_trading_halted(ticker)
+	SmaKit.set_small_font(button, 11)
+	var timer := Timer.new()
+	timer.one_shot = true
+	timer.ignore_time_scale = true
+	button.add_child(timer)
+	var reset := func():
+		timer.stop()
+		button.text = I18n.t("trade.closeAll")
+	timer.timeout.connect(reset)
+	button.visibility_changed.connect(reset)
+	button.pressed.connect(func():
+		if button.disabled or not button.is_inside_tree() or ticker != game.selected_ticker:
+			return
+		var available: int = game.manual_available_shares(ticker) if side == "sell" else game.manual_available_short_shares(ticker)
+		if game.exchange.is_trading_halted(ticker) or available != qty:
+			reset.call()
+			_update_position(ticker)
+			return
+		if timer.is_stopped():
+			button.text = I18n.t("trade.flattenConfirm")
+			timer.start(3.0)
+			return
+		reset.call()
+		_quick_close(side, qty))
+	return button

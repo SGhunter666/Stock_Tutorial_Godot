@@ -53,3 +53,14 @@ func _draw() -> void:
 			if seg_h >= 2.0:
 				draw_rect(Rect2(cur.x, top_y, 2.0, seg_h + 2.0), color)
 		prev = cur
+
+
+static func daily_cell(bars: Array, change: float) -> SmaSparkline:
+	var spark := SmaSparkline.new()
+	spark.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	spark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var closes := []
+	for i in range(maxi(0, bars.size() - 20), bars.size()):
+		closes.append(bars[i]["c"])
+	spark.set_values(closes, change >= 0.0)
+	return spark
