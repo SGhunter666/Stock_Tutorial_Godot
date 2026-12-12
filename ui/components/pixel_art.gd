@@ -340,6 +340,19 @@ static func icon(kind: String) -> ImageTexture:
 				"kooooooooook",
 				".kkkkkkkkkk.",
 			]
+		"stop_shield":
+			rows = [
+				"..kkkkkk..",
+				".kcccccck.",
+				"kcYYYYYYck",
+				"kcccccGcck",
+				"kccGcGccck",
+				"kcccGcccck",
+				".kcccccck.",
+				"..kcccck..",
+				"...kcck...",
+				"....kk....",
+			]
 		"cash":
 			rows = [
 				".kkkkkkkkkk.",

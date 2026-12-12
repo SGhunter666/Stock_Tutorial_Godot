@@ -16,6 +16,7 @@ func _ready() -> void:
 	Game.daily_records_path = _test_dir.path_join("daily_records.json")
 	Game.daily_records = []
 	var failures: Array[String] = []
+	await _check_line_chart_cursor(failures)
 	var main_scene: PackedScene = load("res://ui/main.tscn")
 	var main := main_scene.instantiate()
 	add_child(main)
@@ -1319,6 +1320,11 @@ func _ready() -> void:
 	await _check_v11_close_and_event_spacing(main, failures)
 	await _check_v11_macro_hedges_and_practical_tasks(main, failures)
 	await _check_v11_live_office_and_milestones(main, failures)
+	await _check_v12_instrument_charts(main, failures)
+	await _check_v12_derivatives(main, failures)
+	await _check_v12_market_tape(main, failures)
+	await _check_v12_fund_archive(main, failures)
+	await _check_v12_trade_workflow(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -4118,6 +4124,138 @@ func _check_black_friday(main: SmaMain, failures: Array[String]) -> void:
 	await get_tree().process_frame
 
 
+func _check_v12_instrument_charts(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v12-instruments.json")
+	Game.new_game("v12-instruments")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.exchange.state["dayIndex"] = 70
+	Game._last_day = 70
+	var window := get_window()
+	var original_size := window.size
+	var original_locale := I18n.locale
+	window.size = Vector2i(390, 720)
+	for locale in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		main.navigate("multiasset", true)
+		var desk: SmaMultiAssetScreen = main._screens["multiasset"]
+		for asset: Array in [["bonds", "gov10"], ["fx", "GBPUSD"], ["commodities", "oil"], ["crypto", "ETH"]]:
+			desk._active_tab = asset[0]
+			desk.refresh("v12-2")
+			await get_tree().process_frame
+			var line: HBoxContainer = desk._quote_rows.get(asset[1])
+			if line == null or not line.get_child(0) is Button:
+				failures.append("instrument chart selector missing for " + asset[1])
+				continue
+			var chooser := line.get_child(0) as Button
+			chooser.pressed.emit()
+			await get_tree().process_frame
+			var expected := Game.multiasset_history(asset[0], asset[1])
+			if not chooser.button_pressed or desk._history_chart.values != expected["values"] \
+					or desk._history_chart.x_labels != expected["dates"]:
+				failures.append("instrument chart did not follow row selection for " + asset[1])
+			_check_mobile_width(desk, main.size.x, locale + " chart " + asset[0], failures)
+		main.navigate("futures", true)
+		var futures: SmaFuturesScreen = main._screens["futures"]
+		if Game.futures_rows().is_empty() and not Game.open_future("APLA", 30, "long", 1)["ok"]:
+			failures.append("futures chart fixture could not open a live position")
+		futures.select_ticker("APLA")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if futures._spot_chart == null or futures._spot_chart.values.size() != 60 \
+				or futures._margin_gauge == null or futures._margin_gauge.value <= 0.0 \
+				or futures._basis_label.text.is_empty():
+			failures.append("futures spot chart or margin gauge did not render")
+		_check_mobile_width(futures, main.size.x, locale + " futures chart", failures)
+	window.size = original_size
+	I18n.set_locale(original_locale)
+
+
+func _check_line_chart_cursor(failures: Array[String]) -> void:
+	var viewport := SubViewport.new()
+	viewport.size = Vector2i(360, 220)
+	add_child(viewport)
+	var scroll := ScrollContainer.new()
+	scroll.size = Vector2(360, 220)
+	viewport.add_child(scroll)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(column)
+	var chart := SmaLineChart.new()
+	column.add_child(chart)
+	var trailing := Control.new()
+	trailing.custom_minimum_size.y = 400
+	column.add_child(trailing)
+	chart.set_series([100.0, 105.0, 97.0, 112.0])
+	chart.set_x_labels(["2026-01-05", "2026-01-06", "2026-01-07", "2026-01-08"], "Equity")
+	chart.set_overlay_series([100.0, 102.0, 98.0, 110.0], Color.YELLOW, "MKT")
+	chart.set_second_overlay_series([100.0, 101.0], Color.HOT_PINK)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var plot := chart._plot_rect()
+	var motion := InputEventMouseMotion.new()
+	motion.position = Vector2(lerpf(plot.position.x, plot.end.x, 2.0 / 3.0), 70.0)
+	chart._gui_input(motion)
+	if chart._hover_index != 2 or chart._readout_rows(2)[0] != "2026-01-07" \
+			or chart._readout_rows(2).size() != 5 or not chart._readout_rows(2)[4].contains("-$1.00"):
+		failures.append("line chart did not line up dates, primary values and overlapping benchmark")
+	motion.position.x = -50
+	chart._gui_input(motion)
+	if chart._hover_index != 0:
+		failures.append("line chart did not clamp the left coordinate")
+	motion.position.x = 500
+	chart._gui_input(motion)
+	if chart._hover_index != 3:
+		failures.append("line chart did not clamp the right coordinate")
+	chart.mouse_exited.emit()
+	if chart._hover_index != -1:
+		failures.append("line chart mouse exit did not clear the crosshair")
+	var tap := InputEventScreenTouch.new()
+	tap.index = 0
+	tap.position = Vector2(plot.position.x + 4.0, 72.0)
+	for expected: int in [0, -1]:
+		tap.pressed = true
+		chart._gui_input(tap)
+		tap.pressed = false
+		chart._gui_input(tap)
+		if chart._hover_index != expected:
+			failures.append("a repeated touch did not toggle the line chart selection")
+	tap.pressed = true
+	chart._gui_input(tap)
+	var drag := InputEventScreenDrag.new()
+	drag.position = tap.position + Vector2(0.0, 36.0)
+	chart._gui_input(drag)
+	tap.pressed = false
+	chart._gui_input(tap)
+	if chart._hover_index != -1:
+		failures.append("dragging across the chart was mistaken for a tap")
+	var wheel := InputEventMouseButton.new()
+	wheel.position = Vector2(120.0, 80.0)
+	wheel.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	wheel.pressed = true
+	wheel.factor = 1.0
+	viewport.push_input(wheel, true)
+	await get_tree().process_frame
+	if scroll.scroll_vertical <= 0:
+		failures.append("line chart intercepted the parent scroll wheel")
+	chart.set_series([8.0])
+	chart.set_x_labels([])
+	chart._gui_input(motion)
+	if chart._hover_index != 0 or chart._readout_rows(0)[0] != "#1/1":
+		failures.append("line chart single point does not expose the discrete index")
+	chart.set_series([])
+	chart._gui_input(motion)
+	if chart._hover_index != -1:
+		failures.append("empty line chart retained a sample index")
+	chart.set_series([1.0, 2.0])
+	chart.interactive = false
+	chart._gui_input(motion)
+	if chart._hover_index != -1 or chart.mouse_filter != Control.MOUSE_FILTER_IGNORE:
+		failures.append("static line chart accepts pointer input")
+	viewport.queue_free()
+
+
 func _check_core_quality_wps(main: SmaMain, failures: Array[String]) -> void:
 	# Test the toolbar and each nested flow at both desktop resolutions.
 	var window := get_window()
@@ -4453,3 +4591,221 @@ func _choose_milestone_in_ui(main: SmaMain, index: int) -> void:
 			main._dialogue._finish_typewriter()
 			main._dialogue._continue.pressed.emit()
 		await get_tree().process_frame
+
+
+func _check_v12_derivatives(main: SmaMain, failures: Array[String]) -> void:
+	main.navigate("options", true)
+	var screen: SmaOptionsScreen = main._screens["options"]
+	var card := screen.find_child("OptionPortfolioGreeksCard", true, false)
+	var before := Game.option_portfolio_greeks()
+	if card == null or before["contractCount"] != 0:
+		failures.append("portfolio Greeks do not show the empty options book")
+		return
+	var chain := Game.option_chain("APLA")
+	var contract := SmaOptions.find_contract(chain, "call", float(chain["strikes"][3]), Game.get_day() + 90)
+	var order := Game.buy_option("APLA", "call", float(contract["strike"]), int(contract["expiryDay"]), 1)
+	if not order.get("ok", false):
+		failures.append("portfolio Greeks fixture could not buy a call")
+		return
+	await get_tree().process_frame
+	var after := Game.option_portfolio_greeks()
+	var position: Dictionary = Game.option_rows().front()
+	var rate := float(Game.macro_snapshot()["policyRate"])
+	if after["contractCount"] != 1 or after["netDelta"] <= 0.0 or after["dailyTheta"] >= 0.0 \
+			or after["netVega"] <= 0.0 or not is_equal_approx(after["riskRatePct"], rate) \
+			or screen._greek_values["netDelta"].text != SmaFormat.num(after["netDelta"], 2) \
+			or not screen._greek_values["pricing"].text.contains(SmaFormat.pct_plain(rate, 2)) \
+			or not is_equal_approx(float(Game.futures_chain("APLA")["rate"]) * 100.0, rate):
+		failures.append("derivatives did not mark from the same policy rate or update portfolio Greeks")
+	Game.close_option(String(position["key"]), 1)
+	await get_tree().process_frame
+	if Game.option_portfolio_greeks()["contractCount"] != 0 \
+			or screen._greek_values["netDelta"].text != SmaFormat.num(0.0, 2):
+		failures.append("closing an option did not clear the live Greeks totals")
+
+
+func _check_v12_market_tape(main: SmaMain, failures: Array[String]) -> void:
+	var window := get_window()
+	var original_size := window.size
+	var original_locale := I18n.locale
+	Game.select_ticker("APLA")
+	var order := Game.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 2})
+	if not order.get("ok", false):
+		failures.append("market tape fixture could not execute a player order")
+		return
+	for dimensions in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+		window.size = dimensions
+		for locale in ["zh_CN", "en"]:
+			I18n.set_locale(locale)
+			main.navigate("trade", true)
+			var desk: SmaTradeScreen = main._screens["trade"]
+			if dimensions.x == 390:
+				desk._select_mobile_tab("positions")
+			for frame in 3:
+				await get_tree().process_frame
+			var context := "V12-4 %s %s" % [dimensions, locale]
+			if desk.find_child("OrderBookImbalanceBar", true, false) == null \
+					or not desk._imbalance_bar.is_visible_in_tree() \
+					or desk.find_child("TimeAndSalesPanel", true, false) == null \
+					or not desk._tape_rows[0]["own"].is_visible_in_tree():
+				failures.append(context + " missing OBI or the latest player print")
+			if not is_equal_approx(desk._imbalance_bar.ratio, float(Game.order_book_imbalance("APLA")["ratio"])):
+				failures.append(context + " OBI does not match the exchange")
+			if dimensions.x == 390:
+				if desk._book_columns.columns != 1:
+					failures.append(context + " ladder and prints did not stack")
+				_check_mobile_width(desk, main.size.x, context, failures)
+				continue
+			var button := desk._submit_button
+			var rect := button.get_global_rect()
+			if not button.is_visible_in_tree() or rect.end.y > main.size.y + 1.0 or rect.end.x > main.size.x + 1.0:
+				failures.append(context + " submit button is outside the first screen")
+			for flow: HFlowContainer in main._topbar.find_children("*", "HFlowContainer", true, false):
+				if flow.get_line_count() != 1:
+					failures.append(context + " topbar wrapped")
+	window.size = original_size
+	I18n.set_locale(original_locale)
+
+
+func _check_v12_fund_archive(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v12-fund-archive.json")
+	Game.new_game("v12-fund-archive")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	if not Game.create_fund({"name": "Archive Fund", "strategy": "longOnly"}).get("ok", false):
+		failures.append("fund archive fixture could not launch fund")
+		return
+	await _walk_opening_dialogue(main)
+	Game.exchange.state["dayIndex"] = 60
+	Game._last_day = 60
+	SmaFund.advance_day(Game.fund, Game.exchange, 60)
+	main.navigate("fund", true)
+	var fund_screen: SmaFundScreen = main._screens["fund"]
+	fund_screen._selected_ticker = "APLA"
+	fund_screen._active_tab = "overview"
+	fund_screen._trade_qty = 1000000
+	fund_screen.refresh("v12-5")
+	await get_tree().process_frame
+	if fund_screen._liquidity_warning == null or not fund_screen._liquidity_warning.is_visible_in_tree():
+		failures.append("fund did not surface the market impact of a large order")
+	fund_screen._trade_qty = 1
+	fund_screen.on_tick()
+	if fund_screen._liquidity_warning != null and fund_screen._liquidity_warning.visible:
+		failures.append("small fund order still shows a market impact warning")
+	Game.save_game(false)
+	if not Game.load_game() or Game.fund.get("quarterlyReports", []).size() != 1:
+		failures.append("version-one fund save did not restore the quarterly report")
+		return
+	# Loading a career rebuilds the screen tree. Verify the restored view.
+	await get_tree().process_frame
+	main.navigate("fund", true)
+	fund_screen = main._screens["fund"]
+	fund_screen._active_tab = "risk"
+	fund_screen.refresh("v12-5")
+	await get_tree().process_frame
+	var archive := fund_screen.find_child("FundQuarterlyReportsCard", true, false)
+	if archive == null or archive.get_child(0).get_child_count() < 3:
+		failures.append("fund insights omitted the stored quarterly report")
+
+
+func _check_v12_trade_workflow(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v12-trade-workflow.json")
+	Game.new_game("v12-trade-workflow")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	var window := get_window()
+	var original_size := window.size
+	window.size = Vector2i(1440, 900)
+	main.open_ticker("APLA")
+	var desk: SmaTradeScreen = main._screens["trade"]
+	await get_tree().process_frame
+	for ticker in ["APLA", "MSFY"]:
+		if not Game.is_watched(ticker):
+			Game.toggle_watch(ticker)
+	_push_trade_key(KEY_BRACKETRIGHT)
+	if Game.selected_ticker != "MSFY":
+		failures.append("right bracket did not select the next watchlist ticker")
+	_push_trade_key(KEY_BRACKETLEFT)
+	if Game.selected_ticker != "APLA":
+		failures.append("left bracket did not select the previous watchlist ticker")
+	var line := desk._qty.get_line_edit()
+	line.grab_focus()
+	await get_tree().process_frame
+	_push_trade_key(KEY_BRACKETRIGHT)
+	if Game.selected_ticker != "APLA":
+		failures.append("text input did not suppress trade hotkeys")
+	line.release_focus()
+	main._toggle_shortcuts()
+	desk._unhandled_input(_trade_key(KEY_BRACKETRIGHT))
+	if Game.selected_ticker != "APLA":
+		failures.append("modal did not suppress trade hotkeys")
+	main._help_dialog.hide()
+	desk._on_side("buy")
+	desk._on_type("market")
+	_push_trade_key(KEY_L)
+	if desk._order_type != "limit":
+		failures.append("L did not switch to limit")
+	_push_trade_key(KEY_L)
+	if desk._order_type != "market":
+		failures.append("L did not switch back to market")
+	desk._qty.value = 2
+	# Exercise shortcuts even with keyboard navigation enabled on the side toggle.
+	desk._side_buttons["buy"].focus_mode = Control.FOCUS_ALL
+	desk._side_buttons["buy"].grab_focus()
+	_push_trade_key(KEY_ENTER, true)
+	await get_tree().process_frame
+	if Game.get_position_qty("APLA") != 2:
+		failures.append("Ctrl+Enter did not run the order button's stock buy")
+	await _walk_opening_dialogue(main)
+	for ticker in Game.watchlist().duplicate():
+		Game.toggle_watch(ticker)
+	Game.select_ticker("MSFY")
+	_push_trade_key(KEY_BRACKETLEFT)
+	if Game.selected_ticker != "APLA":
+		failures.append("empty watchlist did not fall back to current holdings")
+	desk._on_side("sell")
+	desk._qty.value = 2
+	_push_trade_key(KEY_ENTER, false, true)
+	await get_tree().process_frame
+	if Game.get_position_qty("APLA") != 0 or not desk._close_review_card.is_visible_in_tree():
+		failures.append("Cmd+Enter did not close the trade and show its micro-review")
+	for dimensions in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+		window.size = dimensions
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if dimensions.x == 390:
+			desk._select_mobile_tab("order")
+			await get_tree().process_frame
+			_check_mobile_width(desk, main.size.x, "V12-6 micro-review", failures)
+		var submit := desk._submit_button.get_global_rect()
+		if not desk._submit_button.is_visible_in_tree() or submit.end.y > main.size.y + 1.0:
+			failures.append("micro-review displaced the submit button at %s" % dimensions)
+	_push_trade_key(KEY_BRACKETRIGHT)
+	if Game.selected_ticker == "APLA" or Game.market_lock_info(Game.selected_ticker).get("locked", false):
+		failures.append("no holdings or watchlist did not cycle unlocked symbols")
+	desk._open_trade_journal()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var portfolio: SmaPortfolioScreen = main._screens["portfolio"]
+	if main._current_screen != "portfolio" or not portfolio._page_scroll.get_global_rect().intersects(
+			portfolio._journal_card.get_global_rect()):
+		failures.append("micro-review link missed the portfolio journal")
+	window.size = original_size
+
+
+func _trade_key(code: Key, ctrl: bool = false, meta: bool = false) -> InputEventKey:
+	var key := InputEventKey.new()
+	key.keycode = code
+	key.pressed = true
+	key.ctrl_pressed = ctrl
+	key.meta_pressed = meta
+	return key
+
+
+func _push_trade_key(code: Key, ctrl: bool = false, meta: bool = false) -> void:
+	get_viewport().push_input(_trade_key(code, ctrl, meta))

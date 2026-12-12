@@ -120,6 +120,7 @@ var _last_call_id := ""
 var _story_pause := false
 var _fast_forward_remaining := 0
 var _fast_forward_total := 1
+var last_stock_close_review: Dictionary = {}
 var _fast_forward_active := false
 var _jump: Dictionary = {}
 var _settling_session := false
@@ -574,6 +575,14 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 
 
 func _emit_trade_fill(fill: Dictionary) -> void:
+	if fill.get("action") in ["closeLong", "closeShort"] and exchange != null and not _fast_forward_active:
+		var mindset: Dictionary = career.get("mindset", {}).duplicate()
+		mindset["equity"] = get_equity()
+		var review := SmaTradePostmortem.latest_closed_summary(exchange.state["account"],
+			active_market_theme(), mindset, exchange.state.get("corporateActions", []))
+		if not review.is_empty() and review.get("orderId") == fill.get("orderId"):
+			review["exchangeId"] = exchange.get_instance_id()
+			last_stock_close_review = review
 	trade_filled.emit(fill)
 	if narrative != null:
 		narrative.handle_event("trade_filled", fill)
@@ -1714,9 +1723,13 @@ func _execute_stock_order(params: Dictionary, bot_trade: bool = false) -> Dictio
 	if action == "closeShort" and not bot_trade and int(params.get("qty", 0)) > manual_available_short_shares(ticker):
 		return _reject_order("order.insufficientShortShares")
 	var order := params
-	if bot_trade:
+	var tilted: bool = career.get("mindset", {}).get("state") == "tilted" and action.begins_with("open")
+	if bot_trade or tilted:
 		order = params.duplicate()
-		order["excludeSelf"] = true
+		if bot_trade:
+			order["excludeSelf"] = true
+		elif tilted:
+			order["tiltedEntry"] = true
 	var result := exchange.submit_order(order)
 	if not bool(result.get("ok", false)):
 		_reject_order(String(result.get("error", "order.invalid")))
@@ -1764,6 +1777,13 @@ func option_rows() -> Array:
 	if exchange == null:
 		return []
 	return exchange.option_rows()
+
+
+func option_portfolio_greeks() -> Dictionary:
+	if exchange == null:
+		return SmaOptions.portfolio_greeks({}, {}, 0)
+	return SmaOptions.portfolio_greeks(exchange.state["account"], exchange._option_spots(),
+		get_day(), exchange._macro_rate())
 
 
 func option_collateral() -> float:
@@ -1971,6 +1991,13 @@ func available_futures_cash() -> float:
 	if exchange == null:
 		return 0.0
 	return exchange.available_futures_cash()
+
+
+func futures_position_risk() -> Dictionary:
+	if exchange == null:
+		return {}
+	return SmaFutures.position_risk_summary(exchange.state["account"], exchange._futures_spots(),
+		exchange.available_cash(), get_day(), exchange._macro_rate())
 
 
 func open_future(ticker: String, expiry_days: int, side: String, qty: int) -> Dictionary:
@@ -2461,6 +2488,19 @@ func global_markets() -> Array:
 
 func bond_quotes() -> Array:
 	return exchange.bond_quotes() if exchange != null else []
+
+
+func multiasset_history(tab: String, asset_id: String, lookback: int = 60) -> Dictionary:
+	if exchange == null:
+		return {}
+	var seed := String(exchange.state["seed"])
+	var day := get_day()
+	match tab:
+		"bonds": return SmaBonds.history(asset_id, day, seed, lookback)
+		"fx": return SmaFx.history(asset_id, day, seed, lookback)
+		"commodities": return SmaCommodities.history(asset_id, day, seed, lookback)
+		"crypto": return SmaCrypto.history(asset_id, day, seed, lookback)
+		_: return {}
 
 
 func bond_rows() -> Array:
@@ -3997,6 +4037,32 @@ func watchlist() -> Array:
 	return SmaAlerts.watchlist(alerts)
 
 
+func cycle_trade_ticker(step: int) -> void:
+	if exchange == null or step == 0:
+		return
+	var companies: Dictionary = exchange.state["companies"]
+	var listed := func(ticker): return companies.has(ticker) and not companies[ticker].get("delisted", false)
+	var candidates := watchlist().filter(listed)
+	if candidates.is_empty():
+		var account: Dictionary = exchange.state["account"]
+		var held: Array = account["positions"].keys()
+		for ticker: String in account["shorts"]:
+			if not held.has(ticker):
+				held.append(ticker)
+		candidates = held.filter(listed)
+		candidates.sort()
+	if candidates.is_empty():
+		candidates = companies.keys().filter(func(ticker):
+			return listed.call(ticker) and not market_lock_info(ticker).get("locked", false))
+		candidates.sort()
+	if candidates.is_empty():
+		return
+	var index := candidates.find(selected_ticker)
+	if index == -1:
+		index = -1 if step > 0 else 0
+	select_ticker(String(candidates[posmod(index + step, candidates.size())]))
+
+
 func price_alerts() -> Array:
 	return SmaAlerts.all(alerts)
 
@@ -4483,6 +4549,15 @@ func get_position_qty(ticker: String) -> int:
 	if exchange == null:
 		return 0
 	return int(exchange.state["account"]["positions"].get(ticker.to_upper(), {}).get("qty", 0))
+
+
+func recent_prints(ticker: String, limit: int = 16) -> Array:
+	return exchange.recent_prints(ticker, limit) if exchange != null else []
+
+
+func order_book_imbalance(ticker: String) -> Dictionary:
+	return exchange.order_book_imbalance(ticker) if exchange != null \
+		else {"bidVol": 0, "askVol": 0, "ratio": 0.0}
 
 
 func get_trade_count() -> int:

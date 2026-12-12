@@ -25,16 +25,22 @@ static func create_account_state() -> Dictionary:
 # Pricing and contracts
 # ---------------------------------------------------------------------------
 
-static func futures_price(spot: float, days: int) -> float:
-	var carry := 1.0 + CARRY_RATE * maxf(0.0, float(days)) / 365.0
+static func rate_from_macro(macro: Dictionary) -> float:
+	return SmaMacro.derivative_rate(macro, CARRY_RATE)
+
+
+static func futures_price(spot: float, days: int, carry_rate: float = CARRY_RATE) -> float:
+	var rate := SmaMacro.clamp_derivative_rate(carry_rate, CARRY_RATE)
+	var carry := 1.0 + rate * maxf(0.0, float(days)) / 365.0
 	return SmaFormat.round_to(maxf(0.01, spot * carry), 2)
 
 
-static func build_chain(ticker: String, quote: Dictionary, day: int) -> Dictionary:
+static func build_chain(ticker: String, quote: Dictionary, day: int,
+		carry_rate: float = CARRY_RATE) -> Dictionary:
 	var spot := maxf(0.01, float(quote.get("last", 0.0)))
 	var expiries: Array = []
 	for days in EXPIRY_DAYS:
-		var price := futures_price(spot, int(days))
+		var price := futures_price(spot, int(days), carry_rate)
 		expiries.append({
 			"ticker": ticker,
 			"days": int(days),
@@ -44,7 +50,8 @@ static func build_chain(ticker: String, quote: Dictionary, day: int) -> Dictiona
 			"margin": SmaFormat.round_to(price * MULTIPLIER * MARGIN_RATE, 2),
 			"spot": spot,
 		})
-	return {"ticker": ticker, "spot": spot, "expiries": expiries}
+	return {"ticker": ticker, "spot": spot, "expiries": expiries,
+		"rate": SmaMacro.clamp_derivative_rate(carry_rate, CARRY_RATE)}
 
 
 static func find_contract(chain: Dictionary, expiry_days: int) -> Dictionary:
@@ -62,9 +69,9 @@ static func future_key(contract: Dictionary, side: String) -> String:
 	]
 
 
-static func current_price(position: Dictionary, spot: float, day: int) -> float:
+static func current_price(position: Dictionary, spot: float, day: int, carry_rate: float = CARRY_RATE) -> float:
 	var remaining := maxi(0, int(position.get("expiryDay", 0)) - day)
-	return futures_price(spot, remaining)
+	return futures_price(spot, remaining, carry_rate)
 
 
 static func futures_margin(account: Dictionary) -> float:
@@ -73,6 +80,42 @@ static func futures_margin(account: Dictionary) -> float:
 		total += float(position.get("marginPerContract", 0.0)) \
 			* float(absi(int(position.get("qty", 0))))
 	return SmaFormat.round_to(total, 2)
+
+
+## Cash is measured before reserving futures margin. The adverse move is a
+## stress estimate on net exposure per underlying, including unsettled P&L.
+static func position_risk_summary(account: Dictionary, spots: Dictionary, available_cash: float,
+		day: int, carry_rate: float = CARRY_RATE) -> Dictionary:
+	var margin := futures_margin(account)
+	var gross := 0.0
+	var variation := 0.0
+	var net_by_ticker := {}
+	var positions := []
+	for position: Dictionary in account.get("futures", []):
+		var ticker := String(position.get("ticker", ""))
+		var mark := float(position.get("currentPrice", 0.0))
+		if spots.has(ticker):
+			mark = current_price(position, float(spots[ticker]), day, carry_rate)
+		var signed_units := int(position.get("qty", 0)) * int(position.get("signed", 1)) * MULTIPLIER
+		var notional := mark * signed_units
+		gross += absf(notional)
+		net_by_ticker[ticker] = float(net_by_ticker.get(ticker, 0.0)) + notional
+		variation += (mark - float(position.get("settlementPrice", mark))) * signed_units
+		positions.append({"key": position.get("key", ""), "notional": absf(notional)})
+	var cash := available_cash + variation
+	var buffer := maxf(0.0, cash - margin)
+	var net := 0.0
+	for amount in net_by_ticker.values():
+		net += absf(float(amount))
+	for position: Dictionary in positions:
+		position["bufferPct"] = _buffer_pct(buffer, float(position["notional"]))
+	return {"grossNotional": SmaFormat.round_to(gross, 2), "usedMargin": margin,
+		"marginUsePct": 100.0 * margin / maxf(0.01, cash), "bufferCash": SmaFormat.round_to(buffer, 2),
+		"bufferPct": _buffer_pct(buffer, net), "positions": positions}
+
+
+static func _buffer_pct(cash: float, notional: float) -> Variant:
+	return 100.0 * cash / notional if notional > 0.0 else null
 
 
 # ---------------------------------------------------------------------------
@@ -158,12 +201,13 @@ static func open_future(account: Dictionary, contract: Dictionary, side: String,
 
 ## Unrealised P&L since the previous settlement, used by equity and by the
 ## daily variation-margin step.
-static func unrealized_pnl(account: Dictionary, spots: Dictionary, day: int) -> float:
+static func unrealized_pnl(account: Dictionary, spots: Dictionary, day: int,
+		carry_rate: float = CARRY_RATE) -> float:
 	var total := 0.0
 	for position in account.get("futures", []):
 		var ticker := String(position.get("ticker", ""))
 		var spot := float(spots.get(ticker, position.get("currentPrice", 0.0)))
-		var current := current_price(position, spot, day)
+		var current := current_price(position, spot, day, carry_rate)
 		total += (current - float(position.get("settlementPrice", 0.0))) \
 			* float(int(position.get("signed", 1))) * float(int(position.get("qty", 0))) \
 			* MULTIPLIER
@@ -171,14 +215,15 @@ static func unrealized_pnl(account: Dictionary, spots: Dictionary, day: int) -> 
 
 
 ## Move the unrealised P&L into cash and reset every settlement price.
-static func apply_variation(account: Dictionary, spots: Dictionary, day: int) -> float:
-	var variation := unrealized_pnl(account, spots, day)
+static func apply_variation(account: Dictionary, spots: Dictionary, day: int,
+		carry_rate: float = CARRY_RATE) -> float:
+	var variation := unrealized_pnl(account, spots, day, carry_rate)
 	if is_zero_approx(variation):
 		return 0.0
 	for position in account.get("futures", []):
 		var ticker := String(position.get("ticker", ""))
 		var spot := float(spots.get(ticker, position.get("currentPrice", 0.0)))
-		position["currentPrice"] = current_price(position, spot, day)
+		position["currentPrice"] = current_price(position, spot, day, carry_rate)
 		position["settlementPrice"] = position["currentPrice"]
 	account["cash"] = SmaFormat.round_to(float(account.get("cash", 0.0)) + variation, 2)
 	return variation
@@ -299,12 +344,13 @@ static func settle_expired(account: Dictionary, spots: Dictionary, day: int) -> 
 # Read models
 # ---------------------------------------------------------------------------
 
-static func position_rows(account: Dictionary, spots: Dictionary, day: int) -> Array:
+static func position_rows(account: Dictionary, spots: Dictionary, day: int,
+		carry_rate: float = CARRY_RATE) -> Array:
 	var rows: Array = []
 	for position in account.get("futures", []):
 		var ticker := String(position.get("ticker", ""))
 		var spot := float(spots.get(ticker, position.get("currentPrice", 0.0)))
-		var current := current_price(position, spot, day)
+		var current := current_price(position, spot, day, carry_rate)
 		var quantity := int(position.get("qty", 0))
 		var signed := int(position.get("signed", 1))
 		var unrealized := SmaFormat.round_to(

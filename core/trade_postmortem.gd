@@ -5,6 +5,61 @@ const TRADE_ACTIONS := {"buy": "openLong", "sell": "closeLong",
 	"short": "openShort", "cover": "closeShort"}
 
 
+static func latest_closed_summary(account: Dictionary, wave: Dictionary, mindset: Dictionary,
+		corporate_actions: Array = []) -> Dictionary:
+	var trades: Array = account.get("trades", [])
+	var trips := build_round_trips(trades, corporate_actions)
+	if trips.is_empty():
+		return {}
+	var recent: Dictionary = trips.back()
+	var exit: Dictionary = trades[int(recent["exitIndex"])]
+	var order_id := String(exit.get("orderId", ""))
+	var net := 0.0
+	var basis := 0.0
+	var fees := 0.0
+	var slippage := 0.0
+	var qty := 0
+	var held_days := 0
+	var tilted := false
+	for index in range(trips.size() - 1, -1, -1):
+		var row: Dictionary = trips[index]
+		if row["exitIndex"] != recent["exitIndex"] and (order_id.is_empty() \
+				or trades[int(row["exitIndex"])].get("orderId") != order_id):
+			break
+		var entry: Dictionary = trades[int(row["entryIndex"])]
+		var shares := int(row["qty"])
+		var entry_notional := float(row["entryPrice"]) * shares
+		qty += shares
+		basis += entry_notional
+		net += float(row["netPnl"])
+		fees += float(row["fees"])
+		slippage += float(row["slippage"])
+		held_days = maxi(held_days, int(row["holdingDays"]))
+		tilted = tilted or entry.get("tiltedEntry", false) == true
+	var ticker := String(recent["ticker"])
+	var side := String(recent["direction"])
+	var sector := String(SmaCompanyCatalog.get_company(ticker).get("sector", ""))
+	var wave_sectors: Array = wave.get("hot" if side == "long" else "cold", [])
+	var aligned := not sector.is_empty() and wave_sectors.has(sector)
+	var stopped: bool = exit.get("exitTrigger") in ["stop", "stopLimit", "trailing"]
+	var fee_pct := fees / maxf(0.01, basis) * 100.0
+	var slip_pct := slippage / maxf(0.01, basis) * 100.0
+	var equity := maxf(0.01, float(mindset.get("equity", account.get("initialCash", basis))))
+	var tag := "postmortem.tag.closed"
+	if stopped and net < 0.0:
+		tag = "postmortem.tag.stopHonored"
+	elif (tilted or mindset.get("state") == "tilted") and 100.0 * basis / equity >= SmaMindset.TILT_CONFIRM_WEIGHT:
+		tag = "postmortem.tag.tiltOversize"
+	elif fee_pct + slip_pct >= 0.5:
+		tag = "postmortem.tag.feeDrag"
+	elif aligned and net > 0.0:
+		tag = "postmortem.tag.cleanTrend"
+	return {"ticker": ticker, "direction": side, "qty": qty, "exitDay": recent["exitDay"],
+		"exitIndex": recent["exitIndex"], "orderId": order_id, "netPnl": SmaFormat.round_to(net, 2),
+		"returnPct": net / maxf(0.01, basis) * 100.0, "holdingDays": held_days,
+		"feesPct": fee_pct, "slippagePct": slip_pct, "alignedWithWave": aligned, "tagKey": tag}
+
+
 static func round_trips_through_day(trades: Array, max_day: int, corporate_actions: Array = []) -> Dictionary:
 	var through: Array = []
 	var day_fills: Array = []
@@ -59,8 +114,10 @@ static func build_round_trips(trades: Array, corporate_actions: Array = []) -> A
 		var key := "%s|%s" % [ticker, direction]
 		var queue: Array = books.get_or_add(key, [])
 		var unit_fee := float(fill.get("fee", 0.0)) / quantity
+		var unit_slippage := float(fill.get("slippage", 0.0)) / quantity
 		if action.begins_with("open"):
-			queue.append({"index": index, "day": day, "price": price, "quantity": quantity, "unitFee": unit_fee})
+			queue.append({"index": index, "day": day, "price": price, "quantity": quantity,
+				"unitFee": unit_fee, "unitSlippage": unit_slippage})
 			continue
 		var remaining := quantity
 		while remaining > 0 and not queue.is_empty():
@@ -70,11 +127,13 @@ static func build_round_trips(trades: Array, corporate_actions: Array = []) -> A
 				queue.pop_front()
 				continue
 			var gross := (price - float(lot["price"])) * matched * (-1.0 if direction == "short" else 1.0)
-			var net := gross - (float(lot["unitFee"]) + unit_fee) * matched
+			var fees := (float(lot["unitFee"]) + unit_fee) * matched
+			var net := gross - fees
 			result.append({"ticker": ticker, "direction": direction, "entryIndex": lot["index"],
 				"exitIndex": index, "entryDay": lot["day"], "exitDay": day,
 				"entryPrice": lot["price"], "exitPrice": price, "qty": matched,
-				"netPnl": SmaFormat.round_to(net, 2), "holdingDays": day - int(lot["day"])})
+				"netPnl": SmaFormat.round_to(net, 2), "holdingDays": day - int(lot["day"]),
+				"fees": fees, "slippage": (float(lot["unitSlippage"]) + unit_slippage) * matched})
 			remaining -= matched
 			lot["quantity"] -= matched
 			if lot["quantity"] == 0:
@@ -89,6 +148,7 @@ static func _apply_split(books: Dictionary, split: Dictionary) -> void:
 			lot["quantity"] = int(roundf(float(lot["quantity"]) * ratio))
 			lot["price"] /= ratio
 			lot["unitFee"] /= ratio
+			lot["unitSlippage"] /= ratio
 
 
 static func analyze(state: Dictionary, round_trip: Dictionary, pad_before: int = 10, pad_after: int = 10) -> Dictionary:

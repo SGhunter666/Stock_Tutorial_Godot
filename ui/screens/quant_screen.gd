@@ -485,14 +485,17 @@ func _add_chart(points: Array, title_key: String, note_key: String) -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t(title_key), 14))
 	var values: Array = []
+	var dates: Array = []
 	for point in points:
 		values.append(float(point.get("equity", point.get("top", 0.0))))
+		dates.append(str(point.get("day", "")))
 	var chart := SmaLineChart.new()
 	chart.custom_minimum_size = Vector2(240 if _mobile_layout else 320, 200)
 	box.add_child(chart)
 	var first := String(points[0].get("day", ""))
 	var last := String(points[-1].get("day", ""))
 	chart.set_series(values, SmaUiTheme.ACCENT, "money", first, last)
+	chart.set_x_labels(dates, I18n.t("portfolio.equity"))
 	box.add_child(SmaKit.muted(I18n.t(note_key), 10))
 	_body.add_child(card)
 

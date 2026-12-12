@@ -335,6 +335,12 @@ func apply_market_catalyst(update: Dictionary) -> Dictionary:
 	return story
 
 
+static func _is_block_trade(trade: Dictionary, company_data: Dictionary) -> bool:
+	var quantity := int(trade.get("qty", 0))
+	var limit := maxf(300.0, float(company_data.get("avgVolume", 1000000.0)) * 0.0005)
+	return quantity >= limit or quantity * float(trade.get("price", 0.0)) >= 50000.0
+
+
 func _record_trade(ticker: String, price: float, qty: int, meta: Dictionary = {}) -> void:
 	var cs: Dictionary = state["companies"][ticker]
 	cs["last"] = SmaFormat.round_to(price, 4)
@@ -356,6 +362,7 @@ func _record_trade(ticker: String, price: float, qty: int, meta: Dictionary = {}
 		"date": date, "time": _clock_text(),
 	}
 	trade.merge(meta, true)
+	trade["isBlock"] = _is_block_trade(trade, cs["company"])
 	state["trades"].append(trade)
 	if state["trades"].size() > MARKET_TRADE_LIMIT + 200:
 		state["trades"] = state["trades"].slice(state["trades"].size() - MARKET_TRADE_LIMIT)
@@ -641,6 +648,8 @@ func submit_order(params: Dictionary) -> Dictionary:
 		order["stopPrice"] = SmaFormat.round_to(
 			reference_price * (1.0 - float(order["trailPct"])) if book_side == "sell"
 			else reference_price * (1.0 + float(order["trailPct"])), 2)
+	if params.get("tiltedEntry", false) == true:
+		order["tiltedEntry"] = true
 	if int(params.get("botId", 0)) > 0:
 		order["botId"] = int(params["botId"])
 	state["nextOrderId"] = int(state["nextOrderId"]) + 1
@@ -851,7 +860,11 @@ func _execute_book_fill(fill: Dictionary, order: Dictionary) -> int:
 		cs["inventory"] = float(cs["inventory"]) + inventory_delta
 		_dirty_liquidity[ticker] = true
 		_resting_dirty[ticker] = true
-	_record_trade(ticker, price, qty, {"orderId": order["id"], "owner": String(order.get("owner", ""))})
+	var meta := {"orderId": order["id"], "owner": String(order.get("owner", "")),
+		"aggressor": book_side_for_order(order)}
+	if counterpart.get("owner") == "player" and meta["owner"] != "player":
+		meta["passivePlayer"] = true
+	_record_trade(ticker, price, qty, meta)
 	_apply_order_fill(order, fill)
 	if not counterpart.is_empty():
 		_apply_order_fill(counterpart, fill)
@@ -1028,6 +1041,20 @@ func _apply_account_fill(order: Dictionary, qty: int, price: float, fee: float) 
 	}
 	if order.has("botId"):
 		trade["botId"] = order["botId"]
+	if order.get("tiltedEntry", false) == true:
+		trade["tiltedEntry"] = true
+	var trigger := String(order.get("triggeredFrom", order["type"]))
+	var triggered := order.get("triggeredAt") is Dictionary
+	if triggered and trigger in ["stop", "stopLimit", "trailing"]:
+		trade["exitTrigger"] = trigger
+	var reference := float(order.get("refPrice", 0.0))
+	if triggered:
+		reference = float(order["triggeredAt"].get("price", reference))
+	if reference > 0.0 and (triggered or order["type"] == "market"):
+		var direction := 1.0 if book_side_for_order(order) == "buy" else -1.0
+		var slippage := SmaFormat.round_to(maxf(0.0, direction * (price - reference) * qty), 2)
+		if slippage > 0.0:
+			trade["slippage"] = slippage
 	account["trades"].append(trade)
 	if account["trades"].size() > ACCOUNT_TRADE_LIMIT:
 		account["trades"] = account["trades"].slice(
@@ -1628,13 +1655,13 @@ func _close_session(rng: SmaRng) -> void:
 			state["account"], _option_spots(), int(state["dayIndex"]))
 		if option_style() == "american":
 			state["earlyAssignments"] = SmaOptions.assign_early(
-				state["account"], _option_spots(), int(state["dayIndex"]))
+				state["account"], _option_spots(), int(state["dayIndex"]), 3, 0.05, _macro_rate())
+	var macro_context := SmaMacro.world(session_day, String(state["seed"]))
 	if not state["account"].get("futures", []).is_empty():
 		state["futuresVariation"] = SmaFutures.apply_variation(
-			state["account"], _futures_spots(), session_day)
+			state["account"], _futures_spots(), session_day, SmaFutures.rate_from_macro(macro_context))
 		state["futuresSettlements"] = SmaFutures.settle_expired(
 			state["account"], _futures_spots(), int(state["dayIndex"]))
-	var macro_context := SmaMacro.world(session_day, String(state["seed"]))
 	SmaBonds.mark(state["account"], macro_context)
 	var fx_mark := SmaFx.rates(session_day, String(state["seed"]), macro_context)
 	SmaFx.mark(state["account"], fx_mark)
@@ -1737,10 +1764,11 @@ static func marked_equity(state: Dictionary) -> float:
 	for ticker in account["shorts"].keys():
 		var cs: Dictionary = state["companies"].get(ticker, {})
 		value -= int(account["shorts"][ticker]["qty"]) * float(cs.get("last", 0.0))
-	value += SmaOptions.option_value(account, _position_spots(state, "options"), int(state["dayIndex"]))
-	value += SmaFutures.unrealized_pnl(account, _position_spots(state, "futures"), int(state["dayIndex"]))
 	var day := int(state["dayIndex"])
 	var macro := SmaMacro.world(day, String(state["seed"]))
+	var rate := SmaOptions.rate_from_macro(macro)
+	value += SmaOptions.option_value(account, _position_spots(state, "options"), day, rate)
+	value += SmaFutures.unrealized_pnl(account, _position_spots(state, "futures"), day, rate)
 	for position in account.get("bonds", []):
 		var bond := SmaBonds.bond_def(String(position.get("id", "")))
 		if not bond.is_empty():
@@ -1872,6 +1900,37 @@ func get_book(ticker: String, level_count: int = 6) -> Dictionary:
 	return cs["book"].snapshot(level_count)
 
 
+func recent_prints(ticker: String, limit: int = 16) -> Array:
+	var rows: Array = []
+	if limit <= 0:
+		return rows
+	var symbol := ticker.to_upper()
+	var tape: Array = state["trades"]
+	for index in range(tape.size() - 1, -1, -1):
+		var trade: Dictionary = tape[index]
+		if trade.get("ticker") == symbol:
+			var row := trade.duplicate()
+			row["aggressor"] = String(trade.get("aggressor", ""))
+			row["isBlock"] = bool(trade.get("isBlock", _is_block_trade(trade, company(symbol))))
+			row["isPlayer"] = trade.get("owner") == "player" or trade.get("passivePlayer") == true
+			rows.append(row)
+			if rows.size() == limit:
+				break
+	return rows
+
+
+func order_book_imbalance(ticker: String) -> Dictionary:
+	var book := get_book(ticker, 5)
+	var bid_volume := 0
+	for quote: Dictionary in book["bids"]:
+		bid_volume += int(quote["size"])
+	var ask_volume := 0
+	for quote: Dictionary in book["asks"]:
+		ask_volume += int(quote["size"])
+	return {"bidVol": bid_volume, "askVol": ask_volume,
+		"ratio": float(bid_volume) / maxi(1, bid_volume + ask_volume)}
+
+
 func apply_cash_adjustment(amount: float, memo: String = "") -> void:
 	if is_zero_approx(amount):
 		return
@@ -1898,7 +1957,7 @@ func option_chain(ticker: String) -> Dictionary:
 	var company_data := company(symbol)
 	if company_data.is_empty():
 		return {}
-	return SmaOptions.build_chain(company_data, symbol, quote(symbol), int(state["dayIndex"]))
+	return SmaOptions.build_chain(company_data, symbol, quote(symbol), int(state["dayIndex"]), _macro_rate())
 
 
 ## European settles only at expiry; American also allows deterministic early
@@ -2027,7 +2086,7 @@ func close_option(key: String, qty: int) -> Dictionary:
 	if actual <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
 	var spot := float(state["companies"].get(String(position["ticker"]), {}).get("last", 0.0))
-	var mark := SmaOptions.option_quote_value(position, spot, int(state["dayIndex"]))
+	var mark := SmaOptions.option_quote_value(position, spot, int(state["dayIndex"]), _macro_rate())
 	var fee := _execution_fee(float(mark["price"]) * SmaOptions.CONTRACT_SIZE * actual, "option")
 	if held < 0:
 		var cost := SmaFormat.round_to(float(mark["price"]) * SmaOptions.CONTRACT_SIZE
@@ -2054,7 +2113,7 @@ func exercise_option(key: String, qty: int) -> Dictionary:
 
 
 func option_rows() -> Array:
-	return SmaOptions.option_rows(state["account"], _option_spots(), int(state["dayIndex"]))
+	return SmaOptions.option_rows(state["account"], _option_spots(), int(state["dayIndex"]), _macro_rate())
 
 
 # ---------------------------------------------------------------------------
@@ -2066,7 +2125,7 @@ func futures_chain(ticker: String) -> Dictionary:
 	var company_data := company(symbol)
 	if company_data.is_empty():
 		return {}
-	return SmaFutures.build_chain(symbol, quote(symbol), int(state["dayIndex"]))
+	return SmaFutures.build_chain(symbol, quote(symbol), int(state["dayIndex"]), _macro_rate())
 
 
 func futures_contract(ticker: String, expiry_days: int) -> Dictionary:
@@ -2114,7 +2173,7 @@ func close_future(key: String, qty: int) -> Dictionary:
 	if actual <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
 	var spot := float(state["companies"].get(String(position["ticker"]), {}).get("last", 0.0))
-	var current := SmaFutures.current_price(position, spot, int(state["dayIndex"]))
+	var current := SmaFutures.current_price(position, spot, int(state["dayIndex"]), _macro_rate())
 	var fee := SmaFormat.round_to(current * SmaFutures.MULTIPLIER * float(actual)
 		* fee_bps / 10000.0, 2)
 	return SmaFutures.close_future(state["account"], key, qty, current, fee,
@@ -2122,12 +2181,16 @@ func close_future(key: String, qty: int) -> Dictionary:
 
 
 func futures_rows() -> Array:
-	return SmaFutures.position_rows(state["account"], _futures_spots(), int(state["dayIndex"]))
+	return SmaFutures.position_rows(state["account"], _futures_spots(), int(state["dayIndex"]), _macro_rate())
 
 
 # ---------------------------------------------------------------------------
 # Multi-asset desk: bonds, FX, commodities and crypto
 # ---------------------------------------------------------------------------
+
+func _macro_rate() -> float:
+	return SmaOptions.rate_from_macro(macro_world())
+
 
 func macro_world() -> Dictionary:
 	return SmaMacro.world(int(state["dayIndex"]), String(state["seed"]))
@@ -2433,7 +2496,7 @@ func to_dict(pack_series: bool = false) -> Dictionary:
 		"etfTickers": state.get("etfTickers", SmaEtfs.tickers()),
 		"companies": companies,
 		"orders": state["orders"],
-		"trades": state["trades"],
+		"trades": _pack_market_trades(state["trades"]) if pack_series else state["trades"],
 		"news": state.get("news", []),
 		"newsSeq": int(state.get("newsSeq", 1)),
 		"corporateActions": state.get("corporateActions", []),
@@ -2449,6 +2512,50 @@ func to_dict(pack_series: bool = false) -> Dictionary:
 			for company: Dictionary in companies.values():
 				company.erase("series")
 	return saved
+
+
+## Session day and second already encode both display strings. Store the tape's
+## trade flags in the existing rows and rebuild the derived clock labels on load.
+static func _pack_market_trades(trades: Array) -> Array:
+	var packed: Array = []
+	for trade: Dictionary in trades:
+		if not trade.has("aggressor"):
+			packed.append(trade)
+			continue
+		var row := trade.duplicate()
+		var flags := 1 if row["aggressor"] == "buy" else 0
+		flags |= 2 if row.get("isBlock", false) else 0
+		flags |= 4 if row.get("passivePlayer", false) else 0
+		row["flags"] = flags
+		for field in ["date", "time", "aggressor", "isBlock", "passivePlayer"]:
+			row.erase(field)
+		packed.append(row)
+	return packed
+
+
+static func _normalize_market_trades(trades: Array) -> Array:
+	var result: Array = []
+	for raw: Variant in trades:
+		if not raw is Dictionary:
+			continue
+		var row: Dictionary = raw.duplicate(true)
+		var encoded: Variant = row.get("flags")
+		if typeof(encoded) in [TYPE_INT, TYPE_FLOAT] and float(encoded) >= 0.0 \
+				and float(encoded) <= 7.0 and float(encoded) == floorf(float(encoded)):
+			var flags := int(encoded)
+			row.erase("flags")
+			row["aggressor"] = "buy" if flags & 1 else "sell"
+			row["isBlock"] = (flags & 2) != 0
+			if flags & 4:
+				row["passivePlayer"] = true
+		if row.get("aggressor") in ["buy", "sell"]:
+			if not row.has("date"):
+				row["date"] = SmaCalendar.iso_date(int(row.get("day", 0)))
+			if not row.has("time"):
+				row["time"] = SmaCalendar.session_clock(int(row.get("second", 0)))
+			row["isBlock"] = bool(row.get("isBlock", false))
+		result.append(row)
+	return result
 
 
 static func _pack_chart_series(companies: Dictionary) -> Dictionary:
@@ -2585,7 +2692,7 @@ static func from_dict(data: Dictionary) -> SmaExchange:
 		if engine.state["sectorFactors"].has(sector):
 			engine.state["sectorFactors"][sector] = float(factors[sector])
 	engine.state["orders"] = data.get("orders", []).duplicate(true)
-	engine.state["trades"] = data.get("trades", []).duplicate(true)
+	engine.state["trades"] = _normalize_market_trades(data.get("trades", []))
 	engine.state["news"] = data.get("news", []).duplicate(true)
 	engine.state["newsToday"] = engine.state["news"].filter(
 		func(item: Dictionary): return int(item.get("day", -1)) == int(engine.state["dayIndex"]))

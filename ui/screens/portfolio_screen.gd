@@ -32,6 +32,8 @@ var _short_box: VBoxContainer
 var _other_box: VBoxContainer
 var _fills_box: VBoxContainer
 var _journal_summary_box: FlowContainer
+var _page_scroll: ScrollContainer
+var _journal_card: Control
 var _journal_highlight: Label
 var _status_label: Label
 var _last_rebuild := 0
@@ -75,6 +77,7 @@ func _build() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
 	var scroll := SmaKit.scroll()
+	_page_scroll = scroll
 	root.add_child(scroll)
 	var content := SmaKit.vbox(12)
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -208,6 +211,7 @@ func _build() -> void:
 	content.add_child(other_card)
 
 	var fills_card := SmaKit.card(10)
+	_journal_card = fills_card
 	var fills_wrap := SmaKit.vbox(6)
 	fills_card.add_child(fills_wrap)
 	var fills_title := SmaKit.label(I18n.t("journal.title"), 14, SmaUiTheme.GOLD)
@@ -452,47 +456,46 @@ func _update_equity_curve() -> void:
 	var history: Array = account.get("equityHistory", [])
 	var current_equity: float = game.get_equity()
 	var today: int = game.get_day()
-	var first_day := int(history.front().get("day", 0)) if not history.is_empty() else today
+	var series := history.filter(func(point): return is_finite(float(point.get("equity", 0.0))))
+	series.append({"day": today, "equity": current_equity,
+		"benchmark": float(game.exchange.state["companies"].get("MKT", {}).get("last", 0.0))})
+	var dates := series.map(func(point): return SmaCalendar.iso_date(int(point.get("day", today))))
 	_equity_chart.set_overlay_series([], SmaUiTheme.GOLD)
 	_equity_chart.set_zero_line(_equity_mode != "equity")
 	if _equity_mode != "equity":
-		var series := history.duplicate()
-		series.append({"day": today, "equity": current_equity,
-			"benchmark": float(game.exchange.state["companies"].get("MKT", {}).get("last", 0.0))})
 		var result := SmaRiskLab.benchmark_series(series)
 		if _equity_mode == "drawdown":
 			_equity_chart.set_series(result["drawdownPct"], SmaUiTheme.CRT_NEGATIVE, "pct",
-				SmaCalendar.iso_date(first_day), SmaCalendar.iso_date(today))
+				dates.front(), dates.back())
+			_equity_chart.set_x_labels(dates, I18n.t("portfolio.chart.drawdown"))
 			_equity_meta.text = I18n.t("portfolio.drawdownReadout", {
 				"current": SmaFormat.pct(result["currentDrawdownPct"], 2),
 				"max": SmaFormat.pct(result["maxDrawdownPct"], 2),
 			})
 		elif result["benchmarkPct"].is_empty():
 			_equity_chart.set_series([])
+			_equity_chart.set_x_labels([])
 			_equity_meta.text = I18n.t("portfolio.benchmarkPending")
 		else:
-			var start := int(series[result["compareStart"]]["day"])
+			var comparison_dates := dates.slice(int(result["compareStart"]))
 			_equity_chart.set_series(result["equityPct"], SmaUiTheme.ACCENT, "pct",
-				SmaCalendar.iso_date(start), SmaCalendar.iso_date(today))
+				comparison_dates.front(), comparison_dates.back())
+			_equity_chart.set_x_labels(comparison_dates, I18n.t("lineChart.accountReturn"))
 			_equity_chart.set_overlay_series(result["benchmarkPct"], SmaUiTheme.GOLD, "MKT")
 			_equity_meta.text = I18n.t("portfolio.benchmarkReadout", {
 				"alpha": SmaFormat.pct(result["alphaPct"], 2),
 				"sharpe": SmaFormat.num(result["sharpe"], 2) if result["sharpe"] != null else "—",
 			})
 		return
-	var values: Array = []
-	var start_day := 0
-	for point in history:
-		if values.is_empty():
-			start_day = int(point.get("day", 0))
-		values.append(float(point.get("equity", 0.0)))
-	if values.is_empty():
-		values.append(float(account.get("initialCash", current_equity)))
-	values.append(current_equity)
+	var values := series.map(func(point): return float(point.get("equity", 0.0)))
+	if values.size() == 1:
+		values.push_front(float(account.get("initialCash", current_equity)))
+		dates.push_front(SmaCalendar.iso_date(0))
 	var total_ret: float = game.trading_return_pct()
 	var line_color := SmaKit.value_color(total_ret) if absf(total_ret) > 0.001 else SmaUiTheme.ACCENT
 	_equity_chart.set_series(values, line_color, "money",
-		SmaCalendar.iso_date(start_day), SmaCalendar.iso_date(game.get_day()))
+		dates.front(), dates.back())
+	_equity_chart.set_x_labels(dates, I18n.t("portfolio.equity"))
 	_equity_meta.text = "%s %s · %s %s" % [
 		I18n.t("dashboard.sinceStart"), SmaFormat.pct(total_ret, 2),
 		I18n.t("market.index"), SmaFormat.pct(game.market_index_change(), 2),
@@ -841,6 +844,11 @@ func _update_fills() -> void:
 			jbox.add_child(review_button)
 		row.add_child(jbox)
 		_fills_box.add_child(row)
+
+
+func show_trade_journal() -> void:
+	if _page_scroll != null and _journal_card != null:
+		_page_scroll.ensure_control_visible.call_deferred(_journal_card)
 
 
 func _open_postmortem(trips: Array) -> void:

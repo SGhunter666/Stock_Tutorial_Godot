@@ -160,6 +160,15 @@ func _build() -> void:
 		{"freq": 620.0, "start": 0.0, "duration": 0.07, "volume": 0.16},
 		{"freq": 880.0, "start": 0.06, "duration": 0.11, "volume": 0.16},
 	])
+	_streams["peak_profit"] = _chip_sequence([
+		{"freq": 783.99, "start": 0.0, "duration": 0.09, "volume": 0.12, "wave": "tri"},
+		{"freq": 987.77, "start": 0.08, "duration": 0.10, "volume": 0.12, "wave": "tri"},
+		{"freq": 1567.98, "start": 0.17, "duration": 0.22, "volume": 0.13, "wave": "fm"},
+	])
+	_streams["stop_shield"] = _chip_sequence([
+		{"freq": 329.63, "start": 0.0, "duration": 0.11, "volume": 0.12, "wave": "tri"},
+		{"freq": 493.88, "start": 0.10, "duration": 0.18, "volume": 0.11, "wave": "fm"},
+	])
 	_streams["reject"] = _tone(150.0, 0.20, 0.16, 0.005, 0.18)
 	for key in ["market_open_bell", "day_close"]:
 		_streams[key] = _chip_sequence(market_bell_notes(key))

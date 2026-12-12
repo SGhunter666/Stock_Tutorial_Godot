@@ -96,6 +96,7 @@ func _check_long_career_save() -> void:
 
 
 func run() -> void:
+	_check_market_prints()
 	_check_order_repricing()
 	_check_intraday_structure()
 	_check_long_career_save()
@@ -214,6 +215,7 @@ func run() -> void:
 	for fill in event_exchange.last_player_fills:
 		if String(fill.get("ticker", "")) == "APLA" and String(fill.get("action", "")) == "closeLong":
 			stop_filled = true
+			eq(fill.get("exitTrigger"), "stop", "triggered order carries the stop reason into the player ledger")
 	check(stop_filled, "stop order filled during the simulated second")
 
 	describe("exchange-oco")
@@ -642,3 +644,64 @@ func _check_intraday_structure() -> void:
 	check(not exchange._has_hot_breakout(hot_stock), "legacy mode never enables breakout feedback")
 	approx(SmaOffice.execution_price({"last": 125.0, "bid": null, "ask": null}, false, 10.0),
 		125.0, 0.001, "execution_price sell falls back to last when bid is null")
+
+
+func _check_market_prints() -> void:
+	describe("exchange time and sales")
+	var exchange := SmaExchange.new("time-and-sales", 100000.0)
+	var book: SmaOrderBook = exchange.state["companies"]["APLA"]["book"]
+	book.set_market_maker(98.0, 100.0, 1000.0, 5)
+	var buy := exchange.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 2})
+	check(buy.get("ok", false), "small active player buy fills")
+	exchange.submit_order({"ticker": "MSFY", "side": "buy", "type": "market", "qty": 1, "owner": "sim:test"})
+	book.set_market_maker(98.0, 100.0, 1000.0, 5)
+	var resting := exchange.submit_order({"ticker": "APLA", "side": "buy", "type": "limit",
+		"qty": 520, "limitPrice": 99.0})
+	check(resting.get("ok", false), "player limit is available for a passive fill")
+	var sell := exchange.submit_order({"ticker": "APLA", "side": "sell", "type": "market",
+		"qty": 520, "owner": "sim:test"})
+	check(sell.get("ok", false), "simulated seller fills the passive player order")
+	var prints := exchange.recent_prints("apla")
+	eq(prints.size(), 2, "tape only includes the selected ticker")
+	eq(prints[0]["aggressor"], "sell", "passive bid does not invert aggressor direction")
+	eq(prints[1]["aggressor"], "buy", "market buy is tagged active buy")
+	check(prints[0]["isPlayer"] and prints[1]["isPlayer"], "both passive and active player fills are credited")
+	check(prints[0]["isBlock"] and not prints[1]["isBlock"], "block threshold detects large fills only")
+	eq(prints[0]["qty"], 520, "latest fill is first")
+	eq(exchange.recent_prints("APLA", 1).size(), 1, "explicit tape limit")
+	eq(exchange.recent_prints("APLA", 0).size(), 0, "zero limit")
+	var imbalance := exchange.order_book_imbalance("APLA")
+	var snapshot := exchange.get_book("APLA", 5)
+	var bid_sum := 0
+	for level in snapshot["bids"]:
+		bid_sum += int(level["size"])
+	var ask_sum := 0
+	for level in snapshot["asks"]:
+		ask_sum += int(level["size"])
+	eq(imbalance["bidVol"], bid_sum, "OBI adds first five bid levels")
+	eq(imbalance["askVol"], ask_sum, "OBI adds first five ask levels")
+	approx(imbalance["ratio"], float(bid_sum) / (bid_sum + ask_sum), 0.000001, "OBI ratio")
+	eq(exchange.order_book_imbalance("UNKNOWN")["ratio"], 0.0, "an empty ladder has zero imbalance")
+	var packed := exchange.to_dict(true)
+	var legacy_rows: Array = exchange.state["trades"].duplicate(true)
+	for trade: Dictionary in legacy_rows:
+		for field in ["aggressor", "isBlock", "passivePlayer"]:
+			trade.erase(field)
+	check(JSON.stringify(packed["trades"]).length() <= JSON.stringify(legacy_rows).length(),
+		"exchange tape flags fit within the old serialized tape size")
+	var restored := SmaExchange.from_dict(JSON.parse_string(JSON.stringify(packed)))
+	check(restored != null, "packed version-one tape reloads")
+	if restored == null:
+		return
+	var restored_prints := restored.recent_prints("APLA")
+	eq(restored_prints.size(), prints.size(), "packed tape retains the number of fills")
+	if restored_prints.size() != prints.size():
+		return
+	for index in prints.size():
+		for field in ["time", "date", "aggressor", "isBlock", "isPlayer"]:
+			eq(restored_prints[index].get(field), prints[index][field], "compact tape restores " + field)
+		eq(int(restored_prints[index].get("qty", -1)), int(prints[index]["qty"]), "compact tape restores quantity")
+	packed["trades"] = legacy_rows
+	var legacy := SmaExchange.from_dict(packed)
+	check(legacy != null and legacy.recent_prints("APLA")[0]["aggressor"] == "",
+		"version-one saves without direction retain the print without guessing")

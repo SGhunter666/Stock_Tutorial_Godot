@@ -47,6 +47,14 @@ static func rates(day: int, seed: String, macro: Dictionary) -> Dictionary:
 	return result
 
 
+static func history(pair_id: String, day: int, seed: String, lookback: int = 60) -> Dictionary:
+	var asset := pair(pair_id)
+	if asset.is_empty():
+		return {}
+	var quote := func(session: int, macro: Dictionary): return rate(pair_id, session, seed, macro)
+	return SmaMacro.asset_price_history(day, seed, lookback, quote)
+
+
 static func fx_value(account: Dictionary, current_rates: Dictionary = {}) -> float:
 	var total := 0.0
 	for position in account.get("fx", []):

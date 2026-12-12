@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> void:
+	_check_price_histories()
 	describe("macro-determinism")
 	var macro := SmaMacro.world(10, "multiasset-seed")
 	var same := SmaMacro.world(10, "multiasset-seed")
@@ -104,3 +105,35 @@ func run() -> void:
 	approx(exchange.equity(), 100000.0, 0.5,
 		"multi-asset purchases preserve equity apart from fees")
 	eq(exchange.macro_world().has("yield10"), true, "exchange exposes the macro picture")
+
+
+func _check_price_histories() -> void:
+	describe("multiasset-price-history")
+	var seed := "multiasset-history"
+	var day := 80
+	var macro := SmaMacro.world(day, seed)
+	var fixtures := [
+		[SmaBonds.history("gov10", day, seed), SmaBonds.bond_price(SmaBonds.bond_def("gov10"), macro)],
+		[SmaFx.history("EURUSD", day, seed), SmaFx.rate("EURUSD", day, seed, macro)],
+		[SmaCommodities.history("gold", day, seed), SmaCommodities.price(SmaCommodities.definition("gold"), day, seed, macro)],
+		[SmaCrypto.history("BTC", day, seed), SmaCrypto.price(SmaCrypto.definition("BTC"), day, seed, macro)],
+	]
+	for fixture in fixtures:
+		var data: Dictionary = fixture[0]
+		var values: Array = data["values"]
+		var dates: Array = data["dates"]
+		eq(values.size(), 60, "price history contains exactly 60 sessions")
+		eq(dates.size(), values.size(), "each price has one trading date")
+		eq(dates.front(), SmaCalendar.iso_date(day - 59), "first date is the oldest included session")
+		eq(dates.back(), SmaCalendar.iso_date(day), "latest date is the current session")
+		check(values.all(func(price): return is_finite(price) and price > 0.0), "prices are finite and positive")
+		check(values.back() == fixture[1], "last sample uses exactly the live price")
+		eq(data["high"], values.max(), "range high follows its prices")
+		eq(data["low"], values.min(), "range low follows its prices")
+		approx(data["returnPct"], (values.back() / values.front() - 1.0) * 100.0, 0.00001,
+			"range return uses its endpoints")
+	var opening := SmaFx.history("EURUSD", 0, seed, 3)
+	eq(opening, SmaFx.history("EURUSD", 0, seed, 3), "opening history is deterministic")
+	eq(opening["dates"].front(), SmaCalendar.iso_date(-2), "opening chart has modeled pre-career history")
+	check(SmaCrypto.history("unknown", 0, seed).is_empty(), "unknown asset has no history")
+	check(SmaCommodities.history("gold", 0, seed, 0).is_empty(), "zero lookback has no history")

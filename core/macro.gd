@@ -55,6 +55,29 @@ static func regime_key(regime: String) -> String:
 	return "macro.regime.%s" % regime
 
 
+static func derivative_rate(macro: Dictionary, fallback: float) -> float:
+	var policy: Variant = macro.get("policyRate")
+	if typeof(policy) not in [TYPE_INT, TYPE_FLOAT]:
+		return fallback
+	return clamp_derivative_rate(float(policy) / 100.0, fallback)
+
+
+static func clamp_derivative_rate(rate: float, fallback: float) -> float:
+	return clampf(rate, 0.0025, 0.15) if is_finite(rate) else fallback
+
+
+static func asset_price_history(day: int, seed: String, lookback: int, quote: Callable) -> Dictionary:
+	if lookback <= 0:
+		return {}
+	var prices: Array[float] = []
+	var dates: Array[String] = []
+	for session in range(day - lookback + 1, day + 1):
+		prices.append(float(quote.call(session, world(session, seed))))
+		dates.append(SmaCalendar.iso_date(session))
+	return {"values": prices, "dates": dates, "high": prices.max(), "low": prices.min(),
+		"returnPct": (prices.back() / prices.front() - 1.0) * 100.0}
+
+
 ## Extended picture used by the economy page, bonds, FX and commodities.
 static func world(day: int, seed: String) -> Dictionary:
 	var data := snapshot(day, seed)

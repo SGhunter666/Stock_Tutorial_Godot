@@ -889,6 +889,10 @@ func _update_all() -> void:
 func _update_benchmark(summary: Dictionary) -> void:
 	var curve := Game.history.benchmark_curve(_scenario_id, _dataset)
 	_benchmark_chart.set_series(curve["portfolio"], SmaUiTheme.ACCENT, "pct", curve["startDate"], curve["endDate"])
+	var dates: Array = []
+	for sample: Vector2i in curve["samples"]:
+		dates.append(SmaHistoryService.current_date(_dataset, sample.x))
+	_benchmark_chart.set_x_labels(dates, I18n.t("lineChart.accountReturn"))
 	_benchmark_chart.set_overlay_series(curve["reference"], SmaUiTheme.GOLD, curve["symbol"])
 	_benchmark_chart.set_zero_line(true)
 	var dca := Game.history.dca_benchmark_curve(_scenario_id, _dataset, 12, curve) if _show_dca else {}

@@ -18,6 +18,12 @@ var _crypto_id := "BTC"
 var _summary_labels: Dictionary = {}
 var _quote_rows: Dictionary = {}
 var _position_rows: Dictionary = {}
+var _history_chart: SmaLineChart
+var _history_title: Label
+var _history_range: Label
+var _history_context: Label
+var _history_buttons: ButtonGroup
+var _history_day := -1
 
 
 var _mobile_layout := false
@@ -60,6 +66,8 @@ func _refresh_page(_reason: String) -> void:
 	_fx_select = null
 	_commodity_select = null
 	_crypto_select = null
+	_history_chart = null
+	_history_day = -1
 	if game == null or not game.started:
 		return
 	if not game.multiasset_unlocked():
@@ -68,6 +76,7 @@ func _refresh_page(_reason: String) -> void:
 	_render_header()
 	_render_summary()
 	_render_tabs()
+	_render_price_history()
 	match _active_tab:
 		"fx":
 			_render_fx()
@@ -77,7 +86,9 @@ func _refresh_page(_reason: String) -> void:
 			_render_crypto()
 		_:
 			_render_bonds()
-	_body.add_child(SmaKit.muted(I18n.t("multiasset.note"), 10))
+	var note := SmaKit.muted(I18n.t("multiasset.note"), 10)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.add_child(note)
 	on_tick()
 	_restore_scroll.call_deferred(saved_scroll)
 
@@ -222,6 +233,106 @@ func on_tick() -> void:
 			_update_live_quotes(game.crypto_quotes(), _crypto_select)
 		_:
 			_update_live_quotes(game.bond_quotes(), _bond_select)
+	if _history_day != game.get_day():
+		_refresh_price_history()
+
+
+func _render_price_history() -> void:
+	var card := SmaKit.card(10)
+	card.name = "MultiAssetChartCard"
+	var box := SmaKit.vbox(5)
+	card.add_child(box)
+	_history_title = SmaKit.label("", 14)
+	_history_range = SmaKit.caption("")
+	_history_context = SmaKit.muted("", 11)
+	for label in [_history_title, _history_range, _history_context]:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_history_chart = SmaLineChart.new()
+	_history_chart.name = "MultiAssetPriceChart"
+	_history_chart.custom_minimum_size = Vector2(240, 140)
+	_history_buttons = ButtonGroup.new()
+	box.add_child(_history_title)
+	box.add_child(_history_range)
+	box.add_child(_history_chart)
+	box.add_child(_history_context)
+	_body.add_child(card)
+
+
+func _active_selector() -> OptionButton:
+	match _active_tab:
+		"fx": return _fx_select
+		"commodities": return _commodity_select
+		"crypto": return _crypto_select
+		_: return _bond_select
+
+
+func _add_quote_chart_button(line: HBoxContainer, asset_id: String) -> void:
+	var label := line.get_child(0) as Label
+	var button := SmaKit.toggle(label.text, _history_buttons)
+	button.size_flags_horizontal = label.size_flags_horizontal
+	button.size_flags_stretch_ratio = label.size_flags_stretch_ratio
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	button.clip_text = _mobile_layout
+	SmaKit.set_small_font(button, 11)
+	button.pressed.connect(_select_chart_asset.bind(asset_id))
+	line.remove_child(label)
+	label.queue_free()
+	line.add_child(button)
+	line.move_child(button, 0)
+
+
+func _select_chart_asset(asset_id: String) -> void:
+	var selector := _active_selector()
+	for index in selector.item_count:
+		if selector.get_item_metadata(index) == asset_id:
+			selector.select(index)
+			selector.item_selected.emit(index)
+			return
+
+
+func _refresh_price_history() -> void:
+	var selector := _active_selector()
+	if _history_chart == null or selector == null or selector.selected < 0:
+		return
+	var asset_id := String(selector.get_item_metadata(selector.selected))
+	var history: Dictionary = game.multiasset_history(_active_tab, asset_id)
+	if history.is_empty():
+		return
+	_history_day = game.get_day()
+	var row: HBoxContainer = _quote_rows[asset_id]
+	var button := row.get_child(0) as Button
+	button.button_pressed = true
+	_history_title.text = I18n.t("multiasset.chartTitle", {"asset": button.text})
+	var dates: Array = history["dates"]
+	var digits := 4 if _active_tab == "fx" else 2
+	if _active_tab == "commodities" and float(SmaCommodities.definition(asset_id)["base"]) < 10.0:
+		digits = 3
+	_history_chart.readout_digits = digits
+	_history_chart.set_series(history["values"], SmaUiTheme.ACCENT,
+		"number" if _active_tab == "fx" else "money", dates.front(), dates.back())
+	_history_chart.set_x_labels(dates, I18n.t("multiasset.price"))
+	_history_range.text = I18n.t("multiasset.chartRange", {
+		"high": SmaFormat.num(history["high"], digits), "low": SmaFormat.num(history["low"], digits),
+		"change": SmaFormat.pct(history["returnPct"])})
+	var macro: Dictionary = game.macro_snapshot()
+	var regime := I18n.t(SmaMacro.regime_key(String(macro["regime"])))
+	match _active_tab:
+		"bonds":
+			_history_context.text = I18n.t("multiasset.chartBond", {"regime": regime,
+				"yield": SmaFormat.pct_plain(SmaBonds.bond_yield(SmaBonds.bond_def(asset_id), macro))})
+		"fx":
+			_history_context.text = I18n.t("multiasset.chartFx", {"regime": regime,
+				"rate": SmaFormat.num(macro["realRate"], 1) + "%"})
+		"commodities":
+			if SmaCommodities.definition(asset_id).get("kind") == "metal":
+				_history_context.text = I18n.t("multiasset.chartMetal", {"regime": regime,
+					"rate": SmaFormat.num(macro["realRate"], 1) + "%"})
+			else:
+				_history_context.text = I18n.t("multiasset.chartGrowth", {"regime": regime,
+					"growth": SmaFormat.num(macro["growth"], 1) + "%"})
+		"crypto":
+			_history_context.text = I18n.t("multiasset.chartCrypto", {"regime": regime,
+				"risk": macro["riskAppetite"]})
 
 
 func _update_live_quotes(quotes: Array, selector: OptionButton) -> void:
@@ -272,6 +383,7 @@ func _render_bonds() -> void:
 			SmaFormat.num(float(row.get("yieldPct", 0.0)), 2) + "%",
 			SmaFormat.money(float(row.get("price", 0.0)))],
 			[2.2, 0.7, 0.8, 0.9, 1.0], [0, 1, 2, 3, 4])
+		_add_quote_chart_button(line, String(row["id"]))
 		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
 	var buy_row := SmaKit.adaptive_row(_mobile_layout, 6)
@@ -331,6 +443,7 @@ func _render_bonds() -> void:
 func _on_bond_selected(index: int) -> void:
 	if _bond_select != null:
 		_bond_id = String(_bond_select.get_item_metadata(index))
+		_refresh_price_history()
 
 
 func _buy_bond(qty: SpinBox) -> void:
@@ -365,6 +478,7 @@ func _render_fx() -> void:
 			SmaFormat.pct(float(row.get("changePct", 0.0)), 2)], [2.0, 1.0, 1.0],
 			[0, 1, 2], [SmaUiTheme.TEXT, SmaUiTheme.TEXT,
 				SmaKit.value_color(float(row.get("changePct", 0.0)))])
+		_add_quote_chart_button(line, String(row["id"]))
 		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
 	var buy_row := SmaKit.adaptive_row(_mobile_layout, 6)
@@ -422,6 +536,7 @@ func _render_fx() -> void:
 func _on_fx_selected(index: int) -> void:
 	if _fx_select != null:
 		_fx_id = String(_fx_select.get_item_metadata(index))
+		_refresh_price_history()
 
 
 func _buy_fx(units: SpinBox) -> void:
@@ -456,6 +571,7 @@ func _render_commodities() -> void:
 			SmaFormat.pct(float(row.get("changePct", 0.0)), 2)],
 			[2.0, 1.0, 1.0], [0, 1, 2], [SmaUiTheme.TEXT, SmaUiTheme.TEXT,
 				SmaKit.value_color(float(row.get("changePct", 0.0)))])
+		_add_quote_chart_button(line, String(row["id"]))
 		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
 	var buy_row := SmaKit.adaptive_row(_mobile_layout, 6)
@@ -515,6 +631,7 @@ func _render_commodities() -> void:
 func _on_commodity_selected(index: int) -> void:
 	if _commodity_select != null:
 		_commodity_id = String(_commodity_select.get_item_metadata(index))
+		_refresh_price_history()
 
 
 func _buy_commodity(qty: SpinBox) -> void:
@@ -549,6 +666,7 @@ func _render_crypto() -> void:
 			SmaFormat.pct(float(row.get("changePct", 0.0)), 2)],
 			[2.0, 1.0, 1.0], [0, 1, 2], [SmaUiTheme.TEXT, SmaUiTheme.TEXT,
 				SmaKit.value_color(float(row.get("changePct", 0.0)))])
+		_add_quote_chart_button(line, String(row["id"]))
 		_quote_rows[String(row["id"])] = line
 		box.add_child(line)
 	var buy_row := SmaKit.adaptive_row(_mobile_layout, 6)
@@ -608,6 +726,7 @@ func _render_crypto() -> void:
 func _on_crypto_selected(index: int) -> void:
 	if _crypto_select != null:
 		_crypto_id = String(_crypto_select.get_item_metadata(index))
+		_refresh_price_history()
 
 
 func _buy_crypto(units: SpinBox) -> void:

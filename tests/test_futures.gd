@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> void:
+	_check_margin_buffer()
 	describe("futures-pricing")
 	approx(SmaFutures.futures_price(100.0, 0), 100.0, 0.01, "zero days equals spot")
 	approx(SmaFutures.futures_price(100.0, 30), 100.33, 0.01, "30-day carry is priced in")
@@ -130,3 +131,24 @@ func run() -> void:
 	eq(bool(rejected.get("ok", false)), false, "margin is required to open a future")
 	eq(String(rejected.get("error", "")), "error.insufficientFuturesMargin",
 		"margin rejection uses the futures margin error")
+
+
+func _check_margin_buffer() -> void:
+	describe("futures margin buffer")
+	var chain := SmaFutures.build_chain("APLA", {"last": 100.0}, 0)
+	var contract := SmaFutures.find_contract(chain, 30)
+	var account := SmaFutures.create_account_state()
+	SmaFutures.open_future(account, contract, "long", 2, 0.0, 0, 0)
+	var risk := SmaFutures.position_risk_summary(account, {"APLA": 100.0}, 6000.0, 0)
+	approx(risk["grossNotional"], 20066.0, 0.0001, "notional is marked using both contracts")
+	approx(risk["usedMargin"], 3009.9, 0.0001, "reserved initial margin is included")
+	approx(risk["bufferCash"], 2990.1, 0.0001, "cash after reserved margin forms the buffer")
+	approx(risk["marginUsePct"], 3009.9 / 6000.0 * 100.0, 0.0001, "margin use is based on available cash")
+	approx(risk["bufferPct"], 2990.1 / 20066.0 * 100.0, 0.0001, "portfolio loss tolerance uses net exposure")
+	approx(risk["positions"][0]["bufferPct"], risk["bufferPct"], 0.0001, "single position shares portfolio buffer")
+	var loss := SmaFutures.position_risk_summary(account, {"APLA": 90.0}, 6000.0, 0)
+	check(loss["bufferCash"] < risk["bufferCash"], "unsettled losses consume the buffer immediately")
+	SmaFutures.open_future(account, contract, "short", 2, 0.0, 0, 0)
+	var hedged := SmaFutures.position_risk_summary(account, {"APLA": 100.0}, 8000.0, 0)
+	check(hedged["bufferPct"] == null and hedged["grossNotional"] > risk["grossNotional"],
+		"matched hedge removes net adverse price exposure while keeping gross notional")

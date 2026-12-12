@@ -124,10 +124,16 @@ func _draw() -> void:
 		var p1 := exp_pts[i + 1]
 		var v0 := float(expiry[i])
 		var v1 := float(expiry[i + 1])
+		if is_equal_approx(p0.x, p1.x) or (is_zero_approx(v0) and is_zero_approx(v1)):
+			continue
 		if (v0 >= 0.0 and v1 >= 0.0) or (v0 <= 0.0 and v1 <= 0.0):
 			var col := Color(pos_col.r, pos_col.g, pos_col.b, 0.16) if (v0 + v1) >= 0.0 \
 				else Color(neg_col.r, neg_col.g, neg_col.b, 0.16)
-			var poly := PackedVector2Array([p0, p1, Vector2(p1.x, zero_y), Vector2(p0.x, zero_y)])
+			var poly := PackedVector2Array([p0, p1])
+			if not is_zero_approx(v1):
+				poly.append(Vector2(p1.x, zero_y))
+			if not is_zero_approx(v0):
+				poly.append(Vector2(p0.x, zero_y))
 			draw_colored_polygon(poly, col)
 		else:
 			var t := -v0 / (v1 - v0)
@@ -137,8 +143,10 @@ func _draw() -> void:
 				else Color(neg_col.r, neg_col.g, neg_col.b, 0.16)
 			var col1 := Color(pos_col.r, pos_col.g, pos_col.b, 0.16) if v1 >= 0.0 \
 				else Color(neg_col.r, neg_col.g, neg_col.b, 0.16)
-			draw_colored_polygon(PackedVector2Array([p0, mid, Vector2(p0.x, zero_y)]), col0)
-			draw_colored_polygon(PackedVector2Array([mid, p1, Vector2(p1.x, zero_y)]), col1)
+			if (mid_x - p0.x) * absf(p0.y - zero_y) > 0.01:
+				draw_colored_polygon(PackedVector2Array([p0, mid, Vector2(p0.x, zero_y)]), col0)
+			if (p1.x - mid_x) * absf(p1.y - zero_y) > 0.01:
+				draw_colored_polygon(PackedVector2Array([mid, p1, Vector2(p1.x, zero_y)]), col1)
 
 	# Current spot vertical dashed line
 	var spot := float(_data.get("spot", 0.0))

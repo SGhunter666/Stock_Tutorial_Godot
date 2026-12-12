@@ -47,7 +47,9 @@ func refresh(_reason: String = "") -> void:
 	_render_regime(world)
 	_render_calendar()
 	_render_global()
-	_body.add_child(SmaKit.muted(I18n.t("macroPage.note"), 10))
+	var note := SmaKit.muted(I18n.t("macroPage.note"), 10)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.add_child(note)
 	SmaKit.set_touch_targets(_body, _mobile_layout)
 	SmaKit.set_mobile_wrap(_body, _mobile_layout)
 
@@ -167,8 +169,14 @@ func _render_curves(world: Dictionary) -> void:
 	cycle_box.add_child(SmaKit.caption(I18n.t("macroPage.cyclePolicyLegend")))
 	var history := SmaMacro.macro_history_series(int(game.get_day()), String(game.exchange.state["seed"]))
 	var chart := SmaLineChart.new()
+	chart.name = "MacroTrendChart"
 	chart.custom_minimum_size.x = 240
 	chart.set_series(history["policyRates"], SmaUiTheme.ACCENT, "rate", history["startDate"], history["endDate"])
+	var dates: Array = []
+	var day: int = game.get_day()
+	for index in range(day - history["policyRates"].size() + 1, day + 1):
+		dates.append(SmaCalendar.iso_date(index))
+	chart.set_x_labels(dates, I18n.t("macroPage.policyRate"))
 	chart.set_overlay_series(history["inflations"], SmaUiTheme.GOLD, I18n.t("macroPage.inflation"))
 	cycle_box.add_child(chart)
 	_body.add_child(cycle_card)

@@ -2,6 +2,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> void:
+	_test_macro_pricing_and_greeks()
 	describe("options-pricing")
 	approx(SmaOptions.norm_cdf(0.0), 0.5, 0.000001, "normal CDF at zero")
 	approx(SmaOptions.norm_cdf(1.0), 0.841345, 0.00001, "normal CDF at one")
@@ -455,3 +456,51 @@ func run() -> void:
 	var straddle_curve := SmaOptions.payoff_curve(payoff_straddle["legs"], float(covered_chain["spot"]))
 	eq(straddle_curve["maxProfit"], null, "long straddle has unlimited upside")
 	eq(straddle_curve["breakevens"].size(), 2, "long straddle has two breakevens")
+
+
+func _test_macro_pricing_and_greeks() -> void:
+	describe("derivative macro rate and portfolio Greeks")
+	var rising := SmaOptions.rate_from_macro({"policyRate": 6.0})
+	var low := SmaOptions.rate_from_macro({"policyRate": 1.5})
+	eq(rising, 0.06, "macro rate percent is converted to decimal")
+	eq(low, 0.015, "low policy rate is used for derivative valuations")
+	eq(SmaOptions.rate_from_macro({"policyRate": "bad"}), 0.04, "invalid policy rate falls back")
+	eq(SmaOptions.rate_from_macro({"policyRate": INF}), 0.04, "nonfinite policy rate falls back")
+	eq(SmaOptions.rate_from_macro({"policyRate": 0.0}), 0.0025, "option rate floor")
+	eq(SmaFutures.rate_from_macro({"policyRate": 50.0}), 0.15, "carry rate ceiling")
+	var company := SmaCompanyCatalog.get_company("APLA")
+	var quote := {"last": 100.0}
+	var low_chain := SmaOptions.build_chain(company, "APLA", quote, 0, low)
+	var high_chain := SmaOptions.build_chain(company, "APLA", quote, 0, rising)
+	eq(SmaOptions.build_chain(company, "APLA", quote, 0),
+		SmaOptions.build_chain(company, "APLA", quote, 0, 0.04), "old option chain default")
+	var low_call := SmaOptions.find_contract(low_chain, "call", 100.0, 90)
+	var high_call := SmaOptions.find_contract(high_chain, "call", 100.0, 90)
+	var low_put := SmaOptions.find_contract(low_chain, "put", 100.0, 90)
+	var high_put := SmaOptions.find_contract(high_chain, "put", 100.0, 90)
+	check(high_call["premium"] > low_call["premium"], "higher policy rate increases call premium")
+	check(high_put["premium"] < low_put["premium"], "higher policy rate decreases put premium")
+	check(SmaFutures.futures_price(100.0, 90, rising) > SmaFutures.futures_price(100.0, 90, low),
+		"higher policy rate widens the positive futures basis")
+	eq(SmaFutures.build_chain("APLA", quote, 0), SmaFutures.build_chain("APLA", quote, 0, 0.04),
+		"old futures chain default")
+	var long_call := {"ticker": "APLA", "type": "call", "strike": 100.0, "vol": 0.25, "expiryDay": 90, "qty": 2}
+	var short_call := {"ticker": "APLA", "type": "call", "strike": 110.0, "vol": 0.25, "expiryDay": 90, "qty": -2}
+	var put := {"ticker": "APLA", "type": "put", "strike": 95.0, "vol": 0.25, "expiryDay": 90, "qty": 1}
+	var spots := {"APLA": 100.0}
+	var spread := SmaOptions.portfolio_greeks({"options": [long_call, short_call]}, spots, 0, rising)
+	var long_mark := SmaOptions.option_quote_value(long_call, 100.0, 0, rising)
+	var short_mark := SmaOptions.option_quote_value(short_call, 100.0, 0, rising)
+	var put_mark := SmaOptions.option_quote_value(put, 100.0, 0, rising)
+	for pair in [["netDelta", "delta"], ["netGamma", "gamma"], ["dailyTheta", "theta"], ["netVega", "vega"]]:
+		approx(spread[pair[0]], (long_mark[pair[1]] - short_mark[pair[1]]) * 200.0, 0.000001,
+			"vertical spread nets " + String(pair[1]))
+	eq(spread["contractCount"], 4, "long and short contracts both count")
+	approx(spread["deltaDollars"], spread["netDelta"] * 100.0, 0.000001, "dollar delta uses underlying")
+	var protective := SmaOptions.portfolio_greeks({"options": [put]}, spots, 0, rising)
+	check(protective["netDelta"] + 100.0 > 0.0 and protective["netDelta"] + 100.0 < 100.0,
+		"protective put offsets part of a 100-share stock delta")
+	approx(protective["dailyTheta"], put_mark["theta"] * 100.0, 0.000001, "put theta per day")
+	approx(protective["netVega"], put_mark["vega"] * 100.0, 0.000001, "put vega per IV point")
+	eq(SmaOptions.option_quote_value(long_call, 100.0, 0), SmaOptions.option_quote_value(long_call, 100.0, 0, 0.04),
+		"old position mark default")

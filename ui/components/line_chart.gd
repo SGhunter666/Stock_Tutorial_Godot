@@ -10,7 +10,17 @@ const BAYER4 := [
 	[3, 11, 1, 9],
 	[15, 7, 13, 5],
 ]
+const TAP_SLOP := 12.0
 
+var interactive := true:
+	set(enabled):
+		interactive = enabled
+		mouse_filter = Control.MOUSE_FILTER_PASS if enabled else Control.MOUSE_FILTER_IGNORE
+		if not enabled:
+			_clear_hover()
+var x_labels: Array = []
+var primary_label := ""
+var readout_digits := 2
 var values: Array = []
 var color := SmaUiTheme.ACCENT
 var format_mode := "money"
@@ -23,12 +33,18 @@ var second_overlay_values: Array = []
 var second_overlay_color := Color("#f0a1df")
 var second_overlay_label := ""
 var zero_line := false
+var _hover_index := -1
+var _pinned := false
+var _touch_index := -1
+var _touch_origin := Vector2.ZERO
 
 
 func _init() -> void:
 	custom_minimum_size = Vector2(320, 180)
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	mouse_filter = Control.MOUSE_FILTER_PASS
+	mouse_exited.connect(_on_mouse_exit)
+	visibility_changed.connect(_clear_hover)
 
 
 func set_series(next_values: Array, next_color: Color = Color(0, 0, 0, 0),
@@ -39,7 +55,73 @@ func set_series(next_values: Array, next_color: Color = Color(0, 0, 0, 0),
 	format_mode = next_format
 	start_label = next_start
 	end_label = next_end
+	if _hover_index >= values.size():
+		_clear_hover()
 	queue_redraw()
+
+
+func set_x_labels(labels: Array, label: String = "") -> void:
+	x_labels = labels
+	primary_label = label
+	queue_redraw()
+
+
+func _clear_hover() -> void:
+	_touch_index = -1
+	_pinned = false
+	_set_hover(-1)
+
+
+func _on_mouse_exit() -> void:
+	if not _pinned:
+		_set_hover(-1)
+
+
+func _set_hover(index: int) -> void:
+	if index != _hover_index:
+		_hover_index = index
+		queue_redraw()
+
+
+func _nearest_sample(x: float) -> int:
+	var plot := _plot_rect()
+	if values.is_empty() or plot.size.x <= 0.0 or plot.size.y <= 0.0:
+		return -1
+	return roundi(clampf((x - plot.position.x) / plot.size.x, 0.0, 1.0) * (values.size() - 1))
+
+
+func _gui_input(event: InputEvent) -> void:
+	if not interactive:
+		return
+	# Leave wheel events and vertical drag gestures available to the parent scroll.
+	if event is InputEventMouseMotion and event.device != InputEvent.DEVICE_ID_EMULATION:
+		_pinned = false
+		_set_hover(_nearest_sample(event.position.x))
+	elif event is InputEventScreenTouch:
+		if event.pressed:
+			_touch_index = event.index if _touch_index == -1 else -1
+			_touch_origin = event.position
+		elif event.index == _touch_index:
+			_touch_index = -1
+			if not event.canceled and event.position.distance_to(_touch_origin) <= TAP_SLOP:
+				var sample := _nearest_sample(event.position.x)
+				if _pinned and sample == _hover_index:
+					_clear_hover()
+				else:
+					_pinned = sample >= 0
+					_set_hover(sample)
+	elif event is InputEventScreenDrag and event.index == _touch_index:
+		if event.position.distance_to(_touch_origin) > TAP_SLOP:
+			_clear_hover()
+
+
+func _plot_rect() -> Rect2:
+	var top := 14.0
+	if not overlay_values.is_empty() and not overlay_label.is_empty():
+		top += 14.0
+	if not second_overlay_values.is_empty() and not second_overlay_label.is_empty():
+		top += 14.0
+	return Rect2(68.0, top, size.x - 84.0, size.y - 26.0 - top)
 
 
 func set_overlay_series(next_values: Array, next_color: Color, label: String = "") -> void:
@@ -110,15 +192,12 @@ func _draw() -> void:
 	var axis_col := Color("#88a8cc")
 	var grid_col := Color("#233b5c")
 	var line_col := color.lightened(0.18) if SmaUiTheme.mode == "light" else color
-	var left := 68.0
-	var right := size.x - 16.0
+	var plot := _plot_rect()
+	var left := plot.position.x
+	var right := plot.end.x
 	var has_overlay := first_overlay.size() >= 2
-	var top := 14.0
-	if has_overlay and not overlay_label.is_empty():
-		top += 14.0
-	if second_overlay.size() >= 2 and not second_overlay_label.is_empty():
-		top += 14.0
-	var bottom := size.y - 26.0
+	var top := plot.position.y
+	var bottom := plot.end.y
 	if right <= left or bottom <= top:
 		return
 	var low := INF
@@ -215,6 +294,87 @@ func _draw() -> void:
 	if end_label != "" and end_label != start_label:
 		draw_string(font, Vector2(left, size.y - 8), end_label,
 			HORIZONTAL_ALIGNMENT_RIGHT, right - left, 10, axis_col)
+	_draw_readout(plot, low, high)
+
+
+func _readout_value(value: float) -> String:
+	match format_mode:
+		"money": return SmaFormat.money(value, readout_digits)
+		"pct": return SmaFormat.pct(value, readout_digits)
+		"rate": return SmaFormat.num(value, readout_digits) + "%"
+		_: return SmaFormat.num(value, readout_digits)
+
+
+func _readout_delta(delta: float) -> String:
+	if format_mode in ["pct", "rate"]:
+		return I18n.t("lineChart.percentagePoints", {"value": SmaFormat.pct(delta).trim_suffix("%")})
+	if format_mode == "money":
+		return SmaFormat.signed_money(delta)
+	return ("+" if delta > 0.0 else "") + SmaFormat.num(delta, readout_digits)
+
+
+func _readout_rows(index: int) -> Array[String]:
+	var label := str(x_labels[index]) if index < x_labels.size() else ""
+	if label.is_empty():
+		label = "#%d/%d" % [index + 1, values.size()]
+	var value := float(values[index])
+	var primary := primary_label if not primary_label.is_empty() else I18n.t("lineChart.value")
+	var rows: Array[String] = [label, "%s  %s" % [primary, _readout_value(value)]]
+	rows.append(I18n.t("lineChart.sinceStart", {"value": _readout_delta(value - float(values[0]))}))
+	if overlay_values.size() == values.size():
+		var benchmark := float(overlay_values[index])
+		var legend := overlay_label if not overlay_label.is_empty() else I18n.t("lineChart.reference")
+		rows.append("%s  %s" % [legend, _readout_value(benchmark)])
+		rows.append(I18n.t("lineChart.difference", {"value": _readout_delta(value - benchmark), "name": legend}))
+	if second_overlay_values.size() == values.size():
+		var legend := second_overlay_label if not second_overlay_label.is_empty() else I18n.t("lineChart.reference")
+		rows.append("%s  %s" % [legend, _readout_value(float(second_overlay_values[index]))])
+	return rows
+
+
+func _draw_readout(plot: Rect2, low: float, high: float) -> void:
+	if not interactive or DisplayServer.get_name() == "headless" or _hover_index < 0 or _hover_index >= values.size():
+		return
+	var index := _hover_index
+	var ratio := float(index) / maxi(1, values.size() - 1)
+	var x := roundf(lerpf(plot.position.x, plot.end.x, ratio))
+	var light := SmaUiTheme.mode == "light"
+	var ink := Color("#302012") if light else Color("#e2efff")
+	var border := Color("#80613c") if light else Color("#80b6d7")
+	var paper := Color("#fff5df") if light else Color("#081629")
+	draw_dashed_line(Vector2(x, plot.position.y), Vector2(x, plot.end.y), Color("#bed4eb"), 1.0, 4.0)
+	for spec in [[values, color], [overlay_values, overlay_color], [second_overlay_values, second_overlay_color]]:
+		var series: Array = spec[0]
+		if series.size() != values.size():
+			continue
+		var y := lerpf(plot.end.y, plot.position.y, inverse_lerp(low, high, float(series[index])))
+		draw_circle(Vector2(x, roundf(y)), 4.0, Color("#04070e"))
+		draw_circle(Vector2(x, roundf(y)), 3.0, spec[1])
+	var font := SmaUiTheme.pixel_font_10()
+	var width := 0.0
+	var rows := _readout_rows(index)
+	for line in rows:
+		width = maxf(width, font.get_string_size(line, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x)
+	const INSET := 7.0
+	width = minf(width + 2.0 * INSET, size.x - 12.0)
+	var paragraphs: Array[TextParagraph] = []
+	var height := 2.0 * INSET
+	for line in rows:
+		var paragraph := TextParagraph.new()
+		paragraph.width = width - 2.0 * INSET + 0.5
+		paragraph.break_flags = TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND | TextServer.BREAK_ADAPTIVE
+		paragraph.add_string(line, font, 10)
+		paragraphs.append(paragraph)
+		height += maxf(14.0, paragraph.get_size().y + 2.0)
+	var card_x := x + 9.0 if x + 9.0 + width <= size.x - 6.0 else x - 9.0 - width
+	var card := Rect2(clampf(card_x, 6.0, maxf(6.0, size.x - width - 6.0)),
+		minf(plot.position.y + 5.0, maxf(6.0, size.y - height - 6.0)), width, height)
+	draw_rect(card, paper)
+	draw_rect(card, border, false, 1.0)
+	var at := card.position + Vector2(INSET, INSET)
+	for paragraph in paragraphs:
+		paragraph.draw(get_canvas_item(), at, ink)
+		at.y += maxf(14.0, paragraph.get_size().y + 2.0)
 
 
 func _draw_overlay(series: Array, tint: Color, legend: String, legend_y: float, left: float, right: float,

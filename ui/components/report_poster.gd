@@ -382,6 +382,7 @@ func _build_poster_card() -> PanelContainer:
 
 	# Embedded Bayer-dithered CRT Equity Curve
 	var chart := SmaLineChart.new()
+	chart.interactive = false
 	chart.custom_minimum_size = Vector2(560, 158)
 	var pts: Array = []
 	if is_history:

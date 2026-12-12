@@ -69,6 +69,7 @@ func _check_postmortem() -> void:
 
 
 func run() -> void:
+	_check_close_micro_review()
 	_check_postmortem()
 	describe("review-summary")
 	var account := {
@@ -313,3 +314,35 @@ func run() -> void:
 	eq(historical["futureBars"][-1]["d"], "T+15", "final date is masked")
 	eq(historical["futureBars"][-1]["realDate"], historical["periodEnd"], "reveal retains source date")
 	eq(SmaFlashTrainer.settle(historical, "long", {})["stats"]["played"], 1, "standard scoring accepts history")
+
+
+func _check_close_micro_review() -> void:
+	describe("trade close micro-review")
+	check(SmaTradePostmortem.latest_closed_summary({}, {}, {}).is_empty(), "empty book has no review")
+	var entry := {"ticker": "APLA", "side": "buy", "qty": 200, "price": 100.0, "fee": 3.0, "day": 2}
+	var exit := {"ticker": "APLA", "side": "sell", "qty": 200, "price": 110.0, "fee": 3.0, "day": 4}
+	var account := {"trades": [entry, exit], "initialCash": 100000.0}
+	var sector := String(SmaCompanyCatalog.get_company("APLA").get("sector", ""))
+	var wave := {"hot": [sector], "cold": []}
+	var review := SmaTradePostmortem.latest_closed_summary(account, wave, {})
+	eq(review["tagKey"], "postmortem.tag.cleanTrend", "profitable trade in hot sector follows the trend")
+	eq(review["holdingDays"], 2, "holding period comes from actual fills")
+	approx(float(review["netPnl"]), 1994.0, 0.000001, "round trip nets the entry and exit fees")
+	approx(float(review["returnPct"]), 9.97, 0.000001, "return uses opening notional")
+	exit["exitTrigger"] = "trailing"
+	exit["price"] = 92.0
+	eq(SmaTradePostmortem.latest_closed_summary(account, wave, {})["tagKey"],
+		"postmortem.tag.stopHonored", "loss closed by trailing stop rewards discipline")
+	exit.erase("exitTrigger")
+	entry["tiltedEntry"] = true
+	eq(SmaTradePostmortem.latest_closed_summary(account, wave, {})["tagKey"],
+		"postmortem.tag.tiltOversize", "entry mindset and allocation identify excess size")
+	entry.erase("tiltedEntry")
+	exit["slippage"] = 120.0
+	review = SmaTradePostmortem.latest_closed_summary(account, {}, {})
+	eq(review["tagKey"], "postmortem.tag.feeDrag", "meaningful commissions and slippage get cost guidance")
+	approx(float(review["feesPct"]), 0.03, 0.00001, "fees normalized by cost basis")
+	approx(float(review["slippagePct"]), 0.6, 0.00001, "recorded slippage normalized by cost basis")
+	exit.erase("slippage")
+	eq(SmaTradePostmortem.latest_closed_summary(account, {}, {})["tagKey"],
+		"postmortem.tag.closed", "ordinary close has a neutral result")

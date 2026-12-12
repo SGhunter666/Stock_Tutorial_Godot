@@ -3,6 +3,7 @@ extends "res://tests/test_base.gd"
 
 
 func run() -> void:
+	_check_liquidity_and_quarters()
 	describe("fund-setup")
 	var exchange := SmaExchange.new("fund-test")
 	var result := SmaFund.setup("Atlas Capital", "longOnly", "balanced",
@@ -385,3 +386,85 @@ func _check_macro_alignment(exchange: SmaExchange, regime: String, asset: String
 	var status := SmaFund.strategy_status(fund, quotes, exchange.state, after, day)
 	eq(status["status"], "aligned", "%s alignment improves when buying %s" % [regime, asset])
 	check(float(status["bearShield"]) >= 0.35 and float(status["trustDelta"]) > 0.0, "aligned macro gets LP and bear protection")
+
+
+func _check_liquidity_and_quarters() -> void:
+	describe("fund liquidity and quarterly archive")
+	var very_small := SmaFund.liquidity_impact("APLA", 100, 180.0)
+	eq(float(very_small["impactPct"]), 0.0, "blue-chip retail-sized order has no impact")
+	var shelf := ""
+	var volume := INF
+	for ticker: String in SmaCompanyCatalog.load_companies():
+		var company := SmaCompanyCatalog.get_company(ticker)
+		if float(company["avgVolume"]) < volume:
+			volume = float(company["avgVolume"])
+			shelf = ticker
+	var large_qty := int(ceilf(volume * 0.02))
+	var costly := SmaFund.liquidity_impact(shelf, large_qty, 5.0)
+	var improved := SmaFund.liquidity_impact(shelf, large_qty, 5.0, 25.0)
+	check(costly["tier"] in ["moderate", "high"] and costly["impactCost"] > 0.0, "material participation costs money")
+	approx(float(improved["impactPct"]), float(costly["impactPct"]) * 0.75, 0.000001, "execution perk reduces impact")
+	var capped := SmaFund.liquidity_impact(shelf, int(volume * 100.0), 5.0, 100.0)
+	approx(float(capped["impactPct"]), 0.9, 0.000001, "cap is 1.5 percent and waiver is capped at 40 percent")
+	var exchange := SmaExchange.new("fund-quarter")
+	var seeded := SmaFund.setup("Quarterly Test Fund", "longOnly", "balanced",
+		1000000.0, 0.02, 0.2, "cash", 0.0, false, "none", 0, "fund-quarter", exchange.market_index())
+	var fund: Dictionary = seeded["fund"]
+	var quotes := {shelf: {"last": 5.0, "bid": 4.99, "ask": 5.01}}
+	var quantity := mini(large_qty, 25000)
+	var purchase := SmaFund.buy(fund, quotes, shelf, quantity, 0)
+	check(purchase.get("ok", false) and float(purchase.get("price", 0.0)) > 5.01,
+		"liquidity impact increases the executed buy price")
+	if purchase.get("ok", false):
+		var sell_result := SmaFund.sell(fund, quotes, shelf, quantity, 0)
+		check(sell_result.get("ok", false) and float(sell_result.get("price", INF)) < 4.99,
+			"liquidity impact lowers the executed sale price")
+		check(float(fund["account"]["trades"][-1].get("impactCost", 0.0)) > 0.0,
+			"the fill stores actual impact cost")
+	var short_result := SmaFund.short_sell(fund, quotes, shelf, quantity, 0)
+	check(short_result.get("ok", false) and float(short_result.get("price", INF)) < 4.99,
+		"liquidity impact lowers short sale proceeds")
+	if short_result.get("ok", false):
+		var cover_result := SmaFund.cover(fund, quotes, shelf, quantity, 0)
+		check(cover_result.get("ok", false) and float(cover_result.get("price", 0.0)) > 5.01,
+			"liquidity impact raises the cover price")
+	exchange.state["dayIndex"] = 59
+	SmaFund.advance_day(fund, exchange, 59)
+	eq(fund["quarterlyReports"].size(), 0, "no report on day 59")
+	exchange.state["dayIndex"] = 60
+	SmaFund.advance_day(fund, exchange, 60)
+	eq(fund["quarterlyReports"].size(), 1, "first report on trading day 60")
+	if fund["quarterlyReports"].is_empty():
+		return
+	var first: Dictionary = fund["quarterlyReports"][0].duplicate(true)
+	approx(float(first["periodReturnPct"]), (float(first["navPerUnit"]) - 1.0) * 100.0,
+		0.000001, "first-quarter return uses fund inception NAV per unit")
+	var contributions := 0.0
+	for value in first["contributions"].values():
+		contributions += float(value)
+	approx(contributions, float(first["periodReturnPct"]), 0.000001, "quarterly attribution reconciles")
+	SmaFund.advance_day(fund, exchange, 60)
+	eq(fund["quarterlyReports"].size(), 1, "same-day processing does not duplicate a report")
+	exchange.state["dayIndex"] = 120
+	SmaFund.advance_day(fund, exchange, 120)
+	eq(fund["quarterlyReports"].size(), 2, "second report on trading day 120")
+	if fund["quarterlyReports"].size() != 2:
+		return
+	var second: Dictionary = fund["quarterlyReports"][1]
+	approx(float(second["periodReturnPct"]), (second["navPerUnit"] / first["navPerUnit"] - 1.0) * 100.0,
+		0.000001, "second-quarter return uses the previous reported NAV")
+	var payload: Dictionary = JSON.parse_string(JSON.stringify({"version": 1, "fund": fund}))
+	var restored := SmaFund.normalize_state(payload["fund"], 120, "fund-quarter")
+	eq(restored["quarterlyReports"].size(), 2, "version-one JSON round trip preserves reports")
+	var legacy: Dictionary = payload["fund"].duplicate(true)
+	legacy.erase("quarterlyReports")
+	eq(SmaFund.normalize_state(legacy, 120, "fund-quarter")["quarterlyReports"].size(), 0,
+		"version-one save with no archive loads without loss")
+	for season in range(3, 20):
+		var row := first.duplicate(true)
+		row["season"] = season
+		row["day"] = season * 60
+		fund["quarterlyReports"].append(row)
+	var limited: Array = SmaFund.normalize_state(fund, 19 * 60, "fund-quarter")["quarterlyReports"]
+	eq(limited.size(), 16, "quarterly archive is bounded")
+	eq(int(limited.front()["season"]), 4, "prunes oldest reports first")

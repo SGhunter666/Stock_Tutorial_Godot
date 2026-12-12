@@ -60,6 +60,13 @@ var _vwap_toggle: Button
 var _book_rows: Array = []
 var _book_meta: Label
 var _book_depth_hint: Label
+var _book_columns: GridContainer
+var _imbalance_bar: OrderBookSplitBar
+var _imbalance_label: Label
+var _tape_panel: VBoxContainer
+var _tape_rows: Array[Dictionary] = []
+var _tape_empty: Label
+var _book_ticker := ""
 var _qty: SpinBox
 var _limit: SpinBox
 var _ticket_ticker := ""
@@ -82,6 +89,8 @@ var _mindset_breath_btn: Button
 var _mindset_warn_label: Label
 var _feedback: Label
 var _intro_review: Button
+var _close_review_card: PanelContainer
+var _close_review_label: Label
 var _oco_card: PanelContainer
 var _oco_qty: SpinBox
 var _oco_tp: SpinBox
@@ -133,6 +142,23 @@ var _rr_summary_label: Label
 var _rr_apply_btn: Button
 var _rr_bracket_btn: Button
 var _rr_body: VBoxContainer
+
+
+class OrderBookSplitBar extends Control:
+	var ratio := 0.0
+	var has_depth := false
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		custom_minimum_size.y = 14.0
+		resized.connect(queue_redraw)
+
+	func _draw() -> void:
+		draw_rect(Rect2(Vector2.ZERO, size), SmaUiTheme.PANEL_ALT)
+		if has_depth:
+			var bid_width := roundf(size.x * ratio)
+			draw_rect(Rect2(0.0, 0.0, bid_width, size.y), SmaUiTheme.POSITIVE)
+			draw_rect(Rect2(bid_width, 0.0, size.x - bid_width, size.y), SmaUiTheme.NEGATIVE)
 
 
 class SmaPixelDepthBar extends Control:
@@ -255,6 +281,7 @@ func _build() -> void:
 	_quote_secondary.add_child(_desk_sentiment_label)
 	quote_card.add_child(quote_vbox)
 	root.add_child(quote_card)
+	_build_close_review(root)
 
 	_lock_card = SmaKit.card(10)
 	var lock_box := SmaKit.vbox(4)
@@ -433,27 +460,42 @@ func _build() -> void:
 	book_top.add_child(_book_meta)
 	book_top.add_child(SmaKit.caption(I18n.t("trade.bookClickHint")))
 	book_box.add_child(book_top)
+	_imbalance_label = SmaKit.caption("")
+	_imbalance_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	book_box.add_child(_imbalance_label)
+	_imbalance_bar = OrderBookSplitBar.new()
+	_imbalance_bar.name = "OrderBookImbalanceBar"
+	book_box.add_child(_imbalance_bar)
+	_book_columns = GridContainer.new()
+	_book_columns.columns = 2
+	_book_columns.add_theme_constant_override("h_separation", 12)
+	_book_columns.add_theme_constant_override("v_separation", 8)
+	book_box.add_child(_book_columns)
+	var ladder := SmaKit.vbox(4)
+	ladder.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_book_columns.add_child(ladder)
 	var book_header := SmaKit.hbox(8)
 	book_header.add_child(SmaKit.cell(I18n.t("trade.depthBar"), 1.6,
 		HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.DIM, 10))
 	book_header.add_child(_book_cell(I18n.t("trade.price"), SmaUiTheme.DIM))
 	book_header.add_child(_book_cell(I18n.t("trade.volume"), SmaUiTheme.DIM))
-	book_box.add_child(book_header)
+	ladder.add_child(book_header)
 	var ask_box := SmaKit.vbox(2)
 	var bid_box := SmaKit.vbox(2)
-	for index in 6:
+	for index in 5:
 		var ask_item := _create_book_row(SmaUiTheme.NEGATIVE)
 		ask_box.add_child(ask_item["container"])
 		var bid_item := _create_book_row(SmaUiTheme.POSITIVE)
 		bid_box.add_child(bid_item["container"])
 		_book_rows.append({"ask": ask_item, "bid": bid_item})
-	book_box.add_child(ask_box)
-	book_box.add_child(SmaKit.separator())
-	book_box.add_child(bid_box)
+	ladder.add_child(ask_box)
+	ladder.add_child(SmaKit.separator())
+	ladder.add_child(bid_box)
 	_book_depth_hint = SmaKit.caption("")
 	_book_depth_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_book_depth_hint.visible = false
-	book_box.add_child(_book_depth_hint)
+	ladder.add_child(_book_depth_hint)
+	_build_time_and_sales()
 	left.add_child(book_card)
 
 	_right_column = SmaKit.vbox(6)
@@ -771,6 +813,9 @@ func set_mobile_layout(enabled: bool) -> void:
 		return
 	_mobile_layout = enabled
 	_mobile_tabs.visible = enabled
+	_book_columns.columns = 1 if enabled else 2
+	if game != null and game.exchange != null:
+		_update_close_review()
 	_book_card.reparent(_mobile_book if enabled else _mobile_left, false)
 	_intro_review.reparent(_quote_body if enabled else _quote_actions, false)
 	_quote_actions.reparent(_mobile_book if enabled else _quote_head, false)
@@ -800,6 +845,55 @@ func set_mobile_layout(enabled: bool) -> void:
 	SmaKit.set_touch_targets(self, enabled)
 	_size_quote_actions()
 	_apply_mobile_tab()
+
+
+func _build_close_review(root: VBoxContainer) -> void:
+	_close_review_card = SmaKit.card(5)
+	_close_review_card.name = "TradeCloseMicroReview"
+	var row := SmaKit.hbox(6)
+	_close_review_card.add_child(row)
+	_close_review_label = SmaKit.cell("", 1.0, HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.TEXT, 11)
+	_close_review_label.mouse_filter = Control.MOUSE_FILTER_PASS
+	row.add_child(_close_review_label)
+	var review := SmaKit.button(I18n.t("postmortem.microOpen"), _open_trade_journal)
+	SmaKit.set_small_font(review, 10)
+	row.add_child(review)
+	var dismiss := SmaKit.button("×", func():
+		game.last_stock_close_review.clear()
+		_close_review_card.hide())
+	dismiss.tooltip_text = I18n.t("common.close")
+	SmaKit.set_small_font(dismiss, 10)
+	row.add_child(dismiss)
+	_close_review_card.hide()
+	root.add_child(_close_review_card)
+
+
+func _update_close_review() -> void:
+	var summary: Dictionary = game.last_stock_close_review
+	_close_review_card.visible = not summary.is_empty() and summary.get("exitDay") == game.get_day() \
+		and summary.get("exchangeId") == game.exchange.get_instance_id()
+	if not _close_review_card.visible:
+		return
+	var pnl := float(summary["netPnl"])
+	var direction := "postmortem.side.long" if summary["direction"] == "long" else "postmortem.side.short"
+	var fields := {"ticker": summary["ticker"], "side": I18n.t(direction),
+		"pnl": SmaFormat.signed_money(pnl), "return": SmaFormat.pct(float(summary["returnPct"])),
+		"tag": I18n.t(String(summary["tagKey"]))}
+	var line := I18n.t("postmortem.microLine", fields)
+	_close_review_label.text = I18n.t("postmortem.microMobile", fields) if _mobile_layout else line
+	_close_review_label.tooltip_text = line + "\n" + I18n.t("postmortem.microDetails", {
+		"days": summary["holdingDays"], "fees": SmaFormat.pct_plain(float(summary["feesPct"]), 2),
+		"slippage": SmaFormat.pct_plain(float(summary["slippagePct"]), 2)})
+	_close_review_label.add_theme_color_override("font_color", SmaKit.value_color(pnl))
+
+
+func _open_trade_journal() -> void:
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main == null:
+		return
+	main.navigate("portfolio", true)
+	var portfolio: SmaPortfolioScreen = main._screens["portfolio"]
+	portfolio.show_trade_journal()
 
 
 func _size_quote_actions() -> void:
@@ -865,12 +959,64 @@ func _create_book_row(accent: Color) -> Dictionary:
 	size_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	row.add_child(price)
 	row.add_child(size_lbl)
-	var item := {"container": panel, "bar": bar, "price": price, "size": size_lbl, "value": 0.0}
+	var item := {"container": panel, "bar": bar, "price": price, "size": size_lbl,
+		"value": 0.0, "volume": 0.0, "style": style, "pulse": null}
 	panel.gui_input.connect(func(event: InputEvent):
 		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 			if float(item["value"]) > 0.0:
 				_pick_book_price(float(item["value"])))
 	return item
+
+
+func _build_time_and_sales() -> void:
+	_tape_panel = SmaKit.vbox(4)
+	_tape_panel.name = "TimeAndSalesPanel"
+	_tape_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_book_columns.add_child(_tape_panel)
+	_tape_panel.add_child(SmaKit.label(I18n.t("trade.tape.title"), 12))
+	_tape_panel.add_child(SmaKit.header_row(["trade.tape.time", "trade.price", "common.qty"],
+		[1.0, 1.2, 0.8], [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
+	_tape_empty = SmaKit.muted(I18n.t("trade.tape.empty"), 10)
+	_tape_empty.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_tape_panel.add_child(_tape_empty)
+	for index in 10:
+		var row := SmaKit.hbox(5)
+		var time := SmaKit.cell("", 1.0, HORIZONTAL_ALIGNMENT_LEFT, SmaUiTheme.MUTED, 10)
+		var price := SmaKit.cell("", 1.2, HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.TEXT, 10)
+		var qty := SmaKit.cell("", 0.8, HORIZONTAL_ALIGNMENT_RIGHT, SmaUiTheme.MUTED, 10)
+		var own := SmaKit.label("★", 10, SmaUiTheme.ACCENT)
+		own.mouse_filter = Control.MOUSE_FILTER_PASS
+		own.tooltip_text = I18n.t("trade.tape.own")
+		var block := SmaKit.label("◆", 10, SmaUiTheme.WARNING)
+		block.mouse_filter = Control.MOUSE_FILTER_PASS
+		block.tooltip_text = I18n.t("trade.tape.block")
+		for cell in [time, price, qty, own, block]:
+			row.add_child(cell)
+		_tape_panel.add_child(row)
+		_tape_rows.append({"row": row, "time": time, "price": price, "qty": qty, "own": own, "block": block})
+
+
+func _update_time_and_sales(ticker: String) -> void:
+	var trades: Array = game.recent_prints(ticker, _tape_rows.size())
+	_tape_empty.visible = trades.is_empty()
+	for index in _tape_rows.size():
+		var refs := _tape_rows[index]
+		refs["row"].visible = index < trades.size()
+		if index >= trades.size():
+			continue
+		var trade: Dictionary = trades[index]
+		refs["time"].text = String(trade.get("time", ""))
+		refs["price"].text = SmaFormat.money(float(trade["price"]))
+		refs["qty"].text = SmaFormat.quantity(float(trade["qty"]))
+		var color := SmaUiTheme.TEXT
+		match trade["aggressor"]:
+			"buy":
+				color = SmaUiTheme.POSITIVE
+			"sell":
+				color = SmaUiTheme.NEGATIVE
+		refs["price"].add_theme_color_override("font_color", color)
+		refs["own"].visible = trade["isPlayer"]
+		refs["block"].visible = trade["isBlock"]
 
 
 func _pick_book_price(price: float) -> void:
@@ -1033,6 +1179,7 @@ func refresh(reason: String = "") -> void:
 		_set_empty(true)
 		return
 	_set_empty(false)
+	_update_close_review()
 	var ticker: String = game.selected_ticker
 	var timeframe: String = game.chart_timeframe()
 	if _timeframe != timeframe:
@@ -1428,7 +1575,21 @@ func _price_text(value: Variant) -> String:
 
 func _update_book(ticker: String) -> void:
 	var depth_unlocked: bool = game.academy_is_tool_unlocked("market.depth")
-	var levels := 6 if depth_unlocked else 1
+	var levels := 5 if depth_unlocked else 1
+	var animate: bool = _book_ticker == ticker and not game.settings.get("reducedMotion", false) \
+		and DisplayServer.get_name() != "headless"
+	_book_ticker = ticker
+	_imbalance_label.visible = depth_unlocked
+	_imbalance_bar.visible = depth_unlocked
+	if depth_unlocked:
+		var imbalance: Dictionary = game.order_book_imbalance(ticker)
+		_imbalance_bar.has_depth = int(imbalance["bidVol"]) + int(imbalance["askVol"]) > 0
+		_imbalance_bar.ratio = float(imbalance["ratio"])
+		_imbalance_bar.queue_redraw()
+		var bid_pct := roundi(_imbalance_bar.ratio * 100.0)
+		_imbalance_label.text = I18n.t("trade.tape.imbalance", {"bid": bid_pct,
+			"ask": 100 - bid_pct if _imbalance_bar.has_depth else 0})
+	_update_time_and_sales(ticker)
 	var book: Dictionary = game.exchange.get_book(ticker, levels)
 	var asks: Array = book.get("asks", [])
 	var bids: Array = book.get("bids", [])
@@ -1455,34 +1616,36 @@ func _update_book(ticker: String) -> void:
 		ask_item["container"].visible = show_ask
 		bid_item["container"].visible = show_bid
 		var ask_index := asks.size() - 1 - index if depth_unlocked else 0
-		if show_ask and ask_index >= 0 and ask_index < asks.size():
-			var p := float(asks[ask_index]["price"])
-			var sz := float(asks[ask_index]["size"])
-			ask_item["value"] = p
-			ask_item["price"].text = SmaFormat.num(p, 2)
-			ask_item["size"].text = SmaFormat.quantity(sz)
-			ask_item["bar"].anchor_right = clampf(sz / max_size, 0.04, 1.0)
-		else:
-			ask_item["value"] = 0.0
-			ask_item["price"].text = "—"
-			ask_item["size"].text = "—"
-			ask_item["bar"].anchor_right = 0.0
-		if show_bid and index < bids.size():
-			var p := float(bids[index]["price"])
-			var sz := float(bids[index]["size"])
-			bid_item["value"] = p
-			bid_item["price"].text = SmaFormat.num(p, 2)
-			bid_item["size"].text = SmaFormat.quantity(sz)
-			bid_item["bar"].anchor_right = clampf(sz / max_size, 0.04, 1.0)
-		else:
-			bid_item["value"] = 0.0
-			bid_item["price"].text = "—"
-			bid_item["size"].text = "—"
-			bid_item["bar"].anchor_right = 0.0
+		var ask: Dictionary = asks[ask_index] if show_ask and ask_index >= 0 and ask_index < asks.size() else {}
+		var bid: Dictionary = bids[index] if show_bid and index < bids.size() else {}
+		_update_book_level(ask_item, ask, max_size, SmaUiTheme.NEGATIVE, animate)
+		_update_book_level(bid_item, bid, max_size, SmaUiTheme.POSITIVE, animate)
 	if _book_depth_hint != null:
 		_book_depth_hint.visible = not depth_unlocked
 		if not depth_unlocked:
 			_book_depth_hint.text = game.seat_tool_unlock_hint("market.depth")
+
+
+func _update_book_level(row: Dictionary, level: Dictionary, max_size: float,
+		color: Color, animate: bool) -> void:
+	var price := float(level.get("price", 0.0))
+	var volume := float(level.get("size", 0.0))
+	var changed: bool = price != row["value"] or volume != row["volume"]
+	row["value"] = price
+	row["volume"] = volume
+	row["price"].text = SmaFormat.num(price, 2) if price > 0.0 else "—"
+	row["size"].text = SmaFormat.quantity(volume) if price > 0.0 else "—"
+	row["bar"].anchor_right = clampf(volume / max_size, 0.04, 1.0) if price > 0.0 else 0.0
+	var style: StyleBoxFlat = row["style"]
+	if not animate or changed:
+		if row["pulse"] is Tween and row["pulse"].is_valid():
+			row["pulse"].kill()
+		style.bg_color = Color.TRANSPARENT
+		if animate and price > 0.0:
+			style.bg_color = Color(color, 0.22)
+			var tween: Tween = row["container"].create_tween()
+			tween.tween_property(style, "bg_color", Color.TRANSPARENT, 0.35)
+			row["pulse"] = tween
 
 
 func _update_chart(ticker: String) -> void:
@@ -1578,18 +1741,47 @@ func _on_subpane(mode: String) -> void:
 		_chart.set_subpane_mode(mode)
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not visible or not is_visible_in_tree() or _chart == null or game == null or not game.started:
-		return
+func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
-	if key == null or not key.pressed or key.echo or key.ctrl_pressed or key.meta_pressed or key.alt_pressed:
+	if key == null or not key.pressed or key.echo or key.alt_pressed \
+			or not (key.ctrl_pressed or key.meta_pressed) or key.keycode not in [KEY_ENTER, KEY_KP_ENTER]:
+		return
+	if not is_visible_in_tree() or game == null or not game.started \
+			or _submit_button == null or not _submit_button.is_visible_in_tree():
 		return
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit or focus is SpinBox:
 		return
-	if game.is_fast_forwarding() or (game.narrative != null and game.narrative.is_active()):
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main != null and main.trade_shortcuts_blocked():
+		return
+	_submit()
+	get_viewport().set_input_as_handled()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not visible or not is_visible_in_tree() or _chart == null or game == null or not game.started:
+		return
+	var key := event as InputEventKey
+	if key == null or not key.pressed or key.echo or key.alt_pressed:
+		return
+	var focus := get_viewport().gui_get_focus_owner()
+	if focus is LineEdit or focus is TextEdit or focus is SpinBox:
+		return
+	var main := get_tree().get_first_node_in_group("main") as SmaMain
+	if main != null and main.trade_shortcuts_blocked():
+		return
+	if key.ctrl_pressed or key.meta_pressed:
 		return
 	match key.keycode:
+		KEY_BRACKETLEFT:
+			game.cycle_trade_ticker(-1)
+		KEY_BRACKETRIGHT:
+			game.cycle_trade_ticker(1)
+		KEY_L:
+			if not game.academy_is_tool_unlocked("order.limit"):
+				return
+			_on_type("market" if _order_type == "limit" else "limit")
 		KEY_ESCAPE:
 			if _chart.tool_mode == "pan" and _chart._trend_start.is_empty():
 				return

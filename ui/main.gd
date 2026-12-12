@@ -93,6 +93,7 @@ var _active_toast := ""
 var _toast_elapsed := 0.0
 var _toast_history: AcceptDialog
 var _pixel_fx: SmaPixelFx
+var _last_peak_order := ""
 var _last_xp := -1
 var _help_dialog: AcceptDialog
 
@@ -299,10 +300,7 @@ func _ready() -> void:
 	I18n.locale_changed.connect(_on_locale_changed)
 	Game.layout_changed.connect(_on_layout_changed)
 	Game.theme_changed.connect(_on_theme_changed)
-	Game.trade_filled.connect(func(trade: Dictionary):
-		_play_sound("fill")
-		if _pixel_fx != null:
-			_pixel_fx.spawn_trade_fill(trade))
+	Game.trade_filled.connect(_on_stock_fill)
 	Game.order_rejected.connect(func(_error): _play_sound("reject"))
 	Game.day_closed.connect(func(_day):
 		if Game.is_jumping_to_event():
@@ -312,7 +310,10 @@ func _ready() -> void:
 		_play_sound("achievement")
 		if _pixel_fx != null and not ids.is_empty():
 			_pixel_fx.spawn_honor(I18n.t("achievement.%s.title" % String(ids[0]))))
-	Game.margin_call_triggered.connect(func(): _play_sound("margin_call"))
+	Game.margin_call_triggered.connect(func():
+		_play_sound("margin_call")
+		if _pixel_fx != null:
+			_pixel_fx.spawn_risk_pulse())
 	Game.career_promoted.connect(func(rank: int):
 		_play_sound("promotion")
 		if _pixel_fx != null:
@@ -1791,16 +1792,23 @@ func _unhandled_input(event: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 
+func trade_shortcuts_blocked() -> bool:
+	if not Game.started or Game.is_fast_forwarding() or Game.is_story_paused() \
+			or (Game.narrative != null and Game.narrative.is_active()) \
+			or Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active \
+			or (_start_overlay != null and _start_overlay.visible) \
+			or (_ff_overlay != null and _ff_overlay.visible):
+		return true
+	for child in get_children():
+		if child is Window and child.visible:
+			return true
+		if (child is SmaCommandPalette or child is SmaReportPoster) and child.is_visible_in_tree():
+			return true
+	return false
+
+
 func _shortcuts_blocked() -> bool:
-	if not Game.started or Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active:
-		return true
-	if _start_overlay != null and _start_overlay.visible:
-		return true
-	if _ff_overlay != null and _ff_overlay.visible:
-		return true
-	if Game.narrative != null and Game.narrative.is_active():
-		return true
-	if Game.is_fast_forwarding():
+	if trade_shortcuts_blocked():
 		return true
 	var focus := get_viewport().gui_get_focus_owner()
 	if focus is LineEdit or focus is TextEdit or focus is BaseButton or focus is HSlider:
@@ -1825,6 +1833,9 @@ func _toggle_shortcuts() -> void:
 		I18n.t("shortcuts.speed"),
 		I18n.t("shortcuts.save"),
 		I18n.t("shortcuts.tradeSide"),
+		I18n.t("shortcuts.tradeTicker"),
+		I18n.t("shortcuts.tradeLimit"),
+		I18n.t("shortcuts.tradeSubmit"),
 		I18n.t("shortcuts.tradeCancel"),
 	]
 	if not SmaWebIo.is_web():
@@ -1856,6 +1867,38 @@ func _sync_music_mood() -> void:
 	audio.set_music_mood(mood)
 
 
+func _on_stock_fill(trade: Dictionary) -> void:
+	if _pixel_fx == null or Game.exchange == null:
+		return
+	if Game.is_fast_forwarding() or DisplayServer.get_name() == "headless":
+		return
+	var closing: bool = trade.get("action") in ["closeLong", "closeShort"]
+	var realized := float(trade.get("realized", 0.0)) - float(trade.get("fee", 0.0))
+	var order_id := String(trade.get("orderId", ""))
+	var review: Dictionary = Game.last_stock_close_review
+	if review.get("orderId") == order_id and review.get("exchangeId") == Game.exchange.get_instance_id() \
+			and review.get("exitDay") == int(trade.get("day", -1)):
+		realized = float(review["netPnl"])
+	var key := "%d/%s" % [Game.exchange.get_instance_id(), order_id]
+	var liquidations: Array = Game.exchange.state["account"]["margin"]["forcedLiquidations"]
+	var forced := liquidations.any(func(entry): return entry.get("orderId") == order_id)
+	if forced:
+		_pixel_fx.spawn_risk_pulse()
+	elif closing and key != _last_peak_order:
+		if realized > 0.0 and (realized >= 3000.0 or realized >= Game.get_equity() * 0.03):
+			if _pixel_fx.spawn_peak_fill("profit", realized):
+				_last_peak_order = key
+				_play_sound("peak_profit")
+				return
+		elif realized < 0.0 and trade.get("exitTrigger") in ["stop", "stopLimit", "trailing"]:
+			if _pixel_fx.spawn_peak_fill("shield", realized):
+				_last_peak_order = key
+				_play_sound("stop_shield")
+				return
+	_play_sound("fill")
+	_pixel_fx.spawn_trade_fill(trade)
+
+
 func _play_sound(sound: String) -> void:
 	var audio := get_node_or_null("/root/Sfx")
 	if audio != null and audio.has_method("play"):
@@ -1869,6 +1912,8 @@ func show_headline(payload: Dictionary) -> void:
 		return
 	if Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active:
 		return
+	if payload.get("titleKey") == "headline.fundBearWave.title" and _pixel_fx != null:
+		_pixel_fx.spawn_risk_pulse()
 	var vw := size.x if size.x > 100.0 else float(_layout_viewport().x)
 	_headline_banner.show_headline(payload, vw)
 	var audio := get_node_or_null("/root/Sfx")

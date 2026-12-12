@@ -8,6 +8,7 @@ var _body: VBoxContainer
 var _active_tab := "overview"
 var _selected_ticker := ""
 var _trade_qty := 10
+var _liquidity_warning: Label
 var _research: Dictionary = {}
 var _optimizer: Dictionary = {}
 var _optimizer_method := "minVariance"
@@ -50,8 +51,11 @@ func refresh(reason: String = "") -> void:
 
 
 func on_tick() -> void:
-	if built and _mandate_card != null and game != null and game.started:
+	if not built or game == null or not game.started:
+		return
+	if _mandate_card != null:
 		SmaMandateCard.update_live(_mandate_card, game)
+	_update_liquidity_warning()
 
 
 func _refresh_page(_reason: String) -> void:
@@ -60,6 +64,7 @@ func _refresh_page(_reason: String) -> void:
 	var saved_scroll := _scroll.scroll_vertical if _scroll != null else 0
 	SmaKit.clear_children(_body)
 	_mandate_card = null
+	_liquidity_warning = null
 	if game == null or not game.started:
 		return
 	_render_header()
@@ -96,6 +101,8 @@ func _refresh_page(_reason: String) -> void:
 			if _mandate_card != null:
 				_body.add_child(_mandate_card)
 		_render_setup(status == "closed")
+		if status == "closed" and not game.fund.get("quarterlyReports", []).is_empty():
+			_render_quarterly_reports()
 		return
 	var boardroom_card := SmaKit.build_fund_event_card(game, func(): refresh("fund"), _mobile_layout)
 	if boardroom_card != null:
@@ -123,13 +130,16 @@ func _refresh_page(_reason: String) -> void:
 		"risk":
 			_render_risk_model()
 			_render_attribution()
+			_render_quarterly_reports()
 			_render_leaderboard()
 			_render_insights()
 		_:
 			_render_staff_skills()
 			_render_trading()
 			_render_events()
-	_body.add_child(SmaKit.muted(I18n.t("fund.note"), 10))
+	var note := SmaKit.muted(I18n.t("fund.note"), 10)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_body.add_child(note)
 	_restore_scroll.call_deferred(saved_scroll)
 
 
@@ -716,11 +726,13 @@ func _render_metrics() -> void:
 	var metrics: Dictionary = game.fund_metrics()
 	if metrics.is_empty():
 		return
-	var nav_point := 1.0
 	var values: Array = []
+	var dates: Array = []
 	for entry in game.fund.get("history", []):
 		values.append(float(entry.get("navPerUnit", 1.0)))
+		dates.append(SmaCalendar.iso_date(int(entry.get("day", 0))))
 	values.append(float(metrics["navPerUnit"]))
+	dates.append(SmaCalendar.iso_date(game.get_day()))
 	var chart_card := SmaKit.card(12)
 	var chart_box := SmaKit.vbox(4)
 	chart_card.add_child(chart_box)
@@ -729,6 +741,8 @@ func _render_metrics() -> void:
 	chart.custom_minimum_size.y = 150
 	chart_box.add_child(chart)
 	chart.set_series(values, SmaUiTheme.ACCENT, "number")
+	chart.readout_digits = 4
+	chart.set_x_labels(dates, I18n.t("fund.chart.title"))
 	chart_box.add_child(SmaKit.muted(I18n.t("fund.chart.note"), 10))
 	_body.add_child(chart_card)
 
@@ -1018,7 +1032,8 @@ func _render_trading() -> void:
 			select.selected = index
 	select.custom_minimum_size.x = 160
 	select.item_selected.connect(func(index):
-		_selected_ticker = String(tickers[index]))
+		_selected_ticker = String(tickers[index])
+		_update_liquidity_warning())
 	row.add_child(select)
 	var qty := SpinBox.new()
 	qty.min_value = 1
@@ -1026,7 +1041,9 @@ func _render_trading() -> void:
 	qty.step = 1
 	qty.value = _trade_qty
 	qty.custom_minimum_size.x = 110
-	qty.value_changed.connect(func(value): _trade_qty = int(value))
+	qty.value_changed.connect(func(value):
+		_trade_qty = int(value)
+		_update_liquidity_warning())
 	row.add_child(qty)
 	var btn_bar := SmaKit.flow(6)
 	btn_bar.add_child(SmaKit.button(I18n.t("fund.trade.buy"), _buy, true))
@@ -1035,6 +1052,11 @@ func _render_trading() -> void:
 	btn_bar.add_child(SmaKit.button(I18n.t("fund.trade.cover"), _cover))
 	row.add_child(btn_bar)
 	box.add_child(row)
+	_liquidity_warning = SmaKit.label("", 11, SmaUiTheme.WARNING)
+	_liquidity_warning.name = "FundLiquidityImpactWarning"
+	_liquidity_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_liquidity_warning)
+	_update_liquidity_warning()
 	var positions := SmaFund.position_rows(game.fund["account"], game.fund_quotes())
 	if positions.is_empty():
 		box.add_child(SmaKit.muted(I18n.t("fund.trade.noPositions"), 12))
@@ -1877,6 +1899,56 @@ func _render_attribution() -> void:
 	for key in ["market", "sector", "cash", "fees", "selection"]:
 		box.add_child(_kv("fund.attr.%s" % key,
 			SmaFormat.pct(float(contributions[key]), 2)))
+	_body.add_child(card)
+
+
+func _update_liquidity_warning() -> void:
+	if _liquidity_warning == null or game.exchange == null:
+		return
+	var quote: Dictionary = game.exchange.quote(_selected_ticker)
+	var mark := float(quote.get("last", 0.0))
+	var improvement := float(game.fund.get("executionImprovementPct", 0.0))
+	var impact := SmaFund.liquidity_impact(_selected_ticker, _trade_qty, mark, improvement)
+	_liquidity_warning.visible = mark > 0.0 and impact["tier"] != "low"
+	if _liquidity_warning.visible:
+		_liquidity_warning.text = I18n.t("fund.trade.liquidityWarning", {
+			"impact": SmaFormat.pct_plain(float(impact["impactPct"]), 2),
+			"cost": SmaFormat.money(float(impact["impactCost"])),
+		})
+
+
+func _render_quarterly_reports() -> void:
+	var card := SmaKit.card(12)
+	card.name = "FundQuarterlyReportsCard"
+	var column := SmaKit.vbox(6)
+	card.add_child(column)
+	column.add_child(SmaKit.label(I18n.t("fund.quarter.title"), 14))
+	var reports: Array = game.fund.get("quarterlyReports", [])
+	if reports.is_empty():
+		var hint := SmaKit.muted(I18n.t("fund.quarter.empty", {"days": SmaEndgame.AWARD_INTERVAL}), 11)
+		hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(hint)
+	for index in range(reports.size() - 1, maxi(-1, reports.size() - 5), -1):
+		var report: Dictionary = reports[index]
+		var status := I18n.t("fund.strategyStatus.badge." + String(report["strategyStatus"]))
+		var title := SmaKit.label(I18n.t("fund.quarter.season", {
+			"season": int(report["season"]), "date": report["date"],
+			"rank": int(report["peerRank"]), "peers": int(report["totalPeers"]),
+		}), 12)
+		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(title)
+		var details := SmaKit.muted(I18n.t("fund.quarter.metrics", {
+			"pnl": SmaFormat.pct(float(report["periodReturnPct"])),
+			"alpha": SmaFormat.pct(float(report["alphaPct"])),
+			"selection": SmaFormat.pct(float(report["contributions"]["selection"])),
+			"status": status,
+		}), 11)
+		details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		column.add_child(details)
+		if report.get("baselineEstimated", false):
+			var note := SmaKit.muted(I18n.t("fund.quarter.legacyBaseline"), 10)
+			note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			column.add_child(note)
 	_body.add_child(card)
 
 

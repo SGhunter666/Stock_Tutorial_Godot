@@ -21,6 +21,30 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification == "v12-1":
+		var chart_ok := await _verify_v12_line_charts()
+		get_tree().quit(0 if chart_ok else 1)
+		return
+	if verification == "v12-2":
+		var instruments_ok := await _verify_v12_instruments()
+		get_tree().quit(0 if instruments_ok else 1)
+		return
+	if verification == "v12-3":
+		var rates_ok := await _verify_v12_derivatives()
+		get_tree().quit(0 if rates_ok else 1)
+		return
+	if verification == "v12-4":
+		var tape_ok := await _verify_v12_market_tape()
+		get_tree().quit(0 if tape_ok else 1)
+		return
+	if verification == "v12-5":
+		var fund_ok := await _verify_v12_fund()
+		get_tree().quit(0 if fund_ok else 1)
+		return
+	if verification == "v12-6":
+		var workflow_ok := await _verify_v12_trade_workflow()
+		get_tree().quit(0 if workflow_ok else 1)
+		return
 	if verification == "v11-3":
 		var office_ok := await _verify_v11_live_office()
 		get_tree().quit(0 if office_ok else 1)
@@ -2385,4 +2409,459 @@ func _verify_v11_topbar() -> bool:
 				print("V11-4 TOPBAR ", tag, " height=", bar.size.y)
 				await _shot("trade_" + tag, window)
 	print("V11-4 VISUAL CHECK OK" if ok else "V11-4 VISUAL CHECK FAIL")
+	return ok
+
+
+func _verify_v12_line_charts() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v12-chart-readout")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	Game.exchange.state["dayIndex"] = 24
+	Game._last_day = 24
+	var series: Array = []
+	for day in 24:
+		series.append({"day": day, "equity": 100000.0 + 300.0 * day + sin(day * 0.65) * 1400.0,
+			"benchmark": 97.0 + day * 0.24})
+	Game.exchange.state["account"]["equityHistory"] = series
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				main.navigate("portfolio", true)
+				var portfolio: SmaPortfolioScreen = main._screens["portfolio"]
+				var benchmark_button: Button = portfolio._equity_tabs["benchmark"]
+				benchmark_button.button_pressed = true
+				benchmark_button.pressed.emit()
+				main._clear_toasts()
+				await _settle(4)
+				ok = await _shot_v12_chart(portfolio._equity_chart, window, "portfolio_readout_" + tag) and ok
+				main.navigate("macro", true)
+				await _settle(4)
+				var macro: SmaMacroScreen = main._screens["macro"]
+				var treasuries := _find_yield_chart(macro)
+				ok = await _shot_v12_chart(treasuries, window, "yield_readout_" + tag) and ok
+				var trend := macro.find_child("MacroTrendChart", true, false) as SmaLineChart
+				ok = await _shot_v12_chart(trend, window, "macro_readout_" + tag) and ok
+	print("V12-1 VISUAL CHECK OK" if ok else "V12-1 VISUAL CHECK FAIL")
+	return ok
+
+
+func _find_yield_chart(root: Node) -> SmaYieldCurveChart:
+	for chart in root.find_children("*", "Control", true, false):
+		if chart is SmaYieldCurveChart:
+			return chart
+	return null
+
+
+func _shot_v12_chart(chart: SmaLineChart, window: Window, caption: String) -> bool:
+	if chart == null or chart.values.size() < 2:
+		printerr("V12 MISSING CHART ", caption)
+		return false
+	await _reveal_v12_control(chart)
+	var plot := chart._plot_rect()
+	var position := Vector2(plot.end.x - 1.0, plot.get_center().y)
+	if window.size.x == 390:
+		var tap := InputEventScreenTouch.new()
+		tap.position = position
+		tap.pressed = true
+		chart._gui_input(tap)
+		tap.pressed = false
+		chart._gui_input(tap)
+	else:
+		var motion := InputEventMouseMotion.new()
+		motion.position = position
+		chart._gui_input(motion)
+	await _shot(caption, window)
+	var bounds := chart.get_global_rect()
+	var pending := chart._hover_index >= 0 and not chart._readout_rows(chart._hover_index)[0].begins_with("#")
+	var ok := pending and bounds.position.x >= -1.0 and bounds.end.x <= window.size.x + 1.0
+	if not ok:
+		printerr("V12 BAD CHART READOUT ", caption, " bounds=", bounds, " cursor=", chart._hover_index)
+	chart._clear_hover()
+	return ok
+
+
+func _reveal_v12_control(control: Control) -> void:
+	var scroll := control.get_parent()
+	while scroll != null and (not scroll is ScrollContainer \
+			or scroll.vertical_scroll_mode == ScrollContainer.SCROLL_MODE_DISABLED):
+		scroll = scroll.get_parent()
+	if scroll is ScrollContainer:
+		scroll.ensure_control_visible(control)
+	await _settle(3)
+
+
+func _verify_v12_instruments() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v12-instrument-visuals")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	var position := Game.open_future("APLA", 30, "long", 8)
+	if not position.get("ok", false):
+		printerr("V12-2 FUTURES VISUAL FIXTURE COULD NOT TRADE")
+		return false
+	_dismiss_story()
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				main.navigate("multiasset", true)
+				var desk: SmaMultiAssetScreen = main._screens["multiasset"]
+				main._clear_toasts()
+				for instrument: Array in [["bonds", "gov10"], ["fx", "EURUSD"], ["commodities", "gold"], ["crypto", "BTC"]]:
+					desk._active_tab = instrument[0]
+					desk.refresh("visual")
+					desk._select_chart_asset(instrument[1])
+					await _settle(3)
+					ok = await _shot_v12_chart(desk._history_chart, window, instrument[1] + "_" + tag) and ok
+				main.navigate("futures", true)
+				var futures: SmaFuturesScreen = main._screens["futures"]
+				futures.select_ticker("APLA")
+				await _settle(3)
+				ok = await _shot_v12_chart(futures._spot_chart, window, "futures_spot_" + tag) and ok
+				await _reveal_v12_control(futures._margin_gauge)
+				var gauge := futures._margin_gauge.get_global_rect()
+				if futures._margin_gauge.value <= 0.0 or gauge.end.x > dimensions.x + 1.0:
+					printerr("V12-2 FUTURES MARGIN GAUGE OUTSIDE VIEW ", tag)
+					ok = false
+				await _shot("futures_margin_" + tag, window)
+	print("V12-2 VISUAL CHECK OK" if ok else "V12-2 VISUAL CHECK FAIL")
+	return ok
+
+
+func _verify_v12_derivatives() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v12-option-visuals")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	var chain := Game.option_chain("APLA")
+	var expiry := Game.get_day() + 90
+	var call := SmaOptions.find_contract(chain, "call", float(chain["strikes"][3]), expiry)
+	if not Game.buy_option("APLA", "call", float(call["strike"]), expiry, 3).get("ok", false):
+		printerr("V12-3 COULD NOT BUY VISUAL FIXTURE")
+		return false
+	_dismiss_story()
+	main._clear_toasts()
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				main.navigate("options", true)
+				var options: SmaOptionsScreen = main._screens["options"]
+				await _settle(4)
+				var card := options.find_child("OptionPortfolioGreeksCard", true, false) as Control
+				if card == null:
+					printerr("V12-3 MISSING GREEKS CARD ", tag)
+					return false
+				await _reveal_v12_control(card)
+				var bounds := card.get_global_rect()
+				if bounds.end.x > dimensions.x + 1.0 or bounds.end.y > dimensions.y + 1.0 \
+						or options._greek_values["dailyTheta"].text.is_empty():
+					printerr("V12-3 GREEKS OUTSIDE VIEW ", tag, " ", bounds)
+					ok = false
+				await _shot("portfolio_greeks_" + tag, window)
+				main.navigate("futures", true)
+				var futures: SmaFuturesScreen = main._screens["futures"]
+				futures.select_ticker("APLA")
+				await _settle(3)
+				ok = await _shot_v12_chart(futures._spot_chart, window, "carry_rate_" + tag) and ok
+	print("V12-3 VISUAL CHECK OK" if ok else "V12-3 VISUAL CHECK FAIL")
+	return ok
+
+
+func _verify_v12_market_tape() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v12-market-tape")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	Game.select_ticker("APLA")
+	var ladder: SmaOrderBook = Game.exchange.state["companies"]["APLA"]["book"]
+	for i in range(9):
+		Game.exchange.state["second"] = 120 + 7 * i
+		ladder.set_market_maker(181.15 + 0.05 * i, 181.25 + 0.05 * i, 500.0, 5)
+		var side := "buy" if i % 2 == 0 else "sell"
+		var quantity := 320 if i in [3, 7] else 20 + i * 3
+		Game.exchange.submit_order({"ticker": "APLA", "side": side, "type": "market",
+			"owner": "sim:visual", "qty": quantity})
+	if not Game.submit_order({"ticker": "APLA", "side": "buy", "type": "market", "qty": 6}).get("ok", false):
+		printerr("V12-4 COULD NOT FILL VISUAL FIXTURE")
+		return false
+	_dismiss_story()
+	main._clear_toasts()
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				main.navigate("trade", true)
+				var trade: SmaTradeScreen = main._screens["trade"]
+				await _settle(4)
+				if dimensions.x == 390:
+					trade._select_mobile_tab("positions")
+				else:
+					trade._left_scroll.scroll_vertical = 0
+					var submit := trade._submit_button.get_global_rect()
+					if not trade._submit_button.is_visible_in_tree() or submit.end.y > dimensions.y + 1.0:
+						ok = false
+						printerr("V12-4 SUBMIT OUTSIDE FIRST SCREEN ", tag, " ", submit)
+					await _shot("order_first_screen_" + tag, window)
+				await _reveal_v12_control(trade._imbalance_bar if dimensions.x == 390 else trade._book_card)
+				var bar := trade._imbalance_bar.get_global_rect()
+				var tape := trade._tape_panel.get_global_rect()
+				if not trade._imbalance_bar.visible or bar.end.x > dimensions.x + 1.0 \
+						or tape.end.x > dimensions.x + 1.0 or not trade._tape_rows[0]["own"].visible:
+					printerr("V12-4 BOOK OR PRINTS MISSING ", tag, " ", bar, " ", tape)
+					ok = false
+				await _shot("order_book_" + tag, window)
+				if dimensions.x == 390:
+					await _reveal_v12_control(trade._tape_panel)
+					await _shot("order_tape_" + tag, window)
+				var prints := trade._tape_panel.get_global_rect()
+				var book_scroll := trade._body_scroll if dimensions.x == 390 else trade._left_scroll
+				if not book_scroll.get_global_rect().grow(1.0).encloses(prints):
+					printerr("V12-4 PRINTS CROPPED IN FIXTURE ", tag, " ", prints)
+					ok = false
+	print("V12-4 VISUAL CHECK OK" if ok else "V12-4 VISUAL CHECK FAIL")
+	return ok
+
+
+func _verify_v12_fund() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v12-fund-visual")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.career["rank"] = SmaFund.RANK_REQUIREMENT
+	if not Game.create_fund({"name": "Northstar Capital", "strategy": "longOnly",
+			"initialAum": 5000000.0}).get("ok", false):
+		printerr("V12-5 COULD NOT LAUNCH FUND")
+		return false
+	_dismiss_story()
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	for day in [60, 120]:
+		Game.exchange.state["dayIndex"] = day
+		Game._last_day = day
+		SmaFund.advance_day(Game.fund, Game.exchange, day)
+	main._clear_toasts()
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				main.navigate("fund", true)
+				var screen: SmaFundScreen = main._screens["fund"]
+				screen._active_tab = "overview"
+				screen._selected_ticker = "LMRT"
+				screen._trade_qty = 15000
+				screen.refresh("visual")
+				await _settle(4)
+				var warning := screen._liquidity_warning
+				if warning == null or not warning.visible:
+					printerr("V12-5 MISSING LIQUIDITY WARNING ", tag)
+					return false
+				await _reveal_v12_control(warning)
+				ok = warning.get_global_rect().end.x <= dimensions.x + 1.0 and ok
+				await _shot("fund_impact_" + tag, window)
+				screen._active_tab = "risk"
+				screen.refresh("visual")
+				await _settle(4)
+				var archive := screen.find_child("FundQuarterlyReportsCard", true, false) as Control
+				if archive == null or archive.get_child(0).get_child_count() < 5:
+					printerr("V12-5 QUARTERLY REPORT MISSING ", tag)
+					return false
+				await _reveal_v12_control(archive)
+				if archive.get_global_rect().end.x > dimensions.x + 1.0:
+					printerr("V12-5 QUARTERLY REPORT OVERFLOW ", tag, " ", archive.get_global_rect())
+					ok = false
+				await _shot("fund_quarter_" + tag, window)
+	print("V12-5 VISUAL CHECK OK" if ok else "V12-5 VISUAL CHECK FAIL")
+	return ok
+
+
+func _verify_v12_trade_workflow() -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v12-trade-visual")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	Game.exchange.state["dayIndex"] = 75
+	Game._last_day = 75
+	main.open_ticker("APLA")
+	var ladder: SmaOrderBook = Game.exchange.state["companies"]["APLA"]["book"]
+	ladder.set_market_maker(179.0, 180.0, 300.0, 5)
+	if not Game.submit_order({"ticker": "APLA", "side": "buy", "qty": 120, "type": "market"}).get("ok", false):
+		printerr("V12-6 VISUAL ENTRY FAILED")
+		return false
+	_dismiss_story()
+	ladder.set_market_maker(214.0, 215.0, 300.0, 5)
+	if not Game.submit_order({"ticker": "APLA", "side": "sell", "qty": 120, "type": "market"}).get("ok", false):
+		printerr("V12-6 VISUAL EXIT FAILED")
+		return false
+	_dismiss_story()
+	main._clear_toasts()
+	var fill: Dictionary = Game.exchange.state["account"]["trades"][-1]
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				var tag := "%s_%s_%s" % [theme, dimensions.x, locale]
+				Game.set_reduced_motion(true)
+				main.navigate("trade", true)
+				var desk: SmaTradeScreen = main._screens["trade"]
+				await _settle(4)
+				if dimensions.x == 390:
+					desk._select_mobile_tab("order")
+					await _settle(2)
+				main._on_stock_fill(fill)
+				main._pixel_fx.spawn_risk_pulse()
+				if not desk._close_review_card.is_visible_in_tree() \
+						or desk._close_review_card.get_global_rect().end.x > dimensions.x + 1.0 \
+						or desk._submit_button.get_global_rect().end.y > dimensions.y + 1.0 \
+						or not main._pixel_fx._popups.is_empty() or main._pixel_fx._risk_pulse != 0.0:
+					printerr("V12-6 REVIEW, SUBMIT, OR MOTION CHECK FAILED ", tag)
+					ok = false
+				await _shot("close_review_" + tag, window)
+				Game.set_reduced_motion(false)
+				main._last_peak_order = ""
+				main._on_stock_fill(fill)
+				await _settle(3)
+				if main._pixel_fx._popups.is_empty() or main._pixel_fx._popups[-1].get("fontSize") != 19:
+					printerr("V12-6 MISSING PROFIT EFFECT ", tag)
+					ok = false
+				await _shot("profit_peak_" + tag, window)
+	Game.set_reduced_motion(true)
+	# Trigger an actual protective order, then replay its receipt across palettes.
+	if not Game.submit_order({"ticker": "APLA", "side": "buy", "qty": 25, "type": "market"}).get("ok", false) \
+			or not Game.submit_order({"ticker": "APLA", "side": "sell", "qty": 25, "type": "stop",
+				"stopPrice": 210.0}).get("ok", false):
+		printerr("V12-6 VISUAL STOP SETUP FAILED")
+		return false
+	ladder.set_market_maker(208.0, 209.0, 300.0, 5)
+	Game.exchange._record_trade("APLA", 209.0, 10)
+	Game.exchange._process_conditional_orders()
+	Game._finish_stock_orders(0)
+	_dismiss_story()
+	main._clear_toasts()
+	var stopped: Dictionary = Game.exchange.state["account"]["trades"][-1]
+	if stopped.get("exitTrigger") != "stop" or Game.last_stock_close_review.get("tagKey") != "postmortem.tag.stopHonored":
+		printerr("V12-6 VISUAL STOP DID NOT CLOSE")
+		return false
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for locale in ["zh_CN", "en"]:
+			I18n.set_locale(locale)
+			main.navigate("trade", true)
+			await _settle(4)
+			var desk: SmaTradeScreen = main._screens["trade"]
+			desk._select_mobile_tab("order")
+			await _settle(2)
+			Game.set_reduced_motion(false)
+			main._last_peak_order = ""
+			main._on_stock_fill(stopped)
+			Game.margin_call_triggered.emit()
+			await _settle(3)
+			if main._pixel_fx._popups.is_empty() or main._pixel_fx._popups[-1].get("fontSize") != 15 \
+					or main._pixel_fx._risk_pulse <= 0.0:
+				printerr("V12-6 MISSING STOP OR RISK EFFECT ", theme, locale)
+				ok = false
+			await _shot("stop_and_risk_%s_390_%s" % [theme, locale], window)
+			Game.set_reduced_motion(true)
+	print("V12-6 VISUAL CHECK OK" if ok else "V12-6 VISUAL CHECK FAIL")
 	return ok

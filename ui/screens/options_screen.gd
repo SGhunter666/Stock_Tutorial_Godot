@@ -17,6 +17,7 @@ var _chain: Dictionary = {}
 var _body: VBoxContainer
 var _ticket_refs: Dictionary = {}
 var _positions_body: VBoxContainer
+var _greek_values: Dictionary = {}
 var _positions_sig := ""
 var _position_row_refs: Dictionary = {}
 var _feedback: Label
@@ -62,6 +63,7 @@ func refresh(_reason: String = "") -> void:
 	SmaKit.clear_children(_body)
 	_ticket_refs.clear()
 	_positions_body = null
+	_greek_values.clear()
 	_positions_sig = ""
 	_position_row_refs.clear()
 	_feedback = null
@@ -100,6 +102,7 @@ func refresh(_reason: String = "") -> void:
 	_body.add_child(columns)
 	_render_payoff_card()
 	_render_strategies()
+	_render_portfolio_greeks()
 	_render_positions()
 	_render_education()
 	if _mobile_layout:
@@ -111,6 +114,7 @@ func on_tick() -> void:
 	if game == null or not game.started or _chain.is_empty():
 		return
 	_update_ticket()
+	_update_portfolio_greeks()
 	_refresh_positions()
 
 
@@ -504,6 +508,7 @@ func _current_mark(contract: Dictionary) -> Dictionary:
 		"strike": float(contract.get("strike", 0.0)),
 		"years": years,
 		"vol": float(contract.get("vol", 0.3)),
+		"rate": float(contract["rate"]),
 	})
 
 
@@ -794,6 +799,53 @@ func _open_strategy(strategy_id: String) -> void:
 		return
 	game.toast(I18n.t("toast.strategy_opened"))
 	refresh()
+
+
+func _render_portfolio_greeks() -> void:
+	var card := SmaKit.card(12)
+	card.name = "OptionPortfolioGreeksCard"
+	var column := SmaKit.vbox(7)
+	card.add_child(column)
+	column.add_child(SmaKit.label(I18n.t("options.portfolioGreeks.title"), 15))
+	var rate := SmaKit.muted("", 11)
+	rate.name = "OptionPortfolioRate"
+	rate.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	column.add_child(rate)
+	_greek_values["pricing"] = rate
+	var grid := GridContainer.new()
+	grid.columns = 2 if _mobile_layout else 5
+	grid.add_theme_constant_override("h_separation", 12)
+	grid.add_theme_constant_override("v_separation", 5)
+	column.add_child(grid)
+	for metric: String in ["netDelta", "deltaDollars", "netGamma", "dailyTheta", "netVega"]:
+		var cell := SmaKit.vbox(2)
+		cell.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var caption := SmaKit.caption(I18n.t("options.portfolioGreeks." + metric))
+		caption.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cell.add_child(caption)
+		var value := SmaKit.label("", 14)
+		value.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cell.add_child(value)
+		_greek_values[metric] = value
+		grid.add_child(cell)
+	_body.add_child(card)
+	_update_portfolio_greeks()
+
+
+func _update_portfolio_greeks() -> void:
+	if _greek_values.is_empty():
+		return
+	var totals: Dictionary = game.option_portfolio_greeks()
+	_greek_values["pricing"].text = I18n.t("options.portfolioGreeks.pricing", {
+		"rate": SmaFormat.pct_plain(float(totals["riskRatePct"]), 2),
+		"count": totals["contractCount"],
+	})
+	for metric: String in ["netDelta", "netGamma"]:
+		_greek_values[metric].text = SmaFormat.num(float(totals[metric]), 2)
+	for metric: String in ["deltaDollars", "dailyTheta", "netVega"]:
+		_greek_values[metric].text = SmaFormat.signed_money(float(totals[metric]))
+	var theta := float(totals["dailyTheta"])
+	_greek_values["dailyTheta"].add_theme_color_override("font_color", SmaKit.value_color(theta))
 
 
 func _render_positions() -> void:

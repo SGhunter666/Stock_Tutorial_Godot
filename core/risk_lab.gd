@@ -76,6 +76,7 @@ static func portfolio_exposure(state: Dictionary) -> Dictionary:
 		"grossExposure": 0.0, "beta": 0.0, "leverage": 0.0}
 	var sectors := {}
 	var day := int(state["dayIndex"])
+	var rate := SmaOptions.rate_from_macro(SmaMacro.snapshot(day, String(state["seed"])))
 	for book in ["positions", "shorts"]:
 		var direction := 1 if book == "positions" else -1
 		for ticker: String in account[book]:
@@ -89,13 +90,13 @@ static func portfolio_exposure(state: Dictionary) -> Dictionary:
 		var ticker := String(position["ticker"])
 		var spot := float(companies.get(ticker, {}).get("last", 0.0))
 		var units := int(position["qty"]) * int(position.get("signed", 1)) * SmaFutures.MULTIPLIER
-		var notional := units * SmaFutures.current_price(position, spot, day)
+		var notional := units * SmaFutures.current_price(position, spot, day, rate)
 		summary["futuresNotional"] += absf(notional)
 		_add_exposure(summary, sectors, companies, ticker, notional)
 	for position: Dictionary in account.get("options", []):
 		var ticker := String(position["ticker"])
 		var spot := float(companies.get(ticker, {}).get("last", 0.0))
-		var mark := SmaOptions.option_quote_value(position, spot, day)
+		var mark := SmaOptions.option_quote_value(position, spot, day, rate)
 		var units := int(position["qty"]) * SmaOptions.CONTRACT_SIZE
 		summary["optionValue"] += float(mark["price"]) * units
 		for greek in ["delta", "gamma", "theta", "vega"]:
@@ -137,6 +138,7 @@ static func stress_test(state: Dictionary, shock: Dictionary) -> Dictionary:
 	var account: Dictionary = state["account"]
 	var companies: Dictionary = state["companies"]
 	var day := int(state["dayIndex"])
+	var rate := SmaOptions.rate_from_macro(SmaMacro.snapshot(day, String(state["seed"])))
 	var rate_shift := float(shock.get("rateBps", 0.0)) / 10000.0
 	var iv_multiplier := maxf(0.01, 1.0 + float(shock.get("ivPct", 0.0)) / 100.0)
 	var shocked_companies := {}
@@ -155,12 +157,12 @@ static func stress_test(state: Dictionary, shock: Dictionary) -> Dictionary:
 	for position: Dictionary in account.get("options", []):
 		var ticker := String(position["ticker"])
 		var spot := float(companies.get(ticker, {}).get("last", 0.0))
-		var before := SmaOptions.option_quote_value(position, spot, day)
+		var before := SmaOptions.option_quote_value(position, spot, day, rate)
 		var after := SmaOptions.black_scholes({
 			"type": position["type"], "strike": position["strike"],
 			"spot": _shocked_spot(companies, ticker, shock),
 			"years": maxf(0.0, float(int(position["expiryDay"]) - day) / SmaOptions.TRADING_DAYS),
-			"rate": SmaOptions.RISK_FREE_RATE + rate_shift, "vol": float(before["iv"]) * iv_multiplier,
+			"rate": SmaOptions.pricing_rate(rate + rate_shift), "vol": float(before["iv"]) * iv_multiplier,
 		})
 		var pnl := (float(after["price"]) - float(before["price"])) * int(position["qty"]) * SmaOptions.CONTRACT_SIZE
 		assets["options"] += pnl
@@ -170,9 +172,8 @@ static func stress_test(state: Dictionary, shock: Dictionary) -> Dictionary:
 		var spot := float(companies.get(ticker, {}).get("last", 0.0))
 		var next := _shocked_spot(companies, ticker, shock)
 		var days := maxi(0, int(position["expiryDay"]) - day)
-		var mark := SmaFormat.round_to(maxf(0.01,
-			next * (1.0 + (SmaFutures.CARRY_RATE + rate_shift) * days / 365.0)), 2)
-		var pnl := (mark - SmaFutures.current_price(position, spot, day)) * int(position["qty"]) \
+		var mark := SmaFutures.futures_price(next, days, rate + rate_shift)
+		var pnl := (mark - SmaFutures.current_price(position, spot, day, rate)) * int(position["qty"]) \
 			* int(position.get("signed", 1)) * SmaFutures.MULTIPLIER
 		assets["futures"] += pnl
 		_add_by_sector(sectors, companies, ticker, pnl)

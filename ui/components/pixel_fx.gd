@@ -7,6 +7,7 @@ const INK := Color("#04070e")
 
 var _popups: Array[Dictionary] = []
 var _sparks: Array[Dictionary] = []
+var _risk_pulse := 0.0
 
 
 func _init() -> void:
@@ -22,6 +23,26 @@ func _is_reduced() -> bool:
 	if g != null:
 		return bool(g.settings.get("reducedMotion", false))
 	return false
+
+
+func spawn_peak_fill(kind: String, realized: float) -> bool:
+	if DisplayServer.get_name() == "headless" or _is_reduced():
+		return false
+	var profit := kind == "profit"
+	var color := Color("#ffd45f") if profit else Color("#5eead4")
+	# Keep the review and the primary order action clear while the reward rises.
+	var anchor := Vector2(size.x * 0.5, size.y * (0.43 if size.x < 640.0 else 0.69))
+	var text := I18n.t("postmortem.peak." + kind, {"pnl": SmaFormat.signed_money(realized)})
+	_add_popup(anchor, text, color, SmaPixelArt.icon("equity" if profit else "stop_shield"), 1.9, 19 if profit else 15)
+	spawn_burst(anchor, color, 24 if profit else 12, true)
+	return true
+
+
+func spawn_risk_pulse() -> void:
+	if DisplayServer.get_name() == "headless" or _is_reduced() or _risk_pulse > 0.0:
+		return
+	_risk_pulse = 0.6
+	queue_redraw()
 
 
 func spawn_trade_fill(trade: Dictionary) -> void:
@@ -60,8 +81,8 @@ func spawn_honor(title_text: String) -> void:
 	spawn_burst(anchor, SmaUiTheme.GOLD, 14)
 
 
-func spawn_burst(origin: Vector2, color: Color, count: int = 8) -> void:
-	if not SmaUiTheme.is_pixel() or DisplayServer.get_name() == "headless" or _is_reduced():
+func spawn_burst(origin: Vector2, color: Color, count: int = 8, peak: bool = false) -> void:
+	if (not peak and not SmaUiTheme.is_pixel()) or DisplayServer.get_name() == "headless" or _is_reduced():
 		return
 	for i in count:
 		var angle := (TAU * float(i) / float(maxi(1, count))) - PI * 0.5 + float((i * 7) % 5 - 2) * 0.12
@@ -72,14 +93,15 @@ func spawn_burst(origin: Vector2, color: Color, count: int = 8) -> void:
 			"life": 0.0,
 			"max_life": 0.55 + float(i % 3) * 0.12,
 			"color": color if (i % 2 == 0) else color.lightened(0.35),
-			"px": 4 if (i % 3 != 0) else 6,
+			"px": (8 if i % 5 == 0 else 5) if peak else (4 if i % 3 != 0 else 6),
+			"star": peak and i % 4 == 0,
 		})
 	queue_redraw()
 
 
 func _add_popup(origin: Vector2, text: String, color: Color, icon_tex: Texture2D = null,
-		duration: float = 1.55) -> void:
-	var offset_y := float(_popups.size() * 28)
+		duration: float = 1.55, font_size: int = 12) -> void:
+	var offset_y := 0.0 if font_size > 12 else float(_popups.size() * 28)
 	_popups.append({
 		"pos": origin + Vector2(0.0, offset_y),
 		"vel_y": -34.0,
@@ -87,7 +109,7 @@ func _add_popup(origin: Vector2, text: String, color: Color, icon_tex: Texture2D
 		"max_life": duration,
 		"text": text,
 		"color": color,
-		"icon": icon_tex,
+		"icon": icon_tex, "fontSize": font_size,
 	})
 	if _popups.size() > 5:
 		_popups.pop_front()
@@ -95,8 +117,15 @@ func _add_popup(origin: Vector2, text: String, color: Color, icon_tex: Texture2D
 
 
 func _process(delta: float) -> void:
-	if _popups.is_empty() and _sparks.is_empty():
+	if _popups.is_empty() and _sparks.is_empty() and _risk_pulse <= 0.0:
 		return
+	if _is_reduced():
+		_popups.clear()
+		_sparks.clear()
+		_risk_pulse = 0.0
+		queue_redraw()
+		return
+	_risk_pulse = maxf(0.0, _risk_pulse - delta)
 	var i := _popups.size() - 1
 	while i >= 0:
 		var p: Dictionary = _popups[i]
@@ -128,13 +157,21 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _risk_pulse > 0.0 and not _is_reduced():
+		var alpha := 0.55 * sin(PI * _risk_pulse / 0.6)
+		var edge := Color(0.67, 0.09, 0.14, alpha)
+		draw_rect(Rect2(3.0, 3.0, maxf(0.0, size.x - 6.0), maxf(0.0, size.y - 6.0)), edge, false, 6.0)
 	for s in _sparks:
 		var ratio := clampf(1.0 - float(s["life"]) / float(s["max_life"]), 0.0, 1.0)
 		var c: Color = s["color"]
 		c.a = ratio
 		var px_sz := float(s["px"])
 		var sp: Vector2 = s["pos"]
-		draw_rect(Rect2(roundf(sp.x / 2.0) * 2.0, roundf(sp.y / 2.0) * 2.0, px_sz, px_sz), c)
+		if s.get("star", false):
+			draw_rect(Rect2(sp.x - px_sz, sp.y - 1.0, px_sz * 2.0, 2.0), c)
+			draw_rect(Rect2(sp.x - 1.0, sp.y - px_sz, 2.0, px_sz * 2.0), c)
+		else:
+			draw_rect(Rect2(roundf(sp.x / 2.0) * 2.0, roundf(sp.y / 2.0) * 2.0, px_sz, px_sz), c)
 
 	var font := SmaUiTheme.pixel_font_12()
 	if font == null:
@@ -145,10 +182,11 @@ func _draw() -> void:
 		var text := String(p["text"])
 		var col: Color = p["color"]
 		var icon_tex: Texture2D = p["icon"]
-		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		var font_size := int(p["fontSize"])
+		var tw := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
 		var icon_pad := 22.0 if icon_tex != null else 0.0
-		var bw := roundf((tw + icon_pad + 20.0) / 2.0) * 2.0
-		var bh := 26.0
+		var bw := minf(size.x - 16.0, roundf((tw + icon_pad + 20.0) / 2.0) * 2.0)
+		var bh := float(font_size + 14)
 		var pos: Vector2 = p["pos"]
 		var bx := clampf(roundf((pos.x - bw * 0.5) / 2.0) * 2.0, 8.0, maxf(8.0, size.x - bw - 8.0))
 		var by := roundf(pos.y / 2.0) * 2.0
@@ -164,5 +202,6 @@ func _draw() -> void:
 		if icon_tex != null:
 			draw_texture_rect(icon_tex, Rect2(tx, by + 5.0, 16.0, 16.0), false, Color(1, 1, 1, alpha))
 			tx += 20.0
-		draw_string(font, Vector2(tx, by + 18.0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 12,
+		draw_string(font, Vector2(tx, by + font_size + 6.0), text, HORIZONTAL_ALIGNMENT_LEFT,
+			maxf(0.0, bw - (tx - bx) - 8.0), font_size,
 			Color(col.r, col.g, col.b, alpha))

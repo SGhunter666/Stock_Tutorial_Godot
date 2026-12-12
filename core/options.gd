@@ -39,6 +39,14 @@ static func norm_pdf(value: float) -> float:
 	return exp(-0.5 * value * value) / sqrt(TAU)
 
 
+static func rate_from_macro(macro: Dictionary) -> float:
+	return SmaMacro.derivative_rate(macro, RISK_FREE_RATE)
+
+
+static func pricing_rate(rate: float) -> float:
+	return SmaMacro.clamp_derivative_rate(rate, RISK_FREE_RATE)
+
+
 static func black_scholes(params: Dictionary) -> Dictionary:
 	var option_type := String(params.get("type", "call"))
 	var is_call := option_type == "call"
@@ -135,6 +143,7 @@ static func payoff_curve(legs: Array, spot: float, stock_shares: int = 0,
 			"qty": qty,
 			"sign": sign,
 			"years": float(days) / float(TRADING_DAYS),
+			"rate": contract.get("rate", RISK_FREE_RATE),
 			"vol": vol,
 		})
 		if not strikes.has(strike):
@@ -228,6 +237,7 @@ static func _legs_now_pnl(legs: Array, ref_spot: float, stock_shares: int, price
 			"strike": leg["strike"],
 			"spot": maxf(0.01, price),
 			"years": leg["years"],
+			"rate": leg["rate"],
 			"vol": leg["vol"],
 		})
 		pnl += float(leg["sign"]) * (float(theo["price"]) - float(leg["premium"])) \
@@ -319,7 +329,8 @@ static func strike_grid(spot: float, levels: int = 3) -> Array:
 
 
 static func build_chain(company: Dictionary, ticker: String, quote: Dictionary,
-		day: int) -> Dictionary:
+		day: int, risk_free_rate: float = RISK_FREE_RATE) -> Dictionary:
+	var rate := pricing_rate(risk_free_rate)
 	var spot := maxf(0.01, float(quote.get("last", company.get("price", 0.0))))
 	var iv_state := earnings_iv_state(ticker, day)
 	var base_vol := annual_volatility(company) * float(iv_state["multiplier"])
@@ -335,7 +346,7 @@ static func build_chain(company: Dictionary, ticker: String, quote: Dictionary,
 				var vol := smile_vol(base_vol, spot, float(strike), option_type)
 				var greeks := black_scholes({
 					"type": option_type, "spot": spot, "strike": strike,
-					"years": years, "vol": vol, "rate": RISK_FREE_RATE,
+					"years": years, "vol": vol, "rate": rate,
 				})
 				contracts.append({
 					"ticker": ticker,
@@ -343,6 +354,7 @@ static func build_chain(company: Dictionary, ticker: String, quote: Dictionary,
 					"strike": float(strike),
 					"expiryDay": int(expiry["expiryDay"]),
 					"days": int(expiry["days"]),
+					"rate": rate,
 					"vol": vol,
 					"premium": greeks["price"],
 					"intrinsic": greeks["intrinsic"],
@@ -357,7 +369,7 @@ static func build_chain(company: Dictionary, ticker: String, quote: Dictionary,
 				})
 	return {
 		"ticker": ticker, "spot": spot, "vol": base_vol,
-		"ivState": iv_state,
+		"ivState": iv_state, "rate": rate,
 		"expiries": expiries, "strikes": strikes, "contracts": contracts,
 	}
 
@@ -619,7 +631,8 @@ static func close_option(account: Dictionary, key: String, qty: int,
 # Read models and settlement
 # ---------------------------------------------------------------------------
 
-static func option_quote_value(position: Dictionary, spot: float, day: int) -> Dictionary:
+static func option_quote_value(position: Dictionary, spot: float, day: int,
+		risk_free_rate: float = RISK_FREE_RATE) -> Dictionary:
 	var years := maxf(0.0, float(int(position.get("expiryDay", 0)) - day) / float(TRADING_DAYS))
 	var opt_type := String(position.get("type", "call"))
 	var strike := float(position.get("strike", 0.0))
@@ -634,18 +647,20 @@ static func option_quote_value(position: Dictionary, spot: float, day: int) -> D
 		"spot": spot,
 		"strike": strike,
 		"years": years,
+		"rate": pricing_rate(risk_free_rate),
 		"vol": vol,
 	})
 	mark["iv"] = vol
 	return mark
 
 
-static func option_rows(account: Dictionary, spots: Dictionary, day: int) -> Array:
+static func option_rows(account: Dictionary, spots: Dictionary, day: int,
+		risk_free_rate: float = RISK_FREE_RATE) -> Array:
 	var rows: Array = []
 	for position in account.get("options", []):
 		var ticker := String(position.get("ticker", ""))
 		var spot := float(spots.get(ticker, position.get("currentValue", 0.0)))
-		var mark := option_quote_value(position, spot, day)
+		var mark := option_quote_value(position, spot, day, risk_free_rate)
 		var signed_qty := int(position.get("qty", 0))
 		var quantity := absi(signed_qty)
 		var value := float(mark["price"]) * CONTRACT_SIZE * signed_qty
@@ -667,14 +682,36 @@ static func option_rows(account: Dictionary, spots: Dictionary, day: int) -> Arr
 	return rows
 
 
-static func option_value(account: Dictionary, spots: Dictionary, day: int) -> float:
+static func option_value(account: Dictionary, spots: Dictionary, day: int,
+		risk_free_rate: float = RISK_FREE_RATE) -> float:
 	var total := 0.0
 	for position in account.get("options", []):
 		var ticker := String(position.get("ticker", ""))
 		var spot := float(spots.get(ticker, position.get("currentValue", 0.0)))
-		var mark := option_quote_value(position, spot, day)
+		var mark := option_quote_value(position, spot, day, risk_free_rate)
 		total += float(mark["price"]) * CONTRACT_SIZE * int(position.get("qty", 0))
 	return SmaFormat.round_to(total, 2)
+
+
+static func portfolio_greeks(account: Dictionary, spots: Dictionary, day: int,
+		risk_free_rate: float = RISK_FREE_RATE) -> Dictionary:
+	var rate := pricing_rate(risk_free_rate)
+	var totals := {"netDelta": 0.0, "deltaDollars": 0.0, "netGamma": 0.0,
+		"dailyTheta": 0.0, "netVega": 0.0, "contractCount": 0, "riskRatePct": rate * 100.0}
+	for position: Dictionary in account.get("options", []):
+		var ticker := String(position.get("ticker", ""))
+		var spot := float(spots.get(ticker, position.get("currentValue", 0.0)))
+		var contracts := int(position.get("qty", 0))
+		var units := contracts * CONTRACT_SIZE
+		var mark := option_quote_value(position, spot, day, rate)
+		var delta := float(mark["delta"]) * units
+		totals["netDelta"] += delta
+		totals["deltaDollars"] += delta * spot
+		totals["netGamma"] += float(mark["gamma"]) * units
+		totals["dailyTheta"] += float(mark["theta"]) * units
+		totals["netVega"] += float(mark["vega"]) * units
+		totals["contractCount"] += absi(contracts)
+	return totals
 
 
 ## Delivers stock at an option strike. Positive quantity buys shares (long call,
@@ -852,7 +889,8 @@ static func settle_expired(account: Dictionary, spots: Dictionary, day: int) -> 
 ## Deterministic American-style assignment: a short leg at least 5% in the
 ## money with three or fewer sessions left is assigned at the next open.
 static func assign_early(account: Dictionary, spots: Dictionary, day: int,
-		days_limit: int = 3, moneyness: float = 0.05) -> Array:
+		days_limit: int = 3, moneyness: float = 0.05,
+		risk_free_rate: float = RISK_FREE_RATE) -> Array:
 	var options: Array = account.get("options", [])
 	if options.is_empty():
 		return []
@@ -886,7 +924,9 @@ static func assign_early(account: Dictionary, spots: Dictionary, day: int,
 			float(account.get("optionRealized", 0.0)) + basis, 2)
 		var intrinsic := maxf(0.0, spot - strike) if is_call \
 			else maxf(0.0, strike - spot)
+		var mark := option_quote_value(position, spot, day, risk_free_rate)
 		assignments.append({
+			"mark": mark["price"], "timeValue": mark["timeValue"],
 			"ticker": ticker, "optionType": String(position.get("type", "call")),
 			"strike": strike, "expiryDay": expiry_day, "contracts": quantity,
 			"shares": shares, "spot": spot,

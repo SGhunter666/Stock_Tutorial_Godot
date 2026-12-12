@@ -18,6 +18,11 @@ var _submit_button: Button
 var _qty_spin: SpinBox
 var _ticker_option: OptionButton
 var _mobile_layout := false
+var _spot_chart: SmaLineChart
+var _basis_label: Label
+var _margin_gauge: ProgressBar
+var _margin_readout: Label
+var _margin_fill: StyleBoxFlat
 
 
 func set_mobile_layout(enabled: bool) -> void:
@@ -45,6 +50,7 @@ func refresh(_reason: String = "") -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
+	_chain = {}
 	_ticket_refs.clear()
 	_positions_body = null
 	_positions_sig = ""
@@ -63,6 +69,7 @@ func refresh(_reason: String = "") -> void:
 		_body.add_child(SmaKit.muted(I18n.t("futures.noContract")))
 		return
 	_render_header()
+	_render_spot_chart()
 	_render_chain()
 	var columns: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var ticket := _render_ticket()
@@ -82,6 +89,8 @@ func refresh(_reason: String = "") -> void:
 func on_tick() -> void:
 	if game == null or not game.started or _chain.is_empty():
 		return
+	_chain = game.futures_chain(_ticker)
+	_update_spot_readout()
 	_update_ticket()
 	_refresh_positions()
 
@@ -186,6 +195,47 @@ func _on_ticker_changed(index: int) -> void:
 func _on_expiry_changed(days: int) -> void:
 	_expiry_days = days
 	refresh()
+
+
+func _render_spot_chart() -> void:
+	var card := SmaKit.card(10)
+	card.name = "FuturesSpotChartCard"
+	var box := SmaKit.vbox(5)
+	card.add_child(box)
+	box.add_child(SmaKit.label(I18n.t("futures.spotHistory", {"ticker": _ticker}), 14))
+	_basis_label = SmaKit.caption("")
+	_basis_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_basis_label)
+	_spot_chart = SmaLineChart.new()
+	_spot_chart.custom_minimum_size = Vector2(240, 140)
+	box.add_child(_spot_chart)
+	var closes: Array = []
+	var dates: Array = []
+	for bar in game.exchange.get_candles(_ticker, "1D").slice(-60):
+		closes.append(float(bar["c"]))
+		dates.append(String(bar["d"]))
+	if not closes.is_empty():
+		_spot_chart.set_series(closes, SmaUiTheme.ACCENT, "money", dates.front(), dates.back())
+		_spot_chart.set_x_labels(dates, I18n.t("multiasset.price"))
+	_body.add_child(card)
+	_update_spot_readout()
+
+
+func _update_spot_readout() -> void:
+	var contract := _contract()
+	if contract.is_empty():
+		return
+	var spot := float(contract["spot"])
+	var price := float(contract["price"])
+	var basis := float(contract["basis"])
+	var annual := (price / spot - 1.0) * 365.0 / maxi(1, int(contract["days"])) * 100.0
+	_basis_label.text = I18n.t("futures.basisReadout", {"spot": SmaFormat.money(spot),
+		"future": SmaFormat.money(price), "basis": SmaFormat.signed_money(basis),
+		"annual": SmaFormat.pct(annual),
+		"rate": SmaFormat.pct_plain(float(_chain["rate"]) * 100.0, 2)})
+	if not _spot_chart.values.is_empty() and _spot_chart.values[-1] != spot:
+		_spot_chart.values[-1] = spot
+		_spot_chart.queue_redraw()
 
 
 func _render_chain() -> void:
@@ -352,6 +402,18 @@ func _render_positions() -> PanelContainer:
 	box.add_child(SmaKit.label(I18n.t("futures.positionsTitle"), 15))
 	box.add_child(SmaKit.muted(I18n.t("futures.positionsSubtitle", {
 		"count": rows.size()}), 11))
+	_margin_readout = SmaKit.caption("")
+	_margin_readout.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	box.add_child(_margin_readout)
+	_margin_gauge = ProgressBar.new()
+	_margin_gauge.name = "FuturesMarginGauge"
+	_margin_gauge.custom_minimum_size.y = 12
+	_margin_gauge.show_percentage = false
+	_margin_gauge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_margin_fill = StyleBoxFlat.new()
+	_margin_gauge.add_theme_stylebox_override("fill", _margin_fill)
+	_margin_gauge.add_theme_stylebox_override("background", SmaUiTheme.readout_style(0, 0))
+	box.add_child(_margin_gauge)
 	_positions_body = SmaKit.vbox(4)
 	box.add_child(_positions_body)
 	_refresh_positions()
@@ -371,6 +433,30 @@ func _refresh_positions() -> void:
 		_rebuild_positions(rows)
 	for row in rows:
 		_update_position_row(row)
+	_update_margin_gauge(game.futures_position_risk())
+
+
+func _update_margin_gauge(risk: Dictionary) -> void:
+	var usage := float(risk["marginUsePct"])
+	var distance: Variant = risk["bufferPct"]
+	var label := I18n.t("futures.marginSafe")
+	var tint := SmaUiTheme.POSITIVE
+	if usage >= 90.0 or (distance != null and float(distance) <= 2.0):
+		label = I18n.t("futures.marginCritical")
+		tint = SmaUiTheme.NEGATIVE
+	elif usage >= 65.0 or (distance != null and float(distance) <= 8.0):
+		label = I18n.t("futures.marginTight")
+		tint = SmaUiTheme.WARNING
+	_margin_gauge.value = minf(100.0, usage)
+	_margin_fill.bg_color = tint
+	_margin_readout.text = I18n.t("futures.bufferReadout", {"status": label,
+		"used": SmaFormat.pct_plain(usage, 1), "cash": SmaFormat.money(risk["bufferCash"]),
+		"move": SmaFormat.pct_plain(float(distance), 1) if distance != null else "—"})
+	for entry: Dictionary in risk["positions"]:
+		var refs: Dictionary = _position_row_refs.get(entry["key"], {})
+		if refs.has("margin") and entry["bufferPct"] != null:
+			refs["margin"].tooltip_text = I18n.t("futures.positionBuffer",
+				{"move": SmaFormat.pct_plain(float(entry["bufferPct"]), 1)})
 
 
 func _rebuild_positions(rows: Array) -> void:

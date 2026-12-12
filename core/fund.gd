@@ -198,7 +198,7 @@ static func create_state() -> Dictionary:
 		"insights": [], "history": [], "events": [], "boardroom": SmaFundEvents.create_state(),
 		"staffSkills": SmaStaffSkills.create_state(),
 		"hedgeOps": SmaHedgeOps.create_state(),
-		"awards": [], "lastAwardDay": 0,
+		"awards": [], "lastAwardDay": 0, "quarterlyReports": [],
 		"bearStress": _default_bear_stress(),
 		"closedDay": null, "closeReason": "", "seed": "academy-2026", "peerWindow": {},
 	}
@@ -262,7 +262,40 @@ static func normalize_state(saved: Variant, day: int = 0, seed: String = "academ
 	state["lastAwardDay"] = maxi(created_d, int(state.get("lastAwardDay", created_d)))
 	state["peerWindow"] = _normalize_peer_window(state["peerWindow"], created_d, day)
 	state["bearStress"] = _normalize_bear_stress(state.get("bearStress"))
+	state["quarterlyReports"] = _normalize_quarterly_reports(state.get("quarterlyReports"), created_d, day)
 	return state
+
+
+static func _normalize_quarterly_reports(raw: Variant, created: int, today: int) -> Array:
+	var reports: Array = []
+	if not raw is Array:
+		return reports
+	var seasons := {}
+	for entry: Variant in raw:
+		if not entry is Dictionary or not _peer_number(entry.get("day"), created + 1) \
+				or not _peer_number(entry.get("season"), 1) or float(entry["day"]) > today:
+			continue
+		var contributions: Variant = entry.get("contributions")
+		if not contributions is Dictionary:
+			continue
+		var valid := true
+		for metric in ["nav", "navPerUnit", "periodReturnPct", "alphaPct", "maxDrawdownPct",
+				"peerRank", "totalPeers", "bearWaves", "benchmarkSinceInceptionPct", "feesToDate"]:
+			valid = valid and _peer_number(entry.get(metric), -INF)
+		for metric in ["market", "sector", "cash", "fees", "selection"]:
+			valid = valid and _peer_number(contributions.get(metric), -INF)
+		var season := int(entry["season"])
+		if valid and int(entry["day"]) == created + season * SmaEndgame.AWARD_INTERVAL \
+				and STRATEGIES.has(entry.get("strategy")) and entry.get("strategyStatus") in ["neutral", "aligned", "drift"]:
+			var report: Dictionary = entry.duplicate(true)
+			report["date"] = SmaCalendar.iso_date(int(report["day"]))
+			report["baselineEstimated"] = entry.get("baselineEstimated") == true
+			seasons[season] = report
+	var indices := seasons.keys()
+	indices.sort()
+	for season in indices.slice(maxi(0, indices.size() - 16)):
+		reports.append(seasons[season])
+	return reports
 
 
 static func _normalize_plan(source: Variant) -> Dictionary:
@@ -926,6 +959,38 @@ static func _mark_macro_hedges(account: Dictionary, quotes: Dictionary) -> void:
 		holdings[asset_id]["lastPrice"] = quotes[asset_id]["price"]
 
 
+static func liquidity_impact(ticker: String, qty: int, price: float,
+		execution_improvement_pct: float = 0.0) -> Dictionary:
+	var volume := maxf(1.0, float(SmaCompanyCatalog.get_company(ticker.to_upper()).get("avgVolume", 1000000.0)))
+	var participation := maxi(0, qty) * 100.0 / volume
+	var raw := minf(1.50, 0.25 * maxf(0.0, sqrt(participation / 0.25) - 1.0))
+	var impact := raw * (1.0 - clampf(execution_improvement_pct, 0.0, 40.0) / 100.0)
+	return {"participationPct": participation, "impactPct": impact,
+		"impactCost": _round2(maxf(0.0, price) * maxi(0, qty) * impact / 100.0),
+		"tier": "low" if impact <= 0.0 else ("high" if impact >= 0.60 else "moderate")}
+
+
+static func liquidity_fill(fund: Dictionary, quote: Dictionary, ticker: String, qty: int,
+		buying: bool) -> Dictionary:
+	var improvement := float(fund.get("executionImprovementPct", 0.0))
+	var reference := SmaOffice.execution_price(quote, buying, improvement)
+	var impact := liquidity_impact(ticker, qty, reference, improvement)
+	var direction := 1.0 if buying else -1.0
+	var price := _round2(reference * (1.0 + direction * float(impact["impactPct"]) / 100.0))
+	impact["price"] = price
+	impact["impactCost"] = _round2(absf(price - _round2(reference)) * qty)
+	return impact
+
+
+static func _append_stock_trade(account: Dictionary, trade: Dictionary, impact: Dictionary) -> void:
+	if float(impact["impactPct"]) > 0.0:
+		trade["impactCost"] = impact["impactCost"]
+		trade["slippagePct"] = impact["impactPct"]
+	account["trades"].append(trade)
+	if account["trades"].size() > 300:
+		account["trades"] = account["trades"].slice(account["trades"].size() - 300)
+
+
 static func buy(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 		day: int) -> Dictionary:
 	if String(fund.get("status", "")) != "active":
@@ -939,7 +1004,8 @@ static func buy(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 	var quantity := int(floor(float(qty)))
 	if quantity <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
-	var price := _round2(SmaOffice.execution_price(quote, true, float(fund.get("executionImprovementPct", 0.0))))
+	var impact := liquidity_fill(fund, quote, symbol, quantity, true)
+	var price := float(impact["price"])
 	if price <= 0.0:
 		return {"ok": false, "error": "error.priceInvalid"}
 	var profile := tax_profile(String(fund.get("taxProfileId", "none")))
@@ -976,10 +1042,8 @@ static func buy(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 	account["positions"][symbol] = position
 	account["cash"] = _round2(next_cash)
 	account["fees"] = _round2(float(account.get("fees", 0.0)) + fee)
-	account["trades"].append({"ticker": symbol, "side": "buy", "qty": quantity,
-		"price": price, "fee": fee, "levy": levy, "day": day})
-	if account["trades"].size() > 300:
-		account["trades"] = account["trades"].slice(account["trades"].size() - 300)
+	_append_stock_trade(account, {"ticker": symbol, "side": "buy", "qty": quantity,
+		"price": price, "fee": fee, "levy": levy, "day": day}, impact)
 	return {"ok": true, "price": price, "qty": quantity}
 
 
@@ -1000,7 +1064,8 @@ static func sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 	var quantity: int = mini(int(floor(float(qty))), int(position["qty"]))
 	if quantity <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
-	var price := _round2(maxf(0.01, SmaOffice.execution_price(quote, false, float(fund.get("executionImprovementPct", 0.0)))))
+	var impact := liquidity_fill(fund, quote, symbol, quantity, false)
+	var price := maxf(0.01, float(impact["price"]))
 	var profile := tax_profile(String(fund.get("taxProfileId", "none")))
 	var fee := _trade_fee(fund, day)
 	var levy := float(quantity) * price * float(profile["levyRate"])
@@ -1017,10 +1082,8 @@ static func sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int,
 		account["positions"].erase(symbol)
 	account["fees"] = _round2(float(account.get("fees", 0.0)) + fee)
 	account["realizedPnl"] = _round2(float(account.get("realizedPnl", 0.0)) + realized)
-	account["trades"].append({"ticker": symbol, "side": "sell", "qty": quantity,
-		"price": price, "fee": fee, "levy": levy, "tax": tax, "day": day})
-	if account["trades"].size() > 300:
-		account["trades"] = account["trades"].slice(account["trades"].size() - 300)
+	_append_stock_trade(account, {"ticker": symbol, "side": "sell", "qty": quantity,
+		"price": price, "fee": fee, "levy": levy, "tax": tax, "day": day}, impact)
 	return {"ok": true, "price": price, "qty": quantity, "realized": _round2(realized)}
 
 
@@ -1037,7 +1100,8 @@ static func short_sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty
 	var quantity := int(floor(float(qty)))
 	if quantity <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
-	var price := _round2(maxf(0.01, SmaOffice.execution_price(quote, false, float(fund.get("executionImprovementPct", 0.0)))))
+	var impact := liquidity_fill(fund, quote, symbol, quantity, false)
+	var price := maxf(0.01, float(impact["price"]))
 	var profile := tax_profile(String(fund.get("taxProfileId", "none")))
 	var fee := _trade_fee(fund, day)
 	var levy := float(quantity) * price * float(profile["levyRate"])
@@ -1070,10 +1134,8 @@ static func short_sell(fund: Dictionary, quotes: Dictionary, ticker: String, qty
 	account["positions"][symbol] = position
 	account["cash"] = _round2(float(account["cash"]) + proceeds)
 	account["fees"] = _round2(float(account.get("fees", 0.0)) + fee)
-	account["trades"].append({"ticker": symbol, "side": "short", "qty": quantity,
-		"price": price, "fee": fee, "levy": levy, "day": day})
-	if account["trades"].size() > 300:
-		account["trades"] = account["trades"].slice(account["trades"].size() - 300)
+	_append_stock_trade(account, {"ticker": symbol, "side": "short", "qty": quantity,
+		"price": price, "fee": fee, "levy": levy, "day": day}, impact)
 	return {"ok": true, "price": price, "qty": quantity}
 
 
@@ -1096,7 +1158,8 @@ static func cover(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int
 	var quantity: int = mini(int(floor(float(qty))), cur_abs)
 	if quantity <= 0:
 		return {"ok": false, "error": "error.qtyInvalid"}
-	var price := _round2(maxf(0.01, SmaOffice.execution_price(quote, true, float(fund.get("executionImprovementPct", 0.0)))))
+	var impact := liquidity_fill(fund, quote, symbol, quantity, true)
+	var price := maxf(0.01, float(impact["price"]))
 	var profile := tax_profile(String(fund.get("taxProfileId", "none")))
 	var fee := _trade_fee(fund, day)
 	var levy := float(quantity) * price * float(profile["levyRate"])
@@ -1116,10 +1179,8 @@ static func cover(fund: Dictionary, quotes: Dictionary, ticker: String, qty: int
 		account["positions"][symbol] = position
 	account["fees"] = _round2(float(account.get("fees", 0.0)) + fee)
 	account["realizedPnl"] = _round2(float(account.get("realizedPnl", 0.0)) + realized)
-	account["trades"].append({"ticker": symbol, "side": "cover", "qty": quantity,
-		"price": price, "fee": fee, "levy": levy, "tax": tax, "day": day})
-	if account["trades"].size() > 300:
-		account["trades"] = account["trades"].slice(account["trades"].size() - 300)
+	_append_stock_trade(account, {"ticker": symbol, "side": "cover", "qty": quantity,
+		"price": price, "fee": fee, "levy": levy, "tax": tax, "day": day}, impact)
 	return {"ok": true, "price": price, "qty": quantity, "realized": _round2(realized)}
 
 
@@ -1786,7 +1847,119 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 	for event in events:
 		existing_events.push_front(event)
 	fund["events"] = existing_events.slice(0, 24)
+	_archive_quarter(fund, exchange, quotes, day)
 	return {"fund": fund, "events": events}
+
+
+# ---------------------------------------------------------------------------
+# Quarterly LP reports
+# ---------------------------------------------------------------------------
+
+static func _archive_quarter(fund: Dictionary, exchange: SmaExchange, quotes: Dictionary, day: int) -> void:
+	if fund.get("createdDay") == null:
+		return
+	var created := int(fund["createdDay"])
+	var duration := day - created
+	var interval := SmaEndgame.AWARD_INTERVAL
+	if duration < interval or duration % interval != 0:
+		return
+	var reports: Array = fund.get("quarterlyReports", [])
+	if not reports.is_empty() and int(reports[-1]["day"]) >= day:
+		return
+	var start_day := day - interval
+	var previous: Dictionary = reports[-1] if not reports.is_empty() else {}
+	var nav_start := 1.0
+	var benchmark_start := 0.0
+	var fees_start := 0.0
+	var baseline_estimated := false
+	if int(previous.get("day", -1)) == start_day:
+		nav_start = float(previous["navPerUnit"])
+		benchmark_start = float(previous["benchmarkSinceInceptionPct"])
+		fees_start = float(previous["feesToDate"])
+	elif start_day > created:
+		baseline_estimated = true
+		for row: Dictionary in fund["history"]:
+			if int(row["day"]) == start_day:
+				nav_start = float(row["navPerUnit"])
+				break
+		var first_close: Dictionary = fund["history"].front()
+		if int(first_close["day"]) > start_day:
+			nav_start = float(first_close["navPerUnit"])
+		var anchor := _historical_benchmark(exchange.state, start_day)
+		benchmark_start = benchmark_return(fund, float(anchor["index"]), float(anchor["mkt"]))
+		fees_start = _total_fund_fees(fund) - _recorded_fund_fees_since(fund, start_day)
+	var current := metrics(fund, quotes, exchange.market_index(), float(exchange.quote("MKT").get("last", 0.0)), day)
+	var nav_unit := float(current["navPerUnit"])
+	var period_return := (nav_unit / maxf(0.0001, nav_start) - 1.0) * 100.0
+	var benchmark := float(current["benchmark"])
+	var period_benchmark := ((100.0 + benchmark) / maxf(0.0001, 100.0 + benchmark_start) - 1.0) * 100.0
+	var peak := nav_start
+	var drawdown := 0.0
+	for row: Dictionary in fund["history"]:
+		if int(row["day"]) <= start_day:
+			continue
+		var mark := nav_unit if int(row["day"]) == day else float(row["navPerUnit"])
+		peak = maxf(peak, mark)
+		if peak > 0.0:
+			drawdown = maxf(drawdown, (peak - mark) / peak * 100.0)
+	var status := strategy_status(fund, quotes, exchange.state, current, day)
+	var peers := leaderboard(fund, day, exchange.state)
+	var rank := 1
+	for peer: Dictionary in peers:
+		if float(peer["totalReturn"]) >= float(current["totalReturn"]):
+			rank += 1
+	var fees := _total_fund_fees(fund)
+	var breakdown := attribution(fund, exchange, {"returnPct": period_return, "benchmarkPct": period_benchmark,
+		"fees": -(fees - fees_start) / maxf(1.0, float(current["nav"])) * 100.0, "lookback": interval})
+	reports.append({"season": duration / interval, "day": day, "date": SmaCalendar.iso_date(day),
+		"nav": current["nav"], "navPerUnit": nav_unit, "periodReturnPct": period_return,
+		"alphaPct": period_return - period_benchmark, "maxDrawdownPct": drawdown,
+		"strategy": fund["strategy"], "strategyStatus": status.get("status", "neutral"),
+		"bearWaves": int(fund.get("bearStress", {}).get("wavesTriggered", 0)),
+		"contributions": breakdown.get("contributions", {}), "peerRank": rank, "totalPeers": peers.size() + 1,
+		"benchmarkSinceInceptionPct": benchmark, "feesToDate": fees, "baselineEstimated": baseline_estimated})
+	fund["quarterlyReports"] = reports.slice(maxi(0, reports.size() - 16))
+
+
+static func _historical_benchmark(market: Dictionary, day: int) -> Dictionary:
+	var date := SmaCalendar.iso_date(day)
+	var ratios := 0.0
+	var count := 0
+	var mkt := 0.0
+	for ticker: String in market["companies"]:
+		var company: Dictionary = market["companies"][ticker]
+		var basis := float(company.get("company", {}).get("price", 0.0))
+		if basis <= 0.0:
+			continue
+		var candles: Array = company.get("series", {}).get("daily", [])
+		for index in range(candles.size() - 1, -1, -1):
+			var candle: Dictionary = candles[index]
+			var candle_date := String(candle.get("d", ""))
+			if candle_date > date:
+				continue
+			var price := float(candle["o"] if candle_date == date else candle["c"])
+			ratios += price / basis
+			count += 1
+			if ticker == "MKT":
+				mkt = price
+			break
+	return {"index": 1000.0 * ratios / count if count > 0 else 0.0, "mkt": mkt}
+
+
+static func _recorded_fund_fees_since(fund: Dictionary, day: int) -> float:
+	var total := 0.0
+	for trade: Dictionary in fund["account"]["trades"]:
+		if int(trade.get("day", 0)) > day:
+			total += float(trade.get("fee", 0.0))
+	for event: Dictionary in fund["events"]:
+		if int(event.get("day", 0)) > day and event.get("type") in ["managementFee", "performanceFee"]:
+			total += float(event.get("amount", 0.0))
+	return total
+
+
+static func _total_fund_fees(fund: Dictionary) -> float:
+	return float(fund.get("managementFees", 0.0)) + float(fund.get("performanceFees", 0.0)) \
+		+ float(fund["account"].get("fees", 0.0))
 
 
 # ---------------------------------------------------------------------------
@@ -1850,7 +2023,8 @@ static func build_plan(fund: Dictionary, exchange: SmaExchange, day: int,
 		if quote.is_empty() or bool(quote.get("halted", false)):
 			continue
 		var qty := int(row["qty"])
-		var price := _round2(SmaOffice.execution_price(quote, false, float(fund.get("executionImprovementPct", 0.0))))
+		var impact := liquidity_fill(fund, quote, ticker, qty, false)
+		var price := float(impact["price"])
 		var levy := float(qty) * price * float(profile["levyRate"])
 		var realized := float(qty) * price - fee - float(row["avgCost"]) * float(qty)
 		var tax := maxf(0.0, realized) * float(profile["capitalGainsRate"])
@@ -1858,10 +2032,9 @@ static func build_plan(fund: Dictionary, exchange: SmaExchange, day: int,
 		commission_total += fee
 		levy_total += levy
 		tax_total += tax
-		var impact := float(qty) / maxf(1.0, float(SmaCompanyCatalog.get_company(ticker).get("avgVolume", 1000000.0))) * 100.0
 		trades.append({"ticker": ticker, "side": "sell", "qty": qty, "price": price,
 			"reason": "rebalance", "commission": fee, "levy": levy, "tax": tax,
-			"impactCost": price * float(qty) * impact / 100.0, "slippagePct": impact})
+			"impactCost": impact["impactCost"], "slippagePct": impact["impactPct"]})
 	for row in selected:
 		var ticker := String(row["ticker"])
 		var quote: Dictionary = quotes.get(ticker, {})
@@ -1880,15 +2053,24 @@ static func build_plan(fund: Dictionary, exchange: SmaExchange, day: int,
 		var qty := mini(delta, maxi(0, affordable))
 		if qty <= 0:
 			continue
+		var impact := liquidity_fill(fund, quote, ticker, qty, true)
+		ask = float(impact["price"])
+		var room := minf(target_value / ask - existing, (cash - fee) / (ask * (1.0 + float(profile["levyRate"]))))
+		var revised_qty := mini(qty, int(floor(room)))
+		if revised_qty != qty:
+			qty = revised_qty
+			if qty <= 0:
+				continue
+			impact = liquidity_fill(fund, quote, ticker, qty, true)
+			ask = float(impact["price"])
 		var levy := float(qty) * ask * float(profile["levyRate"])
 		cash -= float(qty) * ask + fee + levy
 		commission_total += fee
 		levy_total += levy
-		var impact := float(qty) / maxf(1.0, float(SmaCompanyCatalog.get_company(ticker).get("avgVolume", 1000000.0))) * 100.0
 		trades.append({"ticker": ticker, "side": "buy", "qty": qty, "price": ask,
 			"reason": "signalBuy" if String(row["regime"]) == "buy" else "momentum",
 			"commission": fee, "levy": levy, "tax": 0.0,
-			"impactCost": ask * float(qty) * impact / 100.0, "slippagePct": impact})
+			"impactCost": impact["impactCost"], "slippagePct": impact["impactPct"]})
 	var total_costs := commission_total + levy_total + tax_total
 	var plan := {
 		"day": day, "strategyId": String(plan_config["strategyId"]), "trades": trades,
@@ -2510,7 +2692,7 @@ static func optimizer_plan(fund: Dictionary, exchange: SmaExchange, weights: Arr
 		"nav": _round2(nav)}}
 
 
-static func attribution(fund: Dictionary, exchange: SmaExchange) -> Dictionary:
+static func attribution(fund: Dictionary, exchange: SmaExchange, period: Dictionary = {}) -> Dictionary:
 	var quotes: Dictionary = {}
 	for ticker in SmaCompanyCatalog.load_companies().keys():
 		quotes[String(ticker)] = exchange.quote(String(ticker))
@@ -2533,13 +2715,13 @@ static func attribution(fund: Dictionary, exchange: SmaExchange) -> Dictionary:
 		var sector := String(company.get("sector", ""))
 		sector_weights[sector] = float(sector_weights.get(sector, 0.0)) + weight
 		var candles := SmaQuant.history_for(exchange, symbol)
-		weighted_return += weight * _momentum(candles, 60)
-	var benchmark := float(metrics_data["benchmark"])
+		weighted_return += weight * _momentum(candles, int(period.get("lookback", 60)))
+	var benchmark := float(period.get("benchmarkPct", metrics_data["benchmark"]))
 	var market := beta * benchmark
 	var cash_weight := float(fund["account"]["cash"]) / nav
 	var fees := -float(fund.get("managementFees", 0.0)) \
 		- float(fund.get("performanceFees", 0.0))
-	fees = fees / nav * 100.0
+	fees = float(period.get("fees", fees / nav * 100.0))
 	var sector_total := 0.0
 	var sector_rows: Array = []
 	for sector in SmaCompanyCatalog.sectors():
@@ -2550,7 +2732,7 @@ static func attribution(fund: Dictionary, exchange: SmaExchange) -> Dictionary:
 				members.append(String(ticker))
 		var sector_return := 0.0
 		for symbol in members:
-			sector_return += _momentum(SmaQuant.history_for(exchange, symbol), 60)
+			sector_return += _momentum(SmaQuant.history_for(exchange, symbol), int(period.get("lookback", 60)))
 		sector_return /= float(maxi(1, members.size()))
 		var portfolio_weight := float(sector_weights.get(sector, 0.0))
 		var benchmark_weight := 1.0 / float(maxi(1, SmaCompanyCatalog.sectors().size()))
@@ -2559,12 +2741,13 @@ static func attribution(fund: Dictionary, exchange: SmaExchange) -> Dictionary:
 		sector_rows.append({"sector": sector, "portfolioWeight": portfolio_weight * 100.0,
 			"benchmarkWeight": benchmark_weight * 100.0,
 			"returnPct": sector_return, "contribution": contribution})
-	var selection := float(metrics_data["totalReturn"]) - market - sector_total \
-		- (cash_weight * benchmark) - fees
-	return {"totalReturn": float(metrics_data["totalReturn"]), "benchmark": benchmark,
+	var total_return := float(period.get("returnPct", metrics_data["totalReturn"]))
+	var cash := -cash_weight * benchmark
+	var selection := total_return - market - sector_total - cash - fees
+	return {"totalReturn": total_return, "benchmark": benchmark,
 		"beta": beta, "cashWeight": cash_weight * 100.0,
 		"contributions": {"market": market, "sector": sector_total,
-			"cash": -cash_weight * benchmark, "fees": fees, "selection": selection},
+			"cash": cash, "fees": fees, "selection": selection},
 		"sectorRows": sector_rows,
 		"exposures": {"beta": beta, "momentumPct": weighted_return,
 			"volatilityPct": absf(float(metrics_data["drawdown"])),
