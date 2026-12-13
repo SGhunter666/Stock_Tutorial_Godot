@@ -21,6 +21,10 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification.begins_with("v14-"):
+		var polish_ok := await _verify_v14(int(verification.trim_prefix("v14-")))
+		get_tree().quit(0 if polish_ok else 1)
+		return
 	if verification.begins_with("v13-"):
 		var terminal_ok := await _verify_v13(int(verification.trim_prefix("v13-")))
 		get_tree().quit(0 if terminal_ok else 1)
@@ -3089,3 +3093,171 @@ func _v13_5(window: Window, tag: String) -> bool:
 	desk._right_scroll.scroll_vertical = 0
 	desk._body_scroll.scroll_vertical = 0
 	return ok and button.text == I18n.t("trade.flattenConfirm")
+
+
+func _verify_v14(wp: int) -> bool:
+	var scene := _verification_scene()
+	var window := Window.new()
+	window.size = Vector2i(1440, 900)
+	window.unresizable = true
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	Game.set_process(false)
+	Game.new_game("v14-polish")
+	_dismiss_story()
+	Game.intro["complete"] = true
+	if wp == 2 and not Game.start_daily_sprint("2026-12-12").get("ok", false):
+		return false
+	Game.set_paused(true)
+	Game.set_reduced_motion(true)
+	Game.set_pixel_office_mode("auto")
+	Game.set_font_scale("comfortable")
+	Game.set_nav_mode("full")
+	if wp != 2:
+		Game.exchange.state["dayIndex"] = 75
+		Game._last_day = 75
+	if wp == 3:
+		for ticker in ["APLA", "MSFY"]:
+			if not Game.submit_order({"ticker": ticker, "type": "market", "side": "buy", "qty": 8}).get("ok", false):
+				return false
+			Game.exchange.state["companies"][ticker]["last"] *= 0.93
+		_dismiss_story()
+		Game.set_paused(true)
+	Game.select_ticker("APLA")
+	var ok := true
+	for theme in ["pixel", "light"]:
+		Game.set_theme(theme)
+		for dimensions: Vector2i in [Vector2i(1440, 900), Vector2i(1280, 720), Vector2i(390, 720)]:
+			window.size = dimensions
+			for locale in ["zh_CN", "en"]:
+				I18n.set_locale(locale)
+				for scheme in ["intl", "cn", "colorblind"]:
+					Game.set_color_scheme(scheme)
+					var tag := "%s_%s_%s_%s" % [theme, dimensions.x, locale, scheme]
+					main.navigate("trade", true)
+					main._clear_toasts()
+					await _settle(3)
+					if dimensions.x >= 1280:
+						var desk: SmaTradeScreen = main._screens["trade"]
+						var submit := desk._submit_button
+						if not submit.is_visible_in_tree() or submit.get_global_rect().end.y > dimensions.y + 1.0:
+							printerr("ORDER ACTION OFF SCREEN ", tag)
+							ok = false
+						for flow: HFlowContainer in main._topbar.find_children("*", "HFlowContainer", true, false):
+							if flow.get_line_count() != 1:
+								printerr("WRAPPED TOPBAR ", tag)
+								ok = false
+					match wp:
+						1: ok = await _v14_dialogs(window, tag) and ok
+						2: ok = await _v14_colors(window, tag) and ok
+						3: ok = await _v14_learning(window, tag) and ok
+						_: return false
+	print("V14-%d VISUAL CHECK %s" % [wp, "OK" if ok else "FAIL"])
+	var report := FileAccess.open(out_dir.path_join("result.txt"), FileAccess.WRITE)
+	report.store_line("OK" if ok else "FAIL")
+	return ok
+
+
+func _v14_dialogs(window: Window, tag: String) -> bool:
+	var ok := true
+	for id in ["optionPayoff", "strategyPayoff", "orderBook", "glossary", "financials", "palette"]:
+		var dialog: Control
+		match id:
+			"palette": dialog = main.open_command_palette()
+			"glossary":
+				dialog = SmaGlossaryDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, "stock")
+			"financials":
+				dialog = SmaFinancialsDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, "APLA")
+			_:
+				dialog = SmaDemoDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, id)
+		for frame in 5:
+			await get_tree().process_frame
+		if id in ["optionPayoff", "strategyPayoff"]:
+			var chart: SmaPayoffChart = dialog._payoff_chart if id == "optionPayoff" else dialog._payoff_strategy_chart
+			chart.get_parent().get_parent().ensure_control_visible(chart)
+			var motion := InputEventMouseMotion.new()
+			motion.position = Vector2(chart.size.x * 0.8, 50)
+			chart._gui_input(motion)
+			await get_tree().process_frame
+		var panel: Control = dialog.find_child("DialogPanel", true, false)
+		for child: Control in panel.find_children("*", "Control", true, false):
+			if child.is_visible_in_tree() and child.get_global_rect().end.x > panel.get_global_rect().end.x + 1:
+				printerr("OVERFLOW ", tag, id, panel.get_path_to(child))
+				ok = false
+		ok = await _v13_capture(panel, window, id + "_" + tag) and ok
+		dialog.queue_free()
+		await get_tree().process_frame
+	return ok
+
+
+func _v14_colors(window: Window, tag: String) -> bool:
+	var ok := true
+	for tone: String in ["bull", "crisis"]:
+		var rise := tone == "bull"
+		var key := "headline.aplaPreview" if rise else "headline.rivalMargin"
+		main.show_headline({"tone": tone, "titleKey": key + ".title", "bodyKey": key + ".body",
+			"params": {"pct": "+6%", "before": "$100", "after": "$106", "ret": "-18%"},
+			"date": "2026-12-12", "badge": "APLA +6%" if rise else "−18%", "target": "trade"})
+		await _settle(3)
+		ok = await _v13_capture(main._headline_banner, window, tone + "_" + tag) and ok
+		main._headline_banner.dismiss()
+	for page in ["challenges", "portfolio"]:
+		main.navigate(page, true)
+		await _settle(3)
+		var expected := I18n.t("daily.activeBadge", {"code": Game.daily_sprint_code}) if page == "challenges" else I18n.t("diag.noBiases")
+		var found := false
+		for label: Label in main._screens[page].find_children("*", "Label", true, false):
+			if label.text != expected or not label.is_visible_in_tree():
+				continue
+			if page == "portfolio":
+				await _reveal_v12_control(main._screens[page]._diag_root)
+			var box := label.get_parent().get_theme_stylebox("panel") as StyleBoxTexture
+			var bg := box.texture.get_image().get_pixel(10, 10)
+			found = bg.is_equal_approx(SmaUiTheme.BG_DEEP) and label.get_theme_color("font_color").is_equal_approx(SmaUiTheme.POSITIVE)
+			ok = await _v13_capture(label, window, page + "_" + tag) and ok
+			break
+		if not found:
+			printerr("BAD STATUS BADGE ", page, " ", tag)
+			ok = false
+	return ok
+
+
+func _v14_learning(window: Window, tag: String) -> bool:
+	if main._dialogue.is_visible_in_tree():
+		printerr("V14-3 unexpected story overlay ", tag)
+		return false
+	main.navigate("flash_trainer", true)
+	var flash: SmaFlashTrainerScreen = main._screens["flash_trainer"]
+	flash._start_new_round()
+	flash._choose("long")
+	flash._finish_reveal_now()
+	await _settle(4)
+	var ok := await _v13_capture(flash._setup_signals, window, "flash_" + tag)
+	main.navigate("tax", true)
+	var tax: SmaTaxScreen = main._screens["tax"]
+	await _settle(4)
+	await _reveal_v12_control(tax._harvest_card)
+	ok = await _v13_capture(tax._harvest_card, window, "tax_" + tag) and ok
+	var pal: SmaCommandPalette = main.open_command_palette()
+	var query := "iv" if I18n.locale == "zh_CN" else "止损"
+	pal._search.text = query
+	pal._search.text_changed.emit(query)
+	await _settle(4)
+	ok = await _v13_capture(pal.find_child("DialogPanel", true, false), window, "search_" + tag) and ok
+	pal._refresh_results("Beta")
+	pal._activate_selected()
+	await _settle(5)
+	for child in main.get_children():
+		if child is SmaGlossaryDialog:
+			ok = await _v13_capture(child._detail.get_parent(), window, "beta_" + tag) and ok
+			child._close()
+			await get_tree().process_frame
+			return ok
+	return false

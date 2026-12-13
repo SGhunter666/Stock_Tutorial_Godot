@@ -5,6 +5,7 @@
 class_name SmaFlashTrainerScreen
 extends SmaScreen
 
+var _scroll: ScrollContainer
 var _stats_label: Label
 var _combo_label: Label
 var _round_title: Label
@@ -16,6 +17,7 @@ var _keyboard_help: Label
 var _reveal_box: VBoxContainer
 var _verdict_label: Label
 var _reveal_detail: Label
+var _setup_signals: HFlowContainer
 var _skip_btn: Button
 var _next_btn: Button
 var _jump_btn: Button
@@ -47,19 +49,19 @@ func _build() -> void:
 	size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var root := SmaKit.vbox(10)
-	var scroll := SmaKit.scroll()
-	scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(scroll)
+	_scroll = SmaKit.scroll()
+	_scroll.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_scroll)
 	root.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	scroll.add_child(root)
+	_scroll.add_child(root)
 
 	var head := BoxContainer.new()
 	head.add_theme_constant_override("separation", 10)
 	_heading = head
 	var titles := SmaKit.vbox(2)
 	titles.add_child(SmaKit.title(I18n.t("flash.title"), 22))
-	titles.add_child(SmaKit.muted(I18n.t("flash.subtitle"), 12))
+	titles.add_child(SmaKit.wrapped(I18n.t("flash.subtitle"), 12, SmaUiTheme.MUTED))
 	head.add_child(titles)
 	titles.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var stats_box := SmaKit.vbox(2)
@@ -150,6 +152,9 @@ func _build() -> void:
 	_reveal_detail = SmaKit.muted("", 12)
 	_reveal_detail.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_reveal_box.add_child(_reveal_detail)
+	_setup_signals = SmaKit.flow(6)
+	_setup_signals.name = "FlashSetupSignals"
+	_reveal_box.add_child(_setup_signals)
 	var nav_row := SmaKit.flow(8)
 	_skip_btn = SmaKit.button(I18n.t("flash.btnSkip"), _finish_reveal_now)
 	_next_btn = SmaKit.arcade_button(I18n.t("flash.btnNext"), "buy", _start_new_round)
@@ -253,8 +258,11 @@ func _update_stats_header() -> void:
 func _start_new_round() -> void:
 	if game == null or not game.started:
 		return
+	_scroll.scroll_vertical = 0
 	_round = game.flash_trainer_next_round(0, _scenario_id)
 	_last_result = {}
+	_setup_signals.hide()
+	SmaKit.clear_children(_setup_signals)
 	_phase = "decide"
 	_reveal_idx = 0
 	_anim_accum = 0.0
@@ -331,13 +339,18 @@ func _finish_reveal_now() -> void:
 	_history_jump.visible = historical
 	var tone := String(_last_result.get("tone", "neutral"))
 	var col := SmaUiTheme.POSITIVE if tone == "win" else (SmaUiTheme.NEGATIVE if tone == "loss" else SmaUiTheme.GOLD)
-	_verdict_label.text = "%s · %s (%+d pts · +%d XP)" % [
+	_verdict_label.text = I18n.t("flash.verdictScore") % [
 		I18n.t(String(_last_result.get("verdictKey", "flash.verdict.passChop"))),
 		SmaFormat.pct(float(_last_result.get("playerReturnPct", 0.0)), 2),
 		int(_last_result.get("scoreDelta", 0)),
 		int(_last_result.get("xp", 0)),
 	]
 	_verdict_label.add_theme_color_override("font_color", col)
+	SmaKit.clear_children(_setup_signals)
+	for clue in _last_result.get("setupSignals", []):
+		_setup_signals.add_child(SmaKit.badge(I18n.t(clue["key"], clue["params"]),
+			SmaUiTheme.BG_DEEP, SmaUiTheme.INFO))
+	_setup_signals.visible = _setup_signals.get_child_count() > 0
 	_reveal_detail.text = I18n.t("flash.revealMeta", {
 		"ticker": String(_round["ticker"]),
 		"name": String(_round["companyName"]),
@@ -353,3 +366,10 @@ func _finish_reveal_now() -> void:
 			"start": _round["periodStart"], "end": _round["periodEnd"]})
 	_round_title.text = "%s · %s" % [String(_round["ticker"]), String(_round["companyName"])]
 	_update_stats_header()
+	_show_result_after_layout()
+
+
+func _show_result_after_layout() -> void:
+	await get_tree().process_frame
+	if _phase == "done" and is_visible_in_tree():
+		_scroll.ensure_control_visible(_reveal_box)

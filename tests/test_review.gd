@@ -68,7 +68,36 @@ func _check_postmortem() -> void:
 		"future candles cannot leak into analysis before the relevant sessions finish")
 
 
+func _check_flash_setup() -> void:
+	describe("flash setup before reveal")
+	var bars := []
+	for i in 40:
+		bars.append({"c": 100.0 + i, "v": 100})
+	var rally: Array = SmaFlashTrainer.analyze_setup(bars)["signals"]
+	eq(rally[0]["key"], "flash.setup.overbought", "rising series reaches RSI 100")
+	eq(rally[1]["key"], "flash.setup.aboveMa20", "close above long average")
+	eq(rally[1]["params"]["relation"], ">", "MA5 leads MA20")
+	bars[-1] = {"c": 160, "v": 300}
+	var breakout: Array = SmaFlashTrainer.analyze_setup(bars)["signals"]
+	eq(breakout.map(func(s): return s["key"]),
+		["flash.setup.highVolume", "flash.setup.upperBand", "flash.setup.overbought"], "volume-backed breakout")
+	var puzzle := {"visibleBars": bars, "futureBars": [{"c": 60}], "rawReturnPct": -62.5}
+	eq(SmaFlashTrainer.settle(puzzle, "short", {})["setupSignals"], breakout, "future crash cannot change setup")
+	bars[-1] = {"c": 136, "v": 50}
+	var pullback: Array = SmaFlashTrainer.analyze_setup(bars)["signals"]
+	eq(pullback[0]["key"], "flash.setup.lowVolume", "low volume pullback")
+	eq(pullback[1]["key"], "flash.setup.overbought", "pullback can still be overbought")
+	bars[-1] = {"c": 70, "v": 100}
+	var drop: Array = SmaFlashTrainer.analyze_setup(bars)["signals"]
+	eq(drop[0]["key"], "flash.setup.lowerBand", "lower Bollinger band")
+	eq(drop[1]["key"], "flash.setup.oversold", "oversold RSI")
+	eq(drop[2]["key"], "flash.setup.belowMa20", "below MA20")
+	eq(SmaFlashTrainer.analyze_setup([])["signals"], [], "short samples are safe")
+	eq(SmaFlashTrainer.settle({}, "pass", {})["setupSignals"], [], "legacy round with no window")
+
+
 func run() -> void:
+	_check_flash_setup()
 	_check_close_micro_review()
 	_check_postmortem()
 	describe("review-summary")

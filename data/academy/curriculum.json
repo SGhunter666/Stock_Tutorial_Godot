@@ -10404,6 +10404,14 @@
       ]
     },
     {
+      "id": "beta",
+      "unitId": "b2",
+      "related": [
+        "factorModel",
+        "diversification"
+      ]
+    },
+    {
       "id": "factorModel",
       "unitId": "b2",
       "related": [

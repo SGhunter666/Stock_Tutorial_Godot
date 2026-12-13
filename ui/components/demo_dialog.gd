@@ -141,6 +141,10 @@ func setup(game_ref: Node, target_demo: String) -> void:
 	else:
 		_body.add_child(SmaKit.muted(I18n.t("academy.demoUnavailable")))
 
+	var reflow := func(): SmaKit.set_mobile_wrap(_body, size.x < 860)
+	resized.connect(reflow)
+	reflow.call()
+
 
 func _build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -154,23 +158,22 @@ func _build() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := SmaKit.modal_card(20)
-	panel.custom_minimum_size = Vector2(820, 0)
+	SmaKit.fit_modal(self, panel, Vector2(820, 680))
 	center.add_child(panel)
 	var root := SmaKit.vbox(10)
 	panel.add_child(root)
 	var header := SmaKit.hbox(10)
-	header.add_child(SmaKit.caption("LAB"))
-	header.add_child(SmaKit.label(I18n.t("demo.%s.title" % demo_id), 20))
-	header.add_child(SmaKit.hspacer())
+	header.add_child(SmaKit.wrapped(I18n.t("demo.%s.title" % demo_id), 20))
 	header.add_child(SmaKit.button(I18n.t("common.close"), _close))
 	root.add_child(header)
-	root.add_child(SmaKit.muted(I18n.t("demo.%s.desc" % demo_id), 12))
+	root.add_child(SmaKit.wrapped(I18n.t("demo.%s.desc" % demo_id), 12, SmaUiTheme.MUTED))
 	root.add_child(SmaKit.separator())
-	var scroll := SmaKit.scroll(460 if demo_id == "optionPayoff" else 360)
+	var scroll := SmaKit.scroll()
+	scroll.follow_focus = true
 	_body = SmaKit.vbox(10)
 	scroll.add_child(_body)
 	root.add_child(scroll)
-	_footer_note = SmaKit.caption(I18n.t("demo.lab.note"))
+	_footer_note = SmaKit.wrapped(I18n.t("demo.lab.note"), 11, SmaUiTheme.DIM)
 	root.add_child(_footer_note)
 
 
@@ -191,6 +194,7 @@ func _build_candle() -> void:
 	_rng = SmaRng.new("demo:candle")
 	_body.add_child(SmaKit.muted(I18n.t("demo.lab.candle.prompt"), 13))
 	_illustration = SmaCandleIllustration.new()
+	_illustration.custom_minimum_size.x = 0
 	_body.add_child(_illustration)
 	var buttons := SmaKit.hbox(8)
 	_candle_bull = SmaKit.button(I18n.t("demo.lab.candle.bull"), _answer_candle.bind("bull"), true)
@@ -271,7 +275,7 @@ func _build_indicators() -> void:
 		grid.add_child(SmaKit.caption(str(index + 7)))
 		grid.add_child(SmaKit.label(SmaFormat.num(float(_closes[index + 6]), 2), 12))
 	_body.add_child(grid)
-	var period_row := SmaKit.hbox(8)
+	var period_row := SmaKit.flow(8)
 	period_row.add_child(SmaKit.caption(I18n.t("demo.lab.indicators.period")))
 	period_row.add_child(SmaKit.button(I18n.t("demo.lab.indicators.viewFive"),
 		_view_period.bind(5)))
@@ -281,7 +285,7 @@ func _build_indicators() -> void:
 	_sma_label = SmaKit.label("", 14)
 	period_row.add_child(_sma_label)
 	_body.add_child(period_row)
-	var question := SmaKit.hbox(8)
+	var question := SmaKit.flow(8)
 	question.add_child(SmaKit.muted(I18n.t("demo.lab.indicators.question"), 13))
 	question.add_child(SmaKit.hspacer())
 	_indicator_answer_five = SmaKit.button(I18n.t("demo.lab.indicators.answerFive"),
@@ -332,7 +336,7 @@ func _answer_indicator(period: int) -> void:
 func _build_dcf() -> void:
 	_body.add_child(SmaKit.muted(I18n.t("demo.lab.dcf.prompt"), 13))
 	var grid := GridContainer.new()
-	grid.columns = 2
+	_responsive_grid(grid, 2)
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 8)
 	for spec in [
@@ -393,9 +397,15 @@ func _close() -> void:
 # Shared input/result helpers for the stage-four labs
 # ---------------------------------------------------------------------------
 
+func _responsive_grid(grid: GridContainer, columns: int) -> void:
+	var reflow := func(): grid.columns = 1 if size.x < 720 else columns
+	resized.connect(reflow)
+	reflow.call()
+
+
 func _spin_grid(specs: Array) -> Dictionary:
 	var grid := GridContainer.new()
-	grid.columns = 2
+	_responsive_grid(grid, 2)
 	grid.add_theme_constant_override("h_separation", 16)
 	grid.add_theme_constant_override("v_separation", 8)
 	var fields := {}
@@ -414,8 +424,7 @@ func _spin_grid(specs: Array) -> Dictionary:
 
 func _result_row(box: VBoxContainer, label_key: String) -> Label:
 	var row := SmaKit.hbox(8)
-	row.add_child(SmaKit.caption(I18n.t(label_key)))
-	row.add_child(SmaKit.hspacer())
+	row.add_child(SmaKit.wrapped(I18n.t(label_key), 11, SmaUiTheme.DIM))
 	var value := SmaKit.label("—", 14)
 	row.add_child(value)
 	box.add_child(row)
@@ -902,7 +911,7 @@ func _build_order_book() -> void:
 			_book_tickers[11] = current
 		else:
 			_book_tickers.append(current)
-	var controls := SmaKit.hbox(10)
+	var controls := SmaKit.flow(10)
 	controls.add_child(SmaKit.label(I18n.t("demo.orderBook.ticker"), 13))
 	var option := OptionButton.new()
 	var selected_index := 0
@@ -1040,7 +1049,7 @@ func _build_option_payoff() -> void:
 	_payoff_labels["maxLoss"] = _result_row(box, "demo.optionPayoff.maxLoss")
 	_body.add_child(card)
 	_payoff_chart = SmaPayoffChart.new()
-	_payoff_chart.custom_minimum_size = Vector2(640, 180)
+	_payoff_chart.custom_minimum_size = Vector2(0, 180)
 	_body.add_child(_payoff_chart)
 	_body.add_child(_note("demo.optionPayoff.note"))
 	for key in ["strike", "premium", "qty", "spot"]:
@@ -1087,6 +1096,7 @@ func _update_option_payoff() -> void:
 		})["pnl"]))
 	if _payoff_chart != null:
 		_payoff_chart.set_values(values, SmaFormat.money(low), SmaFormat.money(high))
+		_payoff_chart.set_price_bounds(low, high)
 
 
 # ---------------------------------------------------------------------------
@@ -1168,7 +1178,7 @@ func _update_greeks() -> void:
 
 func _build_strategy_payoff() -> void:
 	var grid := GridContainer.new()
-	grid.columns = 4
+	_responsive_grid(grid, 4)
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 6)
 	var companies := SmaCompanyCatalog.load_companies()
@@ -1216,7 +1226,7 @@ func _build_strategy_payoff() -> void:
 		_payoff_strategy_labels[String(spec[0])] = _result_row(box, String(spec[1]))
 	_body.add_child(card)
 	_payoff_strategy_chart = SmaPayoffChart.new()
-	_payoff_strategy_chart.custom_minimum_size = Vector2(640, 160)
+	_payoff_strategy_chart.custom_minimum_size = Vector2(0, 160)
 	_body.add_child(_payoff_strategy_chart)
 	_body.add_child(_note("demo.strategyPayoff.note"))
 	ticker_option.item_selected.connect(_on_strategy_payoff_changed)
@@ -1229,6 +1239,9 @@ func _build_strategy_payoff() -> void:
 func _select_field(label_key: String, control: Control) -> VBoxContainer:
 	var box := SmaKit.vbox(3)
 	box.add_child(SmaKit.caption(I18n.t(label_key)))
+	if control is OptionButton:
+		control.fit_to_longest_item = false
+		control.clip_text = true
 	box.add_child(control)
 	return box
 
@@ -1268,6 +1281,7 @@ func _update_strategy_payoff() -> void:
 		var price := lerpf(low, high, float(index) / 40.0)
 		values.append(SmaOptionStrategies.payoff(strategy, price))
 	_payoff_strategy_chart.set_values(values, SmaFormat.money(low), SmaFormat.money(high))
+	_payoff_strategy_chart.set_price_bounds(low, high)
 	var net_cost := float(strategy["netCost"])
 	_payoff_strategy_labels["netCost"].text = SmaFormat.signed_money(-net_cost)
 	_payoff_strategy_labels["netCost"].add_theme_color_override("font_color",

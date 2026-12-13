@@ -4,6 +4,8 @@ class_name SmaTaxScreen
 extends SmaScreen
 
 var _body: VBoxContainer
+var _harvest_card: PanelContainer
+var _harvest_rows: Array = []
 var _account_select: OptionButton
 var _band_select: OptionButton
 var _income_input: SpinBox
@@ -45,6 +47,8 @@ func _refresh_page(_reason: String) -> void:
 	if not built:
 		return
 	SmaKit.clear_children(_body)
+	_harvest_card = null
+	_harvest_rows = []
 	_account_select = null
 	_band_select = null
 	_income_input = null
@@ -78,7 +82,7 @@ func _render_form() -> void:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("tax.formTitle"), 15))
 	box.add_child(SmaKit.muted(I18n.t("tax.formSubtitle"), 11))
-	var row := SmaKit.adaptive_stack(_mobile_layout, 14)
+	var row: Container = SmaKit.vbox(14) if _mobile_layout else SmaKit.flow(14)
 	row.add_child(_field_select("tax.accountType", ["gia", "isa"],
 		["tax.gia", "tax.isaOption"], "account"))
 	row.add_child(_field_select("tax.incomeBand", ["basic", "higher", "additional"],
@@ -175,12 +179,51 @@ func _render_results() -> void:
 			and game.exchange.state["account"].get("dividends", []).is_empty():
 		_body.add_child(SmaKit.muted(I18n.t("tax.empty"), 12))
 	_render_summary(result)
+	if not result["cgt"]["exempt"]:
+		_harvest_card = SmaKit.card(12)
+		_harvest_card.name = "TaxHarvestCard"
+		_harvest_card.hide()
+		_body.add_child(_harvest_card)
+		on_tick()
 	_render_cgt(result)
 	_render_disposals(result)
 	_render_dividends(result)
 	_render_isa(result)
 	_render_warnings(result)
 	_render_about()
+
+
+func on_tick() -> void:
+	if _harvest_card == null or game.exchange == null:
+		return
+	var rows := SmaTax.harvest_candidates(game.exchange.position_rows())
+	if rows == _harvest_rows:
+		return
+	_harvest_rows = rows
+	_harvest_card.visible = not rows.is_empty()
+	SmaKit.clear_children(_harvest_card)
+	if rows.is_empty():
+		return
+	var box := SmaKit.vbox(6)
+	_harvest_card.add_child(box)
+	box.add_child(SmaKit.wrapped(I18n.t("tax.harvestTitle"), 15))
+	for item in rows:
+		var ticker := String(item["ticker"])
+		var line := SmaKit.hbox(8)
+		line.add_child(SmaKit.wrapped("%s  %s" % [ticker, SmaFormat.signed_money(item["unrealizedPnl"])],
+			12, SmaUiTheme.NEGATIVE))
+		var jump := SmaKit.button(I18n.t("tax.harvestJump"), _open_position.bind(ticker))
+		jump.name = "Harvest_" + ticker
+		jump.custom_minimum_size.y = 36
+		line.add_child(jump)
+		box.add_child(line)
+	box.add_child(SmaKit.wrapped(I18n.t("tax.harvestNote"), 11, SmaUiTheme.MUTED))
+
+
+func _open_position(ticker: String) -> void:
+	var main := get_tree().get_first_node_in_group("main")
+	if main != null:
+		main.open_ticker(ticker, "trade")
 
 
 func error_key(result: Dictionary) -> String:

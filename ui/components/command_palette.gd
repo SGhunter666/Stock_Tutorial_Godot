@@ -7,6 +7,8 @@ signal closed
 signal ticker_selected(ticker: String)
 signal screen_selected(screen_id: String)
 signal action_selected(action_id: String)
+signal drill_selected(drill_id: String)
+signal term_selected(term_id: String)
 
 var game: Node
 var _nav_items: Array = []
@@ -44,7 +46,7 @@ func _build() -> void:
 	add_child(center)
 
 	var card := SmaKit.modal_card(14)
-	card.custom_minimum_size = Vector2(640, 440)
+	SmaKit.fit_modal(self, card, Vector2(640, 440), Vector2(24, 48))
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	center.add_child(card)
 
@@ -52,9 +54,10 @@ func _build() -> void:
 	card.add_child(root)
 
 	var head := SmaKit.hbox(8)
-	head.add_child(SmaKit.label(I18n.t("palette.title"), 14, SmaUiTheme.GOLD))
-	head.add_child(SmaKit.hspacer())
-	head.add_child(SmaKit.caption(I18n.t("palette.hint")))
+	head.add_child(SmaKit.wrapped(I18n.t("palette.shortTitle"), 14, SmaUiTheme.GOLD))
+	var hint := SmaKit.wrapped(I18n.t("palette.hint"), 11, SmaUiTheme.DIM)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	head.add_child(hint)
 	root.add_child(head)
 
 	_search = LineEdit.new()
@@ -67,7 +70,7 @@ func _build() -> void:
 		_activate_selected())
 	root.add_child(_search)
 
-	var scroll := SmaKit.scroll(320)
+	var scroll := SmaKit.scroll()
 	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_list_box = SmaKit.vbox(3)
 	scroll.add_child(_list_box)
@@ -138,6 +141,13 @@ func _refresh_results(raw_query: String) -> void:
 		for tk in companies.keys():
 			tk_list.append(String(tk))
 		tk_list.sort()
+		if q.is_empty():
+			var favorites: Array = game.watchlist()
+			var held: Dictionary = game.exchange.state["account"]["positions"]
+			tk_list.sort_custom(func(a, b):
+				var rank_a := 2 if held.has(a) else (1 if favorites.has(a) else 0)
+				var rank_b := 2 if held.has(b) else (1 if favorites.has(b) else 0)
+				return a < b if rank_a == rank_b else rank_a > rank_b)
 		var added_stocks := 0
 		for tk in tk_list:
 			var comp: Dictionary = companies[tk]
@@ -161,13 +171,15 @@ func _refresh_results(raw_query: String) -> void:
 				"title": "%s · %s (%s)" % [tk, cname, sec_lbl],
 				"right": "%s  %s" % [SmaFormat.money(last), SmaFormat.pct(chg, 2)],
 				"chg": chg,
-				"score": score,
+				"score": score if q != "" else 95 - added_stocks,
 			})
 			added_stocks += 1
 
 	_items.sort_custom(func(a, b): return int(a.get("score", 0)) > int(b.get("score", 0)))
 	if _items.size() > 24:
 		_items = _items.slice(0, 24)
+	if not q.is_empty():
+		_append_learning_results(q)
 	if _items.is_empty():
 		_list_box.add_child(SmaKit.muted(I18n.t("palette.empty"), 12))
 		return
@@ -177,8 +189,11 @@ func _refresh_results(raw_query: String) -> void:
 		var item: Dictionary = _items[i]
 		var btn := Button.new()
 		btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		btn.clip_text = true
+		btn.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		btn.custom_minimum_size.y = 32
 		btn.text = "%s    [%s]" % [String(item["title"]), String(item["right"])]
+		btn.tooltip_text = btn.text
 		btn.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		var idx := i
 		btn.pressed.connect(func():
@@ -189,7 +204,48 @@ func _refresh_results(raw_query: String) -> void:
 	_highlight_selected()
 
 
+func _append_learning_results(q: String) -> void:
+	for id: String in SmaScenarioDrills.DRILLS:
+		var title := "drill.%s.title" % id
+		var hay := [id, id.replace("_", " ")]
+		for locale in ["zh_CN", "en"]:
+			hay.append(I18n._lookup(locale, title))
+			hay.append(I18n._lookup(locale, "drill.%s.brief" % id))
+		var text := " ".join(hay).to_lower()
+		if (id == "iv_crush" if q == "iv" else text.contains(q)):
+			_items.append({"kind": "drill", "id": id, "title": I18n.t(title),
+				"right": I18n.t("palette.tagDrill")})
+
+	var matches: Array[Dictionary] = []
+	for term in SmaAcademy.catalog()["glossary"]:
+		var id := String(term["id"])
+		var key := "glossary.terms.%s.name" % id
+		var names := [id.to_lower(), I18n._lookup("zh_CN", key).to_lower(), I18n._lookup("en", key).to_lower()]
+		if q == "iv" and id != "impliedVolatility":
+			continue
+		if id == "impliedVolatility":
+			names.append("iv")
+		if id == "beta":
+			names.append("β")
+		var rank := 0
+		for term_name: String in names:
+			if term_name.contains(q):
+				rank = maxi(rank, 3 if term_name == q else (2 if term_name.begins_with(q) else 1))
+		if rank > 0:
+			matches.append({"kind": "term", "id": id, "title": I18n.t(key),
+				"right": I18n.t("palette.tagTerm"), "rank": rank})
+	matches.sort_custom(func(a, b): return a["rank"] > b["rank"])
+	_items.append_array(matches.slice(0, 4))
+
+
+func _scroll_to_selection() -> void:
+	# A second text change can replace all buttons before the next layout pass.
+	if _selected_idx < _row_buttons.size() and is_inside_tree():
+		_list_box.get_parent().ensure_control_visible(_row_buttons[_selected_idx])
+
+
 func _highlight_selected() -> void:
+	_scroll_to_selection.call_deferred()
 	var sel_bg := Color(SmaUiTheme.ACCENT.r, SmaUiTheme.ACCENT.g, SmaUiTheme.ACCENT.b, 0.24)
 	for i in _row_buttons.size():
 		var btn := _row_buttons[i]
@@ -214,6 +270,10 @@ func _activate_selected() -> void:
 		screen_selected.emit(target_id)
 	elif kind == "action":
 		action_selected.emit(target_id)
+	elif kind == "drill":
+		drill_selected.emit(target_id)
+	elif kind == "term":
+		term_selected.emit(target_id)
 
 
 func _close() -> void:

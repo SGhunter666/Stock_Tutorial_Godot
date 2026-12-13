@@ -88,7 +88,7 @@ func _render_daily_sprint() -> void:
 	if game.daily_sprint_active:
 		head.add_child(SmaKit.badge(
 			I18n.t("daily.activeBadge", {"code": game.daily_sprint_code}),
-			Color("#063322"), SmaUiTheme.POSITIVE))
+			SmaUiTheme.BG_DEEP, SmaUiTheme.POSITIVE))
 	else:
 		head.add_child(SmaKit.badge(
 			I18n.t("daily.seedBadge", {"seed": SmaDailyChallenge.seed_for_code(_pending_daily_code)}),

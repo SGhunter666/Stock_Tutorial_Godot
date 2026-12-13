@@ -36,37 +36,46 @@ func _build() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := SmaKit.modal_card(20)
-	panel.custom_minimum_size = Vector2(920, 620)
+	SmaKit.fit_modal(self, panel, Vector2(920, 620))
 	center.add_child(panel)
 	var root := SmaKit.vbox(10)
 	panel.add_child(root)
 	var header := SmaKit.hbox(10)
-	header.add_child(SmaKit.label(I18n.t("glossary.title"), 20))
-	header.add_child(SmaKit.muted(I18n.t("glossary.subtitle", {"count": _terms.size()}), 12))
-	header.add_child(SmaKit.hspacer())
+	var title := SmaKit.wrapped(I18n.t("glossary.title"), 20)
+	header.add_child(title)
+	var subtitle := SmaKit.wrapped(I18n.t("glossary.subtitle", {"count": _terms.size()}), 12, SmaUiTheme.MUTED)
+	header.add_child(subtitle)
 	header.add_child(SmaKit.button(I18n.t("common.close"), _close))
 	root.add_child(header)
 	_search = LineEdit.new()
 	_search.placeholder_text = I18n.t("glossary.searchPlaceholder")
 	_search.text_changed.connect(func(_text): _refresh_list())
 	root.add_child(_search)
-	var body := SmaKit.hbox(12)
+	var body := BoxContainer.new()
+	body.add_theme_constant_override("separation", 12)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(body)
 	var list_card := SmaKit.card(8)
-	list_card.custom_minimum_size.x = 280
-	var list_scroll := SmaKit.scroll(460)
+	var list_scroll := SmaKit.scroll()
 	_list = SmaKit.vbox(2)
 	list_scroll.add_child(_list)
 	list_card.add_child(list_scroll)
 	body.add_child(list_card)
 	var detail_card := SmaKit.card(14)
-	var detail_scroll := SmaKit.scroll(460)
+	var detail_scroll := SmaKit.scroll()
 	_detail = SmaKit.vbox(10)
 	detail_scroll.add_child(_detail)
 	detail_card.add_child(detail_scroll)
+	detail_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.add_child(detail_card)
-	root.add_child(SmaKit.caption(I18n.t("glossary.disclaimer")))
+	var reflow := func():
+		body.vertical = size.x < 720
+		subtitle.visible = not body.vertical
+		title.size_flags_stretch_ratio = 1.0 if body.vertical else 0.55
+		list_card.custom_minimum_size = Vector2(0, minf(180, size.y * 0.25)) if body.vertical else Vector2(280, 0)
+	resized.connect(reflow)
+	reflow.call()
+	root.add_child(SmaKit.wrapped(I18n.t("glossary.disclaimer"), 11, SmaUiTheme.DIM))
 
 
 func _refresh_list() -> void:
@@ -82,18 +91,28 @@ func _refresh_list() -> void:
 			continue
 		visible += 1
 		var button := SmaKit.button(name, _select_term.bind(term_id))
+		button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		button.custom_minimum_size.y = 30
 		button.add_theme_font_size_override("font_size", 12)
 		if term_id == _selected_id:
 			button.add_theme_color_override("font_color", SmaUiTheme.ACCENT)
 		_list.add_child(button)
+		if term_id == _selected_id:
+			_reveal_term.call_deferred(button)
 	if visible == 0:
 		_list.add_child(SmaKit.muted(I18n.t("glossary.noResults")))
 
 
+func _reveal_term(button: Button) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(button) and button.is_inside_tree():
+		_list.get_parent().ensure_control_visible(button)
+
+
 func _select_term(term_id: String) -> void:
 	_selected_id = term_id
+	_detail.get_parent().scroll_vertical = 0
 	game.academy_record_glossary(term_id)
 	_refresh_list()
 	_render_detail()
@@ -110,11 +129,11 @@ func _render_detail() -> void:
 			break
 	if term.is_empty():
 		return
-	_detail.add_child(SmaKit.label(I18n.t("glossary.terms.%s.name" % _selected_id), 24))
+	_detail.add_child(SmaKit.wrapped(I18n.t("glossary.terms.%s.name" % _selected_id), 24))
 	var unit_id := String(term.get("unitId", ""))
 	if unit_id != "":
 		var unit_title := I18n.t("curriculum.%s.title" % unit_id)
-		_detail.add_child(SmaKit.caption(I18n.t("glossary.lesson", {"unit": unit_title})))
+		_detail.add_child(SmaKit.wrapped(I18n.t("glossary.lesson", {"unit": unit_title}), 11, SmaUiTheme.DIM))
 	_detail.add_child(SmaKit.separator())
 	var definition := SmaKit.label(I18n.t("glossary.terms.%s.def" % _selected_id), 14)
 	definition.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -132,11 +151,13 @@ func _render_detail() -> void:
 	var related: Array = term.get("related", [])
 	if not related.is_empty():
 		_detail.add_child(SmaKit.caption(I18n.t("glossary.related")))
-		var row := SmaKit.hbox(6)
+		var row := SmaKit.flow(6)
 		for related_id in related:
 			var button := SmaKit.button(I18n.t("glossary.terms.%s.name" % String(related_id)),
 				_select_term.bind(String(related_id)))
 			SmaKit.set_small_font(button, 11)
+			button.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			row.add_child(button)
 		_detail.add_child(row)
 

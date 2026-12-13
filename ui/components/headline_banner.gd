@@ -38,6 +38,7 @@ func _ready() -> void:
 
 	var top := SmaKit.hbox(8)
 	_kicker = SmaKit.label("", 10, Color("#f59e0b"))
+	_kicker.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_kicker.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_kicker)
 	_stamp = SmaKit.label("", 10, Color("#fef08a"))
@@ -64,6 +65,7 @@ func _ready() -> void:
 
 	var foot := SmaKit.hbox(8)
 	_badge = SmaKit.label("", 11, Color("#0f172a"))
+	_badge.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_badge.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	foot.add_child(_badge)
 	_action_btn = SmaKit.button("", func():
@@ -197,24 +199,4 @@ func dismiss() -> void:
 
 
 static func _palette_for(tone: String) -> Dictionary:
-	match tone:
-		"crisis":
-			return {
-				"bg": Color("#2a0e14"), "border": Color("#ef4444"),
-				"accent": Color("#fca5a5"), "ink": Color("#fef2f2"), "muted": Color("#fecaca"),
-			}
-		"bull":
-			return {
-				"bg": Color("#0b241c"), "border": Color("#22c55e"),
-				"accent": Color("#86efac"), "ink": Color("#f0fdf4"), "muted": Color("#bbf7d0"),
-			}
-		"wave":
-			return {
-				"bg": Color("#0c1d2e"), "border": Color("#38bdf8"),
-				"accent": Color("#7dd3fc"), "ink": Color("#f0f9ff"), "muted": Color("#bae6fd"),
-			}
-		_:
-			return {
-				"bg": Color("#f6e7c8"), "border": Color("#d97706"),
-				"accent": Color("#92400e"), "ink": Color("#1c1208"), "muted": Color("#4a3723"),
-			}
+	return SmaUiTheme.headline_palette(tone)

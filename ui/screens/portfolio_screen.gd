@@ -554,14 +554,14 @@ func _update_diagnostics() -> void:
 	var biases: Array = diag.get("biases", [])
 	if biases.is_empty():
 		_diag_biases_box.add_child(SmaKit.badge(I18n.t("diag.noBiases"),
-			Color("#063322"), SmaUiTheme.POSITIVE))
+			SmaUiTheme.BG_DEEP, SmaUiTheme.POSITIVE))
 	else:
 		for b in biases:
 			var bid := String(b.get("id", ""))
 			var high := String(b.get("severity", "medium")) == "high"
 			_diag_biases_box.add_child(SmaKit.badge(
 				I18n.t("diag.bias.%s" % bid),
-				Color("#3b1219") if high else Color("#3b2c0c"),
+				SmaUiTheme.BG_DEEP,
 				SmaUiTheme.NEGATIVE if high else SmaUiTheme.WARNING))
 	_diag_comment.text = "%s：%s" % [
 		I18n.t(String(diag.get("mentorSpeakerKey", "story.char.lin_lan.name"))),

@@ -147,6 +147,52 @@ static func _round_payload(visible: Array, future: Array, tk: String, meta: Dict
 	}
 
 
+## Only the decision window is available here. Rank unusual volume and band
+## touches before routine readings, keeping at most three observations.
+static func analyze_setup(visible_bars: Array) -> Dictionary:
+	var signals: Array[Dictionary] = []
+	if visible_bars.size() < 20:
+		return {"signals": signals}
+	var closes: Array = []
+	var volumes: Array = []
+	for bar in visible_bars.slice(-20):
+		closes.append(float(bar["c"]))
+		volumes.append(float(bar.get("v", 0)))
+	var close := float(closes.back())
+	var ma20 := SmaIndicators.sma(closes, 20)
+	var ma5 := SmaIndicators.sma(closes, 5)
+	var rsi := SmaIndicators.rsi(closes, 14)
+	var mean_volume := SmaIndicators.sma(volumes, 10)
+	if mean_volume > 0:
+		var ratio := float(volumes.back()) / mean_volume
+		if ratio >= 1.5 or ratio <= 0.65:
+			signals.append({"key": "flash.setup.highVolume" if ratio >= 1.5 else "flash.setup.lowVolume",
+				"params": {"ratio": SmaFormat.num(ratio, 2)}})
+	var variance := 0.0
+	for value in closes:
+		var diff := float(value) - ma20
+		variance += diff * diff
+	var span := 2.0 * sqrt(variance / 20.0)
+	if span > 0.0 and absf(close - ma20) >= span:
+		signals.append({"key": "flash.setup.upperBand" if close > ma20 else "flash.setup.lowerBand",
+			"params": {}})
+	var momentum := "neutral"
+	if rsi >= 70.0:
+		momentum = "overbought"
+	elif rsi <= 30.0:
+		momentum = "oversold"
+	var rsi_signal := {"key": "flash.setup." + momentum, "params": {"rsi": SmaFormat.num(rsi, 1)}}
+	if momentum != "neutral":
+		signals.append(rsi_signal)
+	if signals.size() < 3:
+		var position := "atMa20" if is_equal_approx(close, ma20) else ("aboveMa20" if close > ma20 else "belowMa20")
+		var relation := "=" if is_equal_approx(ma5, ma20) else (">" if ma5 > ma20 else "<")
+		signals.append({"key": "flash.setup." + position, "params": {"relation": relation}})
+	if momentum == "neutral" and signals.size() < 3:
+		signals.append(rsi_signal)
+	return {"signals": signals}
+
+
 ## Scores a player's Long / Short / Pass decision and updates lifetime stats.
 static func settle(round_data: Dictionary, choice: String, stats_in: Dictionary) -> Dictionary:
 	var stats := normalize_stats(stats_in)
@@ -206,6 +252,7 @@ static func settle(round_data: Dictionary, choice: String, stats_in: Dictionary)
 		"won": won,
 		"tone": tone,
 		"verdictKey": verdict_key,
+		"setupSignals": analyze_setup(round_data.get("visibleBars", []))["signals"],
 		"playerReturnPct": SmaFormat.round_to(player_ret, 2),
 		"rawReturnPct": SmaFormat.round_to(raw_ret, 2),
 		"scoreDelta": delta_score,

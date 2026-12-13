@@ -516,3 +516,29 @@ static func build() -> Theme:
 	theme.set_stylebox("grabber_area_highlight", "HSlider", SmaPixelArt.progress_fill_box(POSITIVE))
 
 	return theme
+
+
+static func headline_palette(tone: String) -> Dictionary:
+	match tone:
+		"bull", "crisis":
+			var bull := tone == "bull"
+			var rim := CRT_POSITIVE if bull else CRT_NEGATIVE
+			var accent := POSITIVE if bull else NEGATIVE
+			# Red signals gains in the Chinese scheme. Reserve amber for risk alerts.
+			if not bull and color_scheme == "cn":
+				rim = Color("#fbbf24")
+				accent = WARNING
+			return {
+				"bg": BG_DEEP.lerp(rim, 0.02 if mode == "light" else 0.08),
+				"border": rim, "accent": accent, "ink": TEXT, "muted": MUTED,
+			}
+		"wave":
+			return {
+				"bg": Color("#0c1d2e"), "border": Color("#38bdf8"),
+				"accent": Color("#7dd3fc"), "ink": Color("#f0f9ff"), "muted": Color("#bae6fd"),
+			}
+		_:
+			return {
+				"bg": Color("#f6e7c8"), "border": Color("#d97706"),
+				"accent": Color("#92400e"), "ink": Color("#1c1208"), "muted": Color("#4a3723"),
+			}

@@ -251,7 +251,7 @@ func _build_shop(root: VBoxContainer) -> void:
 	var banner_row := SmaKit.flow(6)
 	banner_row.add_child(SmaKit.badge(
 		I18n.t("wallet.cashLine", {"value": SmaFormat.money(cash)}),
-		Color("#3b2306"), SmaUiTheme.GOLD))
+		SmaUiTheme.BG_DEEP, SmaUiTheme.GOLD))
 	banner_row.add_child(SmaKit.badge(
 		I18n.t("office.ownedBadge", {"done": owned_count, "total": SmaOffice.ITEMS.size()}),
 		SmaUiTheme.PANEL_ALT, SmaUiTheme.ACCENT))

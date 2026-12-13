@@ -90,6 +90,24 @@ static func modal_card(margin: int = 20) -> PanelContainer:
 	return panel
 
 
+## Use the actual parent size, including native mobile scaling. CenterContainer
+## handles positioning while the scrollable child absorbs height changes.
+static func fit_modal(dialog: Control, panel: PanelContainer, preferred: Vector2,
+		inset := Vector2(16, 24)) -> void:
+	panel.name = "DialogPanel"
+	var fit := func():
+		panel.custom_minimum_size = preferred.min((dialog.size - inset).max(Vector2.ZERO))
+	dialog.resized.connect(fit)
+	fit.call()
+
+
+static func wrapped(text: String, px: int, color: Color = Color.TRANSPARENT) -> Label:
+	var result := label(text, px, color)
+	result.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	result.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return result
+
+
 static func set_small_font(node: Control, px: int = 10) -> void:
 	if SmaUiTheme.is_pixel():
 		var snapped := SmaUiTheme.resolve_font(px, false)

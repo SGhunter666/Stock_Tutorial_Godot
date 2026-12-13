@@ -8,6 +8,22 @@ func _trade(side: String, day: int, qty: int, price: float, fee: float = 0.0) ->
 
 
 func run() -> void:
+	describe("tax loss candidates")
+	var positions := [
+		{"ticker": "G", "qty": 4, "unrealizedPnl": 42},
+		{"ticker": "A", "qty": 2, "unrealized": -5.25},
+		{"ticker": "B", "qty": 1, "unrealizedPnl": -30},
+		{"ticker": "C", "qty": 1, "unrealizedPnl": -1},
+		{"ticker": "S", "qty": 2, "side": "short", "unrealizedPnl": -90},
+		{"ticker": "F", "qty": 0, "unrealizedPnl": -10},
+	]
+	var snapshot := positions.duplicate(true)
+	var losses := SmaTax.harvest_candidates(positions)
+	eq(losses.map(func(item): return item["ticker"]), ["B", "A"], "largest long loss first")
+	eq(losses[1]["potentialLoss"], 5.25, "positive potential loss amount")
+	eq(SmaTax.harvest_candidates(positions, 1), [losses[0]], "honors limit")
+	eq(SmaTax.harvest_candidates(positions, 0), [], "zero limit")
+	eq(positions, snapshot, "does not alter live positions")
 	describe("tax-empty")
 	var empty := SmaTax.estimate({"fxRate": 1.0})
 	eq(bool(empty.get("ok", false)), true, "empty ledger returns an estimate")

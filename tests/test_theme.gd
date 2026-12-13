@@ -27,7 +27,40 @@ func _check_arcade_buttons() -> void:
 	SmaUiTheme.set_theme_mode("pixel")
 
 
+func _contrast(a: Color, b: Color) -> float:
+	var l1 := a.srgb_to_linear().get_luminance()
+	var l2 := b.srgb_to_linear().get_luminance()
+	return (maxf(l1, l2) + 0.05) / (minf(l1, l2) + 0.05)
+
+
+func _check_status_colors() -> void:
+	describe("status and headline contrast")
+	for mode in ["dark", "pixel", "light"]:
+		SmaUiTheme.set_theme_mode(mode)
+		for scheme in ["intl", "cn", "colorblind"]:
+			SmaUiTheme.set_color_scheme(scheme)
+			var tag := "%s/%s" % [mode, scheme]
+			for fg in [SmaUiTheme.POSITIVE, SmaUiTheme.NEGATIVE, SmaUiTheme.WARNING]:
+				ge(_contrast(SmaUiTheme.BG_DEEP, fg), 4.5, tag + " sprint and portfolio badges")
+			for tone in ["bull", "crisis", "wave", "milestone"]:
+				var palette := SmaUiTheme.headline_palette(tone)
+				for field in ["accent", "ink", "muted"]:
+					ge(_contrast(palette["bg"], palette[field]), 4.5, tag + " " + tone + " " + field)
+				if tone in ["bull", "crisis"]:
+					var expected := SmaUiTheme.CRT_POSITIVE if tone == "bull" else SmaUiTheme.CRT_NEGATIVE
+					if tone == "crisis" and scheme == "cn":
+						expected = Color("#fbbf24")
+					eq(palette["border"], expected, tag + " " + tone + " rim")
+					if scheme == "colorblind":
+						var accent: Color = palette["accent"]
+						check(accent.b > accent.g and accent.g > accent.r if tone == "bull" else
+							accent.r > accent.g and accent.g > accent.b, tag + " blue bull / orange crisis")
+	SmaUiTheme.set_color_scheme("intl")
+	SmaUiTheme.set_theme_mode("pixel")
+
+
 func run() -> void:
+	_check_status_colors()
 	describe("theme-light")
 	SmaUiTheme.set_theme_mode("light")
 	eq(SmaUiTheme.mode, "light", "light mode selected")

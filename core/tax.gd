@@ -26,6 +26,28 @@ const LIMITATIONS := ["estimateOnly", "simulatedPrices", "fixedFxRate", "sameDay
 const _MS_DAY := 86400.0
 
 
+## Gross paper loss in the ledger currency, before matching, fees and FX.
+## The exchange calls this field "unrealized" on its long-only position rows.
+static func harvest_candidates(positions: Array, limit: int = 5) -> Array:
+	var candidates := []
+	if limit <= 0:
+		return candidates
+	for row: Dictionary in positions:
+		var pnl := float(row.get("unrealizedPnl", row.get("unrealized", 0.0)))
+		var ticker := String(row.get("ticker", ""))
+		if ticker.is_empty() or not is_finite(pnl) or pnl >= -1.0 or float(row.get("qty", 0)) <= 0:
+			continue
+		if row.get("side", "long") == "short" or row.get("isShort", false) \
+				or (row.has("avgPrice") and not row.has("avgCost") and row.has("openedDay")):
+			continue
+		candidates.append({"ticker": ticker, "unrealizedPnl": pnl, "potentialLoss": -pnl})
+	candidates.sort_custom(func(a: Dictionary, b: Dictionary):
+		if a["potentialLoss"] == b["potentialLoss"]:
+			return a["ticker"] < b["ticker"]
+		return a["potentialLoss"] > b["potentialLoss"])
+	return candidates.slice(0, limit)
+
+
 static func default_config() -> Dictionary:
 	return {
 		"accountType": "gia", "incomeBand": "basic", "taxableIncome": 0.0,

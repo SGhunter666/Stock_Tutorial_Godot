@@ -29,10 +29,10 @@ func _build() -> void:
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(center)
 	var panel := SmaKit.modal_card(20)
-	panel.custom_minimum_size = Vector2(820, 0)
+	SmaKit.fit_modal(self, panel, Vector2(820, 680))
 	center.add_child(panel)
-	var root := SmaKit.vbox(10)
-	panel.add_child(root)
+	var shell := SmaKit.vbox(10)
+	panel.add_child(shell)
 	var company: Dictionary = game.exchange.company(ticker)
 	var quote: Dictionary = game.exchange.quote(ticker) if game.exchange != null else {}
 	var live_price := float(quote.get("last", company.get("price", 0.0)))
@@ -43,10 +43,13 @@ func _build() -> void:
 	var financials: Dictionary = live_fin if not live_fin.is_empty() else company.get("financials", {})
 	var header := SmaKit.hbox(10)
 	header.add_child(SmaKit.label(ticker, 22, SmaUiTheme.ACCENT))
-	header.add_child(SmaKit.label(String(company.get("name", ticker)), 15))
-	header.add_child(SmaKit.hspacer())
+	header.add_child(SmaKit.wrapped(String(company.get("name", ticker)), 15))
 	header.add_child(SmaKit.button(I18n.t("common.close"), _close))
-	root.add_child(header)
+	shell.add_child(header)
+	var scroll := SmaKit.scroll()
+	shell.add_child(scroll)
+	var root := SmaKit.vbox(10)
+	scroll.add_child(root)
 	var desc_text := String(company.get("descriptionZh", "")) if I18n.locale == "zh_CN" else ""
 	if desc_text == "":
 		desc_text = String(company.get("description", ""))
@@ -126,7 +129,7 @@ func _build() -> void:
 		["financials.roic", SmaFormat.pct(_number(financials.get("roic", 0.0)) * 100.0)],
 		["financials.dividend", SmaFormat.money(_number(financials.get("dividendPerShare", 0.0)))],
 	]))
-	root.add_child(SmaKit.hspacer())
+	SmaKit.set_mobile_wrap(root, true)
 	var note := SmaKit.muted(I18n.t("financials.note"), 11)
 	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(note)
@@ -138,9 +141,12 @@ func _section(title_key: String, rows: Array) -> Control:
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t(title_key), 14, SmaUiTheme.ACCENT))
 	for row in rows:
-		var line := SmaKit.hbox(8)
-		line.add_child(SmaKit.caption(I18n.t(String(row[0]))))
-		line.add_child(SmaKit.hspacer())
+		var line := BoxContainer.new()
+		line.add_theme_constant_override("separation", 4)
+		var reflow := func(): line.vertical = size.x < 720
+		resized.connect(reflow)
+		reflow.call()
+		line.add_child(SmaKit.wrapped(I18n.t(String(row[0])), 11, SmaUiTheme.DIM))
 		line.add_child(SmaKit.label(String(row[1]), 12))
 		box.add_child(line)
 	return card

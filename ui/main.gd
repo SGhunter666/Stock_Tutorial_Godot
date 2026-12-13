@@ -1287,6 +1287,15 @@ func open_command_palette() -> SmaCommandPalette:
 	pal.screen_selected.connect(func(sid: String):
 		navigate(sid))
 	pal.action_selected.connect(_on_palette_action)
+	pal.drill_selected.connect(func(id: String):
+		var origin := _current_screen if _current_screen != "drill" else "challenges"
+		navigate("drill")
+		_screens["drill"].open_drill(id, origin))
+	pal.term_selected.connect(func(id: String):
+		var glossary := SmaGlossaryDialog.new()
+		add_child(glossary)
+		glossary.setup(Game, id)
+		Game.academy_record_glossary(id))
 	pal.setup(Game, NAV_ITEMS)
 	return pal
 

@@ -1330,6 +1330,7 @@ func _ready() -> void:
 	await _check_v13_3(main, failures)
 	await _check_v13_4(main, failures)
 	await _check_v13_5(main, failures)
+	await _check_v14_actions(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -1791,6 +1792,7 @@ func _check_bilingual_mobile_details(main: SmaMain, failures: Array[String]) -> 
 	get_window().size = Vector2i(390, 720)
 	for locale: String in ["zh_CN", "en"]:
 		I18n.set_locale(locale)
+		await _check_mobile_dialogs(main, locale, failures)
 		var visited := 0
 		for id: String in main._screens.keys():
 			if id in ["opening_gap", "black_friday"]:
@@ -5115,3 +5117,148 @@ func _check_v13_5(main: SmaMain, failures: Array[String]) -> void:
 	if not chart.event_markers.is_empty():
 		failures.append("daily markers leaked to minute candles")
 	Game.exit_sandbox()
+
+
+func _check_mobile_dialogs(main: SmaMain, locale: String, failures: Array[String]) -> void:
+	var before := failures.size()
+	for id in SmaDemoDialog.SUPPORTED + ["glossary", "financials", "palette"]:
+		var dialog: Control
+		match id:
+			"palette": dialog = main.open_command_palette()
+			"glossary":
+				dialog = SmaGlossaryDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, "stock")
+			"financials":
+				dialog = SmaFinancialsDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, "APLA")
+			_:
+				dialog = SmaDemoDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, id)
+		for frame in 5:
+			await get_tree().process_frame
+		var panel: Control = dialog.find_child("DialogPanel", true, false)
+		var rect := panel.get_global_rect()
+		var tag := "%s %s" % [locale, id]
+		if not Rect2(0, 0, 390, 720).encloses(rect) or rect.get_center().distance_to(Vector2(195, 360)) > 1:
+			failures.append("Mobile dialog %s off center or clipped %s" % [tag, rect])
+		_check_mobile_width(panel, rect.end.x, tag, failures)
+		if id == "glossary" and dialog._detail.get_parent().size.y < 150:
+			failures.append(tag + " definition viewport too short")
+		if id == "palette" and dialog._list_box.get_parent().size.y < 200:
+			failures.append(tag + " results viewport too short")
+		if id in ["optionPayoff", "strategyPayoff"]:
+			var chart: SmaPayoffChart = dialog._payoff_chart if id == "optionPayoff" else dialog._payoff_strategy_chart
+			var motion := InputEventMouseMotion.new()
+			motion.position = Vector2(-10, 50)
+			chart._gui_input(motion)
+			if chart._hover_index != 0 or chart._price_text(0) != chart.low_text:
+				failures.append(tag + " left sample or start price incorrect")
+			var tap := InputEventScreenTouch.new()
+			tap.pressed = true
+			tap.position = Vector2(chart.size.x + 10, 50)
+			chart._gui_input(tap)
+			if chart._hover_index != chart.values.size() - 1 or chart._price_text(chart._hover_index) != chart.high_text:
+				failures.append(tag + " touch or end price incorrect")
+			chart.mouse_exited.emit()
+			if chart._hover_index != -1 or chart.mouse_filter != Control.MOUSE_FILTER_PASS:
+				failures.append(tag + " cursor exit or scroll propagation incorrect")
+		dialog.queue_free()
+		await get_tree().process_frame
+	if before == failures.size():
+		print("MOBILE DIALOGS ", locale, " 4/4, demos ", SmaDemoDialog.SUPPORTED.size())
+
+
+func _check_v14_actions(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v14-actions.json")
+	Game.new_game("v14-actions")
+	await _walk_opening_dialogue(main)
+	Game.set_paused(true)
+	Game.intro["complete"] = true
+	var original := get_window().size
+	var lang := I18n.locale
+	get_window().size = Vector2i(390, 720)
+	for locale in ["zh_CN", "en"]:
+		I18n.set_locale(locale)
+		main.navigate("flash_trainer", true)
+		var flash: SmaFlashTrainerScreen = main._screens["flash_trainer"]
+		flash._choose("long")
+		for frame in 3:
+			await get_tree().process_frame
+		var clues: Control = flash.find_child("FlashSetupSignals", true, false)
+		if not clues.is_visible_in_tree() or clues.get_child_count() < 2 or clues.get_child_count() > 3:
+			failures.append("missing setup clues " + locale)
+		_check_mobile_width(flash, 390, locale + " flash result", failures)
+		flash._start_new_round()
+		if clues.visible or clues.get_child_count() > 0:
+			failures.append("setup leaked to a new puzzle")
+		for test in [["iv", "drill", "iv_crush"], ["止损", "drill", "stop_discipline"],
+				["Beta", "term", "beta"], ["iv", "term", "impliedVolatility"], ["止损", "term", "stopOrder"]]:
+			var pal := main.open_command_palette()
+			await get_tree().process_frame
+			if pal._items.any(func(item): return item.kind in ["term", "drill"]):
+				failures.append("learning items in empty search")
+			if test[0] == "Beta":
+				for id: String in SmaScenarioDrills.DRILLS:
+					pal._refresh_results(I18n._lookup("en" if locale == "zh_CN" else "zh_CN", "drill.%s.title" % id))
+					if not pal._items.any(func(item): return item.kind == "drill" and item.id == id):
+						failures.append("missing bilingual drill " + id)
+			pal._search.text = test[0]
+			pal._search.text_changed.emit(test[0])
+			var index := pal._items.find_custom(func(item): return item.kind == test[1] and item.id == test[2])
+			if index < 0:
+				failures.append("missing command result " + str(test))
+				pal._close()
+				await get_tree().process_frame
+				continue
+			var key := InputEventKey.new()
+			key.pressed = true
+			key.keycode = KEY_DOWN
+			for step in index:
+				pal._input(key)
+			key.keycode = KEY_ENTER
+			pal._input(key)
+			for frame in 4:
+				await get_tree().process_frame
+			if test[1] == "drill":
+				if main._current_screen != "drill" or main._screens["drill"]._run.get("id") != test[2]:
+					failures.append("command did not start " + test[2])
+				main.navigate("market")
+			else:
+				var found := false
+				for child in main.get_children():
+					if child is SmaGlossaryDialog:
+						found = child._selected_id == test[2] and child._detail.get_child_count() > 0
+						child._close()
+				if not found:
+					failures.append("command did not open " + test[2])
+			await get_tree().process_frame
+
+		if Game.get_position_qty("APLA") == 0:
+			Game.submit_order({"ticker": "APLA", "type": "market", "side": "buy", "qty": 5})
+		Game.select_ticker("MSFY")
+		var count: int = Game.exchange.state["account"]["trades"].size()
+		var company: Dictionary = Game.exchange.state["companies"]["APLA"]
+		var last: float = company["last"]
+		company["last"] = last * 1.2
+		main.navigate("tax", true)
+		var tax: SmaTaxScreen = main._screens["tax"]
+		if tax._harvest_card.visible:
+			failures.append("winning position in loss list")
+		company["last"] = last * 0.8
+		Game.tick.emit()
+		for frame in 4:
+			await get_tree().process_frame
+		_check_mobile_width(tax, 390, locale + " tax losses", failures)
+		var jump := tax.find_child("Harvest_APLA", true, false) as Button
+		if jump == null or not jump.is_visible_in_tree():
+			failures.append("live loss missing from TaxHarvestCard")
+		else:
+			jump.pressed.emit()
+			if main._current_screen != "trade" or Game.selected_ticker != "APLA" or count != Game.exchange.state["account"]["trades"].size():
+				failures.append("tax shortcut must select APLA without trading")
+		company["last"] = last
+	get_window().size = original
+	I18n.set_locale(lang)

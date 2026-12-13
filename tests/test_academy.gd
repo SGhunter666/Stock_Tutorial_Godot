@@ -14,7 +14,7 @@ func run() -> void:
 	describe("academy-catalog")
 	var catalog := SmaAcademy.catalog()
 	eq(catalog.get("units", []).size(), 38, "all eight stages and six branches are ported")
-	eq(catalog.get("glossary", []).size(), 85, "glossary carries all terms")
+	eq(catalog.get("glossary", []).size(), 86, "glossary includes Beta")
 	var total_questions := 0
 	for unit_id in ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8",
 			"u9", "u10", "u11", "u12", "u13", "u14", "u15", "u16",
