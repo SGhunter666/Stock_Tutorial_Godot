@@ -166,6 +166,9 @@ func _add_market(parent: Control, account: Dictionary) -> void:
 		chart.custom_minimum_size = Vector2(180, 150)
 		var prices: Array = points.map(func(point): return float(point["price_cents"]) / 100.0)
 		chart.set_series(prices, SmaUiTheme.ACCENT, "money", I18n.t("gap.previousClose"), current["time"])
+		var times := points.map(func(point): return String(point["time"]))
+		times[0] = I18n.t("gap.previousClose")
+		chart.set_x_labels(times, I18n.t("common.price"))
 		market.add_child(chart)
 	for index in points.size():
 		var point: Dictionary = points[index]

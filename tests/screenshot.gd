@@ -21,6 +21,10 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification.begins_with("v15-"):
+		var ok := await _verify_matrix(15, int(verification.trim_prefix("v15-")))
+		get_tree().quit(0 if ok else 1)
+		return
 	if verification.begins_with("v14-"):
 		var polish_ok := await _verify_v14(int(verification.trim_prefix("v14-")))
 		get_tree().quit(0 if polish_ok else 1)
@@ -2233,8 +2237,8 @@ func _dismiss_story() -> void:
 		if Game.narrative == null or not Game.narrative.is_active():
 			break
 		var v: Dictionary = Game.narrative.current_view()
-		if String(v.get("type", "")) == "choice":
-			Game.narrative.choose(0)
+		if String(v.get("type", "")) == "choice" and not v.choices.is_empty():
+			Game.narrative.choose(v.choices[0].index)
 		else:
 			Game.narrative.advance()
 
@@ -3096,6 +3100,10 @@ func _v13_5(window: Window, tag: String) -> bool:
 
 
 func _verify_v14(wp: int) -> bool:
+	return await _verify_matrix(14, wp)
+
+
+func _verify_matrix(version: int, wp: int) -> bool:
 	var scene := _verification_scene()
 	var window := Window.new()
 	window.size = Vector2i(1440, 900)
@@ -3107,17 +3115,34 @@ func _verify_v14(wp: int) -> bool:
 	Game.new_game("v14-polish")
 	_dismiss_story()
 	Game.intro["complete"] = true
-	if wp == 2 and not Game.start_daily_sprint("2026-12-12").get("ok", false):
+	if version == 14 and wp == 2 and not Game.start_daily_sprint("2026-12-12").get("ok", false):
 		return false
 	Game.set_paused(true)
 	Game.set_reduced_motion(true)
 	Game.set_pixel_office_mode("auto")
 	Game.set_font_scale("comfortable")
 	Game.set_nav_mode("full")
-	if wp != 2:
+	if version == 15 or wp != 2:
 		Game.exchange.state["dayIndex"] = 75
 		Game._last_day = 75
-	if wp == 3:
+	if version == 15:
+		if not Game.start_sandbox(100000, "v15", "normal").ok:
+			return false
+		Game.set_paused(true)
+		for order in [["APLA", "buy"], ["NVDO", "short"]]:
+			if not Game.submit_order({"ticker": order[0], "type": "market", "side": order[1], "qty": 8}).ok:
+				return false
+		if wp >= 2:
+			Game.submit_order({"ticker": "APLA", "type": "market", "side": "buy", "qty": 4})
+			Game.submit_order({"ticker": "APLA", "type": "market", "side": "sell", "qty": 10})
+			Game.add_price_alert("APLA", "above", 250)
+		Game.exchange.state.companies.APLA.last *= 0.93
+		_dismiss_story()
+		Game.set_paused(true)
+		if wp == 3 and not await _v15_talk_audio():
+			printerr("V15 dialogue audio verification failed")
+			return false
+	elif wp == 3:
 		for ticker in ["APLA", "MSFY"]:
 			if not Game.submit_order({"ticker": ticker, "type": "market", "side": "buy", "qty": 8}).get("ok", false):
 				return false
@@ -3148,12 +3173,15 @@ func _verify_v14(wp: int) -> bool:
 							if flow.get_line_count() != 1:
 								printerr("WRAPPED TOPBAR ", tag)
 								ok = false
+					if version == 15:
+						ok = await _v15_capture(wp, window, tag) and ok
+						continue
 					match wp:
 						1: ok = await _v14_dialogs(window, tag) and ok
 						2: ok = await _v14_colors(window, tag) and ok
 						3: ok = await _v14_learning(window, tag) and ok
 						_: return false
-	print("V14-%d VISUAL CHECK %s" % [wp, "OK" if ok else "FAIL"])
+	print("V%d-%d VISUAL CHECK %s" % [version, wp, "OK" if ok else "FAIL"])
 	var report := FileAccess.open(out_dir.path_join("result.txt"), FileAccess.WRITE)
 	report.store_line("OK" if ok else "FAIL")
 	return ok
@@ -3261,3 +3289,153 @@ func _v14_learning(window: Window, tag: String) -> bool:
 			await get_tree().process_frame
 			return ok
 	return false
+
+
+func _v15_capture(wp: int, window: Window, tag: String) -> bool:
+	if main._dialogue.is_visible_in_tree():
+		return false
+	if wp == 2:
+		return await _v15_dialogs(window, tag)
+	var ok := true
+	if wp == 3:
+		ok = await _v15_versions(window, tag)
+		if tag.ends_with("_intl"):
+			ok = await _v15_dialogs(window, tag) and ok
+	elif wp != 1:
+		return false
+	main.navigate("portfolio", true)
+	var book: SmaPortfolioScreen = main._screens.portfolio
+	await _settle(4)
+	book._page_scroll.ensure_control_visible(book._short_box.get_parent().get_parent().get_parent())
+	await _settle(3)
+	ok = await _v13_capture(book._short_box, window, "portfolio_" + tag) and ok
+	main.navigate("tax", true)
+	var tax: SmaTaxScreen = main._screens.tax
+	await _settle(4)
+	await _reveal_v12_control(tax._harvest_card)
+	return await _v13_capture(tax._harvest_card, window, "tax_" + tag) and ok
+
+
+func _v15_dialogs(window: Window, tag: String) -> bool:
+	var ok := true
+	main.navigate("portfolio", true)
+	var book: SmaPortfolioScreen = main._screens.portfolio
+	await _settle(3)
+	for id in ["postmortem", "mentor", "shop", "honors", "visitor", "price_alert"]:
+		var dialog: Control
+		match id:
+			"postmortem":
+				var review := book.find_child("TradePostmortem", true, false) as Button
+				if review == null:
+					return false
+				review.pressed.emit()
+				dialog = book.get_node("TradePostmortemDialog")
+			"price_alert":
+				dialog = SmaPriceAlertDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, "APLA")
+			_:
+				dialog = SmaOfficePopupDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, id)
+		await _settle(4)
+		var panel: Control = dialog.find_child("DialogPanel", true, false)
+		ok = await _v13_capture(panel, window, id + "_" + tag) and ok
+		dialog._close()
+		await get_tree().process_frame
+	for story in ["wang_letter", "lao_chen_crash_tea"]:
+		Game.narrative.seen[story] = true
+		if not Game.narrative.start_replay(story):
+			return false
+		if story == "wang_letter":
+			Game.narrative.advance()
+		await _settle(4)
+		var dialogue: SmaDialoguePanel = main._dialogue
+		if Game.narrative.current_view().character != ("wang" if story == "wang_letter" else "lao_chen"):
+			ok = false
+		ok = await _v13_capture(dialogue._panel, window, story + "_" + tag) and ok
+		_dismiss_story()
+		await get_tree().process_frame
+	return ok
+
+
+func _v15_versions(window: Window, tag: String) -> bool:
+	main._show_start_overlay()
+	await _settle(3)
+	var expected := I18n.t("app.version", {"version": "v1.5.0"})
+	var title_version: Label
+	for label: Label in main._start_overlay.find_children("*", "Label", true, false):
+		if label.text == expected:
+			title_version = label
+			break
+	if title_version == null:
+		printerr("Missing title version ", tag)
+		main._start_overlay.hide()
+		return false
+	await _reveal_v12_control(title_version)
+	var ok := await _v13_capture(title_version, window, "title_" + tag)
+	main._start_overlay.hide()
+	main.navigate("settings", true)
+	await _settle(4)
+	var settings: SmaSettingsScreen = main._screens.settings
+	var version := settings.find_child("SettingsVersion", true, false) as Label
+	if version == null or version.text != expected:
+		printerr("Missing settings version ", tag)
+		return false
+	await _reveal_v12_control(version)
+	return await _v13_capture(version, window, "settings_" + tag) and ok
+
+
+func _v15_talk_audio() -> bool:
+	var audio := get_node("/root/Sfx")
+	var registered: Array = audio.SFX_KEYS.duplicate()
+	var streams: Array = audio._streams.keys()
+	registered.sort()
+	streams.sort()
+	if registered != streams or not audio._built:
+		printerr("V15 audio check failed at SFX catalog")
+		return false
+	var dialogue: SmaDialoguePanel = main._dialogue
+	Game.set_reduced_motion(false)
+	Game.narrative.seen["wang_letter"] = true
+	if not Game.narrative.start_replay("wang_letter"):
+		printerr("V15 audio check failed at Wang replay")
+		return false
+	dialogue._finish_typewriter()
+	dialogue._advance()
+	if not dialogue._is_typing() or dialogue._current_char_id != "wang":
+		printerr("V15 audio check failed at typewriter start")
+		return false
+	var initial: int = audio._talk_step
+	dialogue._text.text = "A ，。 王！"
+	dialogue._update_typewriter(5)
+	if audio._talk_step != initial or dialogue._spoken_count != 1:
+		printerr("V15 audio check failed at character count")
+		return false
+	dialogue._update_typewriter(6)
+	var player: AudioStreamPlayer = audio._talk_player
+	if not player.playing or player.stream != audio._streams.talk_wang:
+		printerr("V15 audio check failed at Wang clip")
+		return false
+	audio.play_talk_blip("unknown")
+	if player.stream != audio._streams.talk_wang:
+		printerr("V15 audio check failed at throttle")
+		return false
+	dialogue._advance()
+	if dialogue._is_typing() or player.playing:
+		printerr("V15 audio check failed at stop on skip")
+		return false
+	await get_tree().create_timer(0.10).timeout
+	audio.play_talk_blip("unknown")
+	if player.stream != audio._streams.talk_default or not player.playing:
+		printerr("V15 audio check failed at fallback")
+		return false
+	dialogue.hide()
+	if player.playing:
+		printerr("V15 audio check failed at stop on hide")
+		return false
+	Game.set_reduced_motion(true)
+	_dismiss_story()
+	Game.set_paused(true)
+	print("V15 AUDIO OK ", streams.size(), " streams, Unicode cadence, cooldown, skip, fallback and hide")
+	return true

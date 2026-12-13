@@ -27,6 +27,7 @@ var game: Node
 var mode := "mentor"
 var mentor_id := "lin_lan"
 var _panel: PanelContainer
+var _was_compact := false
 
 
 func setup(game_ref: Node, popup_mode: String = "mentor", target_mentor: String = "lin_lan") -> void:
@@ -39,30 +40,17 @@ func setup(game_ref: Node, popup_mode: String = "mentor", target_mentor: String 
 
 func _build_shell() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	z_index = 62
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.02, 0.04, 0.08, 0.82)
-	dim.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_close())
-	add_child(dim)
-
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-
-	_panel = SmaKit.modal_card(18)
-	_panel.custom_minimum_size.x = minf(800.0, get_viewport_rect().size.x - 16.0)
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
-	center.add_child(_panel)
+	_panel = SmaKit.modal_shell(self, _close, 62, 18)
+	SmaKit.fit_modal(self, _panel, Vector2(800, 620))
+	resized.connect(func():
+		if _compact() != _was_compact:
+			_rebuild_panel())
 
 
 func _rebuild_panel() -> void:
 	if _panel == null:
 		return
+	_was_compact = _compact()
 	SmaKit.clear_children(_panel)
 	var root := SmaKit.vbox(10)
 	_panel.add_child(root)
@@ -93,24 +81,19 @@ func _rebuild_panel() -> void:
 	root.add_child(head)
 	root.add_child(SmaKit.separator())
 
-	if mode == "shop":
-		_build_shop(root)
-	elif mode == "honors":
-		_build_honors(root)
-	elif mode == "visitor":
-		_build_visitors(root)
-	else:
-		_build_mentor_diag(root)
+	var scroll := SmaKit.scroll()
+	root.add_child(scroll)
+	var body := SmaKit.vbox(10)
+	scroll.add_child(body)
+	match mode:
+		"shop": _build_shop(body)
+		"honors": _build_honors(body)
+		"visitor": _build_visitors(body)
+		_: _build_mentor_diag(body)
 
 
 func _build_visitors(root: VBoxContainer) -> void:
-	var scroll := ScrollContainer.new()
-	scroll.custom_minimum_size.y = 320 if _compact() else 420
-	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	var box := SmaKit.vbox(10)
-	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.add_child(box)
+	var box := root
 	var vcard := SmaKit.build_visitor_card(game, func(): _rebuild_panel(), _compact())
 	if vcard != null:
 		vcard.name = "PopupVisitorCard"
@@ -132,7 +115,6 @@ func _build_visitors(root: VBoxContainer) -> void:
 	var pet_card := SmaKit.build_desk_pet_card(game, func(): _rebuild_panel(), _compact())
 	if pet_card != null:
 		box.add_child(pet_card)
-	root.add_child(scroll)
 
 
 func _build_mentor_diag(root: VBoxContainer) -> void:
@@ -145,20 +127,20 @@ func _build_mentor_diag(root: VBoxContainer) -> void:
 	var real_pnl := float(rev.get("realizedPnl", 0.0))
 	var is_warn := conc_pct > 25.0 or cash_pct < 20.0
 
-	var body := SmaKit.hbox(18)
+	var body := SmaKit.adaptive_stack(_compact(), 12)
 	root.add_child(body)
 
 	var px_path := "res://assets/portraits/pixel/%s.png" % mentor_id
 	if ResourceLoader.exists(px_path):
 		var left_col := SmaKit.vbox(6)
-		left_col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		left_col.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		var p_frame := PanelContainer.new()
 		p_frame.add_theme_stylebox_override("panel",
 			SmaPixelArt.card_box(Color("#08111f"), SmaUiTheme.ACCENT, Color("#040811"), 4, false))
 		var p_rect := TextureRect.new()
 		var tex := load(px_path) as Texture2D
 		p_rect.texture = tex
-		p_rect.custom_minimum_size = Vector2(144, 192)
+		p_rect.custom_minimum_size = Vector2(81, 108) if _compact() else Vector2(144, 192)
 		p_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		p_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		p_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
@@ -177,7 +159,7 @@ func _build_mentor_diag(root: VBoxContainer) -> void:
 	var col := SmaKit.vbox(8)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	body.add_child(col)
-	col.add_child(SmaKit.title(I18n.t("pixelOffice.diagTitle"), 18))
+	col.add_child(SmaKit.wrapped(I18n.t("pixelOffice.diagTitle"), 18))
 
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -195,7 +177,7 @@ func _build_mentor_diag(root: VBoxContainer) -> void:
 		m_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var m_box := SmaKit.vbox(2)
 		m_card.add_child(m_box)
-		m_box.add_child(SmaKit.caption(String(spec[0])))
+		m_box.add_child(SmaKit.wrapped(String(spec[0]), 11, SmaUiTheme.MUTED))
 		m_box.add_child(SmaKit.label(String(spec[1]), 18, spec[2]))
 		grid.add_child(m_card)
 	col.add_child(grid)
@@ -217,7 +199,7 @@ func _build_mentor_diag(root: VBoxContainer) -> void:
 		var obj_card := SmaKit.card(10)
 		var o_box := SmaKit.vbox(4)
 		obj_card.add_child(o_box)
-		o_box.add_child(SmaKit.label(String(obj.get("title", "")), 13, SmaUiTheme.GOLD))
+		o_box.add_child(SmaKit.wrapped(String(obj.get("title", "")), 13, SmaUiTheme.GOLD))
 		var det := SmaKit.muted(String(obj.get("detail", "")), 11)
 		det.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		o_box.add_child(det)
@@ -315,10 +297,6 @@ func _build_shop(root: VBoxContainer) -> void:
 			_rebuild_panel()))
 	root.add_child(perk_bar)
 
-	var grid_height := clampf(get_viewport_rect().size.y - 418.0, 150.0, 340.0) if _compact() else 410.0
-	var grid_scroll := SmaKit.scroll(int(grid_height))
-	grid_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	grid_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var grid := GridContainer.new()
 	grid.columns = 1 if _compact() else 2
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -381,8 +359,7 @@ func _build_shop(root: VBoxContainer) -> void:
 					_buy_item(iid)))
 		box.add_child(foot)
 		grid.add_child(card)
-	grid_scroll.add_child(grid)
-	root.add_child(grid_scroll)
+	root.add_child(grid)
 
 	var staff_foot := SmaKit.adaptive_stack(_compact(), 8)
 	var staff_note := I18n.t("office.staffHintNone") if staff_list.is_empty() else I18n.t(
@@ -424,8 +401,8 @@ func _build_honors(root: VBoxContainer) -> void:
 	var unlocked_ach: Array = game.academy.get("achievements", []) if game != null else []
 	var certs: Array = game.career.get("certificates", []) if game != null else []
 
-	root.add_child(SmaKit.title(I18n.t("pixelOffice.honorsTitle"), 18))
-	var summary := SmaKit.hbox(12)
+	root.add_child(SmaKit.wrapped(I18n.t("pixelOffice.honorsTitle"), 18))
+	var summary := SmaKit.adaptive_stack(_compact(), 6)
 	for pill in [
 		[I18n.t("nav.career"), I18n.t("career.rankWithTitle", {
 			"rank": rank_num, "title": I18n.t(String(rank_def["titleKey"])),
@@ -438,17 +415,17 @@ func _build_honors(root: VBoxContainer) -> void:
 		var b := SmaKit.vbox(2)
 		c.add_child(b)
 		b.add_child(SmaKit.caption(String(pill[0])))
-		b.add_child(SmaKit.label(String(pill[1]), 13, pill[2]))
+		b.add_child(SmaKit.wrapped(String(pill[1]), 13, pill[2]))
 		summary.add_child(c)
 	root.add_child(summary)
 
-	var scroll := SmaKit.scroll(280)
 	var list := SmaKit.vbox(6)
-	scroll.add_child(list)
+	root.add_child(list)
 	if not certs.is_empty():
 		list.add_child(SmaKit.label(I18n.t("story.report.certs", {"count": certs.size()}), 12, SmaUiTheme.GOLD))
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 1 if _compact() else 2
+	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
 	for ach in SmaAcademy.ACHIEVEMENTS:
@@ -460,13 +437,12 @@ func _build_honors(root: VBoxContainer) -> void:
 		cell.add_child(row)
 		row.add_child(SmaKit.icon_rect("watchlist" if earned else "cb_unchecked", Vector2(16, 16)))
 		var meta := SmaKit.vbox(1)
-		meta.add_child(SmaKit.label(I18n.t("achievement.%s.title" % aid), 12,
+		meta.add_child(SmaKit.wrapped(I18n.t("achievement.%s.title" % aid), 12,
 			SmaUiTheme.POSITIVE if earned else SmaUiTheme.DIM))
-		meta.add_child(SmaKit.caption(I18n.t("achievement.%s.desc" % aid)))
+		meta.add_child(SmaKit.wrapped(I18n.t("achievement.%s.desc" % aid), 11, SmaUiTheme.MUTED))
 		row.add_child(meta)
 		grid.add_child(cell)
 	list.add_child(grid)
-	root.add_child(scroll)
 
 	var foot := SmaKit.hbox(8)
 	foot.add_child(SmaKit.hspacer())

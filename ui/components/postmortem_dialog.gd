@@ -1,5 +1,7 @@
 class_name SmaPostmortemDialog
-extends AcceptDialog
+extends Control
+
+signal closed
 
 var _state: Dictionary
 var _trips: Array
@@ -12,15 +14,26 @@ var _diagnosis: Label
 func setup(state: Dictionary, trips: Array) -> void:
 	_state = state
 	_trips = trips
-	title = I18n.t("journal.postmortem.title", {"ticker": trips[0]["ticker"]})
-	ok_button_text = I18n.t("common.close")
-	min_size = Vector2i(420, 430)
-	confirmed.connect(queue_free)
-	close_requested.connect(queue_free)
+	top_level = true
+	get_viewport().size_changed.connect(_fit_viewport)
+	_fit_viewport()
+	var panel := SmaKit.modal_shell(self, _close, 64, 18)
+	SmaKit.fit_modal(self, panel, Vector2(780, 560))
+	var layout := SmaKit.vbox(10)
+	panel.add_child(layout)
+	var header := SmaKit.hbox(8)
+	header.add_child(SmaKit.wrapped(I18n.t("journal.postmortem.title", {"ticker": trips[0]["ticker"]}),
+		18, SmaUiTheme.GOLD))
+	header.add_child(SmaKit.button(I18n.t("common.close"), _close))
+	layout.add_child(header)
+	var scroll := SmaKit.scroll()
+	layout.add_child(scroll)
 	var root := SmaKit.vbox(8)
-	add_child(root)
+	scroll.add_child(root)
 	if _trips.size() > 1:
 		var selector := OptionButton.new()
+		selector.fit_to_longest_item = false
+		selector.clip_text = true
 		for trip: Dictionary in _trips:
 			selector.add_item(I18n.t("journal.postmortem.lot", {
 				"qty": trip["qty"], "date": SmaCalendar.iso_date(int(trip["entryDay"])),
@@ -32,7 +45,7 @@ func setup(state: Dictionary, trips: Array) -> void:
 	_totals.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_totals)
 	_chart = SmaCandleChart.new()
-	_chart.custom_minimum_size = Vector2(300, 260)
+	_chart.custom_minimum_size = Vector2(0, 220)
 	_chart.allow_price_actions = false
 	_chart.set_indicators(false, false)
 	root.add_child(_chart)
@@ -65,8 +78,10 @@ func _select_lot(index: int) -> void:
 		{"date": stats["exitDate"], "action": "closeShort" if is_short else "closeLong"},
 	])
 	_chart.set_price_lines([
-		{"price": stats["entryPrice"], "label": I18n.t("journal.postmortem.entry"), "color": SmaUiTheme.INFO, "fitRange": true},
-		{"price": stats["exitPrice"], "label": I18n.t("journal.postmortem.exit"), "color": SmaUiTheme.GOLD, "fitRange": true},
+		{"price": stats["entryPrice"], "label": I18n.t("journal.postmortem.entry"),
+			"color": SmaUiTheme.CRT_NEGATIVE if is_short else SmaUiTheme.CRT_POSITIVE, "fitRange": true, "leftLabel": true},
+		{"price": stats["exitPrice"], "label": I18n.t("journal.postmortem.exit"),
+			"color": SmaUiTheme.CRT_POSITIVE if is_short else SmaUiTheme.CRT_NEGATIVE, "fitRange": true},
 	])
 	_metrics.text = I18n.t("journal.postmortem.metrics", {
 		"mfe": SmaFormat.pct(float(stats["mfePct"]), 2), "mae": SmaFormat.pct(float(stats["maePct"]), 2),
@@ -77,3 +92,25 @@ func _select_lot(index: int) -> void:
 
 func _available_percent(value: Variant) -> String:
 	return SmaFormat.pct(float(value), 2) if value != null else "—"
+
+
+func _fit_viewport() -> void:
+	position = Vector2.ZERO
+	size = get_viewport_rect().size
+
+
+func popup_centered_clamped(_minsize: Vector2i = Vector2i.ZERO, _ratio: float = 0.92) -> void:
+	show()
+	_fit_viewport()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+
+func _close() -> void:
+	hide()
+	closed.emit()
+	queue_free()

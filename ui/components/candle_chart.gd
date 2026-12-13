@@ -1042,7 +1042,8 @@ func _draw_price_lines() -> void:
 			_draw_dashed_line(_drag_order_preview, SmaUiTheme.GOLD, label, false, true)
 		else:
 			var hovered := order_id != "" and order_id == _hover_order_id
-			_draw_dashed_line(price, SmaUiTheme.GOLD if hovered else color, label, false, order_id != "")
+			_draw_dashed_line(price, SmaUiTheme.GOLD if hovered else color, label,
+				bool(entry.get("leftLabel", false)), order_id != "")
 
 
 func _draw_dashed_line(price: float, color: Color, label: String, left_label: bool,

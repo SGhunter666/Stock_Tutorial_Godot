@@ -1,5 +1,21 @@
 # Changelog
 
+## v1.5.0
+
+### 中文
+
+- **v1.5** 行情跳动时，持仓和税务页原地更新金额，平仓与跳转按钮保持可用。逐笔复盘、办公室和价格提醒统一使用自适应像素弹窗。浅色对白名牌更清晰，角色打字音可随跳过对白立即停止。
+- **v1.4** 四类弹窗适配窄屏，期权演示图支持悬停读数。优化浅色与色盲配色对比度，新增闪电训练技术信号、全域搜索（⌘K）与税务亏损收割提示。
+- **v1.3** 财报图和雷达图支持交互。ETF、自选与选股器新增迷你走势，量化回测可对照基准并在 K 线上查看买卖信号。实战微剧本扩至 12 关，新增公司行动标记与快捷提醒。
+- **v1.2** 折线图支持逐点读数，多资产页展示价格走势，衍生品定价联动宏观环境。新增盘口逐笔、基金交易冲击与季度归因、交易快捷键和即时复盘。
+
+### English
+
+- **v1.5** Live quotes update position and tax amounts in place so close and navigation buttons stay usable. Trade reviews, office panels and price alerts now share responsive pixel dialogs. Speaker names are easier to read in light mode. Each character has a typing sound that stops when you skip a line.
+- **v1.4** Four dialogs fit narrow screens. Options demos gained hover readouts, with improved contrast in light and colorblind modes. Flash training now shows technical signals. Global search (⌘K) and tax-loss harvesting prompts are available.
+- **v1.3** Financial statements and radar charts became interactive. ETFs, watchlists and screeners gained sparklines. Quant backtests show a benchmark and trade signals on candles. The Academy now has 12 drills, plus corporate action markers and quick alerts on the trading desk.
+- **v1.2** Line charts gained point-by-point readouts and the multi-asset desk gained price histories. Derivatives respond to macro conditions. The trading desk added a trade tape, shortcuts and instant reviews. Funds now model market impact and show quarterly attribution.
+
 ## v1.1.0
 
 ### 中文

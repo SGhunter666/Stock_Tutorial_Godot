@@ -1168,6 +1168,7 @@ func _ready() -> void:
 	replay_screen._next()
 	replay_screen._latest()
 	await get_tree().process_frame
+	await _check_v15_charts(replay_screen, "replay", 1, failures)
 	if replay_screen._selected_day < 0 \
 			or Game.replay_snapshot(replay_screen._selected_day).is_empty():
 		failures.append("replay snapshot did not render")
@@ -1331,6 +1332,8 @@ func _ready() -> void:
 	await _check_v13_4(main, failures)
 	await _check_v13_5(main, failures)
 	await _check_v14_actions(main, failures)
+	await _check_v15_tick_stability(main, failures)
+	await _check_v15_dialogs(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -3952,6 +3955,7 @@ func _check_opening_gap(main: SmaMain, failures: Array[String]) -> void:
 	if failed_order or Game.opening_gap["attempts"][0]["stage"] != GapStage.OPEN:
 		failures.append("a failed write consumed the opening decision")
 	var screen: SmaOpeningGapScreen = main._screens["opening_gap"]
+	await _check_v15_charts(screen, "opening_gap", 1, failures)
 	var buy := screen.find_child("Choice_buy", true, false) as Button
 	var confirm := screen.find_child("ConfirmDecision", true, false) as Button
 	if buy == null or confirm == null or confirm.visible or buy.focus_mode != Control.FOCUS_ALL:
@@ -4069,6 +4073,8 @@ func _check_black_friday(main: SmaMain, failures: Array[String]) -> void:
 				"Liquidity buffers must be planned before panic strikes."):
 		failures.append("black friday attempt 1 could not complete")
 		return
+	main._screens.black_friday.refresh("chart")
+	await _check_v15_charts(main._screens.black_friday, "black_friday", 1, failures)
 	if String(Game.narrative.flags.get("crisis_choice", "")) != "protect":
 		failures.append("black friday attempt 1 did not write crisis_choice into narrative flags")
 	if not Game.apply_black_friday(0, BfStage.REVIEWED, "compare") \
@@ -5025,6 +5031,7 @@ func _check_v13_4(main: SmaMain, failures: Array[String]) -> void:
 				screen._next()
 			if not screen._run["done"] or SmaScenarioDrills.attempts(Game.academy, id).size() != attempt + 1:
 				failures.append("UI drill did not complete " + id)
+			await _check_v15_charts(screen, "drill", attempt + 1, failures)
 	await get_tree().process_frame
 	if not Game.save_game(false) or not Game.load_game() or SmaScenarioDrills.completed_count(Game.academy) != 12:
 		failures.append("complete twelve-drill career did not reload")
@@ -5262,3 +5269,173 @@ func _check_v14_actions(main: SmaMain, failures: Array[String]) -> void:
 		company["last"] = last
 	get_window().size = original
 	I18n.set_locale(lang)
+
+
+func _check_v15_tick_stability(main: SmaMain, failures: Array[String]) -> void:
+	Game.save_path = _test_dir.path_join("v15-ticks.json")
+	if not Game.start_sandbox(100000, "v15-ticks", "normal").ok:
+		failures.append("could not start tick stability sandbox")
+		return
+	Game.set_paused(true)
+	for order in [["APLA", "buy"], ["NVDO", "short"]]:
+		if not Game.submit_order({"ticker": order[0], "side": order[1], "type": "market", "qty": 8}).ok:
+			failures.append("could not open " + order[0])
+			return
+	var companies: Dictionary = Game.exchange.state.companies
+	await _walk_opening_dialogue(main)
+	var avg: float = Game.exchange.state.account.positions.APLA.avgCost
+	main.navigate("portfolio", true)
+	await get_tree().process_frame
+	var book: SmaPortfolioScreen = main._screens.portfolio
+	var ids := _v15_position_ids(book)
+	for step in range(1, 6):
+		companies.APLA.last = avg - step
+		companies.NVDO.last += 0.25
+		book._last_rebuild = -book.REFRESH_INTERVAL_MS
+		book.on_tick()
+		if _v15_position_ids(book) != ids:
+			failures.append("price tick replaced position controls or diagnosis")
+		for short in [false, true]:
+			var row: Dictionary = Game.exchange.short_rows()[0] if short else Game.exchange.position_rows()[0]
+			var cells: Dictionary = book._book_cells[short][row.ticker]
+			if cells.last.text != SmaFormat.num(row.last, 2) or cells.value.text != SmaFormat.money(row.marketValue) \
+					or cells.pnl.text != SmaFormat.signed_money(row.unrealized) \
+					or cells.pnl.get_theme_color("font_color") != SmaKit.value_color(row.unrealized):
+				failures.append("stale position " + row.ticker)
+	var old := book._long_box.get_child(0)
+	old.find_children("*", "Button", true, false)[0].pressed.emit()
+	if Game.get_position_qty("APLA") != 4 or old.get_parent() != null or book._long_box.get_child_count() != 1:
+		failures.append("half close failed to replace the changed row")
+	companies.APLA.last = avg + 1
+	main.navigate("tax", true)
+	var tax: SmaTaxScreen = main._screens.tax
+	if tax._harvest_card.visible:
+		failures.append("profit listed for harvest")
+	var jump_id := 0
+	for step in range(1, 6):
+		companies.APLA.last = avg - step
+		tax.on_tick()
+		var jump := tax.find_child("Harvest_APLA", true, false) as Button
+		if jump == null:
+			failures.append("missing loss jump")
+			return
+		if step == 1:
+			jump_id = jump.get_instance_id()
+		if jump_id != jump.get_instance_id() or tax._harvest_labels.APLA.text != "APLA  " + SmaFormat.signed_money(-4 * step):
+			failures.append("loss jump replaced or stale amount")
+		if step == 5:
+			jump.pressed.emit()
+	if main._current_screen != "trade" or Game.selected_ticker != "APLA":
+		failures.append("stable loss jump failed")
+	companies.APLA.last = avg + 1
+	tax.on_tick()
+	if tax._harvest_card.get_child_count() or not tax._harvest_labels.is_empty():
+		failures.append("stale loss after recovery")
+	Game.exit_sandbox()
+
+
+func _v15_position_ids(book: SmaPortfolioScreen) -> Array:
+	var ids := [book._diag_biases_box.get_child(0).get_instance_id()]
+	for box in [book._long_box, book._short_box]:
+		ids.append(box.get_child(0).get_instance_id())
+		for button in box.find_children("*", "Button", true, false):
+			ids.append(button.get_instance_id())
+	return ids
+
+
+func _check_v15_charts(screen: Control, page: String, expected: int, failures: Array[String]) -> void:
+	for frame in 3:
+		await get_tree().process_frame
+	var count := 0
+	for chart in screen.find_children("*", "Control", true, false):
+		if not chart is SmaLineChart:
+			continue
+		count += 1
+		if chart.values.is_empty() or chart.x_labels.size() != chart.values.size() or chart.primary_label.is_empty():
+			failures.append(page + " missing sample labels or legend")
+			continue
+		var motion := InputEventMouseMotion.new()
+		motion.position = Vector2(9999, 50)
+		chart._gui_input(motion)
+		var end: int = chart.values.size() - 1
+		if chart._hover_index != end or chart._readout_rows(end)[0] != chart.x_labels[end] \
+				or chart._readout_rows(end)[1].is_empty():
+			failures.append(page + " missing hover readout")
+		chart.mouse_exited.emit()
+	if count != expected:
+		failures.append("%s expected %d charts, found %d" % [page, expected, count])
+
+
+func _check_v15_dialogs(main: SmaMain, failures: Array[String]) -> void:
+	var window := get_window()
+	var original := window.size
+	var locale := I18n.locale
+	Game.save_path = _test_dir.path_join("v15-dialogs.json")
+	if not Game.start_sandbox(100000, "v15-dialogs", "normal").ok:
+		failures.append("modal sandbox unavailable")
+		return
+	Game.set_paused(true)
+	for side in ["buy", "buy", "sell"]:
+		Game.submit_order({"ticker": "APLA", "type": "market", "side": side, "qty": 6 if side == "sell" else 4})
+	await _walk_opening_dialogue(main)
+	Game.add_price_alert("APLA", "above", 250.0)
+	for lang in ["zh_CN", "en"]:
+		I18n.set_locale(lang)
+		for id in ["postmortem", "mentor", "shop", "honors", "visitor", "price_alert"]:
+			window.size = Vector2i(1440, 900)
+			main.navigate("portfolio", true)
+			for frame in 4:
+				await get_tree().process_frame
+			var dialog: Control
+			if id == "postmortem":
+				var book: SmaPortfolioScreen = main._screens.portfolio
+				var review := book.find_child("TradePostmortem", true, false) as Button
+				if review == null:
+					failures.append("missing review for modal test")
+					continue
+				review.pressed.emit()
+				dialog = book.get_node("TradePostmortemDialog")
+				var lines: Array = dialog._chart.price_lines
+				if lines.size() != 2 or lines[0].get("leftLabel", false) == lines[1].get("leftLabel", false):
+					failures.append("entry and exit price labels can overlap")
+			elif id == "price_alert":
+				dialog = SmaPriceAlertDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, "APLA")
+				dialog._price_spin.value = 234.56
+			else:
+				dialog = SmaOfficePopupDialog.new()
+				main.add_child(dialog)
+				dialog.setup(Game, id)
+			for width in [1440, 390]:
+				if width == 390:
+					window.size = Vector2i(390, 720)
+				for frame in 6:
+					await get_tree().process_frame
+				var panel: Control = dialog.find_child("DialogPanel", true, false)
+				var rect := panel.get_global_rect()
+				var bounds := Rect2(Vector2.ZERO, Vector2(window.size))
+				var tag := "%s %s %d" % [lang, id, width]
+				if not bounds.encloses(rect) or rect.get_center().distance_to(bounds.get_center()) > 1.0:
+					failures.append("%s clipped or off center %s" % [tag, rect])
+				_check_mobile_width(panel, rect.end.x, tag, failures)
+				if id == "price_alert" and not is_equal_approx(dialog._price_spin.value, 234.56):
+					failures.append(tag + " lost alert draft")
+			if lang == "en":
+				var esc := InputEventKey.new()
+				esc.pressed = true
+				esc.keycode = KEY_ESCAPE
+				dialog._unhandled_input(esc)
+			else:
+				var click := InputEventMouseButton.new()
+				click.pressed = true
+				click.button_index = MOUSE_BUTTON_LEFT
+				dialog.get_child(0).gui_input.emit(click)
+			if not dialog.is_queued_for_deletion():
+				failures.append(id + " failed to dismiss")
+				dialog.queue_free()
+			await get_tree().process_frame
+		print("V15 DIALOGS ", lang, " 1440 -> 390 checked 6 layouts")
+	window.size = original
+	I18n.set_locale(locale)
+	Game.exit_sandbox()

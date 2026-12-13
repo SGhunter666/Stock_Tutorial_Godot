@@ -95,7 +95,8 @@ func _show_run() -> void:
 	var chart := SmaLineChart.new()
 	chart.custom_minimum_size = Vector2(240, 156 if _mobile_layout else 180)
 	var revealed := path.slice(0, step + 1)
-	chart.set_series(revealed if revealed.size() >= 2 else [revealed[0], revealed[0]], SmaUiTheme.ACCENT)
+	chart.set_series(revealed, SmaUiTheme.ACCENT)
+	chart.set_x_labels(_phase_labels(revealed.size()), I18n.t("common.price"))
 	panel.add_child(chart)
 	panel.add_child(_result_label(SmaScenarioDrills.summary(_run)))
 	var choices := SmaKit.flow(8)
@@ -123,6 +124,10 @@ func _show_run() -> void:
 		SmaKit.set_mobile_wrap(self, true)
 
 
+func _phase_labels(count: int) -> Array:
+	return range(count).map(func(i): return "T%d" % (i + 1))
+
+
 func _add_attempt_comparison(panel: VBoxContainer, id: String) -> void:
 	var records := SmaScenarioDrills.attempts(game.academy, id)
 	if records.size() < 2:
@@ -136,6 +141,7 @@ func _add_attempt_comparison(panel: VBoxContainer, id: String) -> void:
 	var chart := SmaLineChart.new()
 	chart.custom_minimum_size.x = 240
 	chart.set_series(first, SmaUiTheme.ACCENT)
+	chart.set_x_labels(_phase_labels(first.size()), I18n.t("drill.firstLegend"))
 	chart.set_overlay_series(second, SmaUiTheme.GOLD, I18n.t("drill.secondLegend"))
 	panel.add_child(chart)
 	panel.add_child(SmaKit.muted(I18n.t("drill.compareDelta", {

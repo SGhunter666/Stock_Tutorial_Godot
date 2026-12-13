@@ -20,7 +20,7 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 
 ## Highlights
 
-**v1.1.0** brings cross-asset risk management, live rivals, and the closing recap into career play. See [CHANGELOG.md](CHANGELOG.md#v110) for release details.
+**v1.5.0** improves live position controls, small-screen dialogs, and character dialogue. See [CHANGELOG.md](CHANGELOG.md#v150) for release details.
 
 | Item | Count / Content |
 | --- | --- |

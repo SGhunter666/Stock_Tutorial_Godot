@@ -90,6 +90,26 @@ static func modal_card(margin: int = 20) -> PanelContainer:
 	return panel
 
 
+static func modal_shell(dialog: Control, dismiss: Callable, layer: int, margin: int) -> PanelContainer:
+	dialog.mouse_filter = Control.MOUSE_FILTER_STOP
+	dialog.z_index = layer
+	var dim := ColorRect.new()
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	dim.color = Color(0.02, 0.04, 0.08, 0.82)
+	dim.gui_input.connect(func(event: InputEvent):
+		if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+			dismiss.call())
+	dialog.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialog.add_child(center)
+	var panel := modal_card(margin)
+	panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	center.add_child(panel)
+	return panel
+
+
 ## Use the actual parent size, including native mobile scaling. CenterContainer
 ## handles positioning while the scrollable child absorbs height changes.
 static func fit_modal(dialog: Control, panel: PanelContainer, preferred: Vector2,

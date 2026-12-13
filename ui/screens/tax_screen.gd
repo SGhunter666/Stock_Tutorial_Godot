@@ -5,7 +5,8 @@ extends SmaScreen
 
 var _body: VBoxContainer
 var _harvest_card: PanelContainer
-var _harvest_rows: Array = []
+var _harvest_labels := {}
+var _harvest_sig: Array = []
 var _account_select: OptionButton
 var _band_select: OptionButton
 var _income_input: SpinBox
@@ -48,7 +49,8 @@ func _refresh_page(_reason: String) -> void:
 		return
 	SmaKit.clear_children(_body)
 	_harvest_card = null
-	_harvest_rows = []
+	_harvest_sig = []
+	_harvest_labels.clear()
 	_account_select = null
 	_band_select = null
 	_income_input = null
@@ -197,9 +199,15 @@ func on_tick() -> void:
 	if _harvest_card == null or game.exchange == null:
 		return
 	var rows := SmaTax.harvest_candidates(game.exchange.position_rows())
-	if rows == _harvest_rows:
+	var signature := [I18n.locale, SmaUiTheme.mode, SmaUiTheme.color_scheme, _mobile_layout]
+	for item in rows:
+		signature.append(item.ticker)
+	if signature == _harvest_sig:
+		for item in rows:
+			_mark_loss(item)
 		return
-	_harvest_rows = rows
+	_harvest_sig = signature
+	_harvest_labels.clear()
 	_harvest_card.visible = not rows.is_empty()
 	SmaKit.clear_children(_harvest_card)
 	if rows.is_empty():
@@ -210,14 +218,22 @@ func on_tick() -> void:
 	for item in rows:
 		var ticker := String(item["ticker"])
 		var line := SmaKit.hbox(8)
-		line.add_child(SmaKit.wrapped("%s  %s" % [ticker, SmaFormat.signed_money(item["unrealizedPnl"])],
-			12, SmaUiTheme.NEGATIVE))
+		var loss := SmaKit.wrapped("", 12)
+		_harvest_labels[ticker] = loss
+		_mark_loss(item)
+		line.add_child(loss)
 		var jump := SmaKit.button(I18n.t("tax.harvestJump"), _open_position.bind(ticker))
 		jump.name = "Harvest_" + ticker
 		jump.custom_minimum_size.y = 36
 		line.add_child(jump)
 		box.add_child(line)
 	box.add_child(SmaKit.wrapped(I18n.t("tax.harvestNote"), 11, SmaUiTheme.MUTED))
+
+
+func _mark_loss(item: Dictionary) -> void:
+	var loss: Label = _harvest_labels[item.ticker]
+	loss.text = "%s  %s" % [item.ticker, SmaFormat.signed_money(item.unrealizedPnl)]
+	loss.add_theme_color_override("font_color", SmaKit.value_color(item.unrealizedPnl))
 
 
 func _open_position(ticker: String) -> void:

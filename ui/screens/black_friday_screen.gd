@@ -181,6 +181,9 @@ func _add_book(parent: Control, _state: Dictionary, snap: Dictionary) -> void:
 		chart.custom_minimum_size = Vector2(180, 150)
 		chart.set_series(nav_points, SmaUiTheme.NEGATIVE if float(snap["nav"]) < 1.0 else SmaUiTheme.POSITIVE,
 			"number", I18n.t("gap.previousClose"), String(current["time"]))
+		var times := points.map(func(point): return String(point["time"]))
+		times[0] = I18n.t("gap.previousClose")
+		chart.set_x_labels(times, I18n.t("bf.nav"))
 		card.add_child(chart)
 	for i in points.size():
 		var p: Dictionary = points[i]

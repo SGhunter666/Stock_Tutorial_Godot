@@ -23,6 +23,10 @@ var _scene_story_id := ""
 var _scene_log: Array[Dictionary] = []
 var _last_node_id := ""
 var _type_tween: Tween
+var _current_char_id := ""
+var _spoken_count := 0
+var _spoken_character := RegEx.create_from_string(r"[\p{L}\p{N}]")
+var _audio: Node
 var _mobile := false
 var _body: BoxContainer
 var _head: BoxContainer
@@ -30,8 +34,16 @@ var _head_spacer: Control
 var _footer_spacer: Control
 
 
+func _enter_tree() -> void:
+	_audio = get_node_or_null("/root/Sfx")
+
+
 func setup(game_ref: Node) -> void:
 	game = game_ref
+	visibility_changed.connect(func():
+		if not is_visible_in_tree():
+			_finish_typewriter())
+	tree_exiting.connect(_finish_typewriter)
 	_build()
 	refresh()
 
@@ -157,6 +169,8 @@ func set_mobile_layout(enabled: bool, viewport_width: float) -> void:
 	_footer_spacer.visible = not enabled
 	_hint.visible = not enabled
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if enabled else TextServer.AUTOWRAP_OFF
+	_speaker.autowrap_mode = _title.autowrap_mode
+	SmaKit.set_small_font(_speaker, 16 if enabled else 22)
 	var dimensions := Vector2(72, 96) if enabled else (Vector2(192, 256) if SmaUiTheme.is_pixel() else Vector2(164, 220))
 	_portrait.custom_minimum_size = dimensions
 	_portrait_frame.custom_minimum_size = dimensions + Vector2(8, 8)
@@ -242,7 +256,9 @@ func refresh() -> void:
 	var speaker_text := String(view.get("speaker", ""))
 	var body_text := String(view.get("text", ""))
 	_speaker.text = speaker_text
+	var changed := _text.text != body_text
 	_text.text = body_text
+	_current_char_id = String(view.get("character", ""))
 	if node_id != "" and node_id != _last_node_id:
 		_last_node_id = node_id
 		_scene_log.append({"speaker": speaker_text, "text": body_text})
@@ -251,15 +267,17 @@ func refresh() -> void:
 		if _backlog_panel != null and _backlog_panel.visible:
 			_render_backlog()
 		_start_typewriter(body_text)
-	else:
+	elif changed or bool(game.settings.get("reducedMotion", false)):
 		_finish_typewriter()
 	var accent := SmaUiTheme.ACCENT
 	var color_text := String(view.get("portraitColor", ""))
 	if color_text != "" and Color.html_is_valid(color_text):
 		accent = Color.html(color_text)
-	_speaker.add_theme_color_override("font_color", accent)
+	var ink := SmaUiTheme.speaker_color(accent)
+	_speaker.add_theme_color_override("font_color", ink)
+	_speaker.get_parent().add_theme_stylebox_override("panel", SmaUiTheme.readout_style(10, 4, ink))
 	var portrait_path := String(view.get("portrait", ""))
-	var char_id := String(view.get("character", ""))
+	var char_id := _current_char_id
 	if portrait_path != "" and SmaUiTheme.is_pixel():
 		var px_path := "res://assets/portraits/pixel/%s.png" % char_id
 		if char_id != "" and ResourceLoader.exists(px_path):
@@ -310,7 +328,7 @@ func refresh() -> void:
 		else:
 			var first_choice: Button = _choices.get_child(0)
 			_focus_choice.call_deferred(first_choice)
-	_hint.text = I18n.t("story.choiceKeys") if _choices.visible else "Enter / Space"
+	_hint.text = I18n.t("story.choiceKeys") if _choices.visible else I18n.t("story.advanceKeys")
 	_apply_mobile_choices()
 
 
@@ -328,14 +346,33 @@ func _start_typewriter(body_text: String) -> void:
 		_portrait_anim.set_talking(true)
 	var duration := clampf(float(body_text.length()) * 0.012, 0.25, 1.35)
 	_type_tween = create_tween()
-	_type_tween.tween_property(_text, "visible_characters", body_text.length(), duration)
+	_type_tween.tween_method(_update_typewriter, 0, body_text.length(), duration)
 	_type_tween.tween_callback(func():
 		_text.visible_characters = -1
 		if _portrait_anim != null:
 			_portrait_anim.set_talking(false))
 
 
+func _update_typewriter(count: int) -> void:
+	if not is_visible_in_tree() or bool(game.settings.get("reducedMotion", false)):
+		_finish_typewriter()
+		return
+	var previous := _text.visible_characters
+	_text.visible_characters = count
+	if not SmaUiTheme.is_pixel() or previous < 0 or count <= previous:
+		return
+	# A single rendered frame can reveal several letters. Count Unicode letters
+	# and numbers only, including Han characters, without replaying missed audio.
+	var before := _spoken_count
+	_spoken_count += _spoken_character.search_all(_text.text, previous, count).size()
+	if (_spoken_count >> 1) > (before >> 1) and is_instance_valid(_audio):
+		_audio.play_talk_blip(_current_char_id)
+
+
 func _finish_typewriter() -> void:
+	if is_instance_valid(_audio):
+		_audio.stop_talk_blip()
+	_spoken_count = 0
 	if _type_tween != null and _type_tween.is_valid():
 		_type_tween.kill()
 	_type_tween = null

@@ -191,11 +191,12 @@ func _render_chart(snapshot: Dictionary) -> void:
 	chart.custom_minimum_size.y = 170
 	box.add_child(chart)
 	var values: Array = []
+	var dates := []
 	for point in curve:
+		dates.append(SmaCalendar.iso_date(int(point["day"])))
 		values.append(float(point["equity"]))
-	chart.set_series(values, SmaUiTheme.ACCENT, "money",
-		SmaCalendar.iso_date(int(curve[0]["day"])),
-		SmaCalendar.iso_date(int(curve[-1]["day"])))
+	chart.set_series(values, SmaUiTheme.ACCENT, "money", dates.front(), dates.back())
+	chart.set_x_labels(dates, I18n.t("replay.equity"))
 	box.add_child(SmaKit.muted(I18n.t("replay.chartNote"), 10))
 	_body.add_child(card)
 

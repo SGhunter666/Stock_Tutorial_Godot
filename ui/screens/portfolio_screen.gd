@@ -37,6 +37,12 @@ var _journal_card: Control
 var _journal_highlight: Label
 var _status_label: Label
 var _last_rebuild := 0
+var _book_signatures := {}
+var _book_cells := {}
+var _other_sig: Array = []
+var _other_cells: Array = []
+var _bias_sig: Array = []
+var _book_headers: Array[MarginContainer] = []
 var _fills_sig := ""
 var _mobile_layout := false
 var _stats_grid: GridContainer
@@ -67,7 +73,7 @@ func set_mobile_layout(enabled: bool) -> void:
 		SmaKit.set_touch_targets(self, enabled)
 		SmaKit.set_mobile_wrap(self, enabled)
 		if game != null and game.started:
-			_update_fills()
+			refresh("layout")
 
 
 func _build() -> void:
@@ -382,7 +388,12 @@ func _table_section(title_key: String, columns: Array, ratios: Array, expand: bo
 	head.add_child(title)
 	head.add_child(SmaKit.hspacer())
 	box.add_child(head)
-	var header := SmaKit.header_row(columns, ratios)
+	var header := MarginContainer.new()
+	header.add_theme_constant_override("margin_left", 6)
+	header.add_child(SmaKit.header_row(columns, ratios, [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT,
+		HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
+		HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT]))
+	_book_headers.append(header)
 	header.custom_minimum_size.y = 24
 	box.add_child(header)
 	var scroll := SmaKit.scroll(140 if expand else 110)
@@ -550,19 +561,24 @@ func _update_diagnostics() -> void:
 		"feeDrag": SmaFormat.pct_plain(float(m.get("feeDragPct", 0.0)), 2),
 		"tpd": SmaFormat.num(float(m.get("tradesPerDay", 0.0)), 1),
 	})
-	SmaKit.clear_children(_diag_biases_box)
 	var biases: Array = diag.get("biases", [])
-	if biases.is_empty():
-		_diag_biases_box.add_child(SmaKit.badge(I18n.t("diag.noBiases"),
-			SmaUiTheme.BG_DEEP, SmaUiTheme.POSITIVE))
-	else:
-		for b in biases:
-			var bid := String(b.get("id", ""))
-			var high := String(b.get("severity", "medium")) == "high"
-			_diag_biases_box.add_child(SmaKit.badge(
-				I18n.t("diag.bias.%s" % bid),
-				SmaUiTheme.BG_DEEP,
-				SmaUiTheme.NEGATIVE if high else SmaUiTheme.WARNING))
+	var signature := _display_key()
+	for bias in biases:
+		signature.append([bias.get("id"), bias.get("severity")])
+	if signature != _bias_sig:
+		_bias_sig = signature
+		SmaKit.clear_children(_diag_biases_box)
+		if biases.is_empty():
+			_diag_biases_box.add_child(SmaKit.badge(I18n.t("diag.noBiases"),
+				SmaUiTheme.BG_DEEP, SmaUiTheme.POSITIVE))
+		else:
+			for b in biases:
+				var bid := String(b.get("id", ""))
+				var high := String(b.get("severity", "medium")) == "high"
+				_diag_biases_box.add_child(SmaKit.badge(
+					I18n.t("diag.bias.%s" % bid),
+					SmaUiTheme.BG_DEEP,
+					SmaUiTheme.NEGATIVE if high else SmaUiTheme.WARNING))
 	_diag_comment.text = "%s：%s" % [
 		I18n.t(String(diag.get("mentorSpeakerKey", "story.char.lin_lan.name"))),
 		I18n.t(String(diag.get("mentorCommentKey", "diag.comment.calmObserver"))),
@@ -616,41 +632,117 @@ func _open_screen(screen_id: String) -> void:
 		main.navigate(screen_id)
 
 
+func _display_key() -> Array:
+	return [SmaUiTheme.mode, SmaUiTheme.color_scheme, I18n.locale, _mobile_layout, SmaUiTheme.font_preset]
+
+
 func _update_long() -> void:
-	SmaKit.clear_children(_long_box)
-	var rows: Array = game.exchange.position_rows()
-	if rows.is_empty():
-		_long_box.add_child(SmaKit.muted(I18n.t("portfolio.no_positions")))
-		return
+	_update_book(_long_box, game.exchange.position_rows(), false)
+
+
+func _update_short() -> void:
+	_update_book(_short_box, game.exchange.short_rows(), true)
+
+
+func _update_book(box: VBoxContainer, rows: Array, short: bool) -> void:
+	var basis := "avgPrice" if short else "avgCost"
+	var holdings := {}
 	for row in rows:
-		var ticker := String(row["ticker"])
-		var qty := int(row["qty"])
-		var outer := SmaKit.hbox(6)
-		var line := SmaKit.data_row([
-			ticker, String(row["name"]), SmaFormat.quantity(float(qty)),
-			SmaFormat.num(float(row["avgCost"]), 2), SmaFormat.num(float(row["last"]), 2),
-			SmaFormat.money(float(row["marketValue"])), SmaFormat.signed_money(float(row["unrealized"])),
-		], [0.7, 1.8, 0.8, 0.9, 0.9, 1.1, 1.1], [
-			SmaUiTheme.ACCENT, SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.MUTED,
-			SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaKit.value_color(float(row["unrealized"])),
-		], [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
+		var ticker: String = row["ticker"]
+		var available: int = game.manual_available_short_shares(ticker) if short else game.manual_available_shares(ticker)
+		holdings[ticker] = [available, row["qty"], row[basis], row["name"]]
+	var signature := [_display_key(), holdings]
+	if signature != _book_signatures.get(short, []):
+		_book_signatures[short] = signature
+		_book_cells[short] = {}
+		SmaKit.clear_children(box)
+		var header := _book_headers[int(short)]
+		header.visible = not _mobile_layout
+		var scroll := box.get_parent() as ScrollContainer
+		scroll.custom_minimum_size.y = 110 if short else 140
+		if rows.is_empty():
+			box.add_child(SmaKit.muted(I18n.t("portfolio.no_shorts" if short else "portfolio.no_positions")))
+		for row in rows:
+			var ticker: String = row["ticker"]
+			_book_cells[short][ticker] = _build_position(box, row, short, holdings[ticker][0])
+		if _mobile_layout:
+			SmaKit.set_touch_targets(box, true)
+			if not rows.is_empty():
+				scroll.custom_minimum_size.y = box.get_child(0).get_combined_minimum_size().y + 4
+		else:
+			var width := 0.0
+			for outer in box.get_children():
+				if outer is HBoxContainer:
+					width = maxf(width, outer.get_child(1).get_combined_minimum_size().x)
+			for outer in box.get_children():
+				if outer is HBoxContainer:
+					outer.get_child(1).custom_minimum_size.x = width
+			header.add_theme_constant_override("margin_right", ceili(width) + 10)
+	# Quotes can change the market-value ranking without changing the holdings.
+	for i in rows.size():
+		var row: Dictionary = rows[i]
+		var cells: Dictionary = _book_cells[short][row["ticker"]]
+		if cells.outer.get_index() != i:
+			box.move_child(cells.outer, i)
+		cells.last.text = SmaFormat.num(row["last"], 2)
+		_mark_values(cells, row["marketValue"], row["unrealized"])
+
+
+func _build_position(box: VBoxContainer, row: Dictionary, short: bool, manual_qty: int) -> Dictionary:
+	var ticker: String = row["ticker"]
+	var side := "cover" if short else "sell"
+	var outer := SmaKit.adaptive_stack(_mobile_layout, 4)
+	var color := SmaUiTheme.NEGATIVE if short else SmaUiTheme.ACCENT
+	var qty := SmaFormat.quantity(row["qty"])
+	var avg := SmaFormat.num(row["avgPrice" if short else "avgCost"], 2)
+	var cells := {"outer": outer}
+	var content: Control
+	if _mobile_layout:
+		var stack := SmaKit.vbox(2)
+		stack.add_child(SmaKit.data_row([ticker, row["name"], qty], [1, 2, 0.6], [color]))
+		for pair in [["portfolio.avg_price" if short else "portfolio.avg_cost", avg, ""],
+				["market.last", "", "last"], ["portfolio.market_value", "", "value"],
+				["portfolio.unrealized", "", "pnl"]]:
+			var line := SmaKit.data_row([I18n.t(pair[0]), pair[1]], [1, 1], [SmaUiTheme.MUTED],
+				[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT])
+			stack.add_child(line)
+			if pair[2] != "":
+				cells[pair[2]] = line.get_child(1)
+		content = stack
+	else:
+		var line := SmaKit.data_row([ticker, row["name"], qty, avg, "", "", ""],
+			[0.7, 1.8, 0.8, 0.9, 0.9, 1.1, 1.1],
+			[color, SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.MUTED],
+			[HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT])
-		var row_btn := _clickable_row(line, _open_ticker.bind(ticker))
-		row_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		outer.add_child(row_btn)
-		var manual_qty: int = game.manual_available_shares(ticker)
-		if manual_qty >= 2:
-			var half_b := SmaKit.button(I18n.t("trade.closeHalf"),
-				_quick_portfolio_close.bind(ticker, "sell", int(floor(manual_qty / 2.0))))
-			SmaKit.set_small_font(half_b, 10)
-			outer.add_child(half_b)
-		var all_b := SmaKit.button(I18n.t("trade.closeAll"),
-			_quick_portfolio_close.bind(ticker, "sell", manual_qty))
-		all_b.disabled = manual_qty == 0
-		SmaKit.set_small_font(all_b, 10)
-		outer.add_child(all_b)
-		_long_box.add_child(outer)
+		cells.last = line.get_child(4)
+		cells.value = line.get_child(5)
+		cells.pnl = line.get_child(6)
+		content = line
+	var row_btn := _clickable_row(content, _open_ticker.bind(ticker))
+	row_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	outer.add_child(row_btn)
+	var actions := SmaKit.hbox(6)
+	actions.size_flags_horizontal = Control.SIZE_SHRINK_END
+	outer.add_child(actions)
+	if manual_qty >= 2:
+		var half_b := SmaKit.button(I18n.t("trade.closeHalf"),
+			_quick_portfolio_close.bind(ticker, side, int(floor(manual_qty / 2.0))))
+		SmaKit.set_small_font(half_b, 10)
+		actions.add_child(half_b)
+	var all_b := SmaKit.button(I18n.t("trade.closeAll"), _quick_portfolio_close.bind(ticker, side, manual_qty))
+	all_b.disabled = manual_qty <= 0
+	SmaKit.set_small_font(all_b, 10)
+	actions.add_child(all_b)
+	box.add_child(outer)
+	return cells
+
+
+func _mark_values(cells: Dictionary, value: float, pnl: float) -> void:
+	cells.value.text = SmaFormat.money(value)
+	cells.pnl.text = SmaFormat.signed_money(pnl)
+	cells.pnl.add_theme_color_override("font_color", SmaKit.value_color(pnl))
 
 
 func _quick_portfolio_close(ticker: String, side: String, qty: int) -> void:
@@ -660,45 +752,7 @@ func _quick_portfolio_close(ticker: String, side: String, qty: int) -> void:
 	refresh("quick_close")
 
 
-func _update_short() -> void:
-	SmaKit.clear_children(_short_box)
-	var rows: Array = game.exchange.short_rows()
-	if rows.is_empty():
-		_short_box.add_child(SmaKit.muted(I18n.t("portfolio.no_shorts")))
-		return
-	for row in rows:
-		var ticker := String(row["ticker"])
-		var qty := int(row["qty"])
-		var outer := SmaKit.hbox(6)
-		var line := SmaKit.data_row([
-			ticker, String(row["name"]), SmaFormat.quantity(float(qty)),
-			SmaFormat.num(float(row["avgPrice"]), 2), SmaFormat.num(float(row["last"]), 2),
-			SmaFormat.money(float(row["marketValue"])), SmaFormat.signed_money(float(row["unrealized"])),
-		], [0.7, 1.8, 0.8, 0.9, 0.9, 1.1, 1.1], [
-			SmaUiTheme.NEGATIVE, SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaUiTheme.MUTED,
-			SmaUiTheme.TEXT, SmaUiTheme.TEXT, SmaKit.value_color(float(row["unrealized"])),
-		], [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
-			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT,
-			HORIZONTAL_ALIGNMENT_RIGHT])
-		var row_btn := _clickable_row(line, _open_ticker.bind(ticker))
-		row_btn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		outer.add_child(row_btn)
-		var manual_qty: int = game.manual_available_short_shares(ticker)
-		if manual_qty >= 2:
-			var half_b := SmaKit.button(I18n.t("trade.closeHalf"),
-				_quick_portfolio_close.bind(ticker, "cover", int(floor(manual_qty / 2.0))))
-			SmaKit.set_small_font(half_b, 10)
-			outer.add_child(half_b)
-		var all_b := SmaKit.button(I18n.t("trade.closeAll"),
-			_quick_portfolio_close.bind(ticker, "cover", manual_qty))
-		all_b.disabled = manual_qty <= 0
-		SmaKit.set_small_font(all_b, 10)
-		outer.add_child(all_b)
-		_short_box.add_child(outer)
-
-
 func _update_other_assets() -> void:
-	SmaKit.clear_children(_other_box)
 	var entries: Array = []
 	for opt in game.option_rows():
 		var qty := int(opt.get("qty", 0))
@@ -734,6 +788,16 @@ func _update_other_assets() -> void:
 				"qty": SmaFormat.num(float(row.get("qty", row.get("units", 0.0))), 2),
 				"value": float(row.get("value", 0.0)),
 				"pnl": float(row.get("pnl", 0.0)), "screen": "multiasset"})
+	var signature := _display_key()
+	for item in entries:
+		signature.append([item.cat, item.label, item.qty, item.screen])
+	if signature == _other_sig:
+		for i in entries.size():
+			_mark_values(_other_cells[i], entries[i].value, entries[i].pnl)
+		return
+	_other_sig = signature
+	_other_cells.clear()
+	SmaKit.clear_children(_other_box)
 	if entries.is_empty():
 		_other_box.add_child(SmaKit.muted(I18n.t("portfolio.noOtherAssets"), 11))
 		return
@@ -753,6 +817,7 @@ func _update_other_assets() -> void:
 			SmaUiTheme.TEXT, SmaKit.value_color(pnl),
 		], [HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_LEFT, HORIZONTAL_ALIGNMENT_RIGHT,
 			HORIZONTAL_ALIGNMENT_RIGHT, HORIZONTAL_ALIGNMENT_RIGHT])
+		_other_cells.append({"value": line.get_child(3), "pnl": line.get_child(4)})
 		_other_box.add_child(_clickable_row(line, _open_screen.bind(String(item["screen"]))))
 
 

@@ -476,6 +476,11 @@ func _render_boundaries() -> void:
 	var box := SmaKit.vbox(4)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("settings.versionAndBoundaries"), 14))
+	var version := SmaKit.caption(I18n.t("app.version", {
+		"version": ProjectSettings.get_setting("application/config/version", "dev"),
+	}))
+	version.name = "SettingsVersion"
+	box.add_child(version)
 	var links := SmaKit.flow(8)
 	var boundaries := SmaKit.button(I18n.t("boundaries.settingsLink"), _go_reference.bind("boundaries"))
 	boundaries.name = "SettingsBoundaries"

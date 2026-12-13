@@ -60,6 +60,14 @@ func _check_status_colors() -> void:
 
 
 func run() -> void:
+	describe("speaker contrast")
+	var characters: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/stories/characters.json"))
+	eq(characters.size(), 7, "all dialogue portraits")
+	for mode in ["dark", "pixel", "light"]:
+		SmaUiTheme.set_theme_mode(mode)
+		for id in characters:
+			var ink := SmaUiTheme.speaker_color(Color(characters[id].color))
+			ge(_contrast(ink, SmaUiTheme.BG_DEEP), 4.5, mode + " speaker " + id)
 	_check_status_colors()
 	describe("theme-light")
 	SmaUiTheme.set_theme_mode("light")

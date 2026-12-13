@@ -7,7 +7,22 @@ const SAMPLE_RATE := 22050
 const SFX_VOICES := 8
 const MUSIC_FADE_SECONDS := 0.22
 const LOOP_FADE_SECONDS := 0.02
+const TALK_BLIP_MIN_MS := 65
+const TALK_PITCH := [1.0, 1.018, 0.986, 1.026, 0.978, 1.009, 0.994]
+const TALK_VOICES := {
+	"lin_lan": {"freq": 520.0, "wave": "tri", "duration": 0.029, "volume": 0.064},
+	"gu_yan": {"freq": 610.0, "wave": "pulse", "duration": 0.025, "volume": 0.055},
+	"su_he": {"freq": 660.0, "wave": "keys", "duration": 0.026, "volume": 0.057},
+	"zhou_heng": {"freq": 340.0, "wave": "tri", "duration": 0.031, "volume": 0.068},
+	"wang": {"freq": 390.0, "wave": "fm", "duration": 0.030, "volume": 0.060},
+	"chen_xi": {"freq": 560.0, "wave": "keys", "duration": 0.027, "volume": 0.059},
+	"lao_chen": {"freq": 300.0, "wave": "tri", "duration": 0.032, "volume": 0.070},
+	"default": {"freq": 460.0, "wave": "tri", "duration": 0.028, "volume": 0.062},
+}
 const SFX_KEYS := [
+	"peak_profit", "stop_shield",
+	"talk_lin_lan", "talk_gu_yan", "talk_su_he", "talk_zhou_heng",
+	"talk_wang", "talk_chen_xi", "talk_lao_chen", "talk_default",
 	"click", "pixel_click", "pixel_coin", "pixel_coffee", "fill", "reject",
 	"market_open_bell", "day_close", "achievement", "promotion", "margin_call", "story", "alert",
 	"quiz_pass", "quiz_fail", "crisis_alarm",
@@ -71,6 +86,9 @@ var _streams: Dictionary = {}
 var _bgm_cache: Dictionary = {}
 var _voices: Array[AudioStreamPlayer] = []
 var _voice_index := 0
+var _talk_player: AudioStreamPlayer
+var _talk_step := 0
+var _last_talk_ms := -TALK_BLIP_MIN_MS
 var _music: AudioStreamPlayer
 var _music_tail: AudioStreamPlayer
 var _music_fade: Tween
@@ -119,7 +137,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _music_fade != null:
 		_music_fade.kill()
-	for player in [_music, _music_tail]:
+	for player in [_music, _music_tail, _talk_player]:
 		if player != null:
 			player.stop()
 			player.stream = null
@@ -142,6 +160,25 @@ func _ensure_buses() -> void:
 
 
 func _build() -> void:
+	_build_streams()
+	# Keep dialogue pitch and skip/stop independent of trade and notification cues.
+	_talk_player = AudioStreamPlayer.new()
+	_talk_player.bus = "SFX"
+	add_child(_talk_player)
+	for index in SFX_VOICES:
+		var player := AudioStreamPlayer.new()
+		player.bus = "SFX"
+		add_child(player)
+		_voices.append(player)
+	_music = AudioStreamPlayer.new()
+	_music_tail = AudioStreamPlayer.new()
+	for player: AudioStreamPlayer in [_music, _music_tail]:
+		player.bus = "Music"
+		add_child(player)
+	_built = true
+
+
+func _build_streams() -> void:
 	_streams["click"] = _tone(760.0, 0.045, 0.10, 0.002, 0.035)
 	_streams["pixel_click"] = _chip_sequence([
 		{"freq": 1046.50, "start": 0.0, "duration": 0.018, "volume": 0.11, "wave": "pulse"},
@@ -332,17 +369,10 @@ func _build() -> void:
 		{"freq": 880.00, "start": 0.08, "duration": 0.05, "volume": 0.12, "wave": "pulse"},
 		{"freq": 1318.51, "start": 0.16, "duration": 0.18, "volume": 0.14, "wave": "fm"},
 	])
-	for index in SFX_VOICES:
-		var player := AudioStreamPlayer.new()
-		player.bus = "SFX"
-		add_child(player)
-		_voices.append(player)
-	_music = AudioStreamPlayer.new()
-	_music_tail = AudioStreamPlayer.new()
-	for player: AudioStreamPlayer in [_music, _music_tail]:
-		player.bus = "Music"
-		add_child(player)
-	_built = true
+	for id in TALK_VOICES:
+		var note: Dictionary = TALK_VOICES[id].duplicate()
+		note["start"] = 0.0
+		_streams["talk_" + id] = _chip_sequence([note])
 
 
 func _osc(phase: float, wave: String) -> float:
@@ -623,6 +653,8 @@ func apply_settings(settings: Dictionary) -> void:
 	if not _built:
 		return
 	_apply_volumes()
+	if _muted or _sfx_volume <= 0.001 or _master <= 0.001:
+		stop_talk_blip()
 	if _muted or _music_volume <= 0.0:
 		_music.stop()
 		_music_tail.stop()
@@ -669,3 +701,25 @@ func _play_clip(sound: String) -> void:
 
 func play_click() -> void:
 	play("pixel_click" if SmaUiTheme.is_pixel() else "click")
+
+
+func _take_talk_slot(now: int) -> bool:
+	if now - _last_talk_ms < TALK_BLIP_MIN_MS:
+		return false
+	_last_talk_ms = now
+	return true
+
+
+func play_talk_blip(char_id: String = "") -> void:
+	if not _built or _muted or _sfx_volume <= 0.001 or _master <= 0.001 \
+			or DisplayServer.get_name() == "headless" or not _take_talk_slot(Time.get_ticks_msec()):
+		return
+	_talk_player.stream = _streams.get("talk_" + char_id, _streams["talk_default"])
+	_talk_player.pitch_scale = TALK_PITCH[_talk_step]
+	_talk_step = (_talk_step + 1) % TALK_PITCH.size()
+	_talk_player.play()
+
+
+func stop_talk_blip() -> void:
+	if is_instance_valid(_talk_player):
+		_talk_player.stop()

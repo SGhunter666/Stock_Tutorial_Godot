@@ -137,6 +137,7 @@ func run() -> void:
 	eq((srcs["redemptionGraceBonus"] as Array).size(), 2, "vip_lounge + private_vault grace attributed")
 	eq((srcs["privateAllocationBonusPct"] as Array).size(), 2, "bull_statue + penthouse allocation attributed")
 
+	_check_talk_catalog()
 	describe("procedural-audio-option-b-catalog")
 	var keys: Array = AudioScript.SFX_KEYS
 	for expected_key in [
@@ -179,6 +180,44 @@ func run() -> void:
 		service._ready()
 		service.set_music_mood("pixel_session")
 		service.play("market_open_bell")
+		service.play_talk_blip("wang")
+		eq(service._talk_step, 0, "headless talk is silent")
 		check(not service._built and service._streams.is_empty() and service._bgm_cache.is_empty(),
 			"headless skips sound effects and score rendering")
 		service.free()
+
+
+func _check_talk_catalog() -> void:
+	describe("dialogue synthesis and release")
+	eq(ProjectSettings.get_setting("application/config/version"), "v1.5.0", "release version")
+	var service := AudioScript.new()
+	service._build_streams()
+	var registered := AudioScript.SFX_KEYS.duplicate()
+	var actual := service._streams.keys()
+	registered.sort()
+	actual.sort()
+	eq(actual, registered, "all synthesized effects registered exactly once")
+	for key in ["peak_profit", "stop_shield"]:
+		check(actual.has(key), "trade cue " + key)
+	var characters: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/stories/characters.json"))
+	var ids := characters.keys() + ["default"]
+	eq(AudioScript.TALK_VOICES.size(), ids.size(), "one voice per character and fallback")
+	for id in ids:
+		var spec: Dictionary = AudioScript.TALK_VOICES.get(id, {})
+		var stream := service._streams.get("talk_" + id) as AudioStreamWAV
+		check(not spec.is_empty() and stream != null, "voice " + id)
+		if spec.is_empty() or stream == null:
+			continue
+		check(spec.volume >= 0.055 and spec.volume <= 0.070, "gentle level " + id)
+		check(stream.get_length() >= 0.024 and stream.get_length() <= 0.032, "short blip " + id)
+		var data := stream.data
+		var peak := 0
+		for i in range(0, data.size(), 2):
+			peak = maxi(peak, absi(data.decode_s16(i)))
+		check(peak > 0 and peak <= 2294 and data.decode_s16(0) == 0, "audible with soft attack " + id)
+	for pitch in AudioScript.TALK_PITCH:
+		check(absf(1.0 - pitch) <= 0.03, "pitch stays within three percent")
+	check(service._take_talk_slot(0), "first syllable plays immediately")
+	check(not service._take_talk_slot(64), "rapid syllable suppressed")
+	check(service._take_talk_slot(65), "suppressed requests do not extend the cooldown")
+	service.free()

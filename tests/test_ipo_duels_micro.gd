@@ -456,7 +456,7 @@ func _test_audio_and_ui_purity() -> void:
 	describe("Audio SFX catalog & core UI-free invariants for Packs 1+2+3")
 	for skey in ["ipo_bell", "duel_gong", "auction_chime"]:
 		check(AudioScript.SFX_KEYS.has(skey), "SFX_KEYS contains %s" % skey)
-	eq(AudioScript.SFX_KEYS.size(), 36, "SFX_KEYS has 36 entries")
+	eq(AudioScript.SFX_KEYS.size(), 46, "38 effects and 8 dialogue voices")
 
 	var forbidden := ["Control", "PanelContainer", "TextureRect", "SmaKit", "SmaUiTheme", "I18n.t("]
 	for path in ["res://core/ipo_desk.gd", "res://core/duels.gd", "res://core/micro_events.gd"]:

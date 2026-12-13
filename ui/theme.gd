@@ -65,6 +65,22 @@ static func is_pixel() -> bool:
 	return true
 
 
+static func speaker_color(raw: Color) -> Color:
+	var background := BG_DEEP.srgb_to_linear().get_luminance()
+	var ink := raw
+	var target := 0.0 if mode == "light" else 1.0
+	for step in 201:
+		var luminance := ink.srgb_to_linear().get_luminance()
+		if (maxf(background, luminance) + 0.05) / (minf(background, luminance) + 0.05) >= 4.5:
+			return ink
+		# Saturated blues may still be too dark at maximum brightness.
+		if ink.v == target:
+			ink = Color.from_hsv(raw.h, move_toward(ink.s, 0.0, 0.02), target)
+		else:
+			ink = Color.from_hsv(raw.h, raw.s, move_toward(ink.v, target, 0.01))
+	return TEXT
+
+
 static func card_radius() -> int:
 	return 0
 

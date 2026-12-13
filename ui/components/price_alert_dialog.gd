@@ -25,52 +25,44 @@ func setup(game_ref: Node, ticker: String) -> void:
 
 func _build() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	mouse_filter = Control.MOUSE_FILTER_STOP
-	z_index = 57
-	var dim := ColorRect.new()
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	dim.color = Color(0.02, 0.04, 0.07, 0.82)
-	add_child(dim)
-	var center := CenterContainer.new()
-	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	var panel := SmaKit.modal_card(20)
-	var narrow := get_viewport_rect().size.x < 680
-	panel.custom_minimum_size = Vector2(344 if narrow else 640, 420)
-	center.add_child(panel)
+	var panel := SmaKit.modal_shell(self, _close, 57, 20)
+	SmaKit.fit_modal(self, panel, Vector2(640, 440))
 	var root := SmaKit.vbox(10)
 	panel.add_child(root)
-	var header := SmaKit.adaptive_row(narrow, 8)
+	var header := SmaKit.flow(8)
 	header.add_child(SmaKit.label(I18n.t("alerts.title"), 20))
-	_subtitle = SmaKit.muted(I18n.t("alerts.subtitle", {
+	_subtitle = SmaKit.wrapped(I18n.t("alerts.subtitle", {
 		"ticker": _ticker, "price": SmaFormat.money(_current_price())}), 12)
-	header.add_child(_subtitle)
 	header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.button(I18n.t("common.close"), _close))
 	root.add_child(header)
-	var form := SmaKit.adaptive_row(narrow, 8)
-	form.add_child(SmaKit.caption(I18n.t("alerts.direction")))
+	root.add_child(_subtitle)
+	var form := SmaKit.flow(8)
+	var direction := SmaKit.hbox(6)
+	direction.add_child(SmaKit.caption(I18n.t("alerts.direction")))
 	_side_option = OptionButton.new()
 	_side_option.add_item(I18n.t("alerts.above"))
 	_side_option.set_item_metadata(0, "above")
 	_side_option.add_item(I18n.t("alerts.below"))
 	_side_option.set_item_metadata(1, "below")
-	form.add_child(_side_option)
-	form.add_child(SmaKit.caption(I18n.t("alerts.targetPrice")))
+	direction.add_child(_side_option)
+	form.add_child(direction)
+	var target := SmaKit.hbox(6)
+	target.add_child(SmaKit.caption(I18n.t("alerts.targetPrice")))
 	_price_spin = SpinBox.new()
 	_price_spin.min_value = 0.01
 	_price_spin.max_value = 1000000.0
 	_price_spin.step = 0.01
 	_price_spin.value = maxf(0.01, _current_price())
 	_price_spin.custom_minimum_size.x = 150
-	form.add_child(_price_spin)
+	target.add_child(_price_spin)
+	form.add_child(target)
 	form.add_child(SmaKit.button(I18n.t("alerts.add"), _add_alert, true))
-	form.add_child(SmaKit.hspacer())
 	root.add_child(form)
 	_feedback = SmaKit.muted("", 11)
 	_feedback.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	root.add_child(_feedback)
-	var scroll := SmaKit.scroll(190 if narrow else 280)
+	var scroll := SmaKit.scroll()
 	_list = SmaKit.vbox(6)
 	scroll.add_child(_list)
 	root.add_child(scroll)
@@ -97,11 +89,11 @@ func _refresh_list() -> void:
 			count += 1
 			_list.add_child(_alert_row(alert))
 	if count == 0:
-		_list.add_child(SmaKit.muted(I18n.t("alerts.empty"), 12))
+		_list.add_child(SmaKit.wrapped(I18n.t("alerts.empty"), 12, SmaUiTheme.MUTED))
 
 
 func _alert_row(alert: Dictionary) -> Control:
-	var row := SmaKit.adaptive_row(get_viewport_rect().size.x < 680, 8)
+	var row := SmaKit.flow(8)
 	var active := bool(alert.get("active", false))
 	var direction := I18n.t("alerts.%s" % String(alert.get("side", "above")))
 	row.add_child(SmaKit.label("%s %s" % [direction,
@@ -146,6 +138,13 @@ func _current_price() -> float:
 	return float(game.exchange.quote(_ticker).get("last", 0.0))
 
 
+func _unhandled_input(event: InputEvent) -> void:
+	if is_visible_in_tree() and event.is_action_pressed("ui_cancel"):
+		get_viewport().set_input_as_handled()
+		_close()
+
+
 func _close() -> void:
+	hide()
 	closed.emit()
 	queue_free()
