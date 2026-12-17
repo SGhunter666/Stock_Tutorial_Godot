@@ -9,12 +9,12 @@
     "taunt": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "喂，看见仪表盘上的远望同期实盘榜了吗？NVDO、CONB 加 TSLO，2.2 倍融资满上！你们还在那儿一分钱一分钱算限价单价差，我的净值曲线已经起飞了。",
-        "en": "Hey, did you check the Farview Cohort Leaderboard on the dashboard? NVDO, CONB, and TSLO — 2.2x margin, full throttle! While you're counting pennies on limit spreads, my equity curve is already in orbit."
+        "zh_CN": "{playerName}，你还在等便宜货？这轮涨完，我请整层喝咖啡。",
+        "en": "Still waiting for a bargain, {playerName}? One more leg up and coffee’s on me."
       },
       "next": "chen_xi_math"
     },
@@ -40,7 +40,7 @@
         "zh_CN": "量化模型永远算不出牛市的想象力！在趋势最强的时候不敢重仓，等老了拿每年 4% 的红利养老吗？怎么样，要不要跟上我的节奏干一票大的？",
         "en": "Quant models never capture bull-market imagination! If you don't size up when momentum is roaring, what's the plan — retire on 4% dividends? Well? Coming along for a real trade?"
       },
-      "next": "su_he_warning"
+      "next": "reply_gu_yan_laugh"
     },
     "su_he_warning": {
       "type": "line",
@@ -131,6 +131,19 @@
     },
     "end": {
       "type": "end"
+    },
+    "reply_gu_yan_laugh": {
+      "type": "line",
+      "next": "su_he_warning",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "我盯着他桌角那杯没动过的咖啡。他的另一只手一直按在刷新键上。",
+        "en": "His coffee sits untouched. His other hand never leaves the refresh key."
+      },
+      "character": "protagonist"
     }
   }
 }

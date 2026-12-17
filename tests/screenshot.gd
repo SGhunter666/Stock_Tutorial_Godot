@@ -21,6 +21,25 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification in ["v20p", "v20p-art", "v20p-gallery"]:
+		await _verify_v20(0, verification)
+		print("V20P OK ", verification)
+		get_tree().quit()
+		return
+	if verification == "v20-all":
+		var base := out_dir
+		for wp in [5,6,1,2,3,4]:
+			out_dir = base.path_join("v20-"+str(wp))
+			DirAccess.make_dir_recursive_absolute(out_dir)
+			await _verify_v20(wp)
+			await get_tree().process_frame
+		print("V20 ALL OK")
+		get_tree().quit()
+		return
+	if verification.begins_with("v20-"):
+		await _verify_v20(int(verification.right(1)))
+		get_tree().quit()
+		return
 	if verification.begins_with("v15-"):
 		var ok := await _verify_matrix(15, int(verification.trim_prefix("v15-")))
 		get_tree().quit(0 if ok else 1)
@@ -3362,7 +3381,7 @@ func _v15_dialogs(window: Window, tag: String) -> bool:
 func _v15_versions(window: Window, tag: String) -> bool:
 	main._show_start_overlay()
 	await _settle(3)
-	var expected := I18n.t("app.version", {"version": "v1.5.0"})
+	var expected := I18n.t("app.version", {"version": "v2.0.0"})
 	var title_version: Label
 	for label: Label in main._start_overlay.find_children("*", "Label", true, false):
 		if label.text == expected:
@@ -3439,3 +3458,206 @@ func _v15_talk_audio() -> bool:
 	Game.set_paused(true)
 	print("V15 AUDIO OK ", streams.size(), " streams, Unicode cadence, cooldown, skip, fallback and hide")
 	return true
+
+
+func _verify_v20(wp:int, cinema_mode := "") -> void:
+	var scene := _verification_scene()
+	Game.legacy_path = ""
+	Game.legacy = SmaEndgame.create_legacy()
+	Game.set_process(false)
+	Game.set_reduced_motion(true)
+	var window := Window.new()
+	window.unresizable = true
+	window.size = Vector2i(1440,900)
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	for res in [Vector2i(1440,900),Vector2i(1280,720),Vector2i(390,720)]:
+		window.size = res
+		for lang in ["zh_CN","en"]:
+			I18n.set_locale(lang)
+			for mode in ["dark","light"]:
+				Game.set_theme(mode)
+				await _settle(4)
+				var prefix := "%d_%s_%s_"%[res.x,lang,mode]
+				if not cinema_mode.is_empty():
+					await _cinema_frames(window, prefix, cinema_mode)
+					continue
+				if wp == 6:
+					Game.new_game("v20-gallery")
+					_dismiss_story()
+					Game.set_paused(true)
+					Game.legacy.unlockedCutscenes=["black_friday_storm"]
+					Game.career.protagonist.cutscenesSeen=["opening_prologue"]
+					main.navigate("story",true)
+					main._screens.story.select_tab("gallery")
+					await _settle(5)
+					await _shot(prefix+"gallery",window)
+					Game.play_cutscene("ending_iron_guardian","replay")
+					await _settle(5)
+					await _shot(prefix+"replay",window)
+					Game.skip_cutscene()
+				if wp == 5:
+					Game.new_game("v20-cinema")
+					_dismiss_story()
+					Game.set_paused(true)
+					# Exercise the longest title and its optional extra seal in both languages.
+					Game.exchange.state.dayIndex = 42
+					Game.career.rank = 5
+					Game.narrative.seen.graduation = true
+					Game.narrative.flags.client_trust = "high"
+					Game.narrative.flags.lin_lan_truth_unlocked = true
+					Game.black_friday = SmaBlackFriday.start("high")
+					var actions := ["advance","confirm_open","advance","confirm_crunch","advance","review"]
+					for i in actions.size():
+						Game.black_friday = SmaBlackFriday.transition(Game.black_friday,0,i,actions[i],"protect")
+					var cinema:Variant = main.get_node("CutscenePlayer")
+					for id in SmaProtagonist.FILMS.slice(1):
+						Game.play_cutscene(id,"replay")
+						await _settle(5)
+						await _shot(prefix+id,window)
+						if id=="ending_iron_guardian":
+							Game.fund.awards = [{"badges":["iron_shield"]}]
+							cinema.show_credits()
+							await _settle(5)
+							await _shot(prefix+"credits",window)
+						Game.skip_cutscene()
+				if wp == 4:
+					Game.new_game("v20-office")
+					_dismiss_story()
+					Game.set_paused(true)
+					Game.set_show_pixel_office(true)
+					Game.set_nav_mode("full")
+					Game.set_pixel_office_mode("expanded")
+					Game.career.quests.currentChapter=4
+					Game.career.quests.sideQuests.sq_wang.status="completed"
+					Game.legacy.unlockedEndings=SmaEndgame.ending_ids()
+					main.navigate("dashboard",true)
+					await _settle(6)
+					await _shot(prefix+"storm",window)
+					main.navigate("story",true)
+					main._screens.story.select_tab("bonds")
+					await _settle(5)
+					await _shot(prefix+"bonds",window)
+				if wp == 3:
+					Game.new_game("v20-stories")
+					Game.set_paused(true)
+					_dismiss_story()
+					for id in ["ch1_wang_enters","ch3_protagonist_past","black_friday"]:
+						Game.narrative.start_story(id)
+						if id=="black_friday":
+							Game.skip_cutscene()
+						else:
+							Game.narrative.advance()
+						await _settle(4)
+						await _shot(prefix+id,window)
+						_dismiss_story()
+				if wp == 2:
+					Game.new_game("v20-quests")
+					_dismiss_story()
+					Game.set_paused(true)
+					main.navigate("dashboard",true)
+					await _settle(4)
+					await _shot(prefix+"dashboard",window)
+					main.navigate("story",true)
+					for tab in ["quests","chapters","bonds","endings"]:
+						main._screens.story.select_tab(tab)
+						await _settle(4)
+						await _shot(prefix+tab,window)
+				if wp == 1:
+					main._show_start_overlay()
+					await _settle(4)
+					await _shot(prefix+"start",window)
+					Game.new_game_preset("standard")
+					var player: Variant = main.get_node("CutscenePlayer")
+					for i in 4:
+						player.show_shot(i)
+						await _settle(5)
+						await _shot(prefix+player.shots[i].scene,window)
+					Game.dismiss_cutscene()
+					for n in range(1,6):
+						player.show_film("chapter_"+str(n))
+						await _settle(4)
+						await _shot(prefix+"card"+str(n),window)
+					Game.skip_cutscene()
+					_dismiss_story()
+	window.queue_free()
+	print("V20 MATRIX OK ",wp)
+
+
+func _cinema_frames(window: Window, prefix: String, mode: String) -> void:
+	Game.new_game("v20p-cinema")
+	_dismiss_story()
+	Game.set_paused(true)
+	Game.exchange.state.dayIndex = 42
+	Game.career.rank = 5
+	Game.narrative.seen.graduation = true
+	Game.narrative.flags.client_trust = "high"
+	Game.narrative.flags.lin_lan_truth_unlocked = true
+	Game.black_friday = SmaBlackFriday.start("high")
+	var actions := ["advance","confirm_open","advance","confirm_crunch","advance","review"]
+	for i in actions.size():
+		Game.black_friday = SmaBlackFriday.transition(Game.black_friday, 0, i, actions[i], "protect")
+	Game.fund.awards = [{"badges":["iron_shield"]}]
+	var account: Dictionary = Game.exchange.state.account
+	account.equityHistory = [{"day": 0, "equity": account.initialCash * 0.946}]
+	var player := main.get_node("CutscenePlayer") as SmaCutscenePlayer
+	if mode != "v20p-gallery":
+		for id in SmaProtagonist.FILMS:
+			Game.play_cutscene(id, "replay")
+			for i in player.shots.size():
+				if i > 0:
+					player.show_shot(i)
+				await _settle(4)
+				var tag: String = prefix + id + "_" + str(i + 1)
+				await _shot(tag, window)
+				if mode == "v20p":
+					await _cinema_samples(player, window, tag)
+			Game.skip_cutscene()
+		for n in range(1, 6):
+			Game.play_cutscene("chapter_" + str(n), "replay")
+			await _settle(4)
+			await _shot(prefix + "card" + str(n), window)
+			Game.skip_cutscene()
+		Game.play_cutscene("ending_iron_guardian", "credits")
+		player.skip()
+		await _settle(5)
+		await _shot(prefix + "credits", window)
+		Game.skip_cutscene()
+	if mode != "v20p-art":
+		Game.legacy.unlockedCutscenes = ["black_friday_storm", "ending_iron_guardian"]
+		Game.career.protagonist.cutscenesSeen = ["opening_prologue"]
+		main.navigate("story", true)
+		for tab in ["quests", "chapters", "bonds", "endings", "gallery"]:
+			main._screens.story.select_tab(tab)
+			await _settle(4)
+			await _shot(prefix + tab, window)
+
+
+func _cinema_samples(player: SmaCutscenePlayer, window: Window, tag: String) -> void:
+	# Fix the time for renders of transient effects so GPU speed cannot change the frame.
+	var stage := player.stage
+	var times := {}
+	if stage.shot.get("examOverlay", false):
+		times = {"progress": 0.7, "stamp": 1.34}
+	elif stage.shot.get("elevator", false):
+		times = {"doors": 0.83}
+	elif stage.shot.get("lightning", false):
+		times = {"flash": 0.89}
+	if not times.is_empty():
+		stage.set_process(false)
+		stage.frozen = false
+		for key in times:
+			stage.elapsed = times[key]
+			stage.canvas.queue_redraw()
+			await _settle(2)
+			await _shot(tag + "_" + key, window)
+		stage.present(stage.shot)
+		stage.set_process(true)
+	# Include every speaker change at the tightest text width.
+	if window.size.x == 390:
+		for j in range(1, player.shots[player.index].lines.size()):
+			player.line_index = j
+			player.show_line()
+			await _settle(3)
+			await _shot(tag + "_line" + str(j + 1), window)

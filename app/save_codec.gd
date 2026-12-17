@@ -165,6 +165,10 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		return {}
 	var saved_day := int(engine.state["dayIndex"])
 	var saved_career: Dictionary = payload.get("career", {})
+	if not SmaProtagonist.is_valid(saved_career.get("protagonist")):
+		saved_career = saved_career.duplicate()
+		saved_career["protagonist"] = SmaProtagonist.normalize_state(saved_career.get("protagonist"))
+	var infer_quests := not SmaQuests.is_valid(saved_career.get("quests"))
 	var risk_review: Variant = saved_career.get("riskReview", {})
 	if not risk_review is Dictionary or not SmaCareer.valid_risk_review(risk_review):
 		return {}
@@ -187,7 +191,7 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		"exchange": engine, "history": history_service, "narrative": story_service,
 		"academy": SmaAcademy.normalize_state(saved_academy),
 		"challenges": SmaChallenges.normalize_state(payload.get("challenges", {})),
-		"career": career, "wallet": wallet,
+		"inferQuests": infer_quests, "career": career, "wallet": wallet,
 		"quant": SmaQuant.normalize_config(saved_quant),
 		"fund": SmaFund.normalize_state(payload.get("fund", {}), saved_day, String(engine.state["seed"])),
 		"mandate": SmaMandate.normalize_state(saved_mandate, saved_day),

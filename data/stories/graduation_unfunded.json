@@ -33,48 +33,59 @@
     "lin_lan_truth": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "七年前，我管理的旧基金在这里清盘。外面一直说我输给了市场。其实我输给的，是那个以为看对了方向就能扛住一切的自己。今天我站在这儿，不是要你复制我的路，而是想看你带着这条教训往下走。",
-        "en": "Seven years ago, the old fund I managed was liquidated here. People still say I lost to the market. What I really lost to was the self that believed a correct call was enough to endure anything. I stand here today not to make you copy my path, but to see you carry that lesson forward."
+        "zh_CN": "七年前，有人问我，赎回那天为什么没接电话。我一直说线路断了。今天把录音放完，你们会听到铃响了十七声。",
+        "en": "Seven years ago I blamed a dead line for a missed redemption call. Play the whole tape. You’ll hear seventeen rings."
       },
       "next": "gu_yan_nod"
     },
     "gu_yan_nod": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "台下的顾言安静地听着。他没有再争，只朝你点了点头。",
-        "en": "In the audience, Gu Yan listens quietly. He does not argue; he simply gives you a small nod."
+        "zh_CN": "没人替你担保，你也没拿别人的钱赌。四号席，你毕业了。",
+        "en": "You had no guarantor. You never gambled with anyone else’s savings. You earned that seat."
       },
       "next": "lin_lan_verdict"
     },
     "lin_lan_verdict": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "你完成了全部 32 个单元，也证明了自己能按规则活下来。远望学院准予你毕业。接下来，你想把这段经验用在什么地方？",
-        "en": "You completed all 32 units and proved you can survive by your own rules. Farview grants you graduation. Where do you want to put that experience next?"
+        "zh_CN": "{playerName}，你把每天的实盘记录装订成册。最后一页签着你的名字。现在，想把这张桌子搬到哪里？",
+        "en": "{playerName}, you bound your trading records and signed the last page. Where would you like to take this desk?"
       },
-      "next": "choice"
+      "next": "choice",
+      "text_by_flag": [
+        {
+          "condition": {
+            "unit_complete": "u32"
+          },
+          "text": {
+            "zh_CN": "三十二个单元，三十二份作业。你每次都在页边写下可能犯的错。今天，最后一道题留给你自己。",
+            "en": "Thirty-two units, thirty-two assignments. You wrote what could go wrong in every margin. You set the last question."
+          }
+        }
+      ]
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "选择你的毕业去向：",
-        "en": "Choose your path after graduation:"
+        "zh_CN": "我把笔握稳，在去向一栏写下第一行字。",
+        "en": "I steady the pen and fill in the first line."
       },
       "choices": [
         {
@@ -115,7 +126,8 @@
             }
           ]
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "mentor_reply": {
       "type": "line",

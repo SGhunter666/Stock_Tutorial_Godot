@@ -1,0 +1,73 @@
+{
+  "id": "ending_legend_titan",
+  "title": {
+    "zh_CN": "时代巨擘",
+    "en": "Titan of Farview"
+  },
+  "bgmMood": "pixel_finale",
+  "shots": [
+    {
+      "scene": "ending_titan",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "电梯第一次在顶楼停下。整座城的灯，都落到了我脚下。",
+            "en": "For the first time, the lift stopped at the top. The lights of the whole city lay at my feet."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "找了半天，才在桥边认出四号席那扇窗。只有针尖那么亮。",
+            "en": "It took me a while to find the window by the bridge. Desk 04 was a pinprick of light."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_legend_titan.png",
+      "particles": true,
+      "cityLights": true,
+      "sfx": "cg_bell_ring",
+      "zoomStart": 1,
+      "zoomEnd": 1.045
+    },
+    {
+      "scene": "ending_titan",
+      "lines": [
+        {
+          "character": "gu_yan",
+          "text": {
+            "zh_CN": "这杯敬你。下次再比，我可要挑个有风的日子。",
+            "en": "Here's to you. Next time we face off, I'm picking a windy day."
+          }
+        },
+        {
+          "character": "su_he",
+          "text": {
+            "zh_CN": "越往高处走，风越大。记得留现金。",
+            "en": "The higher you go, the harder it blows. Keep some cash handy."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "我在玻璃上记下了那盏灯的位置。明天，先下去坐一会儿。",
+            "en": "I marked the light on the glass. Tomorrow I'll spend an hour back at that desk."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_legend_titan.png",
+      "particles": true,
+      "cityLights": true,
+      "zoomStart": 1.06,
+      "zoomEnd": 1.17,
+      "panStart": [
+        3.53,
+        1.41
+      ],
+      "panEnd": [
+        10,
+        4
+      ]
+    }
+  ]
+}

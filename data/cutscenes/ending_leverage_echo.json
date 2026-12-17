@@ -1,0 +1,76 @@
+{
+  "id": "ending_leverage_echo",
+  "title": {
+    "zh_CN": "杠杆的回声",
+    "en": "Echoes of leverage"
+  },
+  "bgmMood": "pixel_crisis",
+  "shots": [
+    {
+      "scene": "ending_dark_floor",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "最后一个人走时，忘了把杯子收走。那点茶早就凉透了。",
+            "en": "The last person out left a cup on the desk. The tea had long gone cold."
+          }
+        },
+        {
+          "text": {
+            "zh_CN": "月光穿过百叶窗，在空椅子上划下几道白线。",
+            "en": "Moonlight through the blinds drew pale lines across the empty chair."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_leverage_echo.png",
+      "redLedSlow": [
+        280,
+        152
+      ],
+      "particles": true,
+      "zoomEnd": 1.035,
+      "sfx": "cg_alarm",
+      "zoomStart": 1
+    },
+    {
+      "scene": "ending_dark_floor",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "电话的红灯亮了又灭。没有人再去数，它一共闪了几次。",
+            "en": "The red light on the phone blinked on and off. No one was counting any more."
+          }
+        },
+        {
+          "text": {
+            "zh_CN": "林岚在门口停了一会儿。关门前，只听见她轻轻叹了口气。",
+            "en": "Lin Lan paused in the doorway. I heard a soft sigh before the door clicked shut."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "如果能回到那个早晨……我会先把电话接起来。",
+            "en": "If I could go back to that morning… I'd pick up the phone first."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_leverage_echo.png",
+      "redLedSlow": [
+        280,
+        152
+      ],
+      "particles": true,
+      "zoomEnd": 1.35,
+      "zoomStart": 1.13,
+      "panStart": [
+        -18.94,
+        -10.4
+      ],
+      "panEnd": [
+        -51,
+        -28
+      ]
+    }
+  ]
+}

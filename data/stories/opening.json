@@ -1,67 +1,105 @@
 {
   "id": "opening",
-  "title": { "zh_CN": "入职第一天", "en": "First Day" },
+  "title": {
+    "zh_CN": "入职第一天",
+    "en": "First Day"
+  },
   "start": "intro",
   "nodes": {
     "intro": {
       "type": "line",
-      "speaker": { "zh_CN": "林岚 · 交易室主管", "en": "Lin Lan · Desk Head" },
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
       "text": {
-        "zh_CN": "欢迎来到远望交易室。你有 {initialCash} 的交易资金。09:30 开盘，16:00 收盘。",
-        "en": "Welcome to Farview Trading Floor. Your seat starts with {initialCash}. The market opens at 09:30 and closes at 16:00."
+        "zh_CN": "{playerName}，手伸出来。远望四号席的钥匙。别攥太紧，齿会扎进肉里。",
+        "en": "Hold out your hand, {playerName}. The key to Farview Desk 04. Easy, those teeth are sharp."
       },
       "next": "desk"
     },
     "desk": {
       "type": "line",
-      "speaker": { "zh_CN": "林岚 · 交易室主管", "en": "Lin Lan · Desk Head" },
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
       "text": {
-        "zh_CN": "APLA 第三个交易日开盘前会发业绩预告。今天你就能下单，然后决定留多少仓位过夜。",
-        "en": "APLA issues an earnings update before the third open. You can trade today, then decide how much exposure to carry overnight."
+        "zh_CN": "账上有 {initialCash}。后天开盘前，APLA 发预告。你有两个收盘的机会决定留多少。",
+        "en": "You have {initialCash}. APLA reports before the third open. Two closes to decide how much to carry."
       },
       "next": "gu_yan_pass"
     },
     "gu_yan_pass": {
       "type": "line",
-      "speaker": { "zh_CN": "顾言 · 王牌交易员", "en": "Gu Yan · Star Trader" },
+      "speaker": {
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
+      },
       "text": {
-        "zh_CN": "我已经盯了 APLA 两周。财报前还缩仓？那就开盘见。",
-        "en": "I've watched APLA for two weeks. Cutting size before the update? See you at the open."
+        "zh_CN": "让让，冰美式要洒了。笔试考进来的？书呆子，先活过三天再说。",
+        "en": "Mind the iced coffee. You got in on the written exam? Last three days first, bookworm."
       },
       "next": "lin_reply"
     },
     "lin_reply": {
       "type": "line",
-      "speaker": { "zh_CN": "林岚 · 交易室主管", "en": "Lin Lan · Desk Head" },
-      "text": {
-        "zh_CN": "看一眼他现在的仓位，再想想你愿意承担多大的跳空。",
-        "en": "Take a look at his positioning, then decide how much of a gap you can stomach."
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
-      "next": "choice"
+      "text": {
+        "zh_CN": "三天后见。还有，你刚才跟人说的“稳赚”，我听过。后来那个人没再接我家的电话。",
+        "en": "See you in three days. I’ve heard that line about guaranteed returns before. That man stopped taking our calls."
+      },
+      "next": "choice",
+      "character": "protagonist"
     },
     "choice": {
       "type": "choice",
-      "speaker": { "zh_CN": "林岚 · 交易室主管", "en": "Lin Lan · Desk Head" },
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
       "text": {
-        "zh_CN": "第一家公司，你打算先看什么？",
-        "en": "For your first company, what do you look at first?"
+        "zh_CN": "顾言，咖啡放远点。{playerName}，一家公司放在你面前，你先看什么？",
+        "en": "Coffee off the desk, Gu. {playerName}, where do you start when a new company lands on your desk?"
       },
       "choices": [
         {
-          "text": { "zh_CN": "先读财报和估值，再决定价格是否合理。", "en": "Read the filings and valuation before judging the price." },
+          "text": {
+            "zh_CN": "先读财报和估值，再决定价格是否合理。",
+            "en": "Read the filings and valuation before judging the price."
+          },
           "next": "value_reply",
-          "effects": [{ "set_flag": "path", "value": "value" }]
+          "effects": [
+            {
+              "set_flag": "path",
+              "value": "value"
+            }
+          ]
         },
         {
-          "text": { "zh_CN": "先看价格走势和成交量，市场会告诉我答案。", "en": "Start with price action and volume; the market will tell me." },
+          "text": {
+            "zh_CN": "先看价格走势和成交量，市场会告诉我答案。",
+            "en": "Start with price action and volume; the market will tell me."
+          },
           "next": "momentum_reply",
-          "effects": [{ "set_flag": "path", "value": "momentum" }]
+          "effects": [
+            {
+              "set_flag": "path",
+              "value": "momentum"
+            }
+          ]
         }
       ]
     },
     "value_reply": {
       "type": "line",
-      "speaker": { "zh_CN": "林岚 · 交易室主管", "en": "Lin Lan · Desk Head" },
+      "speaker": {
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
+      },
       "text": {
         "zh_CN": "稳妥的起点。记住：财报是过去，价格是预期。你要做的是找出两者之间的差距，而不是相信任何一个数字。",
         "en": "A solid start. Remember: filings describe the past, prices describe expectations. Your job is to find the gap, not to trust either number."
@@ -70,7 +108,10 @@
     },
     "momentum_reply": {
       "type": "line",
-      "speaker": { "zh_CN": "林岚 · 交易室主管", "en": "Lin Lan · Desk Head" },
+      "speaker": {
+        "zh_CN": "林岚 · 交易室主管",
+        "en": "Lin Lan · Desk Head"
+      },
       "text": {
         "zh_CN": "市场派的答案。趋势能持续，也能瞬间反转。至少给自己写一条退出规则，否则你交易的不是趋势，是情绪。",
         "en": "The market's answer. Trends persist and then break. Write an exit rule for yourself, or you will be trading emotion instead of trend."
@@ -79,13 +120,19 @@
     },
     "brief": {
       "type": "line",
-      "speaker": { "zh_CN": "林岚 · 交易室主管", "en": "Lin Lan · Desk Head" },
-      "text": {
-        "zh_CN": "回交易室打开 APLA 交易单。你可以小仓试一笔，也可以等消息。",
-        "en": "Open the APLA ticket from the trading floor. Try a small position or wait for the update."
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
-      "next": "end"
+      "text": {
+        "zh_CN": "钥匙在掌心压出一道细印。和笔记本里那道折痕一样深。",
+        "en": "A thin mark runs across my palm. Just as deep as the crease inside my notebook."
+      },
+      "next": "end",
+      "character": "protagonist"
     },
-    "end": { "type": "end" }
+    "end": {
+      "type": "end"
+    }
   }
 }

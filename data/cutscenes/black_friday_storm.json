@@ -1,0 +1,82 @@
+{
+  "id": "black_friday_storm",
+  "title": {
+    "zh_CN": "黑色星期五",
+    "en": "Black Friday"
+  },
+  "bgmMood": "pixel_crisis",
+  "shots": [
+    {
+      "scene": "storm_crash",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "04:17。清算行倒下了。隔夜拆借的报价，一行接一行地灭了。",
+            "en": "04:17. The clearing bank went under. Overnight lending quotes went dark, one row at a time."
+          }
+        },
+        {
+          "text": {
+            "zh_CN": "屏幕上还有卖价。买价那一栏，只剩一排短横。",
+            "en": "The offers were still there. Every bid had turned into a dash."
+          }
+        }
+      ],
+      "image": "res://assets/cg/storm_crash.png",
+      "rain": true,
+      "lightning": true,
+      "crashOverlay": true,
+      "redLed": [
+        280,
+        153
+      ],
+      "zoomEnd": 1.04,
+      "sfx": "cg_thunder",
+      "zoomStart": 1
+    },
+    {
+      "scene": "storm_crash",
+      "lines": [
+        {
+          "character": "su_he",
+          "text": {
+            "zh_CN": "赎回单还在进。把能动的现金全算上，还差三成。",
+            "en": "More redemptions coming in. Even with every penny of available cash, we're thirty percent short."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "我攥住听筒。电话才响了一声，林岚的手已按在了免提键上。",
+            "en": "I gripped the receiver. Before the second ring, Lin Lan reached for the speaker button."
+          }
+        },
+        {
+          "character": "lin_lan",
+          "text": {
+            "zh_CN": "七年前，我让它响了十七声。这一次，我陪你一起接。",
+            "en": "Seven years ago, I let it ring seventeen times. This time we answer together."
+          }
+        }
+      ],
+      "image": "res://assets/cg/storm_crash.png",
+      "rain": true,
+      "lightning": false,
+      "crashOverlay": true,
+      "redLed": [
+        280,
+        153
+      ],
+      "zoomEnd": 1.14,
+      "zoomStart": 1.08,
+      "panStart": [
+        -10.29,
+        -5.71
+      ],
+      "panEnd": [
+        -18,
+        -10
+      ]
+    }
+  ]
+}

@@ -85,6 +85,7 @@ func _render_header(tickers: Array, history: Array, _report: Dictionary) -> void
 	ticker_select.custom_minimum_size.x = 110
 	ticker_select.item_selected.connect(func(index):
 		_quarter_index = 0
+		game.record_research(String(tickers[index]))
 		game.select_ticker(String(tickers[index])))
 	header.add_child(ticker_select)
 	var quarter_select := OptionButton.new()

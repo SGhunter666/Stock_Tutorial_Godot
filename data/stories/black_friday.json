@@ -9,37 +9,36 @@
     "catastrophe": {
       "type": "line",
       "speaker": {
-        "zh_CN": "学院压力测试中心",
-        "en": "Academy Stress Test Center"
+        "zh_CN": "远望交易大厅 · 暴雨夜",
+        "en": "Farview Trading Floor · Storm Night"
       },
       "text": {
-        "zh_CN": "【年度压力测试】学院用历史危机数据重建了一场系统性崩盘：一家全球大型金融机构突然进入破产清算，隔夜资产折价抛售，流动性骤然枯竭。情景中的远望指数开盘跳空重挫，多只权重标的同步大跌。以下账户与客户反应均为情景推演。",
-        "en": "[ANNUAL STRESS TEST] The academy has rebuilt a systemic crash from historical crisis data: a major global financial institution enters disorderly liquidation, forced selling drains liquidity, and the Farview Index gaps down hard at the open. All account and client reactions below are simulated."
+        "zh_CN": "凌晨四点十七分，海外清算行倒下。雨点打在玻璃上。最后一家肯接单的银行撤了报价，整层电话同时响起。",
+        "en": "At 04:17 an overseas clearing bank fails. Rain rattles the glass. The last bid disappears. Every phone on the floor rings."
       },
       "next": "gu_yan_ruin"
     },
     "gu_yan_ruin": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "……没了。全没了。在情景里，我的高倍杠杆组合开盘第一秒就直接穿仓，系统按最差价格自动强平……净值暴跌了 65%……昨天指标还在创新高……怎么会这样？！",
-        "en": "...Gone. It's all gone. In the scenario, my leveraged book blew through maintenance at the opening tick. Automated risk algorithms dumped everything at the worst available price... down 65% in seconds... How? Technicals hit new highs yesterday... how could this happen?!",
-        "portrait": ""
+        "zh_CN": "我的权限卡放这儿了。那天我还以为，最差也能按屏幕上的价卖掉。",
+        "en": "Here’s my access card. I thought the worst that could happen was selling at the price on the screen."
       },
       "next": "mr_wang_call"
     },
     "mr_wang_call": {
       "type": "line",
       "speaker": {
-        "zh_CN": "王先生 · 情景客户",
-        "en": "Mr. Wang · Scenario Client"
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
       },
       "text": {
-        "zh_CN": "【情景来电】经理……新闻里全在说金融海啸，很多基金都要关门……我老伴看到数字后一直睡不着……你当初答应过我，最坏的时候会守住……我们的养老钱还能拿出来吗？",
-        "en": "[Scenario call] Manager... the news is calling it a financial crisis. They say funds are shutting down... my wife has been up all night after seeing the numbers. You told me you'd hold the line at the worst... can we still get our retirement savings out?"
+        "zh_CN": "{playerName}，我和老伴都没睡。天亮前，能不能告诉我们还剩多少？",
+        "en": "Neither of us has slept, {playerName}. Can you tell us what’s left before dawn?"
       },
       "next": "su_he_run",
       "text_by_flag": [
@@ -49,8 +48,8 @@
             "value": "high"
           },
           "text": {
-            "zh_CN": "【情景来电】经理……新闻里全在说金融海啸，很多基金都要关门……我老伴看到数字后一直睡不着……你当初跟我说过，最坏可能亏两成甚至更多……我知道现在很难，但我信你。我们的养老钱，还能拿出来吗？",
-            "en": "[Scenario call] Manager... the news is calling it a financial crisis. They say funds are shutting down... my wife has been up all night after seeing the numbers. You told me the worst could be 20% or more... I know it's hard now, but I trust you. Can we still get our retirement savings out?"
+            "zh_CN": "{playerName}，你说过可能亏两成，我记得。我信你。先把急用的那份留给要住院的人，我们能等。",
+            "en": "You warned me about losing twenty percent, {playerName}. I trust you. Pay the families with hospital bills first. We can wait."
           }
         },
         {
@@ -59,8 +58,8 @@
             "value": "low"
           },
           "text": {
-            "zh_CN": "【情景来电】经理……新闻里全在说金融海啸，很多基金都要关门……我老伴看到数字后一直睡不着……你当初说不会亏的……现在怎么办？我和老伴的养老钱还在里面……",
-            "en": "[Scenario call] Manager... the news is calling it a financial crisis. They say funds are shutting down... my wife has been up all night after seeing the numbers. You told me we wouldn't lose money... what now? Our retirement savings are still in there..."
+            "zh_CN": "你说过不会亏！我把给老伴看病的钱也投进去了。{playerName}，你还听得见吗？说句话啊！",
+            "en": "You said we couldn’t lose! I put in the money for my wife’s treatment. {playerName}, can you hear me? Say something!"
           }
         }
       ]
@@ -68,36 +67,36 @@
     "su_he_run": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "情景中，全市场发生踩踏式挤兑！远望一期收到的单日赎回申请已经超过总规模的 30%！如果现在按折价抛售资产变现，我们将承受巨额账面折价；但如果不抛售，我们账上的现金根本不够兑付赎回单！",
-        "en": "In the scenario, a panic redemption run hits every account! Farview Fund has received redemption notices exceeding 30% of our total AUM in an hour! If we liquidate at these frozen bids, we crystallize devastating haircuts. But if we don't sell, our cash cannot honor the redemption queue!"
+        "zh_CN": "{fundName}的赎回已经到三成。现金不够。再等一分钟，连现在这个折价都拿不到。",
+        "en": "Redemptions at {fundName} have hit 30%. Cash won’t cover it. In a minute even this bid could be gone."
       },
       "next": "lin_lan_anchor"
     },
     "lin_lan_anchor": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "七年前，我也坐在这个座位上。满屏红色，警报不停，电话里全是客户焦急的声音。压力测试把你放回同样的位置：你手里握着的不是几串代码，是别人很多年的积蓄。告诉我，你守什么？",
-        "en": "Seven years ago, I sat in that same chair. Red screens, alarms, anxious clients on every line. The stress test puts you in the same seat: what you're holding isn't a few lines of code; it's years of other people's savings. Tell me: what do you protect?"
+        "zh_CN": "七年前我用杠杆把基金逼到了这一步。最后是我签的清盘令。保住了几百户人家最后的本金，没保住他们原来的日子。",
+        "en": "Seven years ago my leverage brought us here. I signed the liquidation order. Hundreds of families kept what was left of their savings. They never got their old lives back."
       },
-      "next": "choice"
+      "next": "reply_lin_lan_anchor"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "面对流动性危机与客户挤兑风暴的生死抉择：",
-        "en": "Existential decision amid market crash and client redemption run:"
+        "zh_CN": "第一批赎回单已经送到。苏禾等我签字。",
+        "en": "The first redemption slips arrive. Su He waits for my signature."
       },
       "choices": [
         {
@@ -157,18 +156,18 @@
             }
           ]
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "protect_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "王先生 · 情景客户",
-        "en": "Mr. Wang · Scenario Client"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "【电话那头声音发哑】谢谢你，经理……虽然亏了一点，但我和老伴的养老钱保住了……你是个讲良心、守信用的人……",
-        "en": "[Voice hoarse] Thank you, Manager... We took a small loss, but our retirement savings survived... You're an honest man who kept his word...",
-        "portrait": ""
+        "zh_CN": "能卖的先卖。折价记清楚，每个客户都要知道代价。",
+        "en": "Sell what we can. Record every discount. Every client deserves to know the cost."
       },
       "next": "protect_lin",
       "text_by_flag": [
@@ -182,58 +181,72 @@
             "en": "[Voice hoarse] The money is back... but I don't think I'll ever sleep easy again... Manager, you're clever, but can I still trust you?"
           }
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "protect_lin": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "我轻轻点头：“你做到了我七年前没能做到的事。市场可以拿走一时的收益，但只要守住对客户的底线，你就还有资格继续做下去。”",
-        "en": "I nod slowly: 'You did what I could not do seven years ago. The market can take away a year's returns, but as long as you hold the line with clients, you still have the right to keep going.'"
+        "zh_CN": "那就从我的份额开始。把电话给我。",
+        "en": "Start with my units. Give me the phone."
       },
       "next": "wrap"
     },
     "attack_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "我面无表情地合上文件夹：“你在拿普通客户的养老钱，为你的赌性买单。就算这笔暴跌反弹让你侥幸翻倍，作为受托人，你也已经输了。”",
-        "en": "I close the folder without expression: 'You are using ordinary clients' retirement money to pay for your gambling. Even if this crash rebounds and doubles your book, as a fiduciary you have already lost.'"
+        "zh_CN": "你要拿谁的钱，去赌下一笔买盘？",
+        "en": "Whose money are you staking on the next bid?"
       },
       "next": "wrap"
     },
     "gate_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "电话那头沉默了很久。我在报告上盖下红章：“法律允许门槛条款（Gate Clause），但客户信任一旦破裂，就很难再修补。”",
-        "en": "The line is silent for a long time. I stamp the report in red: 'The law allows a gate clause, but once client trust breaks, it is very hard to repair.'"
+        "zh_CN": "门槛条款生效。把延期名单给我。每一家，我亲自解释。",
+        "en": "The gate is in force. Give me the list of delays. I’ll call every family."
       },
       "next": "wrap"
     },
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "远望交易大厅",
+        "en": "Farview Trading Floor"
       },
       "text": {
-        "zh_CN": "压力测试结束了。这一天的每一个决定，都会留在你的风控档案里。准备好你的投资组合与风控日志，最高答辩礼堂在等着你。",
-        "en": "The stress test is over. Every decision you made today stays in your risk file. Prepare your trade blotter and risk audit. The grand defense chamber awaits."
+        "zh_CN": "九点二十九分。大厅里只剩下纸张从打印机里一寸寸滑出的声音。",
+        "en": "09:29. The only sound left is paper inching out of the printer."
       },
       "next": "end"
     },
     "end": {
       "type": "end"
+    },
+    "reply_lin_lan_anchor": {
+      "type": "line",
+      "next": "choice",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "当年我家守着电话，等到天亮也没人接。我把旧账单铺在桌上，按下通话键。王老师，我在。",
+        "en": "My family waited by the phone until dawn. Nobody answered. I smooth out the old statement and take the call. I’m here, Mr. Wang."
+      },
+      "character": "protagonist"
     }
   }
 }

@@ -9,29 +9,82 @@
     "gu": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "收盘前那一波把我的保证金打穿了。仓位已经缩下去，明天我得重新算还能承担多少风险。",
-        "en": "That last drop took out my margin buffer. The desk cut my exposure. Tomorrow I’ll work out what my account can still carry."
+        "zh_CN": "……我还在等它弹一下。就一下。强平那两个字出来的时候，我还按着买入键。",
+        "en": "I was waiting for one bounce. Just one. My finger was still on Buy when the liquidation notice came up."
       },
       "next": "su"
     },
     "su": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "降杠杆后，他的仓位少了一半以上。看看实盘风云榜，今天的回撤和明天的风险已经写在账上了。",
-        "en": "He’s carrying less than half his former leverage. Check the leaderboard for the drawdown and the exposure he takes into tomorrow."
+        "zh_CN": "{playerName}，帮我把电源线挪开。他的咖啡洒了。顾言，松手，已经平完了。",
+        "en": "Move the cable, {playerName}. His coffee’s everywhere. Gu, let go. They’ve closed it all."
       },
-      "next": "end"
+      "next": "mercy"
     },
     "end": {
       "type": "end"
+    },
+    "mercy": {
+      "type": "choice",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "纸巾盒就在我手边。",
+        "en": "The tissue box is within reach."
+      },
+      "character": "protagonist",
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "递给他纸巾，坐下来一起算。",
+            "en": "Pass him a tissue and sit down beside him."
+          },
+          "effects": [
+            {
+              "set_flag": "gu_mercy",
+              "value": "help"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": {
+            "zh_CN": "默默离开。",
+            "en": "Leave quietly."
+          },
+          "effects": [
+            {
+              "set_flag": "gu_mercy",
+              "value": "leave"
+            }
+          ],
+          "next": "end"
+        },
+        {
+          "text": {
+            "zh_CN": "问他书呆子活过几天了。",
+            "en": "Ask how long the bookworm lasted."
+          },
+          "effects": [
+            {
+              "set_flag": "gu_mercy",
+              "value": "mock"
+            }
+          ],
+          "next": "end"
+        }
+      ]
     }
   }
 }

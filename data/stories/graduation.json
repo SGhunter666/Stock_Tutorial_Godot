@@ -21,60 +21,93 @@
     "lin_lan_truth": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "七年来，学院里一直有传言，说我当年看错宏观周期，才导致旧基金清盘。今天我可以把真相说出来：那一年我没有看错趋势。市场只需要再多三天，就会证明我的判断是对的。",
-        "en": "For seven years, the academy has whispered that I misread the macro cycle and caused the old fund's liquidation. Today I can tell you the truth: I did not misread the trend. The market needed only three more days to prove my call right."
+        "zh_CN": "七年前，有人问我，赎回那天为什么没接电话。我一直说线路断了。今天把录音放完，你们会听到铃响了十七声。",
+        "en": "Seven years ago I blamed a dead line for a missed redemption call. Play the whole tape. You’ll hear seventeen rings."
       },
       "next": "lin_lan_choice"
     },
     "lin_lan_choice": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "但我把每一分钱都加上了三倍杠杆。我的保证金撑不到那三天。与其等着被强制平仓，我选择主动清盘，把每一分能找回的现金还给数百个普通家庭。那年我不是输给市场，也不是输给判断——我输给了杠杆，和那个以为只要看对方向就能扛住一切的自己。",
-        "en": "But I had put every dollar on three times leverage. My margin could not last those three days. Rather than wait for a forced liquidation, I chose to wind down the fund myself and return every dollar I could recover to hundreds of ordinary families. I did not lose to the market that year, and I did not lose to my call — I lost to leverage, and to the self that believed being right meant being able to endure anything."
+        "zh_CN": "我借到第三倍本金时，已经不敢拿起听筒。那张清盘单上有你家的名字，{playerName}。今天这通电话，该由我来回。",
+        "en": "By three times leverage I was afraid to pick up. Your family was on that liquidation list, {playerName}. I owe them a call."
       },
       "next": "gu_yan_head"
     },
     "gu_yan_head": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "台下的顾言神情疲惫，锋芒收敛了许多。他默默看着你，微微点头。他在这场压力测试里摔了一跤，也第一次学会了敬畏。",
-        "en": "Gu Yan sits in the audience, worn down, his edge tempered. He watches you and gives a small nod. The stress test cost him dearly, and taught him awe for the first time."
+        "zh_CN": "我的手机也关过机。我跟你一起去。",
+        "en": "I switched mine off once, too. I’ll come with you."
       },
-      "next": "lin_lan_verdict"
+      "next": "su",
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "gu_mercy",
+            "value": "help"
+          },
+          "text": {
+            "zh_CN": "那天是你坐在我旁边，陪我把电话一个个打完。今天换我。",
+            "en": "You sat beside me while I made those calls. My turn."
+          }
+        },
+        {
+          "condition": {
+            "flag": "gu_mercy",
+            "value": "mock"
+          },
+          "text": {
+            "zh_CN": "你那天笑我的样子，我记得。可这通电话我还是想陪你打。",
+            "en": "I remember you laughing. I still want to help make that call."
+          }
+        }
+      ]
     },
     "lin_lan_verdict": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "你已经完成了全部 32 个单元的学业考验，也经历了一轮完整的市场周期。你向学院证明：活下来，比赚得快更重要。远望学院全体导师准予你最高荣誉毕业。告诉我，你的掌舵之路通向何方？",
-        "en": "You have completed all 32 units and lived through a complete market cycle. You proved Farview's core creed: surviving long outranks sprinting fast. The board awards you graduation with highest honors. Where do you steer next?"
+        "zh_CN": "{playerName}，你把每天的实盘记录装订成册。最后一页签着你的名字。现在，想把这张桌子搬到哪里？",
+        "en": "{playerName}, you bound your trading records and signed the last page. Where would you like to take this desk?"
       },
-      "next": "choice"
+      "next": "choice",
+      "text_by_flag": [
+        {
+          "condition": {
+            "unit_complete": "u32"
+          },
+          "text": {
+            "zh_CN": "三十二个单元，三十二份作业。你每次都在页边写下可能犯的错。今天，最后一道题留给你自己。",
+            "en": "Thirty-two units, thirty-two assignments. You wrote what could go wrong in every margin. You set the last question."
+          }
+        }
+      ]
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "确立未来的职业掌舵方向：",
-        "en": "Select your ultimate career destiny:"
+        "zh_CN": "我把笔握稳，在去向一栏写下第一行字。",
+        "en": "I steady the pen and fill in the first line."
       },
       "choices": [
         {
@@ -137,7 +170,8 @@
             }
           ]
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "manager_reply": {
       "type": "line",
@@ -201,6 +235,54 @@
     },
     "end": {
       "type": "end"
+    },
+    "su": {
+      "type": "line",
+      "next": "zhou",
+      "speaker": {
+        "zh_CN": "苏禾",
+        "en": "Su He"
+      },
+      "text": {
+        "zh_CN": "名单核对过了，一个人也没漏。",
+        "en": "I checked the list. Every name is here."
+      }
+    },
+    "zhou": {
+      "type": "line",
+      "next": "xi",
+      "speaker": {
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
+      },
+      "text": {
+        "zh_CN": "七年，够走完一轮周期，也够一个人等太久。",
+        "en": "Seven years. A whole cycle and a long time to wait."
+      }
+    },
+    "xi": {
+      "type": "line",
+      "next": "wang",
+      "speaker": {
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
+      },
+      "text": {
+        "zh_CN": "我把每一笔成交恢复了。原始记录，没做平滑。",
+        "en": "I recovered every fill. Raw figures, no smoothing."
+      }
+    },
+    "wang": {
+      "type": "line",
+      "next": "lin_lan_verdict",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "等你打完，来我家吃饭。多放一双筷子的事。",
+        "en": "Come over for dinner afterwards. It’s just one more place at the table."
+      }
     }
   }
 }

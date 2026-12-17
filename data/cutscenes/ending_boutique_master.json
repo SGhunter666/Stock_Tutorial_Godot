@@ -1,0 +1,89 @@
+{
+  "id": "ending_boutique_master",
+  "title": {
+    "zh_CN": "自由掌舵人",
+    "en": "A room of my own"
+  },
+  "bgmMood": "pixel_finale",
+  "shots": [
+    {
+      "scene": "ending_freedom",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "收盘钟响了。一条小帆船借着晚风，慢慢绕过防波堤。",
+            "en": "At the closing bell, a small sailboat rode the evening breeze past the breakwater."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "今天的排名我没看。自己的复利曲线，又往右走了一格。",
+            "en": "I skipped the rankings. My own little compound return chart grew by one square."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_boutique_master.png",
+      "steam": [
+        170,
+        131
+      ],
+      "waterShimmer": true,
+      "particles": true,
+      "sfx": "cg_bell_ring",
+      "zoomStart": 1,
+      "zoomEnd": 1.06,
+      "panStart": [
+        0.0,
+        0.0
+      ],
+      "panEnd": [
+        -7,
+        1
+      ]
+    },
+    {
+      "scene": "ending_freedom",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "两块屏幕先后暗了下去。海面上，还有一小片金色。",
+            "en": "The two monitors went dark, one after the other. A patch of gold lingered on the water."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "我把旧对账单收进抽屉，拨了那个很久没拨的号码。",
+            "en": "I tucked the old statement into the drawer and dialled a number I knew by heart."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "妈，是我。今天收得早。你们吃饭了吗？",
+            "en": "Mum, it's me. I finished early. Have you had dinner?"
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_boutique_master.png",
+      "steam": [
+        170,
+        131
+      ],
+      "waterShimmer": true,
+      "particles": true,
+      "zoomStart": 1.07,
+      "zoomEnd": 1.18,
+      "powerDown": true,
+      "panStart": [
+        4.67,
+        -2.72
+      ],
+      "panEnd": [
+        12,
+        -7
+      ]
+    }
+  ]
+}

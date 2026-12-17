@@ -25,6 +25,7 @@ func _ready() -> void:
 
 	if DisplayServer.get_name() == "headless":
 		await _check_mobile_launch(main, failures)
+		await _check_v20_cutscene_flow(main, failures)
 
 	Game.new_game("integration-seed")
 	await get_tree().process_frame
@@ -4059,6 +4060,7 @@ func _check_black_friday(main: SmaMain, failures: Array[String]) -> void:
 		failures.append("black friday campaign should unlock when fund is active")
 		return
 	main.navigate("black_friday")
+	await _walk_opening_dialogue(main)
 	await get_tree().process_frame
 	if not Game.black_friday_active or Game.black_friday.is_empty():
 		failures.append("black friday campaign did not enter cleanly")
@@ -4073,6 +4075,7 @@ func _check_black_friday(main: SmaMain, failures: Array[String]) -> void:
 				"Liquidity buffers must be planned before panic strikes."):
 		failures.append("black friday attempt 1 could not complete")
 		return
+	await _walk_opening_dialogue(main)
 	main._screens.black_friday.refresh("chart")
 	await _check_v15_charts(main._screens.black_friday, "black_friday", 1, failures)
 	if String(Game.narrative.flags.get("crisis_choice", "")) != "protect":
@@ -5439,3 +5442,156 @@ func _check_v15_dialogs(main: SmaMain, failures: Array[String]) -> void:
 	window.size = original
 	I18n.set_locale(locale)
 	Game.exit_sandbox()
+
+
+func _check_v20_cutscene_flow(main: SmaMain, failures: Array[String]) -> void:
+	var original := get_window().size
+	var locale := I18n.locale
+	Game.preview_films = true
+	for resolution in [Vector2i(1440,900),Vector2i(1280,720),Vector2i(390,720)]:
+		get_window().size = resolution
+		for language in ["zh_CN","en"]:
+			I18n.set_locale(language)
+			Game.new_game_preset("standard")
+			for j in 4:
+				await get_tree().process_frame
+			var player := main.get_node("CutscenePlayer") as SmaCutscenePlayer
+			if not player.visible or player.z_index!=88 or Game.narrative.is_active():
+				failures.append("prologue order")
+			_check_mobile_width(player,main.size.x,"cinema "+language,failures)
+			player.advance()
+			Game.skip_cutscene()
+			if Game.narrative.active_id!="opening" or Game.is_cutscene_active():
+				failures.append("skip failed")
+			if Game.localize("{playerName} {originTitle} {fundName}").contains("{"):
+				failures.append("unresolved profile")
+	await _walk_opening_dialogue(main)
+	var ending_player := main.get_node("CutscenePlayer") as SmaCutscenePlayer
+	var archive_before := Game.legacy.duplicate(true)
+	var snapshot := Game.career.duplicate(true)
+	for film in SmaProtagonist.FILMS:
+		Game.play_cutscene(film,"replay")
+		await get_tree().process_frame
+		if not ending_player.visible or Game.film_id!=film:
+			failures.append("replay unavailable "+film)
+		Game.skip_cutscene()
+	if snapshot!=Game.career or archive_before!=Game.legacy:
+		failures.append("film replay changed career or legacy")
+	for language in ["zh_CN","en"]:
+		I18n.set_locale(language)
+		await get_tree().process_frame
+		ending_player = main.get_node("CutscenePlayer")
+		var account: Dictionary = Game.exchange.state.account
+		var history: Array = account.equityHistory
+		account.equityHistory = [{"day": 0, "equity": account.initialCash * 0.946}]
+		Game.play_cutscene("ending_crisis_survivor","credits")
+		ending_player.skip()
+		for frame in 4:
+			await get_tree().process_frame
+		if not is_instance_valid(ending_player.credits) or ending_player.credits.get_child(0).size.y>get_window().size.y:
+			failures.append("credits layout "+language)
+		account.equityHistory = history
+		var stats := ending_player.credits.find_child("CreditStats", true, false) as Label
+		if stats == null or not stats.text.contains("5.40%") or stats.text.contains("+5.40%"):
+			failures.append("incorrect drawdown on credits " + language)
+		var roll:Control = ending_player.credits.find_child("CreditRoll",true,false)
+		# Tweening the cast can perturb its current height by a fraction of a pixel.
+		# Check the space needed for the wrapped lines, independent of scroll position.
+		if roll == null or roll.size.y < roll.get_child(0).get_combined_minimum_size().y:
+			failures.append("clipped credits roll "+language)
+		_check_mobile_width(ending_player,main.size.x,"credits "+language,failures)
+		ending_player.archive_and_exit()
+		var action := ending_player.credits.find_child("ArchiveCareer", true, false) as Button
+		if not Game.is_cutscene_active() or action == null or not action.text.contains(I18n.t("legacy.errorTooEarly")):
+			failures.append("early archive must explain eligibility and leave credits open")
+		main._clear_toasts()
+		Game.skip_cutscene()
+	Game.legacy = archive_before
+	Game.preview_films = false
+	for language in ["zh_CN","en"]:
+		I18n.set_locale(language)
+		main.navigate("dashboard",true)
+		if not main._screens.dashboard.find_child("QuestTracker",true,false):
+			failures.append("missing quest tracker")
+		main.navigate("story",true)
+		for id in ["quests","chapters","bonds","endings","gallery"]:
+			var buttons: Dictionary = main._screens.story._buttons
+			buttons[id].pressed.emit()
+			for key in buttons:
+				if buttons[key].button_pressed != (key == id):
+					failures.append("story tab selection %s %s" % [language, id])
+			for frame in 3:
+				await get_tree().process_frame
+			_check_mobile_width(main._screens.story,main.size.x,"story "+id+language,failures)
+			if id=="gallery" and main._screens.story._gallery.get_child_count()!=8:
+				failures.append("eight gallery films")
+		await _check_gallery_replays(main._screens.story, main.get_node("CutscenePlayer"), language, failures)
+	main.navigate("dashboard",true)
+	get_window().size = original
+	I18n.set_locale(locale)
+
+
+func _check_gallery_replays(story: SmaStoryScreen, player: SmaCutscenePlayer,
+		language: String, failures: Array[String]) -> void:
+	# Inspect locked cards before temporarily unlocking the full catalogue.
+	for id in SmaProtagonist.FILMS:
+		var card := story._gallery.get_node_or_null("Film_" + id)
+		if card == null:
+			failures.append("missing gallery film " + id)
+			continue
+		var thumb := card.find_child("Thumbnail", true, false) as TextureRect
+		var unlocked: bool = id in Game.legacy.unlockedCutscenes or id in Game.career.protagonist.cutscenesSeen
+		if thumb == null or (thumb.texture != null) != unlocked:
+			failures.append("gallery preview visibility " + id)
+		if (card.find_child("Replay", true, false) != null) != unlocked:
+			failures.append("gallery replay visibility " + id)
+	var saved: Array = Game.legacy.unlockedCutscenes
+	Game.legacy.unlockedCutscenes = SmaProtagonist.FILMS.duplicate()
+	Game.preview_films = true
+	story.refresh("gallery")
+	for frame in 4:
+		await get_tree().process_frame
+	_check_mobile_width(story, story.get_viewport_rect().size.x, "unlocked gallery " + language, failures)
+	var before := Game.career.duplicate(true)
+	var archive := Game.legacy.duplicate(true)
+	var seen_thumbs := {}
+	for id in SmaProtagonist.FILMS:
+		var card := story._gallery.get_node_or_null("Film_" + id)
+		if card == null:
+			failures.append("missing unlocked film " + id)
+			continue
+		var thumb := card.find_child("Thumbnail", true, false) as TextureRect
+		var replay := card.find_child("Replay", true, false) as Button
+		if thumb == null or thumb.texture == null or replay == null:
+			failures.append("missing thumbnail or replay " + id)
+			continue
+		if thumb.size != Vector2(112, 63) or thumb.texture_filter != CanvasItem.TEXTURE_FILTER_NEAREST:
+			failures.append("pixel thumbnail geometry " + id)
+		seen_thumbs[thumb.texture.resource_path] = true
+		replay.pressed.emit()
+		if Game.film_id != id:
+			failures.append("gallery replay did not start film " + id)
+		var visited := {}
+		var matched_poster := false
+		for step in 40:
+			if not Game.is_cutscene_active():
+				break
+			visited[player.index] = true
+			if player.stage.plate == thumb.texture:
+				matched_poster = true
+			if player.stage.plate == null or player.caption.text.is_empty() or player.caption.text.contains("{"):
+				failures.append("unresolved shot " + id)
+				break
+			player.advance()
+		if not matched_poster:
+			failures.append("thumbnail does not match any film shot " + id)
+		if Game.is_cutscene_active() or visited.size() != player.shots.size():
+			failures.append("incomplete replay " + id)
+			Game.skip_cutscene()
+	if seen_thumbs.size() != SmaProtagonist.FILMS.size():
+		failures.append("gallery thumbnails are not distinct " + language)
+	if Game.career != before or Game.legacy != archive:
+		failures.append("gallery replay changed progression " + language)
+	Game.preview_films = false
+	Game.legacy.unlockedCutscenes = saved
+	story.refresh("gallery")

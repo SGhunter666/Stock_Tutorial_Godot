@@ -1,0 +1,70 @@
+{
+  "id": "ending_quant_architect",
+  "title": {
+    "zh_CN": "算法建筑师",
+    "en": "The algorithm architect"
+  },
+  "bgmMood": "pixel_finale",
+  "shots": [
+    {
+      "scene": "ending_quant",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "绿灯从走廊这头亮到那头。风险再平衡，用时半秒。",
+            "en": "Green lights travelled the length of the aisle. Half a second to rebalance the book."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "盘口还在跳。这一回，我的手没再去找鼠标。",
+            "en": "Quotes flickered on. This time my hand stayed off the mouse."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_quant_architect.png",
+      "serverLeds": true,
+      "sfx": "cg_bell_ring",
+      "zoomStart": 1,
+      "zoomEnd": 1.05
+    },
+    {
+      "scene": "ending_quant",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "陈曦推了推眼镜，把刚收起来的椅子又拉了出来。",
+            "en": "Chen Xi pushed up her glasses and pulled her chair back out."
+          }
+        },
+        {
+          "character": "chen_xi",
+          "text": {
+            "zh_CN": "把最坏的那条样本外路径再跑一遍。就用今天的仓位。",
+            "en": "Run the worst out-of-sample path again. Use today's positions."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "好。规则替我们扛住情绪，我们替客户守住边界。",
+            "en": "All right. The rules keep our nerves in check. We hold the line for our clients."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_quant_architect.png",
+      "serverLeds": true,
+      "zoomStart": 1.075,
+      "zoomEnd": 1.18,
+      "panStart": [
+        0.0,
+        0.83
+      ],
+      "panEnd": [
+        0,
+        2
+      ]
+    }
+  ]
+}

@@ -163,7 +163,7 @@ func run() -> void:
 	for layer in ["harmony", "bass", "melody", "hat", "kick"]:
 		check(trading[layer] != calm[layer] and trading[layer] != crisis[layer] and calm[layer] != crisis[layer],
 			"each mood has its own %s" % layer)
-	for mood in ["pixel_session", "pixel_calm", "pixel_crisis"]:
+	for mood in ["pixel_session", "pixel_calm", "pixel_crisis","pixel_prologue","pixel_finale"]:
 		var first := AudioScript.music_bar(mood, 0)
 		eq(AudioScript.music_bar(mood, 8), first, "%s returns to its opening motif" % mood)
 		check(AudioScript.music_bar(mood, 12)["melody"] != first["melody"], "%s has a distinct final phrase" % mood)
@@ -189,7 +189,7 @@ func run() -> void:
 
 func _check_talk_catalog() -> void:
 	describe("dialogue synthesis and release")
-	eq(ProjectSettings.get_setting("application/config/version"), "v1.5.0", "release version")
+	eq(ProjectSettings.get_setting("application/config/version"), "v2.0.0", "release version")
 	var service := AudioScript.new()
 	service._build_streams()
 	var registered := AudioScript.SFX_KEYS.duplicate()

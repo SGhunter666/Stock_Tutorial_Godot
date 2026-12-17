@@ -1,0 +1,109 @@
+{
+  "id": "ending_iron_guardian",
+  "title": {
+    "zh_CN": "远望灯塔",
+    "en": "Beacon of Farview"
+  },
+  "bgmMood": "pixel_finale",
+  "poster": "res://assets/cg/ending_iron_guardian.png",
+  "shots": [
+    {
+      "scene": "ending_dawn_after_rain",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "天亮前，最后一笔赎回款到了。王先生发来两个字：收到。",
+            "en": "The last redemption cleared before dawn. A message from Mr. Wang lit up my phone. “Got it.”"
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "我翻过那张旧对账单，在背面写下最后一行：每一笔，都有人等。",
+            "en": "On the back of the old statement I wrote one last line. Someone waits for every payment."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_crisis_survivor.png",
+      "particles": true,
+      "drips": true,
+      "steam": [
+        288,
+        80
+      ],
+      "sfx": "cg_bell_ring",
+      "zoomStart": 1,
+      "zoomEnd": 1.06,
+      "panStart": [
+        0.0,
+        0.0
+      ],
+      "panEnd": [
+        4,
+        -4
+      ]
+    },
+    {
+      "scene": "ending_beacon",
+      "lines": [
+        {
+          "character": "wang",
+          "text": {
+            "zh_CN": "我把手机给老伴看了。她刚睡着，我也能睡个好觉了。",
+            "en": "I showed my wife the message. She's asleep now. I think I can sleep too."
+          }
+        },
+        {
+          "character": "su_he",
+          "text": {
+            "zh_CN": "七点整。我总算能笑着合上这本风控日志了。",
+            "en": "Seven sharp. For once, I can close the risk log with a smile."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_iron_guardian.png",
+      "steam": [
+        265,
+        128
+      ],
+      "particles": true,
+      "zoomStart": 1,
+      "zoomEnd": 1.05
+    },
+    {
+      "scene": "ending_beacon",
+      "lines": [
+        {
+          "character": "lin_lan",
+          "text": {
+            "zh_CN": "钥匙放在桂花茶旁边了。七年前的结，今天解开了。明早，你来开门。",
+            "en": "The key's beside your osmanthus tea. That's seven years put to rest. Tomorrow you open up."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "好。明早八点，我来。",
+            "en": "I will. Eight sharp."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_iron_guardian.png",
+      "steam": [
+        265,
+        128
+      ],
+      "particles": true,
+      "zoomStart": 1.06,
+      "zoomEnd": 1.12,
+      "panStart": [
+        -6.0,
+        1.0
+      ],
+      "panEnd": [
+        -12,
+        2
+      ]
+    }
+  ]
+}

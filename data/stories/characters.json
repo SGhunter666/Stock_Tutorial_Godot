@@ -61,5 +61,17 @@
       "Lao Chen"
     ],
     "pixelPortrait": "res://assets/portraits/pixel/lao_chen.png"
+  },
+  "protagonist": {
+    "portrait": "res://assets/portraits/protagonist.png",
+    "pixelPortrait": "res://assets/portraits/pixel/protagonist.png",
+    "color": "#5eead4",
+    "aliases": [
+      "陆远",
+      "Lu Yuan",
+      "我",
+      "Me",
+      "Protagonist"
+    ]
   }
 }

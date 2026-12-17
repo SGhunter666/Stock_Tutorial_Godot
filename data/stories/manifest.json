@@ -29,7 +29,14 @@
     "lin_lan_partner_talk.json",
     "arc_bear_wave_survival.json",
     "arc_macro_regime_shift.json",
-    "arc_first_season_trophy.json"
+    "arc_first_season_trophy.json",
+    "ch1_wang_enters.json",
+    "ch2_old_fund_rumor.json",
+    "ch3_protagonist_past.json",
+    "ch3_storm_gathering.json",
+    "ch4_aftermath_verdict.json",
+    "zhou_heng_cycle_notes.json",
+    "wang_tea_and_ledger.json"
   ],
   "triggers": "triggers.json"
 }

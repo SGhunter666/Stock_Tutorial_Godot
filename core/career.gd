@@ -138,6 +138,8 @@ static func create_state(day: int = 0) -> Dictionary:
 		"practicalTasks": {},
 		"riskReview": new_risk_review(), "reputation": 0,
 		"presetId": "standard", "ngCycle": 0,
+		"quests": SmaQuests.create_state(),
+		"protagonist": SmaProtagonist.create_state(),
 		"bonds": SmaDeskBonds.create_state(),
 		"mindset": SmaMindset.create_state(),
 		"history": [{"rank": 1, "day": day}],
@@ -249,6 +251,8 @@ static func normalize_state(saved: Variant, day: int = 0) -> Dictionary:
 	var pid := String(data.get("presetId", "standard"))
 	state["presetId"] = pid if SmaEndgame.PRESET_IDS.has(pid) else "standard"
 	state["ngCycle"] = maxi(0, int(data.get("ngCycle", 0)))
+	state["quests"] = SmaQuests.normalize_state(data.get("quests"))
+	state["protagonist"] = SmaProtagonist.normalize_state(data.get("protagonist"))
 	state["bonds"] = SmaDeskBonds.normalize_state(data.get("bonds"))
 	state["mindset"] = SmaMindset.normalize_state(data.get("mindset"))
 	state["practicalTasks"] = _normalize_practical_tasks(data.get("practicalTasks"), current_day)

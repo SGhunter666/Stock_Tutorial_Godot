@@ -162,8 +162,15 @@ func _init() -> void:
 			queue_redraw())
 
 
+var _reaction_until := 0
+var _bubble_id := ""
+var _bubble_rect := Rect2()
+
+
 func setup(game_ref: Node) -> void:
 	game = game_ref
+	if not game.trade_filled.is_connected(_on_fill):
+		game.trade_filled.connect(_on_fill)
 	refresh_state()
 
 
@@ -237,6 +244,8 @@ func _hit_test(pos: Vector2) -> Dictionary:
 				return {"zone": "intel", "page": info["page"], "rect": mentor}
 			return {"zone": "mentor", "mentor": info["char"], "rect": mentor}
 		return {"zone": ""}
+	if _bubble_rect.has_point(pos):
+		return {"zone":"quest","rect":_bubble_rect}
 	var win_x := _win_x_grid()
 	var w := int(floor(size.x / float(PX)))
 	var win_total_w := maxi(60, w - win_x - 3)
@@ -341,7 +350,9 @@ func _gui_input(event: InputEvent) -> void:
 		if z == "":
 			return
 		accept_event()
-		if z == "shop":
+		if z == "quest":
+			hotspot_clicked.emit("quest",{"id":_bubble_id})
+		elif z == "shop":
 			hotspot_clicked.emit("shop", {})
 		elif z == "coffee":
 			_quip_index = (_quip_index + 1) % 6
@@ -493,6 +504,10 @@ func _sky_bands(alert: bool, ratio: float) -> Array[Color]:
 		var blend := smoothstep(0.72, 1.0, ratio)
 		for index in day.size():
 			day[index] = day[index].lerp(dusk[index], blend)
+	if _storm():
+		day = [Color("#293951"),Color("#445671"),Color("#65788a"),Color("#8799aa"),Color("#b9c5ce")]
+	elif _sunshine():
+		day = [Color("#7194c9"),Color("#f0a177"),Color("#fdbe79"),Color("#ffe191"),Color("#fff4c4")]
 	if _bear_pressure():
 		var red := [Color("#52354d"), Color("#794052"), Color("#a45a62"), Color("#ce7773"), Color("#e58f7f")]
 		for index in day.size():
@@ -533,6 +548,7 @@ func _draw() -> void:
 	# 3. Right panoramic zone: Recessed LED Ticker Bar + Bayer-Dithered Skyline Windows
 	var win_total_w := maxi(60, w - win_x - 3)
 	_draw_led_and_windows(win_x, win_total_w, floor_y, sky, alert, ratio)
+	_draw_weather(win_x,win_total_w,floor_y)
 
 	# 4. Warm wooden floor & bottom beam divider
 	_px(1, floor_y, w - 2, h - floor_y - 1, Color("#6b4226"))
@@ -547,6 +563,7 @@ func _draw() -> void:
 
 	# 5b. Live market-mood atmosphere (golden celebration sparkles / crisis beacon)
 	_draw_mood_atmosphere(win_x, win_total_w, floor_y, alert)
+	_draw_rewards(win_x,floor_y)
 
 	# 6. Dynamic text overlays (Banner title, scrolling colored LED quotes, Mentor tip bubble)
 	_draw_text_and_mentor_overlay(tier, win_x, win_total_w, alert)
@@ -1435,3 +1452,84 @@ func _draw_floor_guest(gx: int, floor_y: int, guest: Dictionary) -> void:
 	_px(bx + 5, by + 3, 1, 1, qcol)
 	_px(bx + 4, by + 4, 1, 1, qcol)
 	_px(bx + 4, by + 6, 1, 1, qcol)
+
+
+func _on_fill(_fill:Dictionary) -> void:
+	_reaction_until = Time.get_ticks_msec()+5500
+	queue_redraw()
+
+
+func _storm() -> bool:
+	return game != null and game.started and (_bear_pressure() or game.market_index_change() <= -2.0 or
+		(game.career.quests.currentChapter==4 and not SmaBlackFriday.is_complete(game.black_friday)))
+
+
+func _sunshine() -> bool:
+	if game == null or not game.started:
+		return false
+	if game.office_new_trophy():
+		return true
+	var account:Dictionary = game.exchange.state.account
+	var eq:float = game.get_equity()
+	if eq <= float(account.get("initialCash",0)):
+		return false
+	var hist:Array = account.get("equityHistory",[])
+	if hist.is_empty() or eq < float(hist.back().equity)*1.02:
+		return false
+	return hist.all(func(pt): return eq>float(pt.equity))
+
+
+func _draw_weather(x:int,w:int,floor_y:int) -> void:
+	var rain := _storm()
+	if not rain and not _sunshine():
+		return
+	var t:int = 0 if _reduced_motion() else _frame
+	var h := maxi(5,floor_y-22)
+	if rain:
+		_px(x+2,14,3,2,Color("#f87171"))
+		if t%83==12 and not _reduced_motion():
+			_px(x+2,16,w-4,h,Color(0.85,0.91,1,0.22))
+	for i in int(w/3):
+		var dx := x+3+posmod(i*59-t,w-7)
+		var dy := 17+posmod(i*37+t*(3 if rain else -1),h)
+		if rain:
+			_px(dx,dy,1,2,Color(0.75,0.87,1,0.6))
+			_px(dx-1,dy+2,1,2,Color(0.75,0.87,1,0.4))
+		else:
+			_px(dx,dy,1,1,Color("#fff2a0"))
+
+
+func _draw_rewards(x:int,floor_y:int) -> void:
+	_bubble_rect = Rect2()
+	if game == null or not game.started:
+		return
+	var cups:int = SmaEndgame.total_fund_trophies(game.fund)+game.legacy.unlockedEndings.size()
+	for i in mini(7,cups):
+		var cx := 27+9*i
+		var gold := Color("#ffd35c") if i%3!=1 else Color("#daeaff")
+		_px(cx-1,34,9,9,INK)
+		_px(cx,35,7,2,gold)
+		_px(cx+1,36,5,2,gold)
+		_px(cx+1,35,2,1,Color.WHITE)
+		_px(cx+3,38,1,2,gold)
+		_px(cx+1,40,5,1,gold)
+		_px(cx-1,42,9,1,Color("#986443"))
+	_bubble_id = ""
+	for id in game.career.quests.sideQuests:
+		var cid:String = id.trim_prefix("sq_")
+		if game.career.quests.sideQuests[id].status=="completed" and not SmaDeskBonds.is_story_completed(game.career.bonds,cid):
+			_bubble_id = cid
+			break
+	if _bubble_id=="" and Time.get_ticks_msec()>_reaction_until:
+		return
+	var bx := x+32
+	var by := maxi(15,floor_y-36) + (0 if _reduced_motion() else int(_frame%8<4))
+	_bubble_rect = Rect2(bx*PX,by*PX,11*PX,12*PX)
+	_px(bx,by,11,10,INK)
+	_px(bx+1,by+1,9,8,Color("#ffda69"))
+	_px(bx+4,by+10,3,2,INK)
+	_px(bx+5,by+2,1,4,INK)
+	_px(bx+5,by+7,1,1,INK)
+	if _bubble_id=="":
+		_px(bx+6,by+2,2,2,INK)
+		_px(bx+3,by+6,3,2,INK)

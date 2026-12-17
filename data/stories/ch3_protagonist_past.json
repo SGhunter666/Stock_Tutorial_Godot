@@ -1,0 +1,85 @@
+{
+  "id": "ch3_protagonist_past",
+  "title": {
+    "zh_CN": "笔记本里的旧账单",
+    "en": "Between the pages"
+  },
+  "start": "0",
+  "nodes": {
+    "0": {
+      "type": "line",
+      "next": "1",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "{playerName}，你的本子掉了。这张纸……我认得这枚红章。",
+        "en": "You dropped your notebook, {playerName}. This paper… I know that red seal."
+      }
+    },
+    "1": {
+      "type": "line",
+      "next": "2",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "我替公司算了三年成本，没算清家里那笔“保本高息”。到期只剩半页数字。辞职那天，我决定亲眼看看钱去了哪里。",
+        "en": "Three years costing projects and I couldn’t untangle a single guaranteed investment at home. Half the figures vanished at maturity. I quit to find out where the money went."
+      },
+      "character": "protagonist",
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "originId",
+            "value": "finance_grad"
+          },
+          "text": {
+            "zh_CN": "助学贷款每个月都要还。我不怕吃苦，怕的是又有人拿父母一辈子的积蓄赌我的前程。",
+            "en": "My student loan comes due every month. I can live with hard work. I won’t let someone gamble my parents’ savings on my future again."
+          }
+        },
+        {
+          "condition": {
+            "flag": "originId",
+            "value": "broker_clerk"
+          },
+          "text": {
+            "zh_CN": "柜台后面两年，我看过太多这样的纸。轮到我爸来问，我竟然也只能隔着玻璃说请稍等。",
+            "en": "Two years behind glass taught me to recognise these slips. When Dad brought his in, all I could say was “Please wait.”"
+          }
+        }
+      ]
+    },
+    "2": {
+      "type": "line",
+      "next": "3",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "我当年输的不是方向，而是杠杆与傲慢。那枚章，我盖到手都抬不起来。",
+        "en": "I had the direction right. Leverage and pride did the damage. By the last stamp I could barely lift my arm."
+      }
+    },
+    "3": {
+      "type": "line",
+      "next": "end",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "下次您盖章的时候，能让我坐在旁边吗？",
+        "en": "Next time you sign, may I sit beside you?"
+      },
+      "character": "protagonist"
+    },
+    "end": {
+      "type": "end"
+    }
+  }
+}

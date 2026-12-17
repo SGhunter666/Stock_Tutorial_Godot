@@ -1,0 +1,46 @@
+class_name SmaProtagonist
+extends RefCounted
+
+const ORIGINS := ["career_switcher", "finance_grad", "broker_clerk"]
+const FILMS := ["opening_prologue", "black_friday_storm", "ending_iron_guardian",
+	"ending_legend_titan", "ending_quant_architect", "ending_boutique_master",
+	"ending_crisis_survivor", "ending_leverage_echo"]
+
+
+static func origin_ids() -> Array:
+	return ORIGINS.duplicate()
+
+
+static func origin_def(id: String) -> Dictionary:
+	var key: String = id if id in ORIGINS else ORIGINS[0]
+	return {"id": key, "titleKey": "protagonist.origin." + key + ".title",
+		"descKey": "protagonist.origin." + key + ".desc"}
+
+
+static func create_state(origin_id := "career_switcher") -> Dictionary:
+	return {"originId": origin_def(origin_id).id, "noteStage": 1, "cutscenesSeen": []}
+
+
+static func films(raw: Variant) -> Array:
+	var result := []
+	if raw is Array:
+		for id in raw:
+			if id is String and id in FILMS and id not in result:
+				result.append(id)
+	return result
+
+
+static func normalize_state(raw: Variant) -> Dictionary:
+	if not raw is Dictionary:
+		return create_state()
+	var state := create_state(str(raw.get("originId", "")))
+	var stage: Variant = raw.get("noteStage")
+	if stage is float or stage is int:
+		state.noteStage = clampi(int(stage), 1, 4)
+	state.cutscenesSeen = films(raw.get("cutscenesSeen"))
+	return state
+
+
+static func is_valid(raw: Variant) -> bool:
+	return raw is Dictionary and raw.get("originId") in ORIGINS and raw.get("noteStage") in [1,2,3,4] \
+		and raw.get("cutscenesSeen") is Array and films(raw.cutscenesSeen) == raw.cutscenesSeen

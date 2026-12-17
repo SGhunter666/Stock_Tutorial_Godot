@@ -150,7 +150,10 @@
             "equity_lte": 58000.0
           },
           {
-            "not": {"flag": "operating_career", "value": true}
+            "not": {
+              "flag": "operating_career",
+              "value": true
+            }
           }
         ]
       }
@@ -162,8 +165,15 @@
       "once": true,
       "condition": {
         "all": [
-          {"equity_lte": 58000.0},
-          {"not": {"flag": "operating_career", "value": true}}
+          {
+            "equity_lte": 58000.0
+          },
+          {
+            "not": {
+              "flag": "operating_career",
+              "value": true
+            }
+          }
         ]
       }
     },
@@ -643,7 +653,29 @@
       "condition": {
         "all": [
           {
-            "unit_complete": "u32"
+            "any": [
+              {
+                "unit_complete": "u32"
+              },
+              {
+                "all": [
+                  {
+                    "black_friday_complete": true
+                  },
+                  {
+                    "any": [
+                      {
+                        "day_gte": 42
+                      },
+                      {
+                        "flag": "requestFinale",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           },
           {
             "story_seen": "black_friday"
@@ -664,7 +696,29 @@
       "condition": {
         "all": [
           {
-            "unit_complete": "u32"
+            "any": [
+              {
+                "unit_complete": "u32"
+              },
+              {
+                "all": [
+                  {
+                    "black_friday_complete": true
+                  },
+                  {
+                    "any": [
+                      {
+                        "day_gte": 42
+                      },
+                      {
+                        "flag": "requestFinale",
+                        "value": true
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
           },
           {
             "story_seen": "black_friday"
@@ -685,7 +739,25 @@
       "condition": {
         "all": [
           {
-            "unit_complete": "u32"
+            "any": [
+              {
+                "unit_complete": "u32"
+              },
+              {
+                "all": [
+                  {
+                    "day_gte": 55
+                  },
+                  {
+                    "career_rank_gte": 5
+                  },
+                  {
+                    "flag": "requestFinale",
+                    "value": true
+                  }
+                ]
+              }
+            ]
           },
           {
             "fund_active": false
@@ -693,6 +765,11 @@
           {
             "not": {
               "story_seen": "black_friday"
+            }
+          },
+          {
+            "not": {
+              "story_seen": "graduation"
             }
           }
         ]
@@ -706,7 +783,25 @@
       "condition": {
         "all": [
           {
-            "unit_complete": "u32"
+            "any": [
+              {
+                "unit_complete": "u32"
+              },
+              {
+                "all": [
+                  {
+                    "day_gte": 55
+                  },
+                  {
+                    "career_rank_gte": 5
+                  },
+                  {
+                    "flag": "requestFinale",
+                    "value": true
+                  }
+                ]
+              }
+            ]
           },
           {
             "fund_active": false
@@ -714,6 +809,11 @@
           {
             "not": {
               "story_seen": "black_friday"
+            }
+          },
+          {
+            "not": {
+              "story_seen": "graduation"
             }
           }
         ]
@@ -768,6 +868,36 @@
       "condition": {
         "story_seen": "graduation_unfunded"
       }
+    },
+    {
+      "id": "ch1_wang_enters",
+      "event": "story_ch1_wang_enters",
+      "story": "ch1_wang_enters",
+      "once": true
+    },
+    {
+      "id": "ch2_old_fund_rumor",
+      "event": "story_ch2_old_fund_rumor",
+      "story": "ch2_old_fund_rumor",
+      "once": true
+    },
+    {
+      "id": "ch3_protagonist_past",
+      "event": "story_ch3_protagonist_past",
+      "story": "ch3_protagonist_past",
+      "once": true
+    },
+    {
+      "id": "ch3_storm_gathering",
+      "event": "story_ch3_storm_gathering",
+      "story": "ch3_storm_gathering",
+      "once": true
+    },
+    {
+      "id": "ch4_aftermath_verdict",
+      "event": "story_ch4_aftermath_verdict",
+      "story": "ch4_aftermath_verdict",
+      "once": true
     }
   ]
 }

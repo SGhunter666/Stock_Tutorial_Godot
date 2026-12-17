@@ -11,6 +11,10 @@ const TALK_GAIN := 12
 const TALK_XP := 55
 
 const CHARACTERS := [
+	{"id":"zhou_heng","colorHex":"#b08d57","portrait":"res://assets/portraits/pixel/zhou_heng.png",
+		"storyId":"zhou_heng_cycle_notes","storyMinAffinity":100,"perkKey":"bond.perk.zhou_heng"},
+	{"id":"wang","colorHex":"#c7a76b","portrait":"res://assets/portraits/pixel/wang.png",
+		"storyId":"wang_tea_and_ledger","storyMinAffinity":100,"perkKey":"bond.perk.wang"},
 	{
 		"id": "lin_lan",
 		"colorHex": "#fbbf24",
@@ -217,6 +221,10 @@ static func can_launch_story(bonds: Dictionary, char_id: String, context: Dictio
 	if spec.is_empty():
 		return false
 	var pts := affinity(bonds, char_id)
+	if context.get("sideQuests",{}).get("sq_"+char_id,{}).get("status")=="completed":
+		return true
+	if char_id in ["zhou_heng","wang"]:
+		return false
 	if pts >= int(spec["storyMinAffinity"]):
 		return true
 	match char_id:
@@ -272,8 +280,8 @@ static func active_perks(bonds: Dictionary) -> Dictionary:
 	var lin_lv3 := rank(bonds, "lin_lan") >= 3
 	return {
 		"xpBonusPct": 5 if gu_lv3 else 0,
-		"researchBonusPct": 10 if chen_lv3 else 0,
-		"clientTrustBonus": (3 if lao_lv3 else 0) + (3 if su_lv3 else 0),
+		"researchBonusPct": (10 if chen_lv3 else 0) + (5 if rank(bonds,"zhou_heng")>=3 else 0),
+		"clientTrustBonus": (3 if lao_lv3 else 0) + (3 if su_lv3 else 0) + (2 if rank(bonds,"wang")>=3 else 0),
 		"privateAllocationBonusPct": 8 if lin_lv3 else 0,
 		"guActive": gu_lv3,
 		"chenActive": chen_lv3,
@@ -281,3 +289,21 @@ static func active_perks(bonds: Dictionary) -> Dictionary:
 		"suActive": su_lv3,
 		"linActive": lin_lv3,
 	}
+
+
+static func contextual_quote(char_id:String, ctx:Dictionary, talk_count:int) -> String:
+	var tech := bool(ctx.get("hasTechOverweight",false))
+	var risk := float(ctx.get("drawdownPct",0))
+	var shorted:bool = ctx.get("shortWins",0)>0
+	var rules := {
+		"lao_chen":[tech and ctx.get("pathFlag")=="value",ctx.get("limitFill",false),risk>=8],
+		"gu_yan":[ctx.get("guMarginCalled",false),shorted,tech],
+		"su_he":[risk>=8 or ctx.get("mindsetState")=="tilted",risk<3 and ctx.get("mindsetState")=="focused",ctx.get("protected",false)],
+		"wang":[ctx.get("avgTrust",0)>=85,risk>=5,ctx.get("fundActive",false)],
+		"chen_xi":[ctx.get("liveBots",0)>0,shorted,ctx.get("backtest",false)],
+		"zhou_heng":[tech,ctx.get("crossAsset",false),ctx.get("chapter",1)==4]
+	}
+	var index:int = clampi(ctx.chapter-1,0,3) if char_id=="lin_lan" and ctx.has("chapter") else rules.get(char_id,[]).find(true)
+	if index>=0:
+		return "bond.live.%s.%d"%[char_id,index]
+	return "bond.quote.%s.%d"%[char_id,posmod(talk_count,3)]

@@ -9,48 +9,49 @@
     "first": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "成交了。现在你看到的是自己的仓位。回交易室就能继续推进，首单复盘可以晚点再看。",
-        "en": "You're filled. That position is yours. Advance from the trading floor, and review the first trade whenever you're ready."
+        "zh_CN": "成交回报亮了。原来心跳真能盖过一屋子的键盘声。",
+        "en": "The fill flashes up. I can hear my heart over a whole floor of keyboards."
       },
-      "next": "gu_yan_brag"
+      "next": "reply_first",
+      "character": "protagonist"
     },
     "gu_yan_brag": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "单子进去了。真正难的是你持仓过夜时，还能不能睡得着。",
-        "en": "You're in. The hard part is getting to sleep with the position on."
+        "zh_CN": "这点仓位也紧张？换我，连咖啡都凉不了。",
+        "en": "All that fuss over a position that small? My coffee wouldn’t even get cold."
       },
       "next": "lin_refocus"
     },
     "lin_refocus": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "盘面还在动。你现在最想确认什么？",
-        "en": "The market is still moving. What do you want to check first?"
+        "zh_CN": "我只问一句。现在反向跳空 5%，你的止损位在哪里？",
+        "en": "One question. If it gaps 5% against you now, where is your stop?"
       },
       "next": "review"
     },
     "review": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "选一个你现在最想检查的东西。",
-        "en": "Pick what you want to inspect right now."
+        "zh_CN": "我把手从鼠标上挪开，想先弄清一件事。",
+        "en": "I take my hand off the mouse. There’s one thing I need to know first."
       },
       "choices": [
         {
@@ -100,46 +101,59 @@
             }
           ]
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "value_ack": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "很好。成本基础决定了你真正的盈亏底线，持仓占比决定了你今晚能不能睡着。打开成交复盘，把这两个数字和你的计划对照一下。",
-        "en": "Good. Cost basis defines your real P&L baseline; position weight defines whether you can sleep tonight. Compare those two numbers with your plan in the fill review."
+        "zh_CN": "好。把亏损换成今晚睡不着的那笔钱，你就知道仓位大不大了。",
+        "en": "Good. Put a cash figure on the loss that would keep you awake tonight. Now look at the size again."
       },
       "next": "end"
     },
     "momentum_ack": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "盘口会告诉你成交的代价。大单吃掉几档深度，滑点就会吃掉你的利润。下次先看买卖五档，再决定下单数量。",
-        "en": "The book tells you the cost of trading. Large orders eat through depth, and slippage eats your edge. Check the book before sizing next time."
+        "zh_CN": "刚才的买盘还在吗？等你要走的时候，愿意接的人可能已经下班了。",
+        "en": "Are those bids still there? By the time you need out, the buyers might have gone home."
       },
       "next": "end"
     },
     "basic_ack": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "最不花哨、也最值钱的选择。市价单追求成交，限价单追求价格；止损单等待触发。搞清规则，再谈策略。",
-        "en": "The least flashy and most valuable choice. Market orders chase fills; limit orders chase price; stop orders wait for triggers. Master rules before strategy."
+        "zh_CN": "我第一次挂限价，坐了一天都没等到。第二天才知道，那天没成交是好事。",
+        "en": "My first limit sat there all day. Next morning I was very glad nobody had taken it."
       },
       "next": "end"
     },
     "end": {
       "type": "end"
+    },
+    "reply_first": {
+      "type": "line",
+      "next": "gu_yan_brag",
+      "speaker": {
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
+      },
+      "text": {
+        "zh_CN": "{playerName}，喝口茶。我头一单手抖得厉害，杯盖掉在地上，滚了三张桌子。",
+        "en": "Tea, {playerName}? My first trade, my hands shook so hard the lid rolled three desks away."
+      }
     }
   }
 }

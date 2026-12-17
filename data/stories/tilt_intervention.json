@@ -9,14 +9,14 @@
     "coffee": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "（一杯温热的黑咖啡轻轻放在你的键盘旁）先别急着敲回车下单。我刚从后台风控屏看到你的账户净值出现了明显回撤——这个时候人的手指会比脑子快，最容易犯的致命错误叫‘报复性翻本（Revenge Trading）’。",
-        "en": "(A warm mug of black coffee is set gently beside your keyboard) Hold off on hitting Submit. I saw the drawdown on your account monitor — right now fingers move faster than judgment, and the deadliest trap is Revenge Trading."
+        "zh_CN": "{playerName}，咖啡还烫，先捧着。我刚入行时少算了一位保证金，一个客户半夜跑去借钱。那晚我也急着把错赚回来。",
+        "en": "Hold this while it’s hot, {playerName}. I once missed a digit on a margin calculation. A client had to borrow at midnight. I wanted to trade my mistake away too."
       },
-      "next": "chen_xi_rule"
+      "next": "reply_coffee"
     },
     "chen_xi_rule": {
       "type": "line",
@@ -119,6 +119,19 @@
     },
     "end": {
       "type": "end"
+    },
+    "reply_coffee": {
+      "type": "line",
+      "next": "chen_xi_rule",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "杯子太烫，只能两手捧住。我这才明白她为什么没给我杯套。",
+        "en": "It takes both hands to hold the cup. Now I know why she left off the sleeve."
+      },
+      "character": "protagonist"
     }
   }
 }

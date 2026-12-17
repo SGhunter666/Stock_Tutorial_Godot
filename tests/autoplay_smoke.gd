@@ -166,6 +166,8 @@ func _play_career() -> bool:
 			"endingTier": String(ed.get("tier", "")),
 			"balancesFiniteAndNonnegative": true,
 		})
+	if Game.is_unit_complete("u32") or not Game.narrative.seen.has("graduation") or not Game.narrative.flags.has("ending_seal"):
+		return _fail("Practical graduation and epilogue")
 	if not SmaReportPoster.write_headless_png(Game.graduation_report(), _dir.path_join("battle-poster.png")):
 		return _fail("Battle poster export")
 	var before := Game.get_equity()
@@ -173,7 +175,7 @@ func _play_career() -> bool:
 	if not Game.save_game(false) or not Game.load_game() or not is_equal_approx(Game.get_equity(), before) \
 			or not is_equal_approx(float(Game.wallet["cash"]), cash) or not SmaBlackFriday.is_complete(Game.black_friday):
 		return _fail("Career save/reload round trip")
-	if _target_sessions > DEFAULT_TARGET_SESSIONS:
+	if _target_sessions >= DEFAULT_TARGET_SESSIONS:
 		var archived := Game.archive_career_ending(false)
 		if not bool(archived.get("ok", false)) or int(Game.legacy.get("cycle", 0)) != 1:
 			return _fail("Long-run ending archive failed")
@@ -335,7 +337,7 @@ func _open_call(contracts: Array) -> bool:
 
 
 func _black_friday() -> bool:
-	if not Game.enter_black_friday():
+	if not Game.enter_black_friday() or not _walk_dialogue():
 		return _fail("Black Friday did not unlock")
 	var actions := ["advance", "confirm_open", "advance", "confirm_crunch", "advance", "review"]
 	var answers := ["", "protect", "", "protect", "",

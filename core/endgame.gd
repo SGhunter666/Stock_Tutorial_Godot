@@ -17,17 +17,24 @@ const PRESET_IDS := [
 
 const ENDINGS := [
 	{
-		"id": "legend_titan",
-		"tier": "S",
-		"colorHex": "#fbbf24",
-		"badge": "★",
-		"priority": 100,
+		"id": "leverage_echo",
+		"tier": "D",
+		"colorHex": "#fb7185",
+		"badge": "!",
+		"priority": 110,
 	},
 	{
 		"id": "iron_guardian",
 		"tier": "S",
 		"colorHex": "#2dd4bf",
 		"badge": "◆",
+		"priority": 100,
+	},
+	{
+		"id": "legend_titan",
+		"tier": "S",
+		"colorHex": "#fbbf24",
+		"badge": "★",
 		"priority": 90,
 	},
 	{
@@ -317,7 +324,7 @@ static func evaluate_season_award(fund: Dictionary, wallet: Dictionary,
 # ---------------------------------------------------------------------------
 
 static func can_archive_career(snapshot: Dictionary) -> bool:
-	return int(snapshot.get("day", 0)) >= MIN_ARCHIVE_DAY \
+	return bool(snapshot.get("graduated",false)) or int(snapshot.get("day", 0)) >= MIN_ARCHIVE_DAY \
 		or int(snapshot.get("mandatesDone", 0)) >= 1 \
 		or bool(snapshot.get("blackFridayDone", false)) \
 		or bool(snapshot.get("fundActive", false))
@@ -343,7 +350,12 @@ static func _ending_status(ending_id: String, s: Dictionary) -> Dictionary:
 	var hits := 0
 	var total := 1
 	var qualified := false
+	var attack := str(s.get("crisisChoiceFlag","")) == "attack"
+	var low := str(s.get("clientTrustFlag","")) == "low"
 	match ending_id:
+		"leverage_echo":
+			qualified = attack and (low or s.get("fundCloseReason","") in ["drawdown","leverage","unpaidRedemption"])
+			hits = int(qualified)
 		"legend_titan":
 			total = 4
 			var c1 := fund_active and rank >= 6
@@ -354,7 +366,7 @@ static func _ending_status(ending_id: String, s: Dictionary) -> Dictionary:
 			qualified = c1 and c2 and c3 and c4
 		"iron_guardian":
 			total = 4
-			var c1 := bf_done
+			var c1 := bf_done and not low and not attack
 			var c2 := rank >= 5
 			var c3 := dd <= 8.0
 			var c4 := has_shield or avg_trust >= 82.0 or mandates >= 2
@@ -369,7 +381,7 @@ static func _ending_status(ending_id: String, s: Dictionary) -> Dictionary:
 			qualified = c1 and c2 and c3
 		"boutique_master":
 			total = 2
-			var c1 := fund_active or mandates >= 3
+			var c1 := fund_active or mandates >= 3 or rank >= 5
 			var c2 := ret >= 0.0
 			hits = int(c1) + int(c2)
 			qualified = c1 and c2
@@ -396,6 +408,7 @@ static func evaluate_ending(snapshot: Dictionary) -> Dictionary:
 		if bool(st["qualified"]):
 			return {
 				"id": eid,
+				"trueSeal": eid=="iron_guardian" and snapshot.get("clientTrustFlag")=="high" and bool(snapshot.get("linLanTruthUnlocked",false)),
 				"tier": String(spec["tier"]),
 				"colorHex": String(spec["colorHex"]),
 				"badge": String(spec["badge"]),
@@ -451,6 +464,7 @@ static func create_legacy() -> Dictionary:
 	return {
 		"cycle": 0,
 		"unlockedEndings": [],
+		"unlockedCutscenes": [],
 		"totalTrophies": 0,
 		"bestReturnPct": 0.0,
 		"bestEquity": 0.0,
@@ -465,6 +479,13 @@ static func normalize_legacy(raw: Variant) -> Dictionary:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return state
 	var d: Dictionary = raw
+	state["unlockedCutscenes"] = SmaProtagonist.films(d.get("unlockedCutscenes"))
+	for eid in (d.unlockedEndings if d.get("unlockedEndings") is Array else []):
+		if eid not in ending_ids():
+			continue
+		var film:String = "ending_"+("crisis_survivor" if eid=="steady_apprentice" else eid)
+		if film not in state.unlockedCutscenes:
+			state.unlockedCutscenes.append(film)
 	state["cycle"] = maxi(0, int(d.get("cycle", 0)))
 	state["totalTrophies"] = maxi(0, int(d.get("totalTrophies", 0)))
 	state["longestDays"] = maxi(0, int(d.get("longestDays", 0)))

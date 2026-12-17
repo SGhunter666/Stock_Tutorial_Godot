@@ -9,12 +9,12 @@
     "night": {
       "type": "line",
       "speaker": {
-        "zh_CN": "陈曦 · 量化研究员",
-        "en": "Chen Xi · Quantitative Researcher"
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
       },
       "text": {
-        "zh_CN": "夜深了。你桌上的三张财务报表已经翻了三遍。大部分分析师喜欢讲动人的成长故事，但因子回测告诉我：应收账款与存货的异常积累，往往是暴雷前最诚实的信号。",
-        "en": "It's late. You've scrutinized those three financial statements three times. Most analysts sell romantic growth narratives, but factor backtests tell me: abnormal accounts receivable and inventories are the truest precursors to a blowout."
+        "zh_CN": "{playerName}，这家公司利润翻倍，欠它钱的人却越来越多。今晚能陪我把这几页对完吗？",
+        "en": "Profits doubled, {playerName}, but the unpaid invoices keep piling up. Stay and check these pages with me?"
       },
       "next": "gu_yan_mock"
     },
@@ -132,14 +132,15 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "打开公司的财报与基本面界面，把你的判断落入文字。写下来的东西，收盘后市场会一条一条替你验证。",
-        "en": "Open the company filings and fundamental metrics. Commit your thesis to paper. After the bell, the market will grade every single premise."
+        "zh_CN": "天快亮了。我把最想买它的理由，和最怕看到的数字写在同一页。",
+        "en": "Almost dawn. I write my best reason to buy beside the figure I least want to see."
       },
-      "next": "end"
+      "next": "end",
+      "character": "protagonist"
     },
     "end": {
       "type": "end"

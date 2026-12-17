@@ -9,48 +9,48 @@
     "intro": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "远望交易大厅",
+        "en": "Farview Trading Floor"
       },
       "text": {
-        "zh_CN": "第一天收盘了。先看看隔夜留下了多少仓位。APLA 发布预告前，还有一个交易日可以调整。",
-        "en": "The first session has closed. Check what you carried overnight. You have one more session to adjust before APLA's update."
+        "zh_CN": "收盘铃响过，交易大厅的灯灭了一半。顾言的椅子滑到了四号席边。",
+        "en": "The closing bell fades. Half the lights go out. Gu Yan rolls his chair over to Desk 04."
       },
       "next": "gu_yan_object"
     },
     "gu_yan_object": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "我想留仓等消息。开盘那一下，手快也追不回来。",
-        "en": "I'm holding through it. Once the opening gap happens, a fast finger won't get you the old price back."
+        "zh_CN": "{playerName}，我打算抱着消息睡一晚。明天一睁眼，赚的也许比今天一天都多。",
+        "en": "I’m sleeping on the news, {playerName}. I could wake up richer than a whole day’s work."
       },
       "next": "lin_calm"
     },
     "lin_calm": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "可以留仓、减仓，也可以空仓等消息。先决定你想承担多少风险。",
-        "en": "You can hold, cut your exposure, or wait in cash. Decide how much risk you're willing to carry."
+        "zh_CN": "也可能一睁眼就得卖。夜里没人替你按下止损。",
+        "en": "Or wake up a forced seller. Nobody can fill your stop in a closed market."
       },
       "next": "accept"
     },
     "accept": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "你打算怎么把握这次预告前的风险？",
-        "en": "How will you handle risk ahead of the update?"
+        "zh_CN": "窗玻璃里，顾言在笑，林岚在等。我想了想明早最坏的那一笔。",
+        "en": "Gu smiles in the glass. Lin waits. I picture the worst print tomorrow morning."
       },
       "choices": [
         {
@@ -79,31 +79,34 @@
             }
           ]
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "accept_line": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "开盘后去交易室看看。已经下过单的话，首单复盘也在那里。",
-        "en": "Check the trading floor after the open. If you've placed a trade, you can review it there as well."
+        "zh_CN": "今晚留下的，是我明天能认下的亏损。我写在本子上了。",
+        "en": "I can live with the loss on what stays overnight. I’ve put it in writing."
       },
-      "next": "end"
+      "next": "end",
+      "character": "protagonist"
     },
     "decline_line": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "可以。但请把你的规则白纸黑字写下来，并在每个收盘时对照。没有书面规则的自由，通常只是随机情绪的另一种包装。",
-        "en": "Fine. But write your rules down in black and white, and check them at every close. Freedom without written rules is usually just randomness in disguise."
+        "zh_CN": "我想试自己的规则。如果错了，明早我会第一个承认。",
+        "en": "Let me try my own rule. If it fails, I’ll be the first to say so tomorrow."
       },
-      "next": "end"
+      "next": "end",
+      "character": "protagonist"
     },
     "end": {
       "type": "end"

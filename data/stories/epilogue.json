@@ -9,14 +9,35 @@
     "summary": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "学年的喧嚣渐渐散去，交易大厅熄灭了聚光灯。档案室将你在远望学院的全部轨迹归档。这里没有完美的预测，只有你愿意承担的代价与信念。",
-        "en": "The academic year's clamor fades; spotlights dim across the trading floor. The archives record your complete trajectory at Farview. There are no perfect forecasts here — only the costs you chose to bear and the principles you kept."
+        "zh_CN": "我把家里那张旧对账单展平。背面的空白刚好够写一行字。",
+        "en": "I flatten our old statement. There’s room for one more line on the back."
       },
-      "next": "style_note"
+      "next": "style_note",
+      "character": "protagonist",
+      "text_by_flag": [
+        {
+          "condition": {
+            "origin_id": "finance_grad"
+          },
+          "text": {
+            "zh_CN": "旧账单夹在毕业论文里。我把公式挪开，给最后一条准则留出一行。",
+            "en": "The statement lies in my thesis. I move a formula to make room for one rule."
+          }
+        },
+        {
+          "condition": {
+            "origin_id": "broker_clerk"
+          },
+          "text": {
+            "zh_CN": "旧账单上有我熟悉的柜台编号。我在背面写下最后一条准则。",
+            "en": "I recognise the counter number on the statement. I write my last rule on the back."
+          }
+        }
+      ]
     },
     "style_note": {
       "type": "line",
@@ -275,12 +296,12 @@
     "verdict_gate": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "请检阅你在远望留下的终局航行图：",
-        "en": "Review your final navigational chart at Farview:"
+        "zh_CN": "我翻了一遍这些年留下的记录。最后带走哪一页？",
+        "en": "I sort through years of records. Which page will I take with me?"
       },
       "choices": [
         {
@@ -367,17 +388,18 @@
           },
           "next": "ending_debrief"
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "ending_manager": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "五年过去，远望一期已成长为市场上最具声誉的常青价值基金之一。每年中秋，王先生都会寄来一盒自家阳台晒的桂花茶。林岚已退居幕后，将全院席位交托给你。市场风浪依旧，但只要你在舵盘前，所有人都睡得踏实。",
-        "en": "Five years pass. Farview Fund matures into one of the most respected evergreen flagships in the industry. Every autumn, Mr. Wang sends a tin of sweet osmanthus tea from his garden. Lin Lan has stepped back to senior counsel. The seas churn ceaselessly, but with you at the helm, everyone sleeps soundly."
+        "zh_CN": "我留下客户通讯录。每天收盘后，再打一通电话。",
+        "en": "I keep the client directory. One more call after each close."
       },
       "next": "final_creed",
       "text_by_flag": [
@@ -391,55 +413,60 @@
             "en": "Five years pass. Farview Fund survives, but its size never returns to the early peak. Mr. Wang never sends osmanthus tea again; some clients stay, some never come back. You saved the fund, but not the people who first trusted you."
           }
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "ending_mentor": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "交易大厅的晨光洒在整洁的讲台上。林岚正式卸任，你站在了当年她带你走过的大厅中央，迎接着新一届满怀暴富梦想的年轻学徒。你微笑着递给他们第一张图表：“欢迎来到远望交易学院。今天第一课，我们先学怎么活下来。”",
-        "en": "Morning sunlight streams across the lecture podium. Lin Lan steps down with honors. You stand at the very center of the hall where she first met you, greeting a fresh cohort of dream-filled rookies. You smile and hand them their first chart: 'Welcome to Farview. Lesson one: how to stay alive.'"
+        "zh_CN": "我留下第一次写错的作业。下周上课，从这道题讲起。",
+        "en": "I keep my first mistake. Next week’s class starts there."
       },
-      "next": "final_creed"
+      "next": "final_creed",
+      "character": "protagonist"
     },
     "ending_star": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "你的名字高居年度对冲基金收益榜首，资金像潮水一样涌入。顾言成了你的执行搭档，你们在更复杂的衍生品市场里寻找机会。只是每当深夜警报响起，你始终记着老陈那句话：“拿它当主食的人，最后连骨头渣子都不剩。”",
-        "en": "Your name headlines global hedge fund return league tables; capital pours in like a tide. Gu Yan operates as your execution wing, hunting opportunities across complex derivative markets. Yet whenever the midnight alarms ring, you still remember Lao Chen's line: 'Anyone who treats it as a main course ends up with nothing but bones.'"
+        "zh_CN": "我留下那张写满对手名字的榜单。我的名字旁边，多写一个回撤数字。",
+        "en": "I take the leaderboard and write my drawdown next to my name."
       },
-      "next": "final_creed"
+      "next": "final_creed",
+      "character": "protagonist"
     },
     "ending_gate": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "压力测试的复盘报告里，你启动了门槛条款。假设那场情景真的发生，赎回电话会打爆办公室；三个月后市场恢复，留下来的客户拿回本金和一部分收益。你保住了基金的流动性，也失去了一部分客户的信任。你的名字在行业里多了一个注脚：守住了船，也得罪了人。",
-        "en": "In the stress-test review, you triggered the gate. Had the scenario been real, redemption calls would have overwhelmed the office; three months later the market recovers, and clients who stayed get their principal back plus a partial return. You preserved the fund's liquidity and lost part of your clients' trust. Your name carries a footnote in the industry: you saved the ship and made enemies doing it."
+        "zh_CN": "我留下那份分期兑付的名单。每个名字旁边，都得写上下一次联系的日期。",
+        "en": "I keep the deferred redemptions page. Every name needs a date for the next call."
       },
-      "next": "final_creed"
+      "next": "final_creed",
+      "character": "protagonist"
     },
     "ending_independent": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "你现在没有基金，也没有客户，只有自己的账户和一套已经验证过的规则。几年后，你的交易记录被整理成一份安静的样本：不惊艳，但每年都在。顾言偶尔还会来找你复盘，他不再问收益率，只问你最近有没有违反自己的规则。",
-        "en": "No fund and no clients now — just your own account and a set of rules you have tested. Years later, your trade log reads like a quiet sample: unspectacular, but consistent every year. Gu Yan still drops by to review trades. He no longer asks about returns; he asks whether you broke your own rules."
+        "zh_CN": "我留下第一张只署自己名字的单子。往后，盈亏都由我承担。",
+        "en": "I keep the first ticket in my name alone. From now on, I carry the risk."
       },
-      "next": "final_creed"
+      "next": "final_creed",
+      "character": "protagonist"
     },
     "ending_debrief": {
       "type": "line",
@@ -456,14 +483,44 @@
     "final_creed": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望交易学院",
-        "en": "Farview Trading Academy"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "【远望校训】交易的第一课不是赚钱，而是承认自己会错。风险控制不是懦弱，而是让下一笔交易还有机会发生。感谢完成《远望：从学徒到掌舵人》。",
-        "en": "[Farview Creed] The first lesson in trading is not winning, but admitting when you are wrong. Risk discipline is not cowardice; it ensures the next trade can happen. Thank you for completing Farview: From Apprentice to Helmsman."
+        "zh_CN": "我合上笔记本。临走前，把那支笔放回四号席。",
+        "en": "I close the notebook and leave my pen at Desk 04."
       },
-      "next": "end"
+      "next": "farewell_lao_chen",
+      "character": "protagonist",
+      "text_by_flag": [
+        {
+          "condition": {
+            "ending_id": "leverage_echo"
+          },
+          "text": {
+            "zh_CN": "我把那串没接的号码写进本子。天亮以后，我会一个个拨回去。",
+            "en": "I copy the missed calls into my book. At dawn I’ll call every one back."
+          }
+        },
+        {
+          "condition": {
+            "ending_id": "iron_guardian"
+          },
+          "text": {
+            "zh_CN": "我写下最后一条准则，永远给明天要取钱的人留一盏灯。",
+            "en": "My last rule. Leave a light on for anyone who needs their money tomorrow."
+          }
+        },
+        {
+          "condition": {
+            "ending_id": "quant_architect"
+          },
+          "text": {
+            "zh_CN": "我给每个模型都加了一行注释，写上它失效时该找谁。",
+            "en": "One more comment in every model. Who to call when it fails."
+          }
+        }
+      ]
     },
     "end": {
       "type": "end"
@@ -471,26 +528,206 @@
     "ending_protect": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "压力测试的复盘报告里，你选择全额兑付。假设那场情景真的发生，你会在最恐慌的一周卖掉流动性最好的资产，把现金一笔笔交到客户手里。基金净值受了伤，但王先生那样的客户拿到了钱。你没有保住规模，却保住了“赎回”这两个字的分量。",
-        "en": "In the stress-test review, you chose full redemption. Had the scenario been real, you would have sold the most liquid assets in the most panicked week and paid clients cash, one by one. The fund's NAV would take a hit, but clients like Mr. Wang would get their money. You did not preserve AUM, but you preserved the weight of the word 'redemption.'"
+        "zh_CN": "我留下全额兑付的回单。客户的生活，不能等下一次反弹。",
+        "en": "I keep the full redemption receipt. Nobody can put their life on hold for a rally."
       },
-      "next": "final_creed"
+      "next": "final_creed",
+      "character": "protagonist"
     },
     "ending_attack": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望档案室",
-        "en": "Farview Archives"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "压力测试的复盘报告里，你选择逆势加仓。假设那场情景真的发生，你会在所有人夺路而逃时把备用金推上牌桌。要么封神，要么清盘，没有中间地带。报告最后一页只写了一句话：“这次你赌对了，但不要把幸存者偏差写成方法论。”",
-        "en": "In the stress-test review, you chose to buy the dip. Had the scenario been real, you would have pushed every reserve dollar onto the table while everyone else ran for the exit. Either glory or liquidation—no middle ground. The last page of the report says only: 'You were right this time. Do not turn survivorship bias into a methodology.'"
+        "zh_CN": "我留下追加仓位的回单。背面写着那天没有接到的电话。",
+        "en": "I keep the ticket for the extra position. On the back, the calls I missed."
       },
-      "next": "final_creed"
+      "next": "final_creed",
+      "character": "protagonist"
+    },
+    "farewell_lao_chen": {
+      "type": "line",
+      "next": "farewell_chen_xi",
+      "speaker": {
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
+      },
+      "text": {
+        "zh_CN": "水还热着。喝完这杯再走。",
+        "en": "The water’s still hot. One last cup."
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "bond_rank_gte": 2,
+            "character": "lao_chen"
+          },
+          "text": {
+            "zh_CN": "你那张限价单，我替你裱好了。",
+            "en": "I framed that limit ticket for you."
+          }
+        }
+      ]
+    },
+    "farewell_chen_xi": {
+      "type": "line",
+      "next": "farewell_zhou_heng",
+      "speaker": {
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
+      },
+      "text": {
+        "zh_CN": "明天的数据，我留给明天。",
+        "en": "Tomorrow’s data can wait."
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "bond_rank_gte": 2,
+            "character": "chen_xi"
+          },
+          "text": {
+            "zh_CN": "我给你的模型留了台机器，随时回来。",
+            "en": "I kept a machine for your model. Come back anytime."
+          }
+        }
+      ]
+    },
+    "farewell_zhou_heng": {
+      "type": "line",
+      "next": "farewell_su_he",
+      "speaker": {
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
+      },
+      "text": {
+        "zh_CN": "下一轮潮水来时，记得看岸边。",
+        "en": "Watch the shore as the tide turns."
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "bond_rank_gte": 2,
+            "character": "zhou_heng"
+          },
+          "text": {
+            "zh_CN": "那本手稿还有空白，留给你接着画。",
+            "en": "There’s room in the notebook for your next cycle."
+          }
+        }
+      ]
+    },
+    "farewell_su_he": {
+      "type": "line",
+      "next": "farewell_gu_yan",
+      "speaker": {
+        "zh_CN": "苏禾",
+        "en": "Su He"
+      },
+      "text": {
+        "zh_CN": "电源关了。今晚睡个好觉。",
+        "en": "The power is off. Sleep well tonight."
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "bond_rank_gte": 2,
+            "character": "su_he"
+          },
+          "text": {
+            "zh_CN": "今天的风控单，我和你一起签。",
+            "en": "I’ll sign today’s risk report with you."
+          }
+        }
+      ]
+    },
+    "farewell_gu_yan": {
+      "type": "line",
+      "next": "farewell_wang",
+      "speaker": {
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
+      },
+      "text": {
+        "zh_CN": "明早我先来。你别迟到。",
+        "en": "I’ll be here first tomorrow. Don’t be late."
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "bond_rank_gte": 2,
+            "character": "gu_yan"
+          },
+          "text": {
+            "zh_CN": "明早两杯咖啡，我请。",
+            "en": "Two coffees tomorrow. On me."
+          }
+        }
+      ]
+    },
+    "farewell_wang": {
+      "type": "line",
+      "next": "farewell_lin_lan",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "把茶带上，第二道才香。",
+        "en": "Take the tea. The second cup is best."
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "bond_rank_gte": 2,
+            "character": "wang"
+          },
+          "text": {
+            "zh_CN": "我老伴说，下次来不用敲门。",
+            "en": "My wife says you don’t need to knock anymore."
+          }
+        }
+      ]
+    },
+    "farewell_lin_lan": {
+      "type": "line",
+      "next": "end",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "{playerName}，门带上就行。明天见。",
+        "en": "{playerName}, just pull the door shut. See you tomorrow."
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "lin_lan_truth_unlocked",
+            "value": true
+          },
+          "text": {
+            "zh_CN": "旧账单的最后一页，我已经签了字。现在，这把钥匙归你。",
+            "en": "I signed the last page of that statement. The key is yours."
+          }
+        },
+        {
+          "condition": {
+            "bond_rank_gte": 2,
+            "character": "lin_lan"
+          },
+          "text": {
+            "zh_CN": "这把钥匙交给你。往后，由你来开灯。",
+            "en": "Take the key. From now on you turn the lights on."
+          }
+        }
+      ]
     }
   }
 }

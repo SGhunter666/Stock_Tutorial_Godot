@@ -9,6 +9,12 @@ signal day_closed(day: int)
 signal trade_filled(trade: Dictionary)
 signal order_rejected(error_key: String)
 signal story_changed
+signal film_changed(id: String)
+var selected_origin := "career_switcher"
+var film_id := ""
+var _film_tag := ""
+var preview_films := false
+var _quests_dirty := false
 signal toast_requested(message: String)
 signal headline_requested(payload: Dictionary)
 signal sound_requested(sound: String)
@@ -128,6 +134,12 @@ var _settling_session := false
 
 func _ready() -> void:
 	academy_changed.connect(_sync_license_perks)
+	academy_changed.connect(func(): _quests_dirty = true)
+	state_changed.connect(func(reason):
+		if reason in ["new_game","loaded"]:
+			_quests_dirty = false
+		elif reason in ["fund","mandate","career","option","multiasset","futures","journal","duel","bots","order","trade","challenge","bonds","quant"]:
+			_quests_dirty = true)
 	# The headless suites exercise game lifecycle without touching player preferences.
 	if DisplayServer.get_name() == "headless":
 		settings_path = ""
@@ -149,11 +161,13 @@ func load_legacy() -> void:
 	legacy = SmaEndgame.normalize_legacy(SmaSaveService.read(legacy_path))
 
 
-func _save_legacy() -> void:
+func _save_legacy() -> bool:
 	if legacy_path.is_empty():
-		return
-	SmaSaveService.write(legacy, legacy_path)
+		return true
+	if not SmaSaveService.write(legacy, legacy_path):
+		return false
 	SmaWebIo.flush_idb()
+	return true
 
 
 func _load_preferences() -> void:
@@ -237,6 +251,19 @@ func _process(_delta: float) -> void:
 	var now_usec := Time.get_ticks_usec()
 	var elapsed := float(now_usec - _last_clock_frame_usec) / 1000000.0
 	_last_clock_frame_usec = now_usec
+	if is_cutscene_active():
+		return
+	if _quests_dirty and _milestone_career() and not _fast_forward_active:
+		_quests_dirty = false
+		var before:int = career.quests.claimedMainSteps.size()
+		var pending:Dictionary = career.quests.sideQuests
+		sync_quests()
+		if before!=career.quests.claimedMainSteps.size() or pending!=career.quests.sideQuests:
+			save_game(false)
+			state_changed.emit("quests")
+	offer_chapter()
+	if is_cutscene_active():
+		return
 	_offer_milestone_story()
 	_advance_live_clock(minf(elapsed, MAX_CLOCK_FRAME_SECONDS))
 
@@ -247,7 +274,7 @@ func _advance_live_clock(delta: float) -> void:
 	if _fast_forward_active:
 		_process_fast_forward()
 		return
-	if paused or _story_pause or is_career_suspended():
+	if is_cutscene_active() or paused or _story_pause or is_career_suspended():
 		return
 	_accum += delta * float(speed)
 	_ui_accum += delta
@@ -274,7 +301,7 @@ func new_game_preset(id: String) -> void:
 	var preset_id := id if CAREER_PRESETS.has(id) else "standard"
 	var preset: Dictionary = CAREER_PRESETS[preset_id]
 	var fee_bps_val := float(preset.get("feeBps", SmaExchange.FEE_BPS))
-	new_game(String(preset["seed"]), float(preset["cash"]))
+	new_game(String(preset["seed"]), float(preset["cash"]), true)
 	if exchange != null:
 		exchange.fee_bps = fee_bps_val
 	career["presetId"] = preset_id
@@ -291,7 +318,7 @@ func new_game_preset(id: String) -> void:
 	state_changed.emit("new_game")
 
 
-func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CASH) -> void:
+func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CASH, prologue := false) -> void:
 	if not started and SmaSaveService.exists(save_path + ".bak"):
 		_keep_save_backup = _decode_save(SmaSaveService.read(save_path)).is_empty()
 	sandbox_mode = false
@@ -306,6 +333,9 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	history = SmaHistoryService.new()
 	challenges = SmaChallenges.create_state()
 	career = SmaCareer.create_state()
+	film_id = ""
+	if prologue:
+		career.protagonist = SmaProtagonist.create_state(selected_origin)
 	wallet = SmaWallet.create_state()
 	quant = SmaQuant.default_config()
 	fund = SmaFund.create_state()
@@ -348,7 +378,11 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	_autosave_accum = 0.0
 	game_started.emit()
 	state_changed.emit("new_game")
-	narrative.handle_event("game_new", {})
+	narrative.set_flag("originId", protagonist_origin())
+	if prologue:
+		play_cutscene("opening_prologue", "first_card")
+	else:
+		narrative.handle_event("game_new", {})
 	save_game(false)
 
 
@@ -362,6 +396,16 @@ func _connect_narrative() -> void:
 
 
 func _on_story_started(_story_id: String) -> void:
+	if not narrative.replay_mode:
+		if _story_id=="black_friday":
+			play_cutscene("black_friday_storm")
+		elif _story_id in ["graduation","graduation_unfunded"] and 5 not in career.quests.announcedChapters:
+			for n in range(1,6):
+				if n not in career.quests.announcedChapters:
+					career.quests.announcedChapters.append(n)
+			play_cutscene("chapter_5")
+		var stages := {"ch1_wang_enters":2,"ch3_protagonist_past":3,"ch4_aftermath_verdict":4}
+		career.protagonist.noteStage = maxi(career.protagonist.noteStage,stages.get(_story_id,1))
 	_story_pause = true
 	story_changed.emit()
 	state_changed.emit("story_started")
@@ -371,6 +415,22 @@ func _on_story_finished(story_id: String) -> void:
 	_story_pause = narrative != null and narrative.is_active()
 	story_changed.emit()
 	state_changed.emit("story_finished")
+	if narrative.finishing_replay:
+		return
+	if story_id == "epilogue" and not sandbox_mode and not daily_sprint_active:
+		sync_quests()
+		var eid:String = current_ending().id
+		narrative.set_flag("ending_seal",eid)
+		var film := "ending_"+("crisis_survivor" if eid=="steady_apprentice" else eid)
+		if film not in career.protagonist.cutscenesSeen:
+			career.protagonist.cutscenesSeen.append(film)
+		if film not in legacy.unlockedCutscenes:
+			legacy.unlockedCutscenes.append(film)
+		if eid not in legacy.unlockedEndings:
+			legacy.unlockedEndings.append(eid)
+			_save_legacy()
+		play_cutscene(film,"credits")
+		save_game(false)
 	if not sandbox_mode and not daily_sprint_active:
 		var bonds := SmaDeskBonds.ensure_state(career)
 		if story_id == "rival_margin_call":
@@ -532,6 +592,9 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 			toast_requested.emit(I18n.t("desk.inviteTitle"))
 		_check_career_recovery(day_after)
 		if narrative != null:
+			# Preserve the settlement reason before opening the related story.
+			if not _jump.get("events",{}).has("mandateComplete"):
+				_bridge_stories()
 			narrative.handle_event("day_closed", {"day": day_after})
 		academy_sync_practice()
 		_check_challenges()
@@ -555,6 +618,7 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 				"grade": String(sprint_res.get("grade", "B")),
 				"score": int(sprint_res.get("score", 1000)),
 			}))
+		sync_quests()
 		_finalize_session_recap()
 		state_changed.emit("recap")
 	var call_after := _current_call_id()
@@ -575,6 +639,11 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 
 
 func _emit_trade_fill(fill: Dictionary) -> void:
+	if exchange!=null and not sandbox_mode:
+		if exchange._find_order(str(fill.get("orderId",""))).get("type")=="limit":
+			career.quests.facts.limitFill = true
+		if fill.get("action")=="closeShort" and fill.get("realized",0)>0:
+			career.quests.facts.shortWin = true
 	if fill.get("action") in ["closeLong", "closeShort"] and exchange != null and not _fast_forward_active:
 		var mindset: Dictionary = career.get("mindset", {}).duplicate()
 		mindset["equity"] = get_equity()
@@ -628,7 +697,12 @@ func black_friday_unlocked() -> bool:
 
 
 func enter_black_friday() -> bool:
-	return SmaTrainingChapters.enter_black_friday(self)
+	if not SmaTrainingChapters.enter_black_friday(self):
+		return false
+	if not narrative.seen.has("black_friday") and not SmaBlackFriday.is_complete(black_friday):
+		narrative.handle_event("story_ch3_storm_gathering")
+		narrative.start_story("black_friday")
+	return true
 
 
 func leave_black_friday() -> void:
@@ -1122,6 +1196,8 @@ func _advance_mandate() -> void:
 		return
 	var ev := String(res.get("event", ""))
 	if ev == "completed":
+		if mandate.get("maxDrawdownPct",0)<5:
+			career.quests.facts.lowRiskDelivery = true
 		_mark_jump_event("mandateComplete")
 		if mandate.get("clientId") == SmaMandate.CLIENT_ID and mandate["attempts"] == 1:
 			SmaAcademy.record_milestone(academy, "wangSafe")
@@ -1543,6 +1619,7 @@ func _process_fast_forward() -> void:
 
 
 func _end_fast_forward(cancelled: bool = false) -> void:
+	var settled:bool = _jump.get("events",{}).has("mandateComplete")
 	var result: Dictionary = {}
 	if not _jump.is_empty():
 		result = SmaFastForward.result(_jump["events"], get_day() - int(_jump["startDay"]),
@@ -1552,6 +1629,8 @@ func _end_fast_forward(cancelled: bool = false) -> void:
 	_fast_forward_remaining = 0
 	if not result.is_empty():
 		last_close_recap["jump"] = result
+		if settled:
+			_bridge_stories()
 		save_game(false)
 		fast_forward_stopped.emit(result)
 		toast_requested.emit(jump_result_text(result))
@@ -1748,6 +1827,7 @@ func _finish_stock_orders(fill_start: int, reason: String = "order", save_always
 		_sample_intro_open_loss()
 		academy_sync_practice()
 	if save_always or not fills.is_empty():
+		sync_quests()
 		save_game(false)
 	_sync_achievements()
 	state_changed.emit(reason)
@@ -1757,6 +1837,8 @@ func submit_order(params: Dictionary) -> Dictionary:
 	var fill_start := exchange.last_player_fills.size() if exchange != null else 0
 	var result := _execute_stock_order(params)
 	if bool(result.get("ok", false)):
+		if str(params.get("type","")).begins_with("stop"):
+			career.quests.facts.protected = true
 		_finish_stock_orders(fill_start)
 	return result
 
@@ -2015,6 +2097,7 @@ func open_future(ticker: String, expiry_days: int, side: String, qty: int) -> Di
 		last_error = String(result.get("error", "error.insufficientFuturesMargin"))
 		order_rejected.emit(last_error)
 		return result
+	career.quests.facts.crossAsset = true
 	save_game(false)
 	academy_sync_practice()
 	if narrative != null:
@@ -2555,6 +2638,7 @@ func buy_fx(pair_id: String, units: int) -> Dictionary:
 		last_error = String(result.get("error", "fx.errorUnknown"))
 		order_rejected.emit(last_error)
 		return result
+	career.quests.facts.crossAsset = true
 	save_game(false)
 	_sync_achievements()
 	state_changed.emit("multiasset")
@@ -2712,6 +2796,8 @@ func submit_oco(params: Dictionary) -> Dictionary:
 		return _reject_order("order.insufficientShortShares")
 	var fill_start := exchange.last_player_fills.size()
 	var result := exchange.submit_oco(params)
+	if result.get("ok",false):
+		career.quests.facts.protected = true
 	if not bool(result.get("ok", false)):
 		_reject_order(String(result.get("error", "order.invalid")))
 	if result.get("ok", false) or exchange.last_player_fills.size() > fill_start:
@@ -2747,6 +2833,7 @@ func submit_risk_bracket(ticker: String, side: String, qty: int, target: float, 
 	if protection.get("ok", false):
 		closed = int(protection["orders"][0]["filledQty"])
 		protected = filled - closed
+		career.quests.facts.protected = true
 	_finish_stock_orders(fill_start)
 	return {"ok": true, "filledQty": filled, "closedQty": closed, "protectedQty": protected,
 		"unprotectedQty": filled - closed - protected, "error": protection.get("error", "")}
@@ -2806,6 +2893,8 @@ func quant_backtest(config: Dictionary) -> Dictionary:
 		String(normalized["strategy"]), normalized["params"],
 		float(normalized["initialCash"]), float(normalized["commission"]))
 	if bool(result.get("ok", false)):
+		career.quests.facts.backtest = true
+		sync_quests()
 		result["candles"] = candles
 		result["ticker"] = ticker
 		SmaAcademy.record_milestone(academy, "quant")
@@ -2978,12 +3067,16 @@ func _record_protective_put(trade: Dictionary) -> void:
 	var ticker := String(trade.get("ticker", ""))
 	if trade.get("optionType") != "put" or not _has_protective_underlying(ticker):
 		return
+	career.quests.facts.protected = true
 	var facts := trade.duplicate()
 	facts["holdingQty"] = get_position_qty(ticker)
 	_record_practical_trade("hedge_protective_put", facts)
 
 
 func _record_safe_haven(asset_id: String, notional: float) -> void:
+	career.quests.facts.crossAsset = true
+	if asset_id in ["gov10","gold"]:
+		career.quests.facts.protected = true
 	if asset_id in ["gov10", "gold"] and notional >= SmaCareer.SAFE_HAVEN_NOTIONAL:
 		_record_practical_trade("macro_safe_haven", {"assetId": asset_id,
 			"notional": notional, "regime": exchange.macro_world()["regime"]})
@@ -3368,6 +3461,7 @@ func create_fund(input: Dictionary) -> Dictionary:
 	_sync_achievements()
 	state_changed.emit("fund")
 	if narrative != null:
+		_bridge_stories()
 		narrative.handle_event("fund_created", {"name": String(fund["name"])})
 	return {"ok": true, "fund": fund}
 
@@ -3826,13 +3920,33 @@ func bond_context() -> Dictionary:
 		"fundActive": is_fund_active(),
 		"mandatesDone": completed_mandate_clients().size(),
 		"reportsCount": (career.get("reports", []) as Array).size(),
+		"sideQuests": career.quests.sideQuests,
 		"guMarginSeen": bool(seen.get("rival_margin_call", false)) or flags.has(SmaRivals.MARGIN_DAY),
 	}
 
 
+func live_bond_context() -> Dictionary:
+	var ctx := bond_context()
+	if exchange == null:
+		return ctx
+	var snap := ending_snapshot()
+	var growth := 0.0
+	for row in exchange.position_rows():
+		var firm:Dictionary = exchange.state.companies[row.ticker].company
+		if firm.get("sector") == "technology" and float(firm.get("financials",{}).get("pe",0.0)) >= 25.0:
+			growth += row.marketValue
+	ctx.merge(career.quests.facts)
+	ctx.merge({"hasTechOverweight":growth > maxf(0.0,snap.equity)*0.35,
+		"shortWins":int(bool(ctx.get("shortWin",false))),"liveBots":snap.liveBots,
+		"guMarginCalled":ctx.guMarginSeen,"drawdownPct":snap.maxDrawdownPct,
+		"avgTrust":snap.avgTrust,"chapter":career.quests.currentChapter,
+		"pathFlag":narrative.flags.get("path",""),"mindsetState":career.get("mindset",{}).get("state","")})
+	return ctx
+
+
 func desk_bond_rows() -> Array[Dictionary]:
 	var bonds := SmaDeskBonds.ensure_state(career)
-	var ctx := bond_context()
+	var ctx := live_bond_context()
 	var day := get_day() if exchange != null else 0
 	var rows: Array[Dictionary] = []
 	for spec in SmaDeskBonds.CHARACTERS:
@@ -3844,6 +3958,7 @@ func desk_bond_rows() -> Array[Dictionary]:
 			"colorHex": String(spec["colorHex"]),
 			"portrait": String(spec["portrait"]),
 			"storyId": String(spec["storyId"]),
+			"quoteKey": SmaDeskBonds.contextual_quote(cid, ctx, bonds.talkCount.get(cid,0)),
 			"storyMinAffinity": int(spec["storyMinAffinity"]),
 			"perkKey": String(spec["perkKey"]),
 			"points": pts,
@@ -3869,6 +3984,7 @@ func talk_to_character(char_id: String) -> Dictionary:
 	if gained_xp > 0:
 		academy["xp"] = int(academy.get("xp", 0)) + gained_xp
 	res["xpGained"] = gained_xp
+	res.quoteKey = SmaDeskBonds.contextual_quote(char_id,live_bond_context(),bonds.talkCount[char_id]-1)
 	_sync_office_financial_perks()
 	if not _fast_forward_active:
 		sound_requested.emit("bond_chime")
@@ -4590,8 +4706,16 @@ func get_day() -> int:
 func localize(value: Variant) -> String:
 	var text := I18n.resolve(value)
 	if exchange != null and text.contains("{initialCash}"):
-		return text.replace("{initialCash}", SmaFormat.money(float(exchange.state["account"]["initialCash"])))
-	return text
+		text = text.replace("{initialCash}", SmaFormat.money(float(exchange.state["account"]["initialCash"])))
+	if text.contains("{crisisReturn}") and SmaBlackFriday.is_complete(black_friday):
+		var snap := SmaBlackFriday.snapshot(black_friday.attempts[0])
+		text = text.replace("{crisisReturn}",SmaFormat.pct(float(snap.navReturnPct),2))
+	if text.contains("{fundName}"):
+		var title := str(fund.get("name", "")).strip_edges() if is_fund_active() else ""
+		text = text.replace("{fundName}", title if title != "" else I18n.t("fund.defaultName"))
+	if text.contains("{originTitle}"):
+		text = text.replace("{originTitle}", I18n.t(SmaProtagonist.origin_def(protagonist_origin()).titleKey))
+	return text.replace("{playerName}", display_player_name())
 
 
 func localize_milestone(value: Variant, context: Dictionary) -> String:
@@ -5026,6 +5150,8 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	scenario_drill_active = false
 	history = loaded["history"]
 	narrative = loaded["narrative"]
+	narrative.set_flag("originId", protagonist_origin())
+	film_id = ""
 	if exchange.state.get("openingPreview", false):
 		narrative.set_flag("operating_career", true)
 	_connect_narrative()
@@ -5083,9 +5209,21 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	_reconcile_quant_bots()
 	_last_call_id = _current_call_id()
 	_story_pause = narrative.is_active()
+	if loaded.get("inferQuests",false):
+		for order in exchange.state.get("orders",[]):
+			if order.get("owner")=="player" and order.get("type")=="limit" and order.get("filledQty",0)>0:
+				career.quests.facts.limitFill = true
+		if mandate.get("status")=="completed" and mandate.get("maxDrawdownPct",0)<5:
+			career.quests.facts.lowRiskDelivery = true
+		career.protagonist.noteStage = 4 if SmaBlackFriday.is_complete(black_friday) else (3 if is_fund_active() else (2 if has_mandate_record() else 1))
+		sync_quests(true)
+	else:
+		career.quests.endingReadiness = SmaQuests.ending_compass(quest_snapshot())
 	Platform.sync_achievements(academy.get("achievements", []))
 	game_loaded.emit()
 	state_changed.emit("loaded")
+	if not _story_pause and get_day() == 0 and not narrative.seen.has("opening") and exchange.state.get("openingPreview", false):
+		narrative.handle_event("game_new", {})
 	if recovered_halt:
 		save_game(false)
 	if _story_pause:
@@ -5158,7 +5296,7 @@ func ending_snapshot() -> Dictionary:
 	var active_f := is_fund_active()
 	var fm: Dictionary = fund_metrics() if active_f else {}
 	var bots_summary: Dictionary = quant_bots_summary() if exchange != null else {}
-	var live_bots := (bots_summary.get("bots", []) as Array).size()
+	var live_bots := int(bots_summary.get("activeCount",0))
 	var perks := office_perks()
 	return {
 		"playerName": display_player_name(),
@@ -5179,6 +5317,11 @@ func ending_snapshot() -> Dictionary:
 		"hasIronShield": SmaEndgame.has_award_badge(fund, "iron_shield"),
 		"boardroomResolved": int(fund.get("boardroom", {}).get("resolvedCount", 0)),
 		"blackFridayDone": SmaBlackFriday.is_complete(black_friday),
+		"graduated": narrative != null and narrative.seen.has("epilogue"),
+		"clientTrustFlag": narrative.flags.get("client_trust","") if narrative else "",
+		"crisisChoiceFlag": narrative.flags.get("crisis_choice","") if narrative else "",
+		"fundCloseReason": fund.get("closeReason",""),
+		"linLanTruthUnlocked": narrative != null and narrative.flags.get("lin_lan_truth_unlocked",false),
 		"mandatesDone": completed_mandate_clients().size(),
 		"prestigeCount": _prestige_items_owned(),
 		"hasQuantCluster": bool(perks.get("hasQuantCluster", false)),
@@ -5205,8 +5348,11 @@ func archive_career_ending(start_ng_plus: bool = false, next_preset: String = "s
 	if not can_archive_ending():
 		return {"ok": false, "error": "legacy.errorTooEarly"}
 	var snap := ending_snapshot()
+	var previous := legacy.duplicate(true)
 	var recorded := SmaEndgame.record_run(legacy, snap)
-	_save_legacy()
+	if not _save_legacy():
+		legacy = previous
+		return {"ok": false, "error": "toast.saveFailed"}
 	var ending: Dictionary = recorded["ending"]
 	var title := I18n.t(String(ending["titleKey"]))
 	if start_ng_plus:
@@ -5611,6 +5757,7 @@ func execute_fund_pair(long_ticker: String, short_ticker: String, leg_notional: 
 		last_error = String(res.get("error", "hedge.errorPairFailed"))
 		order_rejected.emit(last_error)
 		return res
+	career.quests.facts.pairTrade = true
 	_record_fund_beta_reduction(beta_before)
 	var bonds := SmaDeskBonds.ensure_state(career)
 	SmaDeskBonds.add_affinity(bonds, "chen_xi", 2)
@@ -6059,3 +6206,157 @@ func resolve_halt_auction(choice_id: String) -> Dictionary:
 	academy_changed.emit()
 	state_changed.emit("micro")
 	return res
+
+
+func protagonist_origin() -> String:
+	return career.protagonist.originId
+
+
+func is_cutscene_active() -> bool:
+	return not film_id.is_empty()
+
+
+func play_cutscene(id: String, on_finished_tag := "") -> void:
+	if is_cutscene_active() or (id not in SmaProtagonist.FILMS and id not in ["chapter_1","chapter_2","chapter_3","chapter_4","chapter_5"]):
+		return
+	film_id = id
+	_film_tag = on_finished_tag
+	if DisplayServer.get_name() == "headless" and not preview_films:
+		dismiss_cutscene(true)
+	else:
+		film_changed.emit(id)
+
+
+func skip_cutscene() -> void:
+	dismiss_cutscene(true)
+
+
+func dismiss_cutscene(skipped := false) -> void:
+	if not is_cutscene_active():
+		return
+	var id := film_id
+	var tag := _film_tag
+	film_id = ""
+	_film_tag = ""
+	film_changed.emit("")
+	if tag == "replay":
+		return
+	if id in SmaProtagonist.FILMS:
+		if id not in career.protagonist.cutscenesSeen:
+			career.protagonist.cutscenesSeen.append(id)
+		if id not in legacy.unlockedCutscenes:
+			legacy.unlockedCutscenes.append(id)
+			_save_legacy()
+		state_changed.emit("gallery")
+	if tag == "first_card" and not skipped:
+		play_cutscene("chapter_1", "opening")
+		return
+	if tag in ["first_card", "opening"]:
+		narrative.handle_event("game_new", {})
+	if started and not sandbox_mode:
+		save_game(false)
+
+
+func quest_snapshot() -> Dictionary:
+	var s := ending_snapshot()
+	s.merge(career.quests.facts,true)
+	var d:Dictionary = career.get("duels",{})
+	s.merge({"seen":narrative.seen,"receipt":not intro.get("receipt",{}).is_empty(),
+		"tradeCount":get_trade_count(),"unitsDone":SmaAcademy.overall_progress(academy).completed,
+		"licensesCount":academy.get("licenses",{}).size(),"studioStaffCount":office_staff().size(),
+		"mandateActive":is_mandate_active(),"u32":is_unit_complete("u32"),
+		"duelsDone":int(d.get("wins",0))+int(d.get("losses",0))+int(d.get("draws",0)),
+		"reportsCount":career.quests.reports.size(),"journal":not journal_entries().is_empty(),
+		"challengeDone":not challenges.get("completed",[]).is_empty()})
+	for ticker in exchange.state.account.positions:
+		if exchange.state.companies.get(ticker,{}).get("company",{}).get("sector") in ["energy","materials","industrials","consumer_cyclical"]:
+			s.cyclical = true
+	return s
+
+
+func record_research(ticker := "") -> void:
+	if not _milestone_career():
+		return
+	if ticker=="":
+		career.quests.facts.macroViewed = true
+	elif ticker not in career.quests.reports:
+		career.quests.reports.append(ticker)
+	sync_quests()
+
+
+func sync_quests(migrate := false) -> void:
+	if not _milestone_career() or narrative.replay_mode:
+		return
+	var result := SmaQuests.evaluate(career.quests,quest_snapshot())
+	career.quests = result.state
+	if result.state.sideQuests.sq_lin_lan.status=="completed":
+		narrative.set_flag("lin_lan_truth_unlocked",true)
+	if migrate:
+		for n in range(1,career.quests.currentChapter+1):
+			if n not in career.quests.announcedChapters:
+				career.quests.announcedChapters.append(n)
+		return
+	for key in result.newSteps + result.completedSideQuests:
+		var side:bool = key in SmaQuests.SIDE_QUESTS
+		var xp := 35 if side else 10
+		var cash := 45 if side else 15
+		if side:
+			SmaDeskBonds.add_affinity(career.bonds,key.trim_prefix("sq_"),22)
+		if SmaAcademy.award_xp(academy,"quest:"+key,xp)==0:
+			continue
+		SmaWallet.credit(wallet,cash,"quest",get_day())
+		toast_requested.emit(I18n.t("quests.reward",{"task":I18n.t("quests.%s"%key),"cash":cash,"xp":xp}))
+
+
+func offer_chapter() -> void:
+	if not _milestone_career() or _story_pause or _fast_forward_active or _settling_session or is_cutscene_active():
+		return
+	var q:Dictionary = career.quests
+	for n in range(2,q.currentChapter+1):
+		if n not in q.announcedChapters:
+			q.announcedChapters.append(n)
+			play_cutscene("chapter_"+str(n))
+			return
+
+
+func _bridge_stories() -> void:
+	if not _milestone_career() or narrative.seen.has("epilogue"):
+		return
+	if get_day()>=FIRST_MANDATE_DAY or is_mandate_active():
+		narrative.handle_event("story_ch1_wang_enters")
+	if not completed_mandate_clients().is_empty() or not office_staff().is_empty() or is_fund_active() or career.quests.currentChapter>=3:
+		narrative.handle_event("story_ch2_old_fund_rumor")
+	if is_fund_active() or career.quests.currentChapter>=3:
+		narrative.handle_event("story_ch3_protagonist_past")
+	if not narrative.seen.has("black_friday") and ((is_fund_active() and get_day()>=34) or career.quests.currentChapter>=4):
+		narrative.handle_event("story_ch3_storm_gathering")
+
+
+func is_black_friday_complete() -> bool:
+	return SmaBlackFriday.is_complete(black_friday)
+
+
+func story_bond_rank(id:String) -> int:
+	return SmaDeskBonds.rank(career.bonds,id)
+
+
+func can_request_finale() -> bool:
+	if not _milestone_career() or narrative.is_active() or is_cutscene_active():
+		return false
+	for id in ["graduation","graduation_unfunded","epilogue"]:
+		if narrative.seen.has(id):
+			return false
+	if narrative.seen.has("black_friday"):
+		return is_black_friday_complete()
+	return not is_fund_active() and get_day()>=55 and get_career_rank()>=5
+
+
+func request_finale() -> void:
+	if can_request_finale():
+		narrative.set_flag("requestFinale",true)
+		narrative.handle_event("unit_completed")
+		narrative.flags.erase("requestFinale")
+
+
+func is_ending_film() -> bool:
+	return _film_tag=="credits"

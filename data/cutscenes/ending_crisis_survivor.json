@@ -1,0 +1,81 @@
+{
+  "id": "ending_crisis_survivor",
+  "title": {
+    "zh_CN": "雨后的清晨",
+    "en": "After the rain"
+  },
+  "bgmMood": "pixel_finale",
+  "shots": [
+    {
+      "scene": "ending_dawn_after_rain",
+      "lines": [
+        {
+          "text": {
+            "zh_CN": "雨停了。屋檐还在滴水，一滴，正好落在昨天的收盘价上。",
+            "en": "The rain had stopped. A drop from the eaves landed squarely on yesterday's close."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "本子里这一页页红字，都是我拿真金白银交的学费。",
+            "en": "Every page of red ink in this book was a lesson I paid for in cash."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_crisis_survivor.png",
+      "particles": true,
+      "drips": true,
+      "steam": [
+        288,
+        80
+      ],
+      "sfx": "cg_bell_ring",
+      "zoomStart": 1,
+      "zoomEnd": 1.05
+    },
+    {
+      "scene": "ending_dawn_after_rain",
+      "lines": [
+        {
+          "character": "lao_chen",
+          "text": {
+            "zh_CN": "茶给你续上了。亏在哪儿，今天能讲明白了吗？",
+            "en": "Topped up your tea. Can you tell me where you went wrong yet?"
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "能。这次，我把当时没看见的那一行也写进去了。",
+            "en": "Yes. This time I wrote down the line I missed, too."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "我把工牌擦亮，翻过这一页。明天还有开盘。",
+            "en": "I polished my badge and turned the page. The market opens again tomorrow."
+          }
+        }
+      ],
+      "image": "res://assets/cg/ending_crisis_survivor.png",
+      "particles": true,
+      "drips": true,
+      "steam": [
+        288,
+        80
+      ],
+      "zoomStart": 1.06,
+      "zoomEnd": 1.13,
+      "panStart": [
+        -4.15,
+        -3.69
+      ],
+      "panEnd": [
+        -9,
+        -8
+      ]
+    }
+  ]
+}

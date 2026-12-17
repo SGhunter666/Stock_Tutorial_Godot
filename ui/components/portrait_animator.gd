@@ -9,6 +9,12 @@ const INK := Color("#090d16")
 
 ## Exact 96x128 grid coordinates measured directly from assets/portraits/pixel/*.png
 const RIGS := {
+	"protagonist": {
+		"left_eye": Rect2i(31, 36, 11, 6),
+		"right_eye": Rect2i(52, 33, 11, 6),
+		"skin_pt": Vector2i(47, 38),
+		"mouth": Rect2i(42, 53, 13, 3),
+	},
 	"lin_lan": {
 		"left_eye": Rect2i(37, 33, 7, 3),
 		"right_eye": Rect2i(53, 33, 7, 3),

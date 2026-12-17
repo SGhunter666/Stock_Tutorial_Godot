@@ -62,7 +62,7 @@ func _check_status_colors() -> void:
 func run() -> void:
 	describe("speaker contrast")
 	var characters: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/stories/characters.json"))
-	eq(characters.size(), 7, "all dialogue portraits")
+	eq(characters.size(), 8, "all dialogue portraits")
 	for mode in ["dark", "pixel", "light"]:
 		SmaUiTheme.set_theme_mode(mode)
 		for id in characters:
@@ -187,7 +187,7 @@ func run() -> void:
 	recs = SmaDailyChallenge.record_result(recs, {"code": "2026-11-26", "score": 1520, "grade": "S"})
 	eq(int(recs[0]["score"]), 1520, "higher retry score updates personal best")
 
-	eq(SmaPortraitAnimator.RIGS.size(), 7, "all 7 character portraits rigged for pixel blink & lip-sync")
+	eq(SmaPortraitAnimator.RIGS.size(), 8, "all 8 character portraits rigged for pixel blink & lip-sync")
 	eq(SmaPortraitAnimator.resolve_mood("black_friday", "Calm text"), "crisis", "crisis story resolves crisis mood")
 	eq(SmaPortraitAnimator.resolve_mood("opening", "恭喜你稳健通关"), "praise", "praise text resolves praise mood")
 	eq(SmaPortraitAnimator.resolve_mood("opening", "你的止损计划是什么？"), "focus", "question resolves focus mood")

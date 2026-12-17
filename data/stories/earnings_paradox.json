@@ -21,14 +21,14 @@
     "lao_chen_tea": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 交易大厅前辈",
-        "en": "Lao Chen · Floor Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "（拧开保温杯吹了吹茶叶）新人都觉得股价考的是‘及格没有’。错啦！如果全市场提前一个月把股价推涨了 25%，赌它能考 98 分，结果它只考了 92 分——哪怕 92 分是优等生，那多出来的预期也得当场吐回去。行话叫：买预期，卖事实（Sell the News）。",
-        "en": "(Unscrewing his thermos) Rookies think stocks are graded pass-or-fail. Wrong! If the street bid a stock up 25% all month pricing in a 98, and it prints a 92 — even if 92 is an A, that excess expectation gets puked right back at the open. Buy the rumor, sell the news."
+        "zh_CN": "{playerName}，这壶茶卖十块，你觉得值。要是昨天花三十预订的呢？好茶也能让你赔钱。",
+        "en": "This tea is worth ten, {playerName}. What if you paid thirty for it yesterday? Even good tea can lose you money."
       },
-      "next": "lin_lan_guidance"
+      "next": "reply_lao_chen_tea"
     },
     "lin_lan_guidance": {
       "type": "line",
@@ -131,6 +131,19 @@
     },
     "end": {
       "type": "end"
+    },
+    "reply_lao_chen_tea": {
+      "type": "line",
+      "next": "lin_lan_guidance",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "原来昨天的价格，已经把今天的好消息喝光了。",
+        "en": "So yesterday’s price already drank up today’s good news."
+      },
+      "character": "protagonist"
     }
   }
 }

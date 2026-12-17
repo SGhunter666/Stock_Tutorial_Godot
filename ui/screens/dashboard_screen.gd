@@ -69,6 +69,8 @@ func refresh(reason: String = "") -> void:
 		_body.add_child(_render_opening_desk())
 	else:
 		_body.add_child(_render_objective())
+	if not game.sandbox_mode and not game.daily_sprint_active:
+		_body.add_child(_quest_tracker())
 	_body.add_child(_render_action_inbox(day, not opening_desk or day >= game.FIRST_MANDATE_DAY))
 	var standings: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var rivals := _render_rivals()
@@ -1293,3 +1295,26 @@ func _go_market() -> void:
 	var main := get_tree().get_first_node_in_group("main")
 	if main != null:
 		main.navigate("market")
+
+
+func _quest_tracker() -> Control:
+	var q:Dictionary = game.career.quests
+	var n:int = q.currentChapter
+	var card := SmaKit.card(9)
+	card.name = "QuestTracker"
+	card.add_theme_stylebox_override("panel",SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT,SmaUiTheme.GOLD,9,false))
+	var box := SmaKit.vbox(4)
+	card.add_child(box)
+	var head := SmaKit.flow(6)
+	head.add_child(SmaKit.badge(I18n.t("cg.ch%d"%n),SmaUiTheme.PANEL,SmaUiTheme.ACCENT))
+	head.add_child(SmaKit.label(I18n.t("cg.sub%d"%n),14))
+	head.add_child(SmaKit.button(I18n.t("quests.quests"),func():
+		var main := get_tree().get_first_node_in_group("main")
+		main.navigate("story")
+		main._screens.story.select_tab("quests")))
+	box.add_child(head)
+	if n<=4:
+		for id in SmaQuests.MAIN_CHAPTERS[n-1]:
+			var done:bool = id in q.claimedMainSteps
+			box.add_child(SmaKit.wrapped(("■ " if done else "□ ")+I18n.t("quests.%s"%id),12,SmaUiTheme.ACCENT if done else SmaUiTheme.TEXT))
+	return card

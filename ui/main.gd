@@ -288,6 +288,11 @@ func _ready() -> void:
 	Game.state_changed.connect(_on_state_changed)
 	Game.tick.connect(_on_tick)
 	Game.story_changed.connect(_on_story_changed)
+	Game.film_changed.connect(func(id:String):
+		if _dialogue != null:
+			_dialogue.refresh()
+		if id=="":
+			_sync_music_mood())
 	Game.toast_requested.connect(show_toast)
 	Game.headline_requested.connect(show_headline)
 	Game.sound_requested.connect(_play_sound)
@@ -429,6 +434,10 @@ func _build_ui() -> void:
 
 	_build_screens()
 	_dialogue = SmaDialoguePanel.new()
+	var cinema := SmaCutscenePlayer.new()
+	cinema.name = "CutscenePlayer"
+	add_child(cinema)
+	cinema.finished.connect(func(_id, skipped): Game.dismiss_cutscene(skipped))
 	_dialogue.setup(Game)
 	add_child(_dialogue)
 	_build_fast_forward_overlay()
@@ -931,6 +940,13 @@ func navigate(screen_id: String, force: bool = false) -> void:
 	elif Game.black_friday_active:
 		Game.leave_black_friday()
 	Game.scenario_drill_active = screen_id == "drill"
+	if Game.started and not force:
+		if screen_id == "macro" and (SmaAcademy.is_unit_complete(Game.academy, "u13") or Game.get_day() >= SmaAcademy.MULTIASSET_UNLOCK_DAY):
+			Game.record_research()
+		elif screen_id == "statements" and not Game.statement_history(Game.selected_ticker, 1).is_empty():
+			Game.record_research(Game.selected_ticker)
+	if screen_id=="story" and Game.started and _screens.story.current_tab=="quests":
+		Game.career.quests.unread=false
 	_current_screen = screen_id
 	var gid := String(_screen_group.get(screen_id, ""))
 	if gid != "" and _group_boxes.has(gid) and not bool(_group_open.get(gid, false)):
@@ -997,6 +1013,8 @@ func _nav_badge_for(screen_id: String) -> String:
 			if act_bots > 0:
 				return I18n.t("nav.badge.bots", {"count": act_bots})
 		"story":
+			if Game.career.quests.unread:
+				return "★"
 			if Game.narrative != null and Game.narrative.is_active():
 				return "●"
 	return ""
@@ -1131,6 +1149,7 @@ func _on_tick() -> void:
 
 
 func _on_story_changed() -> void:
+	_sync_music_mood()
 	_refresh_nav()
 	if _dialogue != null:
 		_dialogue.refresh()
@@ -1197,6 +1216,13 @@ func _offer_shared_daily() -> void:
 
 func _on_office_hotspot(kind: String, payload: Dictionary) -> void:
 	match kind:
+		"quest":
+			navigate("story")
+			_screens.story.select_tab("bonds")
+			if payload.get("id","") != "":
+				Game.launch_bond_story(payload.id)
+			else:
+				Game.toast_requested.emit(I18n.t(SmaDeskBonds.contextual_quote("lao_chen",Game.live_bond_context(),0)))
 		"intel":
 			var page := String(payload.get("page", "dashboard"))
 			navigate(page)
@@ -1580,7 +1606,7 @@ func _show_start_overlay() -> void:
 		left_col.add_child(welcome_badge)
 		outer.add_child(left_col)
 
-	var box := SmaKit.vbox(9 if mobile else 12)
+	var box := SmaKit.vbox(5 if mobile else 7)
 	outer.add_child(box)
 	var brand_row := SmaKit.hbox(8)
 	if SmaUiTheme.is_pixel():
@@ -1604,6 +1630,24 @@ func _show_start_overlay() -> void:
 	name_edit.text_changed.connect(func(v: String): Game.settings["playerName"] = v.strip_edges().substr(0, 24))
 	name_row.add_child(name_edit)
 	box.add_child(name_row)
+	var picker := SmaKit.hbox(3)
+	picker.name = "StartOriginPicker"
+	var origin_group := ButtonGroup.new()
+	var desc := SmaKit.caption(I18n.t(SmaProtagonist.origin_def(Game.selected_origin).descKey))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for id in SmaProtagonist.ORIGINS:
+		var def := SmaProtagonist.origin_def(id)
+		var choice := SmaKit.button(I18n.t(def.titleKey), func():
+			Game.selected_origin = id
+			desc.text = I18n.t(def.descKey))
+		choice.toggle_mode = true
+		choice.button_group = origin_group
+		choice.button_pressed = id == Game.selected_origin
+		choice.add_theme_font_size_override("font_size", 12)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		picker.add_child(choice)
+	box.add_child(picker)
+	box.add_child(desc)
 	var slot_box := SmaKit.vbox(4)
 	slot_box.add_child(SmaKit.caption(I18n.t("start.saveSlotTitle")))
 	var slot_row := GridContainer.new()
@@ -1689,6 +1733,8 @@ func _show_start_overlay() -> void:
 	_start_continue.disabled = not Game.has_save()
 	cta_row.add_child(_start_continue)
 	box.add_child(cta_row)
+	if mobile:
+		box.move_child(cta_row, desc.get_index() + 1)
 
 	refresh_slot_ui.call()
 	box.add_child(no_save_label)
@@ -1751,6 +1797,8 @@ func _continue_game() -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if Game.is_cutscene_active():
+		return
 	var key_event := event as InputEventKey
 	if key_event == null or not key_event.pressed or key_event.echo:
 		return
@@ -1865,8 +1913,13 @@ func _toggle_shortcuts() -> void:
 
 
 func _sync_music_mood() -> void:
+	if Game.is_cutscene_active():
+		return
 	var audio := get_node_or_null("/root/Sfx")
 	if audio == null or not audio.has_method("set_music_mood"):
+		return
+	if Game.narrative and Game.narrative.active_id=="ch3_protagonist_past":
+		audio.set_music_mood("pixel_prologue")
 		return
 	var crisis: bool = Game.black_friday_active or Game.opening_gap_active
 	if not crisis and Game.started and Game.exchange != null:

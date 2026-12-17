@@ -1,0 +1,63 @@
+{
+  "id": "wang_tea_and_ledger",
+  "title": {
+    "zh_CN": "一罐桂花茶",
+    "en": "A tin of osmanthus tea"
+  },
+  "start": "0",
+  "nodes": {
+    "0": {
+      "type": "line",
+      "next": "1",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "我老伴自己炒的。你泡的时候少放一点，第二道才香。",
+        "en": "My wife roasted this herself. A pinch will do. The second cup smells best."
+      }
+    },
+    "1": {
+      "type": "line",
+      "next": "2",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "铁罐底下贴着一张小纸条，上面是四号席的号码。",
+        "en": "A scrap of paper on the tin bears the number for Desk 04."
+      },
+      "character": "protagonist"
+    },
+    "2": {
+      "type": "line",
+      "next": "3",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "教了四十年书，我认得肯把错题摊开讲的孩子。你和那些只催我买高收益产品的人不一样。",
+        "en": "Forty years of teaching taught me to spot a student willing to show their mistakes. All the others wanted to sell me high returns."
+      }
+    },
+    "3": {
+      "type": "line",
+      "next": "end",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "茶香钻进纸页。我第一次翻开那张旧账单，没有再去算少了多少钱。",
+        "en": "Tea scents the pages. For once I unfold our statement without adding up what went missing."
+      },
+      "character": "protagonist"
+    },
+    "end": {
+      "type": "end"
+    }
+  }
+}

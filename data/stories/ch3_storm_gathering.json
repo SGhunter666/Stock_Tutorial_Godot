@@ -1,0 +1,62 @@
+{
+  "id": "ch3_storm_gathering",
+  "title": {
+    "zh_CN": "山雨欲来",
+    "en": "Before the rain"
+  },
+  "start": "0",
+  "nodes": {
+    "0": {
+      "type": "line",
+      "next": "1",
+      "speaker": {
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
+      },
+      "text": {
+        "zh_CN": "长短利率倒挂，信用利差还在张开。白板上这两个圈，明早别擦。",
+        "en": "The yield curve has inverted and credit spreads keep widening. Leave those two circles on the board tomorrow."
+      }
+    },
+    "1": {
+      "type": "line",
+      "next": "2",
+      "speaker": {
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
+      },
+      "text": {
+        "zh_CN": "我重算了三遍。原本能互相抵消的因子，现在全往一个方向跑。",
+        "en": "I ran it three times. Factors that used to cancel each other out are moving together."
+      }
+    },
+    "2": {
+      "type": "line",
+      "next": "3",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "我把客户名单打印了两份。一份塞进林岚门下，一份留在电话旁。",
+        "en": "I print two client lists. One goes under Lin’s door. The other stays by my phone."
+      },
+      "character": "protagonist"
+    },
+    "3": {
+      "type": "line",
+      "next": "end",
+      "speaker": {
+        "zh_CN": "远望交易大厅",
+        "en": "Farview Trading Floor"
+      },
+      "text": {
+        "zh_CN": "窗外第一道闪电掠过江面。",
+        "en": "Lightning crosses the river."
+      }
+    },
+    "end": {
+      "type": "end"
+    }
+  }
+}

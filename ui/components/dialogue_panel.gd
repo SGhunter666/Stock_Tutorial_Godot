@@ -226,7 +226,7 @@ func refresh() -> void:
 	if game == null or not game.started or game.narrative == null:
 		visible = false
 		return
-	if not game.narrative.is_active():
+	if game.is_cutscene_active() or not game.narrative.is_active():
 		visible = false
 		_scene_story_id = ""
 		_last_node_id = ""

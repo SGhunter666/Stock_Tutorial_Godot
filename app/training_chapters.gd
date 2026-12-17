@@ -88,6 +88,7 @@ static func apply_black_friday(host: Node, index: int, stage: int, event: String
 		if host.narrative != null:
 			host.narrative.flags["crisis_choice"] = String(snap["crisisChoice"])
 			host.narrative.seen["black_friday"] = true
+			host.narrative.handle_event("story_ch4_aftermath_verdict")
 		SmaAcademy.award_xp(host.academy, "scenario:black_friday", 50)
 		if float(snap.get("navReturnPct", 0.0)) > 0.0 and float(snap.get("unpaidCents", 0.0)) == 0.0:
 			SmaAcademy.record_milestone(host.academy, "blackFridayProfit")

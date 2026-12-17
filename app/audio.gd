@@ -10,6 +10,7 @@ const LOOP_FADE_SECONDS := 0.02
 const TALK_BLIP_MIN_MS := 65
 const TALK_PITCH := [1.0, 1.018, 0.986, 1.026, 0.978, 1.009, 0.994]
 const TALK_VOICES := {
+	"protagonist": {"freq": 490.0, "wave": "keys", "duration": 0.031, "volume": 0.065},
 	"lin_lan": {"freq": 520.0, "wave": "tri", "duration": 0.029, "volume": 0.064},
 	"gu_yan": {"freq": 610.0, "wave": "pulse", "duration": 0.025, "volume": 0.055},
 	"su_he": {"freq": 660.0, "wave": "keys", "duration": 0.026, "volume": 0.057},
@@ -20,8 +21,9 @@ const TALK_VOICES := {
 	"default": {"freq": 460.0, "wave": "tri", "duration": 0.028, "volume": 0.062},
 }
 const SFX_KEYS := [
+	"cg_alarm","cg_stamp","cg_train","cg_elevator","cg_thunder","cg_bell_ring",
 	"peak_profit", "stop_shield",
-	"talk_lin_lan", "talk_gu_yan", "talk_su_he", "talk_zhou_heng",
+	"talk_protagonist", "talk_lin_lan", "talk_gu_yan", "talk_su_he", "talk_zhou_heng",
 	"talk_wang", "talk_chen_xi", "talk_lao_chen", "talk_default",
 	"click", "pixel_click", "pixel_coin", "pixel_coffee", "fill", "reject",
 	"market_open_bell", "day_close", "achievement", "promotion", "margin_call", "story", "alert",
@@ -39,6 +41,28 @@ const SFX_KEYS := [
 # the bass and lead grids are expressed in eighth notes.
 const PHRASE_ORDER := [0, 1, 0, 2]
 const SCORES := {
+	"pixel_prologue": {
+		"barSeconds": 3.15, "harmony":"keys", "lead":"fm", "pad":0.017, "bassLevel":0.032,
+		"chords":[[45,52,60,64],[41,48,57,64],[48,55,59,64],[43,50,59,62],
+			[38,45,53,60],[40,47,56,62],[43,50,57,65],[48,55,60,64]],
+		"phrases":[[0,1,2,3],[4,2,1,5],[1,6,5,7]],
+		"bass":[[0,0,2.6],[3,1,0.75],[4.5,0,2.0]],
+		"motifs":[[[0,1,1.5,12],[2,2,1.7,12],[4.5,3,1.1,12],[6,2,1.25,12]],
+			[[0.5,2,1.8,12],[3,1,1.3,12],[5,2,0.85,12],[6,3,1.7,12]],
+			[[0,3,2.5,12],[3,2,1.6,12],[5,1,2.75,12]]],
+		"kick":[[0,0.014],[4.5,0.012]],"hat":[[2,0.007],[6,0.009]],
+	},
+	"pixel_finale": {
+		"barSeconds":2.6, "harmony":"tri", "lead":"fm", "pad":0.021, "bassLevel":0.043,
+		"chords":[[50,57,61,66],[45,52,61,64],[47,54,62,66],[43,50,59,62],
+			[42,49,57,64],[40,47,55,62],[45,52,59,67],[50,57,62,66]],
+		"phrases":[[0,1,2,3],[4,2,5,6],[3,5,1,7]],
+		"bass":[[0,0,1.9],[2,1,1.2],[4,0,1.4],[6.5,1,1.0]],
+		"motifs":[[[0,1,1.0,12],[1,2,0.8,12],[2,3,2.6,12],[5,2,1.0,12],[6,1,1.7,12]],
+			[[0,2,1.5,12],[2,3,1.7,12],[4,1,1.3,24],[6,3,1.5,12]],
+			[[0,3,2.2,12],[2.5,2,1.4,12],[4,1,1.0,12],[5,2,2.9,12]]],
+		"kick":[[0,0.033],[4,0.023]],"hat":[[1.5,0.008],[3,0.009],[6,0.012]],
+	},
 	"pixel_session": {
 		"barSeconds": 2.2, "harmony": "fm", "lead": "pulse", "pad": 0.020, "bassLevel": 0.047,
 		"chords": [[53, 57, 64, 67], [55, 59, 65, 69], [52, 55, 62, 67], [57, 60, 67, 71],
@@ -178,7 +202,40 @@ func _build() -> void:
 	_built = true
 
 
+func _thunder() -> AudioStreamWAV:
+	var rng := SmaRng.new("storm-phone")
+	var buffer := PackedFloat32Array()
+	buffer.resize(int(1.65*SAMPLE_RATE))
+	var low := 0.0
+	for i in buffer.size():
+		var t := float(i)/SAMPLE_RATE
+		low = lerpf(low,rng.range_float(-1,1),0.065)
+		var gain := minf(1.0,t*45.0)*exp(-2.6*t)*(1.0+0.25*sin(22*t))
+		buffer[i] = (low*0.91+sin(310*t-48*t*t)*0.08)*gain
+	return _pack_buffer(buffer,false)
+
+
 func _build_streams() -> void:
+	_streams["cg_thunder"] = _thunder()
+	_streams["cg_alarm"] = _chip_sequence([
+		{"freq":830,"start":0,"duration":0.08,"wave":"tri","volume":0.1},
+		{"freq":830,"start":0.13,"duration":0.085,"wave":"tri","volume":0.08}])
+	_streams["cg_stamp"] = _chip_sequence([
+		{"freq":126,"start":0,"duration":0.13,"wave":"fm","volume":0.19},
+		{"freq":67,"start":0.02,"duration":0.18,"wave":"tri","volume":0.14},
+		{"freq":640,"start":0,"duration":0.043,"wave":"pulse","volume":0.09}])
+	_streams["cg_train"] = _chip_sequence([
+		{"freq":93,"start":0,"duration":0.12,"wave":"fm","volume":0.11},
+		{"freq":74,"start":0.14,"duration":0.15,"wave":"fm","volume":0.09},
+		{"freq":93,"start":0.55,"duration":0.12,"wave":"fm","volume":0.09},
+		{"freq":74,"start":0.69,"duration":0.16,"wave":"fm","volume":0.07}])
+	_streams["cg_elevator"] = _chip_sequence([
+		{"freq":987.77,"start":0,"duration":0.35,"wave":"keys","volume":0.095},
+		{"freq":659.25,"start":0.19,"duration":0.44,"wave":"keys","volume":0.09}])
+	_streams["cg_bell_ring"] = _chip_sequence([
+		{"freq":523.25,"start":0,"duration":0.65,"wave":"fm","volume":0.10},
+		{"freq":1318.51,"start":0,"duration":0.24,"wave":"keys","volume":0.06},
+		{"freq":1046.5,"start":0.18,"duration":0.65,"wave":"tri","volume":0.058}])
 	_streams["click"] = _tone(760.0, 0.045, 0.10, 0.002, 0.035)
 	_streams["pixel_click"] = _chip_sequence([
 		{"freq": 1046.50, "start": 0.0, "duration": 0.018, "volume": 0.11, "wave": "pulse"},

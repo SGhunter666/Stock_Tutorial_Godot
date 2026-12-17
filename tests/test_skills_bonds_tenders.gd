@@ -94,7 +94,7 @@ func run() -> void:
 	eq(SmaStaffSkills.action_quota(studio, small_team, 25, true)["capacity"], 3, "upgraded office has three actions")
 
 	describe("desk-character-bonds-and-side-stories")
-	eq(SmaDeskBonds.CHARACTERS.size(), 5, "five core trading floor bond characters registered")
+	eq(SmaDeskBonds.CHARACTERS.size(), 7, "seven core trading floor bond characters registered")
 	var bonds := SmaDeskBonds.create_state()
 	eq(SmaDeskBonds.rank(bonds, "gu_yan"), 1, "bond starts at Lv.1")
 	var t1 := SmaDeskBonds.talk(bonds, "gu_yan", 4)
@@ -108,13 +108,29 @@ func run() -> void:
 	var done2 := SmaDeskBonds.mark_story_completed(bonds, "gu_comeback")
 	check(not bool(done2["firstTime"]) and int(done2["gain"]) == 0, "replay does not double-award affinity")
 
-	for cid in SmaDeskBonds.character_ids():
+	var previous := SmaDeskBonds.normalize_state({"points":{"gu_yan":30,"chen_xi":40,"lao_chen":9,"su_he":18,"lin_lan":66}})
+	eq(previous.points.gu_yan,30,"preserve affinity")
+	for cid in ["zhou_heng","wang"]:
+		eq(previous.points[cid],0,"new role starts at zero")
+		check(SmaDeskBonds.can_launch_story(previous,cid,{"sideQuests":{"sq_"+cid:{"status":"completed"}}}),"personal quest unlock")
+	for example in [["lao_chen",{"hasTechOverweight":true,"pathFlag":"value"},0],["gu_yan",{"guMarginCalled":true},0],["su_he",{"mindsetState":"focused"},1],["chen_xi",{"liveBots":2},0],["wang",{"avgTrust":90},0],["lin_lan",{"chapter":4},3],["zhou_heng",{"crossAsset":true},1]]:
+		eq(SmaDeskBonds.contextual_quote(example[0],example[1],0),"bond.live.%s.%d"%[example[0],example[2]],"context "+example[0])
+	for lang in ["zh_CN","en"]:
+		var keys:Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://locales/"+lang+".json"))
+		for cid in SmaDeskBonds.character_ids():
+			for n in (4 if cid=="lin_lan" else 3):
+				check(keys.has("bond.live.%s.%d"%[cid,n]),"live quote "+cid)
+	for cid in ["lao_chen","chen_xi","su_he","lin_lan","gu_yan"]:
 		SmaDeskBonds.add_affinity(bonds, cid, 80)
 	var bperks := SmaDeskBonds.active_perks(bonds)
 	eq(int(bperks["xpBonusPct"]), 5, "Gu Yan Lv.3 grants +5% XP")
 	eq(int(bperks["researchBonusPct"]), 10, "Chen Xi Lv.3 grants +10% research bonus")
 	eq(int(bperks["clientTrustBonus"]), 6, "Lao Chen + Su He Lv.3 grant +6 client trust")
 	eq(int(bperks["privateAllocationBonusPct"]), 8, "Lin Lan Lv.3 grants +8% private allocation")
+	for cid in ["zhou_heng","wang"]:
+		SmaDeskBonds.add_affinity(bonds,cid,90)
+	eq(SmaDeskBonds.active_perks(bonds).researchBonusPct,15,"Zhou research bonus")
+	eq(SmaDeskBonds.active_perks(bonds).clientTrustBonus,8,"Wang trust bonus")
 	var bnorm := SmaDeskBonds.normalize_state({"points": {"gu_yan": 999}, "completedStories": ["bogus", "gu_comeback"]})
 	eq(int(bnorm["points"]["gu_yan"]), 100, "affinity clamped to MAX_AFFINITY 100")
 	eq((bnorm["completedStories"] as Array).size(), 1, "invalid completed story stripped")

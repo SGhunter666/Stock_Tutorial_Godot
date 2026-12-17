@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.0.0
+
+### 中文
+
+- 新增主角陆远、自定义姓名、三种出身与四幕像素序章《09:30 之前》。
+- 四章任务志串联 12 个主线目标与七位同事的个人任务。37 段双语剧情从旧对账单一路追溯到黑色星期五。
+- 学院与实盘两条路线均能毕业。七种结局共用六部结局短片，另有序章和风暴过场。画廊跨档保留已解锁影片。
+- 新增两首芯片配乐、主角对白音色、六种过场音效与毕业致谢。旧存档仍使用版本 1，首次读入时推断进度。
+
+### English
+
+- Play as Lu Yuan or name your trader, choose a background and watch the four-scene pixel prologue.
+- Follow 12 objectives and seven personal quests across four chapters and 37 bilingual stories, from an old statement to Black Friday.
+- Graduate through the academy or live trading. Seven endings share six films. The prologue and storm bring the cross-save gallery to eight.
+- Added two scores, six cinematic effects, a protagonist voice and graduation credits. Version 1 saves retain their progress.
+
 ## v1.5.0
 
 ### 中文

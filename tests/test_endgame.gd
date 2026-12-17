@@ -72,7 +72,7 @@ func run() -> void:
 	check(not SmaEndgame.is_valid_awards([{"badges": ["fake_award"]}]), "unknown award badge rejected")
 
 	describe("multi-ending-priority-and-codex")
-	eq(SmaEndgame.ENDINGS.size(), 6, "six distinct career endings defined")
+	eq(SmaEndgame.ENDINGS.size(), 7, "seven distinct career endings defined")
 	eq(String(SmaEndgame.evaluate_ending({
 		"careerRank": 6, "fundActive": true, "hasGoldPodium": true,
 		"maxDrawdownPct": 9.0, "prestigeCount": 2, "blackFridayDone": true, "netReturnPct": 18.0,
@@ -98,6 +98,17 @@ func run() -> void:
 	check(SmaEndgame.can_archive_career({"day": 10}), "can archive at MIN_ARCHIVE_DAY")
 
 	describe("new-game-plus-legacy-and-challenge-seeds")
+	var crisis := {"blackFridayDone":true,"careerRank":6,"avgTrust":85,"fundActive":true,"prestigeCount":3,"hasGoldPodium":true,"clientTrustFlag":"high","linLanTruthUnlocked":true}
+	eq(SmaEndgame.evaluate_ending(crisis).id,"iron_guardian","guardian before titan")
+	check(SmaEndgame.evaluate_ending(crisis).trueSeal,"truth seal")
+	crisis.crisisChoiceFlag="attack"
+	eq(SmaEndgame.evaluate_ending(crisis).id,"legend_titan","attack alone excludes guardian")
+	for reason in ["leverage","drawdown","unpaidRedemption"]:
+		crisis.fundCloseReason=reason
+		eq(SmaEndgame.evaluate_ending(crisis).id,"leverage_echo","default "+reason)
+	eq(SmaEndgame.evaluate_ending({"clientTrustFlag":"low","crisisChoiceFlag":"attack"}).id,"leverage_echo","breach")
+	eq(SmaEndgame.evaluate_ending({"careerRank":5}).id,"boutique_master","independent")
+	eq(SmaEndgame.normalize_legacy({}).unlockedCutscenes,[],"legacy films optional")
 	var legacy := SmaEndgame.create_legacy()
 	approx(SmaEndgame.ng_plus_wallet_bonus(legacy), 0.0, 0.01, "first run receives $0 NG+ wallet bonus")
 	var rec1 := SmaEndgame.record_run(legacy, {

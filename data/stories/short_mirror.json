@@ -9,12 +9,12 @@
     "findings": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
       },
       "text": {
-        "zh_CN": "你找出来的这份核查材料很扎实。这家光伏概念明星股 SLDY（Solara Dynamics），连续四个季度的自由现金流为负，应收账款周转天数拉长了一倍，海外空壳客户的地址竟然是一片荒地。",
-        "en": "Your investigative dossier is solid. This hyped solar concept stock SLDY (Solara Dynamics) has posted negative free cash flow for four straight quarters, doubled its DSO, and its offshore shell customer traces back to a vacant lot."
+        "zh_CN": "{playerName}，同一批货，三家公司都把它算进了库存。再看一遍，别让想赚钱的心替我们下结论。",
+        "en": "Three companies booked the same shipment, {playerName}. Check it again before the prospect of profit decides for us."
       },
       "next": "gu_yan_short"
     },
@@ -132,12 +132,12 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "去交易台查看借券费率与做空机制说明。永远记住：在市场上，‘证明自己是对的’远没有‘保全账户活下去’来得重要。",
-        "en": "Inspect borrow rates and mechanics on the trade ticket. Never forget: in this market, 'proving you are right' matters infinitely less than keeping your capital alive."
+        "zh_CN": "我把原件锁好。明早要是有人敲门，我得说得清每一页从哪儿来。",
+        "en": "I lock up the originals. If someone knocks tomorrow, I need to account for every page."
       },
       "next": "end",
       "text_by_flag": [
@@ -161,7 +161,8 @@
             "en": "You chose the research memo first. Write the evidence chain clearly on the research page—a short can wait; a warning cannot. Never forget: in this market, 'proving you are right' matters infinitely less than keeping your capital alive."
           }
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "end": {
       "type": "end"

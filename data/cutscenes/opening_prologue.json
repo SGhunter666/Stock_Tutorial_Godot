@@ -1,0 +1,158 @@
+{
+  "id": "opening_prologue",
+  "title": {
+    "zh_CN": "序章 · 09:30 之前",
+    "en": "Prelude / Before 09:30"
+  },
+  "bgmMood": "pixel_prologue",
+  "shots": [
+    {
+      "scene": "exam_desk",
+      "sfx": "cg_alarm",
+      "lines": [
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "凌晨三点。出租屋里，半年做完的题堆到了窗沿。远望的公开席位，一百个人里取不到一个。",
+            "en": "3 a.m. Six months of practice papers reach the sill of my rented room. Farview takes fewer than one in a hundred."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "辞掉核算的工作那天，爸把家里那张对账单折了四折，塞进我的笔记本。",
+            "en": "The day I quit accounting, Dad folded our statement into quarters and slipped it inside my notebook."
+          },
+          "origins": {
+            "finance_grad": {
+              "zh_CN": "助学贷款还剩四年。那张夹在笔记本里的旧账单，我每个月都拿出来算一次。",
+              "en": "Four years of student loans left. Every month I unfold the statement in my notebook and do the sums again."
+            },
+            "broker_clerk": {
+              "zh_CN": "做了两年柜员，我记得每一个拿着账单哭的人。笔记本里那一张，是我家的。",
+              "en": "Two years at the counter. I remember every client who cried over a statement. The one in my notebook is ours."
+            }
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "纸折得发白。这一次，我一定要站到牌桌里面看清楚。",
+            "en": "The paper is white along the creases. This time I want to see the deal from inside the room."
+          }
+        }
+      ],
+      "image": "res://assets/cg/exam_desk.png",
+      "rain": true,
+      "glow": [
+        62,
+        75,
+        37
+      ],
+      "steam": [
+        271,
+        119
+      ],
+      "zoomEnd": 1.05
+    },
+    {
+      "scene": "exam_passed",
+      "sfx": "cg_stamp",
+      "lines": [
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "05:12。刷新键又响了一次。这一次，是绿色的。",
+            "en": "05:12. One more tap on refresh. This time the screen goes green."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "四号席。周一八点四十五报到。我把闹钟全关了，还是睡不着。",
+            "en": "Desk 04. Monday, 08:45. I switch off every alarm and lie awake anyway."
+          }
+        }
+      ],
+      "image": "res://assets/cg/exam_passed.png",
+      "examOverlay": true,
+      "zoomEnd": 1.025
+    },
+    {
+      "scene": "morning_commute",
+      "sfx": "cg_train",
+      "lines": [
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "周一。早班电车过桥，雾里有一栋楼先亮了。",
+            "en": "Monday. As the first train crosses the bridge, one tower catches the sun."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "远望。以前在车窗里看它，总要仰起头。",
+            "en": "Farview. I used to crane my neck to see it from this train."
+          }
+        },
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "今天车门一开，我和那些穿西装的人一起下了车。",
+            "en": "Today the doors open and I step off with the suits."
+          }
+        }
+      ],
+      "image": "res://assets/cg/morning_commute.png",
+      "pan": true,
+      "clouds": true,
+      "panStart": [
+        7,
+        0
+      ],
+      "panEnd": [
+        -7,
+        2
+      ],
+      "towerSign": [
+        201,
+        23
+      ],
+      "particles": true,
+      "zoomStart": 1.05,
+      "zoomEnd": 1.05
+    },
+    {
+      "scene": "floor_entrance",
+      "sfx": "cg_elevator",
+      "lines": [
+        {
+          "character": "protagonist",
+          "text": {
+            "zh_CN": "电梯门开了。键盘、电话、报价声一下涌进来。我攥着工牌，掌心全是汗。",
+            "en": "The doors part. Keys clatter, phones ring, quotes fly. My hand is damp around the badge."
+          }
+        },
+        {
+          "character": "lin_lan",
+          "text": {
+            "zh_CN": "欢迎来到远望，{playerName}。离九点半开盘还有十五分钟。",
+            "en": "Welcome to Farview, {playerName}. Fifteen minutes until the opening bell."
+          }
+        },
+        {
+          "character": "lin_lan",
+          "text": {
+            "zh_CN": "四号席归你了。今天起，那里每一笔都有你的名字。",
+            "en": "Desk 04 is yours. From today, every trade there carries your name."
+          }
+        }
+      ],
+      "image": "res://assets/cg/floor_entrance.png",
+      "elevator": true,
+      "ticker": true,
+      "zoomEnd": 1.035
+    }
+  ]
+}

@@ -20,7 +20,7 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 
 ## Highlights
 
-**v1.5.0** improves live position controls, small-screen dialogs, and character dialogue. See [CHANGELOG.md](CHANGELOG.md#v150) for release details.
+**v2.0.0** follows Lu Yuan or your own named trader through four chapters and seven personal quests. Choose one of three backgrounds and investigate a liquidation from seven years ago. Graduate through coursework or live trading. See [CHANGELOG.md](CHANGELOG.md#v200).
 
 | Item | Count / Content |
 | --- | --- |
@@ -29,7 +29,8 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 | Academy | 32 core units (core + 4 parallel tracks, 85% placement test-out) + 6 branch units = 38 units |
 | Academy stages | 8 |
 | Glossary | 85 terms |
-| Story & campaigns | 30 stories, 44 event trigger rules, 7 animated pixel portraits, and two playable campaigns, Opening Gap and Black Friday |
+| Journal and cinema | 4 chapters, 12 objectives, 7 character bonds and quests, 7 endings and 8 films shared across saves |
+| Story & campaigns | 37 stories, 49 event trigger rules, 8 animated pixel portraits, and two playable campaigns, Opening Gap and Black Friday |
 | Academy drills | **9** repeatable scenarios, including stop discipline, earnings traps, and protective puts |
 | Fund management | **Four fund strategies**, bear-market redemptions, ten-year Treasuries, gold and oil hedges, and market-driven peer funds |
 | Career feedback | Rivals react to trading and positions. The closing recap covers P&L, the operating wallet, discipline, and fund status |
@@ -385,7 +386,7 @@ The market page shows average performance for 11 stock sectors plus ETFs:
 
 ### Story
 
-- 30 stories, 44 event trigger rules, and 7 main characters. New milestone stories unlock after the first survived redemption wave, macro regime shift, or season podium.
+- 37 stories, 49 event trigger rules, and 7 main characters. New milestone stories unlock after the first survived redemption wave, macro regime shift, or season podium.
 - Characters: Lin Lan, Gu Yan, Su He, Zhou Heng, Mr. Wang, Chen Xi and Lao Chen.
 - Dialogue supports half-body portraits, character theme colors and flag-dependent narration.
 - Conditions include flags, seen stories, finished stories, unit completion and fund state.
@@ -601,7 +602,7 @@ The three ZIP files are written to `build/releases/`. Package names and the game
 ├── data/
 │   ├── companies.json
 │   ├── academy/curriculum.json
-│   ├── stories/            # manifest, triggers, characters and 30 stories
+│   ├── stories/            # manifest, triggers, characters and 37 stories
 │   └── history/            # catalog and 8 synthetic daily-bar scenarios
 ├── narrative/story_service.gd
 ├── ui/

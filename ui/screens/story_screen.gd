@@ -34,6 +34,13 @@ var _story_columns: BoxContainer
 
 
 var _mobile_layout := false
+var current_tab := "quests"
+var _pages := {}
+var _buttons := {}
+var _quest_list: VBoxContainer
+var _profile: VBoxContainer
+var _compass: VBoxContainer
+var _gallery: VBoxContainer
 
 
 func set_mobile_layout(enabled: bool) -> void:
@@ -57,10 +64,23 @@ func _build() -> void:
 
 	var heading := SmaKit.vbox(2)
 	heading.add_child(SmaKit.title(I18n.t("story.title"), 22))
-	heading.add_child(SmaKit.muted(I18n.t("story.subtitle")))
-	heading.add_child(SmaKit.caption(I18n.t("story.event_hint")))
+	var tabs := SmaKit.flow(5)
+	var group := ButtonGroup.new()
+	for id in ["quests","chapters","bonds","endings","gallery"]:
+		var tab := SmaKit.toggle(I18n.t("quests.%s"%id),group)
+		tab.name = "StoryTab_"+id
+		tab.pressed.connect(select_tab.bind(id))
+		tabs.add_child(tab)
+		_buttons[id] = tab
+	heading.add_child(tabs)
 	root.add_child(heading)
 
+	_quest_list = SmaKit.vbox(8)
+	_profile = SmaKit.vbox(8)
+	_compass = SmaKit.vbox(8)
+	_gallery = SmaKit.vbox(8)
+	for page in [_quest_list,_profile,_compass,_gallery]:
+		root.add_child(page)
 	var active_card := SmaKit.card(14)
 	_active_box = SmaKit.vbox(8)
 	active_card.add_child(_active_box)
@@ -146,6 +166,9 @@ func _build() -> void:
 	_report_box = SmaKit.vbox(6)
 	report_wrap.add_child(_report_box)
 	root.add_child(report_card)
+	_pages = {"quests":[_quest_list,objective_card],"chapters":[active_card,columns,notes_card],
+		"bonds":[_profile,bonds_card,char_card,rivals_card],"endings":[_compass,report_card],"gallery":[_gallery]}
+	select_tab(current_tab)
 
 
 func refresh(reason: String = "") -> void:
@@ -156,6 +179,7 @@ func refresh(reason: String = "") -> void:
 func _refresh_page(_reason: String) -> void:
 	if game == null or not game.started or game.narrative == null:
 		return
+	_render_log()
 	_update_active()
 	_update_objective()
 	_update_rivals()
@@ -242,6 +266,7 @@ func _update_bonds() -> void:
 		meta.add_child(bar)
 		top.add_child(meta)
 		cb.add_child(top)
+		cb.add_child(SmaKit.wrapped(I18n.t(r.quoteKey),13))
 
 		var perk_txt := I18n.t("bond.perkActive" if perk_on else "bond.perkLocked", {
 			"perk": I18n.t(String(r["perkKey"])),
@@ -265,6 +290,8 @@ func _update_bonds() -> void:
 			I18n.t("bond.storyPlayBtn") if unlocked else I18n.t("bond.storyLockBtn", {
 				"pts": int(r["storyMinAffinity"]),
 			}))
+		if not unlocked and not s_done and cid in ["wang","zhou_heng"]:
+			st_lbl = I18n.t("bond.questLock")
 		var st_btn := SmaKit.button(st_lbl, func():
 			var res: Dictionary = game.launch_bond_story(cid)
 			if bool(res.get("ok", false)):
@@ -426,8 +453,15 @@ func _update_catalog() -> void:
 	for story_id in game.narrative.stories.keys():
 		if not ordered.has(story_id):
 			ordered.append(story_id)
+	ordered.sort_custom(func(a,b):return _group(a)<_group(b))
+	var previous := -1
 	for index in ordered.size():
 		var story_id := String(ordered[index])
+		var group_id := _group(story_id)
+		if group_id!=previous:
+			var key := "quests.prologue" if group_id==0 else ("quests.side" if group_id==6 else "cg.ch%d"%group_id)
+			_catalog_box.add_child(SmaKit.label(I18n.t(key),13,SmaUiTheme.GOLD))
+			previous = group_id
 		var story: Dictionary = game.narrative.stories[story_id]
 		var seen := bool(game.narrative.seen.get(story_id, false))
 		var row := SmaKit.adaptive_stack(_mobile_layout, 8)
@@ -546,3 +580,186 @@ func _start_replay(story_id: String) -> void:
 
 func _replay() -> void:
 	_start_replay("opening")
+
+
+func select_tab(id:String) -> void:
+	current_tab = id
+	for key in _pages:
+		for panel in _pages[key]:
+			panel.visible = key==id
+	for key in _buttons:
+		_buttons[key].set_pressed_no_signal(key == id)
+	if game!=null and game.started and id=="quests" and is_visible_in_tree():
+		game.career.quests.unread = false
+	if is_inside_tree():
+		get_child(0).set_deferred("scroll_vertical",0)
+		SmaKit.mobile_page(self,_mobile_layout)
+
+
+func _group(id:String) -> int:
+	if id=="opening": return 0
+	if id in ["first_trade","day_one","dividend","ch1_wang_enters"]: return 1
+	if id in ["rival_mania","diversify","tilt_intervention","research","earnings_paradox","ch2_old_fund_rumor"]: return 2
+	if id in ["black_friday","ch4_aftermath_verdict"]: return 4
+	if id in ["graduation","graduation_unfunded","epilogue"]: return 5
+	for spec in SmaDeskBonds.CHARACTERS:
+		if spec.storyId==id: return 6
+	return 3
+
+
+func _photo(id:String) -> TextureRect:
+	var pic := TextureRect.new()
+	pic.texture = load("res://assets/portraits/pixel/%s.png"%id)
+	pic.texture_filter = TEXTURE_FILTER_NEAREST
+	pic.custom_minimum_size = Vector2(48,64)
+	pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	return pic
+
+
+func _meter(value:int,total:int) -> ProgressBar:
+	var meter := ProgressBar.new()
+	meter.max_value = total
+	meter.value = value
+	meter.show_percentage = false
+	meter.custom_minimum_size.y = 7
+	return meter
+
+
+func _render_log() -> void:
+	for page in [_quest_list,_profile,_compass,_gallery]:
+		SmaKit.clear_children(page)
+	var q:Dictionary = game.career.quests
+	if game.can_request_finale():
+		var key := "ending.defend" if game.is_black_friday_complete() else "ending.independent"
+		_quest_list.add_child(SmaKit.button(I18n.t(key),game.request_finale,true))
+	for i in 4:
+		var card := SmaKit.card(10)
+		var box := SmaKit.vbox(5)
+		var n := i+1
+		card.add_child(box)
+		_quest_list.add_child(card)
+		var header := I18n.t("cg.ch%d"%n)+"  /  "+I18n.t("cg.sub%d"%n)
+		var body := SmaKit.vbox(4)
+		if n==q.currentChapter:
+			box.add_child(SmaKit.wrapped(header,16,SmaUiTheme.ACCENT))
+		else:
+			var toggle := SmaKit.button(("■ " if n<q.currentChapter else "◇ ")+header,func():body.visible = not body.visible)
+			toggle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			box.add_child(toggle)
+			body.hide()
+		box.add_child(body)
+		for key in SmaQuests.MAIN_CHAPTERS[i]:
+			var done:bool = key in q.claimedMainSteps
+			body.add_child(SmaKit.wrapped(("■ " if done else "□ ")+I18n.t("quests.%s"%key),13,SmaUiTheme.ACCENT if done else SmaUiTheme.TEXT))
+	_quest_list.add_child(SmaKit.label(I18n.t("quests.side"),16,SmaUiTheme.GOLD))
+	for id in SmaQuests.SIDE_QUESTS:
+		var cid:String = id.trim_prefix("sq_")
+		var spec:Array = SmaQuests.SIDE_QUESTS[id]
+		var row:Dictionary = q.sideQuests[id]
+		var card := SmaKit.card(10)
+		_quest_list.add_child(card)
+		var line := SmaKit.hbox(10)
+		card.add_child(line)
+		line.add_child(_photo(cid))
+		var box := SmaKit.vbox(5)
+		box.size_flags_horizontal = SIZE_EXPAND_FILL
+		line.add_child(box)
+		box.add_child(SmaKit.wrapped(I18n.t("story.char.%s.name"%cid)+" · "+I18n.t("quests.%s"%id),14,SmaUiTheme.GOLD))
+		box.add_child(SmaKit.wrapped(I18n.t("quests.do_%s"%cid)+"  %d / %d"%[row.progress,row.target],12))
+		box.add_child(_meter(row.progress,row.target))
+		if row.status=="locked":
+			box.add_child(SmaKit.wrapped(I18n.t("quests.lock",{"chapter":spec[0],"day":spec[1]}),12,SmaUiTheme.MUTED))
+		elif row.status=="completed":
+			var play := SmaKit.button(I18n.t("quests.open"),func(): game.launch_bond_story(cid))
+			play.disabled = game.narrative.is_active() or SmaDeskBonds.character_def(cid).is_empty()
+			box.add_child(play)
+		else:
+			var dest:String = spec[3]
+			if cid=="lin_lan" and q.reports.size()>=5: dest = "portfolio"
+			if cid=="zhou_heng" and q.facts.get("macroViewed",false): dest = "multiasset"
+			box.add_child(SmaKit.button(I18n.t("quests.go"),func():get_tree().get_first_node_in_group("main").navigate(dest)))
+	var profile := SmaKit.hbox(10)
+	_profile.add_child(profile)
+	profile.add_child(_photo("protagonist"))
+	var label_box := SmaKit.vbox(4)
+	label_box.size_flags_horizontal = SIZE_EXPAND_FILL
+	profile.add_child(label_box)
+	label_box.add_child(SmaKit.wrapped(game.localize("{playerName} · {originTitle}"),16,SmaUiTheme.ACCENT))
+	label_box.add_child(SmaKit.wrapped(I18n.t("protagonist.origin.%s.desc"%game.protagonist_origin()),13))
+	label_box.add_child(SmaKit.wrapped(I18n.t("quests.note%d"%game.career.protagonist.noteStage),12,SmaUiTheme.GOLD))
+	for key in ["fiduciaryTrust","alphaScale","quantDepth","discipline"]:
+		var score:int = q.endingReadiness.get(key,0)
+		_compass.add_child(SmaKit.label("%s   %d / 100"%[I18n.t("quests.%s"%key),score],13))
+		_compass.add_child(_meter(score,100))
+	for row in game.ending_codex():
+		var card := SmaKit.card(10)
+		var box := SmaKit.vbox(4)
+		card.add_child(box)
+		_compass.add_child(card)
+		box.add_child(SmaKit.wrapped(("★ " if row.archived else "◇ ")+I18n.t(row.titleKey)+"   %d%%"%row.progressPct,14,SmaUiTheme.GOLD if row.isCurrent else SmaUiTheme.TEXT))
+		box.add_child(SmaKit.wrapped(I18n.t(row.reqKey),12,SmaUiTheme.MUTED))
+		var replay_id:String = "ending_"+("crisis_survivor" if row.id=="steady_apprentice" else row.id)
+		if row.archived or replay_id in game.career.protagonist.cutscenesSeen or replay_id in game.legacy.unlockedCutscenes:
+			box.add_child(SmaKit.button(I18n.t("cg.replay"),game.play_cutscene.bind(replay_id,"replay")))
+	for id in SmaProtagonist.FILMS:
+		_add_film_card(id, id in game.legacy.unlockedCutscenes or id in game.career.protagonist.cutscenesSeen)
+
+
+func _add_film_card(id: String, unlocked: bool) -> void:
+	var card := SmaKit.card(9)
+	card.name = "Film_" + id
+	_gallery.add_child(card)
+	var row := BoxContainer.new()
+	row.vertical = _mobile_layout
+	row.add_theme_constant_override("separation", 10)
+	card.add_child(row)
+	var thumb := TextureRect.new()
+	thumb.name = "Thumbnail"
+	thumb.custom_minimum_size = Vector2(112, 63)
+	thumb.size_flags_horizontal = SIZE_SHRINK_CENTER
+	thumb.size_flags_vertical = SIZE_SHRINK_CENTER
+	thumb.texture_filter = TEXTURE_FILTER_NEAREST
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	thumb.mouse_filter = MOUSE_FILTER_IGNORE
+	row.add_child(thumb)
+	thumb.draw.connect(_draw_film_frame.bind(thumb))
+	var info := SmaKit.vbox(5)
+	info.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(info)
+	var top := SmaKit.hbox(6)
+	info.add_child(top)
+	var title := I18n.t("cg.locked")
+	if unlocked:
+		var film: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/cutscenes/%s.json" % id))
+		var path: String = String(film.get("poster", film.shots[0].image))
+		if ResourceLoader.exists(path):
+			thumb.texture = load(path)
+		title = game.localize(film.title)
+		var count := SmaKit.label(I18n.t("cg.shotCount", {"count": film.shots.size()}), 12, SmaUiTheme.ACCENT)
+		count.size_flags_vertical = SIZE_SHRINK_CENTER
+		top.add_child(count)
+	var number := SmaProtagonist.FILMS.find(id) + 1
+	var heading := SmaKit.wrapped("%02d  %s" % [number, title], 15, SmaUiTheme.GOLD if unlocked else SmaUiTheme.MUTED)
+	top.add_child(heading)
+	top.move_child(heading, 0)
+	if unlocked:
+		var replay := SmaKit.button(I18n.t("cg.replay"), game.play_cutscene.bind(id, "replay"))
+		replay.name = "Replay"
+		info.add_child(replay)
+	else:
+		info.add_child(SmaKit.wrapped(I18n.t("cg.hint." + id), 12, SmaUiTheme.MUTED))
+
+
+func _draw_film_frame(thumb: TextureRect) -> void:
+	var bounds := Rect2(Vector2.ZERO, thumb.size)
+	if thumb.texture == null:
+		thumb.draw_rect(bounds, Color("#0b1128"))
+		for i in 16:
+			var h := 4 + (i * 17) % 23
+			thumb.draw_rect(Rect2(i * 7, 63 - h, 7, h), Color("#182443"))
+		thumb.draw_rect(Rect2(50, 19, 12, 14), Color("#8298bc"), false, 2)
+		thumb.draw_rect(Rect2(46, 28, 20, 14), Color("#8298bc"))
+		thumb.draw_rect(Rect2(55, 32, 2, 6), Color("#101b35"))
+	thumb.draw_rect(bounds.grow(-1), SmaUiTheme.BORDER, false, 2)

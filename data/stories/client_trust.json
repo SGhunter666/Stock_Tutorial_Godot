@@ -9,60 +9,61 @@
     "meeting": {
       "type": "line",
       "speaker": {
-        "zh_CN": "王先生 · 退休教师",
-        "en": "Mr. Wang · Retired Teacher"
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
       },
       "text": {
-        "zh_CN": "经理，你好……我教了一辈子语文，真的不懂你们大屏幕上那些花花绿绿的指标和模型。这笔钱是我和老伴辛苦攒了一辈子的退休积蓄。学院推荐我找你……我就想知道，市场最坏最坏的时候，我还能剩下多少？",
-        "en": "Manager... hello. I taught literature all my life; I don't understand the charts, Greeks, or models. This is my wife's and my retirement savings. The academy sent me to you... I just need to know: in the worst case, how much would I have left?"
+        "zh_CN": "{playerName}，这是我和老伴一笔一笔存的。你替我在这页写一个数，最坏的时候还能剩多少？",
+        "en": "We saved this one deposit at a time, {playerName}. Write one figure here for us. How much could be left at worst?"
       },
       "next": "gu_yan_pitch"
     },
     "gu_yan_pitch": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "王老师，何必那么悲观！看看这位新经理的策略回测，年化收益超过 35%！远望交易学院的量化动量系统全行业顶尖，只要大势在，跑赢通胀轻轻松松！放心把规模交给这位经理，绝不让您吃亏！",
-        "en": "Mr. Wang, why so gloomy? Look at the new manager's backtest: over 35% annualized! Farview's quantitative momentum engine is industry-best. As long as macro trends hold, beating inflation is child's play! Trust the new manager with the allocation; the fund won't let you down!"
+        "zh_CN": "王老师，过去这套策略年化有 35%！按这个数算，明年您就能带师母出去走走了。",
+        "en": "Mr. Wang, this strategy made 35% a year in the backtest. At that rate you could take your wife travelling next year."
       },
       "next": "su_he_intervene"
     },
     "su_he_intervene": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "顾言，立刻住口。远望的第一条底线是：永不向客户承诺收益。第二条是：绝不隐瞒风险。把别人的积蓄当成自己的赌资，是受托人最不能碰的红线。",
-        "en": "Gu Yan, stop. Farview's first rule: never promise returns. Second: never hide risk. Treating someone's savings as gambling capital is the one line a fiduciary must never cross."
+        "zh_CN": "顾言，别替人家把明年的钱花了。",
+        "en": "Gu, stop spending their money a year in advance."
       },
       "next": "lin_lan_anchor"
     },
     "lin_lan_anchor": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "从给自己下单，到替别人管理资金，这是业余散户和职业掌舵人的真正分界线。王先生问的是一个底线问题。你是远望一期的拟任经理，你给委托人什么承诺？",
-        "en": "Moving from trading your own account to managing other people's money is the real line between an amateur and a professional. Mr. Wang is asking about your bottom line. You're the proposed manager of Farview Fund I. What do you promise your client?"
+        "zh_CN": "存折的纸边都磨起了毛。我摸到了自己笔记本里的折痕。那年也有人替我们算过明年的钱。",
+        "en": "The passbook is frayed. My thumb finds the fold in my notebook. Someone once spent next year’s money for us too."
       },
-      "next": "choice"
+      "next": "choice",
+      "character": "protagonist"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "向客户王先生进行风险沟通与路演承诺：",
-        "en": "Communicate risk boundaries and investor commitment to Mr. Wang:"
+        "zh_CN": "王先生把笔递给我。认购书上，金额还空着。",
+        "en": "Mr. Wang hands me his pen. The amount on the subscription form is still blank."
       },
       "choices": [
         {
@@ -119,7 +120,8 @@
             }
           ]
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "high_trust_reply": {
       "type": "line",
@@ -148,14 +150,15 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "去基金管理大厅查看远望一期的净值与客户份额。从今往后，每一个数字跳动，背后都连着一个家庭的期望与尊严。",
-        "en": "Review Farview Fund's NAV and client units on the Fund screen. Henceforth, every single basis point tick carries the livelihood and dignity of real families."
+        "zh_CN": "他走后，桌上留了一点蓝墨水。我擦了两遍，还是看得见。",
+        "en": "A spot of blue ink remains on the desk. I wipe it twice. It’s still there."
       },
-      "next": "end"
+      "next": "end",
+      "character": "protagonist"
     },
     "end": {
       "type": "end"

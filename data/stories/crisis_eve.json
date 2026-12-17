@@ -9,12 +9,12 @@
     "signals": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "闭门研判会的灯光有些暗。屏幕上的五项宏观压力指数已经连续三周位于极端过热区间。高收益债信用利差压到了历史最低点，隔夜回购市场数次出现非正常流动性脉冲。灰犀牛已经走到眼前了。",
-        "en": "The macro symposium room is dim. Five distinct systemic stress gauges have hovered in extreme overheating territory for three straight weeks. High-yield credit spreads are pinned at record compressed tights, while repo lines saw abnormal liquidity spikes. The gray rhino is already at the door."
+        "zh_CN": "{playerName}，听见了吗？隔壁三家银行都在借隔夜的钱，没人肯报个价。",
+        "en": "Hear that, {playerName}? Three banks next door need overnight money. Nobody will quote them."
       },
       "next": "gu_yan_brush"
     },
@@ -151,12 +151,12 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "去期货交易台核对你的空头持仓与保证金占用。风暴前夜的空气总是令人窒息，但明天开盘后，一切狂妄与审慎都会见分晓。",
-        "en": "Audit your futures contracts and collateral usage on the Futures screen. The air on the eve of a hurricane is always stifling. Tomorrow morning, every swagger and every prudence will meet its reckoning."
+        "zh_CN": "我把每个客户的电话号码抄在纸上。我怕明天连屏幕都靠不住。",
+        "en": "I copy every client number onto paper. Tomorrow even the screens might fail."
       },
       "next": "end",
       "text_by_flag": [
@@ -190,7 +190,8 @@
             "en": "You chose no short hedge. Go to the futures desk and confirm your net exposure and collateral buffer. The air on the eve of a hurricane is always stifling, but tomorrow every swagger and every prudence will meet its reckoning."
           }
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "end": {
       "type": "end"

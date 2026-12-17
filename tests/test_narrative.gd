@@ -29,6 +29,11 @@ class FakeHost:
 	var completed_units: Dictionary = {}
 	var career_rank: int = 1
 	var fund_active: bool = false
+	var cleared := false
+
+	func is_black_friday_complete() -> bool:
+		return cleared
+
 	var fund_drawdown: float = 0.0
 	var rival_gu_ahead: bool = false
 	var rival_gu_mc: bool = false
@@ -94,9 +99,9 @@ func run() -> void:
 	describe("story-load")
 	var host := FakeHost.new()
 	var service := _make_service(host)
-	eq(service.stories.size(), 30, "thirty stories registered")
-	eq(service.triggers.size(), 44, "forty-four trigger definitions registered")
-	eq(service.characters.size(), 7, "seven character portraits registered")
+	eq(service.stories.size(), 37, "main and side stories registered")
+	eq(service.triggers.size(), 49, "trigger definitions registered")
+	eq(service.characters.size(), 8, "eight character portraits registered")
 	check(service.speaker_lookup.has("Lin Lan"), "english character alias registered")
 	check(service.speaker_lookup.has("Mr. Wang"), "client character alias registered")
 	for character_id in service.characters:
@@ -105,6 +110,48 @@ func run() -> void:
 		check(ResourceLoader.exists(String(service.characters[character_id].get("pixelPortrait", ""))),
 			"pixel portrait asset exists: " + String(character_id))
 
+	for id in ["ch1_wang_enters","ch2_old_fund_rumor","ch3_protagonist_past","ch3_storm_gathering","ch4_aftermath_verdict"]:
+		var chapter:Dictionary = service.stories[id]
+		check(chapter.nodes.has(chapter.start),"start "+id)
+		for node in chapter.nodes.values():
+			if node.type=="end": continue
+			check(node.text.zh_CN!="" and node.text.en!="","bilingual "+id)
+			check(chapter.nodes.has(node.next),"link "+id)
+	for phrase in ["压力测试","情景推演","STRESS TEST","Scenario call"]:
+		check(not str(service.stories.black_friday).contains(phrase),"immersive storm")
+	var hero := _make_service(FakeHost.new())
+	hero.start_story("ch1_wang_enters")
+	hero.advance()
+	eq(hero.current_view().character,"protagonist","hero portrait")
+	var practicum := FakeHost.new()
+	practicum.day=42
+	practicum.cleared=true
+	practicum.fund_active=true
+	var live := _make_service(practicum)
+	for trigger in live.triggers:
+		if trigger.story not in ["graduation","graduation_unfunded","epilogue"]:
+			live.seen[trigger.story]=true
+	live.handle_event("day_closed")
+	eq(live.active_id,"graduation","live track without u32")
+	for i in 35:
+		if live.active_id!="graduation": break
+		if live.current_view().type=="choice": live.choose(0)
+		else: live.advance()
+	eq(live.active_id,"epilogue","live track farewell")
+	check(not live.evaluate({"ending_id":"iron_guardian"}) and not live.evaluate({"origin_id":"finance_grad"}),"absent host API")
+	var solo_host := FakeHost.new()
+	solo_host.day=55
+	solo_host.career_rank=5
+	var solo_path := _make_service(solo_host)
+	for trigger in solo_path.triggers:
+		if trigger.story not in ["graduation","graduation_unfunded","epilogue"]:
+			solo_path.seen[trigger.story]=true
+	solo_path.seen.erase("black_friday")
+	solo_path.handle_event("day_closed")
+	check(not solo_path.seen.has("graduation_unfunded"),"no forced retirement")
+	solo_path.set_flag("requestFinale",true)
+	solo_path.handle_event("unit_completed")
+	eq(solo_path.active_id,"graduation_unfunded","opt-in independent graduation")
 	describe("story-opening")
 	service.handle_event("game_new")
 	check(service.is_active(), "new game starts the opening")
@@ -204,7 +251,7 @@ func run() -> void:
 	service5.from_dict(saved)
 	eq(String(service5.flags.get("path", "")), "value", "flags survive restore")
 	check(bool(service5.seen.get("opening", false)), "seen stories survive restore")
-	eq(service5.stories.size(), 30, "stories are re-registered on load")
+	eq(service5.stories.size(), 37, "stories are re-registered on load")
 
 	describe("story-new-conditions")
 	var host8 := FakeHost.new()

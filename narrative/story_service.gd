@@ -35,6 +35,7 @@ var active_story: Dictionary = {}
 var node_id: String = ""
 var last_finished_id: String = ""
 var replay_mode := false
+var finishing_replay := false
 
 
 func setup(target_host: Object) -> void:
@@ -267,8 +268,9 @@ func current_view() -> Dictionary:
 	var portrait_color := String(node.get("portraitColor", ""))
 	if speaker != "":
 		var speaker_name := speaker.get_slice(" · ", 0).strip_edges()
-		if speaker_lookup.has(speaker_name):
-			character_id = String(speaker_lookup[speaker_name])
+		var hero: bool = node.get("character") == "protagonist" or str(node.get("speaker")).contains("{playerName}")
+		if hero or speaker_lookup.has(speaker_name):
+			character_id = "protagonist" if hero else String(speaker_lookup[speaker_name])
 			var character: Dictionary = characters.get(character_id, {})
 			if portrait.is_empty():
 				portrait = String(character.get("portrait", ""))
@@ -393,6 +395,18 @@ func evaluate(condition: Variant) -> bool:
 			return false
 	if data.has("finished_story"):
 		if String(data["finished_story"]) != last_finished_id:
+			return false
+	if data.has("black_friday_complete"):
+		if host == null or not host.has_method("is_black_friday_complete") or host.is_black_friday_complete() != data.black_friday_complete:
+			return false
+	if data.has("ending_id"):
+		if host == null or not host.has_method("current_ending") or host.current_ending().get("id") != data.ending_id:
+			return false
+	if data.has("origin_id"):
+		if host == null or not host.has_method("protagonist_origin") or host.protagonist_origin() != data.origin_id:
+			return false
+	if data.has("bond_rank_gte"):
+		if host == null or not host.has_method("story_bond_rank") or host.story_bond_rank(data.character)<data.bond_rank_gte:
 			return false
 	if data.has("unit_complete"):
 		var u_id := String(data["unit_complete"])
@@ -522,7 +536,9 @@ func _finish() -> void:
 	if not finished_id.is_empty():
 		if not was_replay:
 			_record("finish")
+		finishing_replay = was_replay
 		story_finished.emit(finished_id)
+		finishing_replay = false
 		if not was_replay:
 			last_finished_id = finished_id
 			handle_event("story_finished", {"story_id": finished_id})

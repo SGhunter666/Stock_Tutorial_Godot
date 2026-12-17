@@ -9,14 +9,15 @@
     "mail_arrives": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "前台刚送来一封手写挂号信和一只牛皮纸包裹，寄件人是远望一期的首位个人委托人——退休教师王先生。",
-        "en": "Reception just brought up a handwritten registered letter and a kraft-paper parcel from Farview I's very first individual LP — retired teacher Mr. Wang."
+        "zh_CN": "信封上写着“{playerName}亲启”。邮票下压着一片干了的桂花。",
+        "en": "The envelope says “For {playerName} alone.” A dried osmanthus blossom lies under the stamp."
       },
-      "next": "letter_content"
+      "next": "letter_content",
+      "character": "protagonist"
     },
     "letter_content": {
       "type": "line",
