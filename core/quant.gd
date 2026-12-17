@@ -1219,3 +1219,164 @@ static func _model_weights(model: Dictionary, mlp: bool) -> Dictionary:
 		result[ML_FACTORS[feature]] = SmaFormat.round_to(total / float(maxi(1, first.size())), 3)
 	return result
 
+
+
+static func recommend_targets(state:Dictionary, strategy_id:String, limit:=3) -> Array:
+	var rows: Array = []
+	var sectors := {}
+	var companies:Dictionary = state.get("companies",{})
+	for ticker in companies:
+		var cs:Dictionary = companies[ticker]
+		if cs.get("delisted",false) or cs.get("isEtf",false) or cs.get("last",0)<=0: continue
+		var bars:Array = cs.get("series",{}).get("daily",[]).slice(-60)
+		if bars.size()<20: continue
+		var prices:=_closes(bars)
+		if prices.size()<20 or prices.min()<=0: continue
+		var firm:Dictionary=cs.get("company",{})
+		var sector:String=firm.get("sector","")
+		if strategy_id=="pairs_spread":
+			if sector=="": continue
+			if not sectors.has(sector): sectors[sector]=[]
+			for other in sectors[sector]:
+				var z:=SmaQuantBots.pair_z_score(bars,other.bars,cs.last,other.last)
+				if not is_finite(z): continue
+				var corr:=_pair_correlation(bars,other.bars)
+				if corr<=0: continue
+				rows.append({"ticker":ticker,"pairTicker":other.ticker,"score":corr*80+minf(4,absf(z))*12,
+					"reasonKey":"chip.pairReason","reasonParams":{"corr":"%.2f"%corr,"z":"%.2f"%z}})
+			sectors[sector].append({"ticker":ticker,"bars":bars,"last":cs.last})
+			continue
+		var momentum:float=100*(float(cs.last)/prices[-20]-1)
+		var travel:=0.0
+		var volume:=0.0
+		var mean:=0.0
+		for i in range(prices.size()-20,prices.size()):
+			if i>0: travel+=absf(prices[i]-prices[i-1])
+			volume+=bars[i].get("v",0)
+			mean+=prices[i]/20.0
+		var smooth:=clampf((cs.last-prices[-20])/maxf(0.001,travel),-1,1)
+		var liquidity:=clampf(log(1+volume/20.0)-float(firm.get("spread",0))*0.1,0,20)
+		var score:=smooth*40+momentum+liquidity
+		var reason:="chip.trendReason"
+		var params:={"pct":"%+.1f"%momentum}
+		if strategy_id in ["rsi_rebound","boll_revert"]:
+			var fin:Dictionary=firm.get("financials",{})
+			if momentum < -25 or float(fin.get("revenueGrowth",0)) < -25: continue
+			var rsi:=_rsi(prices,prices.size()-1,14)
+			var variance:=0.0
+			for price in prices.slice(-20): variance+=pow(price-mean,2)/20
+			var distance:=clampf((mean-cs.last)/maxf(0.01,sqrt(variance)),-4,4)
+			score=liquidity+((50-rsi)*1.6+distance*4 if strategy_id=="rsi_rebound" else distance*20+50-rsi)
+			reason="chip.dipReason"
+			params={"rsi":roundi(rsi),"band":"%.1f"%distance}
+		rows.append({"ticker":ticker,"pairTicker":"","score":score,"reasonKey":reason,"reasonParams":params})
+	rows.sort_custom(func(a,b):return a.ticker+a.pairTicker<b.ticker+b.pairTicker if a.score==b.score else a.score>b.score)
+	return rows.slice(0,maxi(0,limit))
+
+
+static func _pair_correlation(a:Array,b:Array) -> float:
+	var peer:={}
+	for bar in b: peer[bar.d]=float(bar.c)
+	var x:=0.0
+	var y:=0.0
+	var xx:=0.0
+	var yy:=0.0
+	var xy:=0.0
+	var n:=0
+	for bar in a:
+		if not peer.has(bar.d): continue
+		var u:=float(bar.c)
+		var v:=float(peer[bar.d])
+		x+=u
+		y+=v
+		xx+=u*u
+		yy+=v*v
+		xy+=u*v
+		n+=1
+	if n<20:return 0
+	return clampf((n*xy-x*y)/sqrt(maxf(1e-10,(n*xx-x*x)*(n*yy-y*y))),-1,1)
+
+
+static func grade_strategy_check(result: Dictionary) -> Dictionary:
+	var m:Dictionary=result.get("metrics",result)
+	var sr:=float(m.get("sharpe",0))
+	var gain:=float(m.get("totalReturnPct",0))
+	var excess:=float(m.get("excessReturnPct",gain-float(m.get("benchmarkReturnPct",0))))
+	var dd:=absf(m.get("maxDrawdownPct",0))
+	var count:Variant=m.get("trades",m.get("tradeCount",result.get("trades",0)))
+	var n:int=count.size() if count is Array else int(count)
+	var risk:bool=result.get("overfitRisk",result.get("overfit",false)) or n<3
+	var score:=clampi(roundi(32+clampf(sr*20,-30,32)+clampf(excess,-15,12)+minf(n*3,12)+maxf(0,15-dd*0.65)-(12 if risk else 0)),0,100)
+	if sr>=1.4 and excess>0 and dd<=12 and not risk and gain>0:
+		score=maxi(score,82)
+	else:
+		score=mini(81,score)
+	if gain<=0 or n==0 or sr<=0 or dd>=30: score=mini(44,score)
+	elif risk or sr<0.8 or dd>18: score=mini(64,score)
+	var grade:="S" if score>=82 else ("A" if score>=65 else ("B" if score>=45 else "C"))
+	return {"grade":grade,"score":score,"verdictKey":"chip.verdict."+grade,"overfitRisk":risk,
+		"recommendedStopPct":4.0 if score<65 else (6.0 if score<82 else 8.0)}
+
+
+# Decide on completed bars only. A position earns returns only on subsequent bars.
+static func chip_preview(bars:Array,peer:Array,strategy_id:String,stop:float,direction:String,params:Dictionary,fee_bps:float) -> Dictionary:
+	var paired:=strategy_id=="pairs_spread"
+	var by_date:={}
+	if paired:
+		for b in peer: by_date[b.d]=b
+		bars=bars.filter(func(b):return by_date.has(b.d))
+	if bars.size()<22:return {"ok":false,"error":"quant.error.history"}
+	var prices:Array[float]=[]
+	var history:=[]
+	var second:=[]
+	var curve:=[10000.0]
+	var trades:=[]
+	var side:=0
+	var basis:=0.0
+	var other:=0.0
+	var starting:=10000.0
+	var equity:=starting
+	for b in bars.slice(-160):
+		var px:=float(b.c)
+		prices.append(px)
+		history.append(b)
+		var peer_px:=0.0
+		if paired:
+			second.append(by_date[b.d])
+			peer_px=by_date[b.d].c
+		if prices.size()<22: continue
+		var next:=side
+		var change:=0.0
+		if side!=0:
+			change=side*(px/basis-1)
+			if paired: change=(change-side*(peer_px/other-1))/2
+			equity=starting*(1+change-fee_bps/10000)
+		if paired:
+			var z:=SmaQuantBots.pair_z_score(history,second,px,peer_px)
+			if side!=0 and (absf(z)<=0.3 or change<=-stop/100): next=0
+			elif side==0 and absf(z)>=2: next=-1 if z>0 else 1
+		elif side!=0:
+			var exit:=SmaQuantBots.evaluate_signal(strategy_id,prices,px,int(side>0),0,stop,params,history)
+			if change<=-stop/100 or exit.signal==("sell" if side>0 else "buy"): next=0
+		else:
+			if direction!="long" and SmaQuantBots.evaluate_signal(strategy_id,prices,px,1,0,stop,params,history).signal=="sell":
+				next=-1
+			elif direction!="short" and SmaQuantBots.evaluate_signal(strategy_id,prices,px,0,0,stop,params,history).signal=="buy":
+				next=1
+		if next!=side:
+			if side!=0:
+				equity-=starting*fee_bps/10000
+				trades.append({"pnl":equity-starting})
+			else:
+				basis=px
+				other=peer_px
+				starting=equity
+				equity-=starting*fee_bps/10000
+			side=next
+		curve.append(equity)
+	var metrics:=_equity_metrics(curve,10000,trades,curve.size())
+	metrics.benchmarkReturnPct=(prices.back()/prices[21]-1)*100
+	var check:=grade_strategy_check({"metrics":metrics})
+	check.metrics=metrics
+	check.ok=true
+	return check

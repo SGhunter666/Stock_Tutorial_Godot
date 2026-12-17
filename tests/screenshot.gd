@@ -21,6 +21,11 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification == "v21":
+		await _verify_v20(0, "v21")
+		print("V21 MATRIX OK")
+		get_tree().quit()
+		return
 	if verification in ["v20p", "v20p-art", "v20p-gallery"]:
 		await _verify_v20(0, verification)
 		print("V20P OK ", verification)
@@ -3381,7 +3386,7 @@ func _v15_dialogs(window: Window, tag: String) -> bool:
 func _v15_versions(window: Window, tag: String) -> bool:
 	main._show_start_overlay()
 	await _settle(3)
-	var expected := I18n.t("app.version", {"version": "v2.0.0"})
+	var expected := I18n.t("app.version", {"version": "v2.1.0"})
 	var title_version: Label
 	for label: Label in main._start_overlay.find_children("*", "Label", true, false):
 		if label.text == expected:
@@ -3480,6 +3485,9 @@ func _verify_v20(wp:int, cinema_mode := "") -> void:
 				Game.set_theme(mode)
 				await _settle(4)
 				var prefix := "%d_%s_%s_"%[res.x,lang,mode]
+				if cinema_mode == "v21":
+					await _v21_frames(window,prefix)
+					continue
 				if not cinema_mode.is_empty():
 					await _cinema_frames(window, prefix, cinema_mode)
 					continue
@@ -3661,3 +3669,53 @@ func _cinema_samples(player: SmaCutscenePlayer, window: Window, tag: String) -> 
 			player.show_line()
 			await _settle(3)
 			await _shot(tag + "_line" + str(j + 1), window)
+
+
+func _v21_frames(window: Window, prefix: String) -> void:
+	const FloorFixture := preload("res://tests/living_floor_fixture.gd")
+	Game.new_game("living-floor")
+	_dismiss_story()
+	FloorFixture.configure(main)
+	await _settle(6)
+	await _shot(prefix+"dashboard_v21",window)
+	for id in ["protagonist","gu_yan"]:
+		main.open_floor_actor(id)
+		await _settle(6)
+		await _shot(prefix+"floor_actor_"+id,window)
+		main.get_node("FloorActorDialog").dismiss()
+		await _settle(2)
+	Game.set_pixel_office_mode("auto")
+	main.navigate("trade",true)
+	await _settle(6)
+	main._office_banner._on_fill({"action":"sell","ticker":"APLA","realized":612.73})
+	await _settle(3)
+	await _shot(prefix+"trade_compact_reaction",window)
+	main.navigate("quant",true)
+	var lab := main._screens.quant as SmaQuantScreen
+	lab.select_rack(true)
+	FloorFixture.inspect(lab)
+	await _settle(5)
+	lab.find_child("QuantLaunch",true,false).pressed.emit()
+	await _settle(6)
+	# Capture the settled rack once the transient deployment notification expires.
+	main._process(4.0)
+	await _settle(3)
+	await _shot(prefix+"quant_rack_v21",window)
+	var scroll := lab._body.get_parent() as ScrollContainer
+	scroll.scroll_vertical = int(lab.find_child("StrategyChips",true,false).position.y)
+	await _settle(4)
+	await _shot(prefix+"quant_chips",window)
+	if window.size.x < 700:
+		scroll.scroll_vertical += 230
+		await _settle(3)
+		await _shot(prefix+"quant_chips_lower",window)
+	FloorFixture.inspect(lab)
+	await _settle(6)
+	await _settle(3)
+	await _shot(prefix+"quant_inspection",window)
+	main.navigate("dashboard",true)
+	main.open_close_recap()
+	await _settle(6)
+	await _shot(prefix+"close_recap_v21",window)
+	main.get_node("CloseRecapDialog").dismiss()
+	await _settle(2)

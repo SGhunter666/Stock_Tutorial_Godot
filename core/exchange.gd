@@ -652,6 +652,7 @@ func submit_order(params: Dictionary) -> Dictionary:
 		order["tiltedEntry"] = true
 	if int(params.get("botId", 0)) > 0:
 		order["botId"] = int(params["botId"])
+		order["botLevel"] = clampi(params.get("botLevel",1),1,3)
 	state["nextOrderId"] = int(state["nextOrderId"]) + 1
 	state["orders"].append(order)
 	if bool(params.get("pending", false)):
@@ -919,6 +920,8 @@ func _apply_order_fill(order: Dictionary, fill: Dictionary) -> void:
 	var fee := 0.0
 	if String(order.get("owner", "")) == "player":
 		fee = _execution_fee(qty * price, "stock")
+		if order.get("botLevel",1)>1:
+			fee=SmaFormat.round_to(fee*(1.0-0.15*(order.botLevel-1)),2)
 		if not _apply_account_fill(order, qty, price, fee):
 			return
 		order["fees"] = SmaFormat.round_to(float(order.get("fees", 0.0)) + fee, 2)
@@ -1047,6 +1050,7 @@ func _apply_account_fill(order: Dictionary, qty: int, price: float, fee: float) 
 	var triggered := order.get("triggeredAt") is Dictionary
 	if triggered and trigger in ["stop", "stopLimit", "trailing"]:
 		trade["exitTrigger"] = trigger
+		trade["stopTriggered"] = true
 	var reference := float(order.get("refPrice", 0.0))
 	if triggered:
 		reference = float(order["triggeredAt"].get("price", reference))

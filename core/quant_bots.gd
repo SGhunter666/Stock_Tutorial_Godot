@@ -13,6 +13,13 @@ const STRATEGIES := [
 	{"id": "pairs_spread", "labelKey": "bots.strategy.pairs_spread", "descKey": "bots.strategyDesc.pairs_spread"},
 ]
 
+const CHIP_META := {
+	"ma_cross":{"chipColor":"#38bdf8","bestRegime":"trending","weakRegime":"choppy","backtest":"smaCross"},
+	"rsi_rebound":{"chipColor":"#4ade80","bestRegime":"oscillating","weakRegime":"downtrend","backtest":"rsiReversion"},
+	"boll_revert":{"chipColor":"#fbbf24","bestRegime":"range","weakRegime":"breakout","backtest":"bollinger"},
+	"momentum_break":{"chipColor":"#f97316","bestRegime":"bull_wave","weakRegime":"whipsaw","backtest":"momentum"},
+	"pairs_spread":{"chipColor":"#a855f7","bestRegime":"sector_diverge","weakRegime":"correlation_break","backtest":"pairs"},
+}
 const BUDGET_PRESETS := [5000.0, 10000.0, 20000.0, 30000.0]
 const STOP_LOSS_PRESETS := [4.0, 6.0, 8.0, 12.0]
 const MAX_LOGS_PER_BOT := 12
@@ -77,6 +84,14 @@ static func _normalize_params(strategy_id: String, saved: Variant) -> Dictionary
 	return normalized
 
 
+static func level_for(xp:int) -> int:
+	return 3 if xp>=250 else (2 if xp>=100 else 1)
+
+
+static func qualified(bot: Dictionary) -> bool:
+	return bot.get("grade","") in ["S","A"] or bot.get("level",1)>=2
+
+
 static func normalize_store(saved: Variant) -> Dictionary:
 	var store := {"nextId": 1, "bots": [], "ownershipVersion": 1}
 	if typeof(saved) != TYPE_DICTIONARY:
@@ -85,6 +100,7 @@ static func normalize_store(saved: Variant) -> Dictionary:
 	var raw_bots: Variant = saved.get("bots", [])
 	var legacy: bool = saved.get("ownershipVersion", 0) != 1
 	var clean: Array = []
+	var linked := 0
 	if typeof(raw_bots) == TYPE_ARRAY:
 		for entry in raw_bots:
 			if typeof(entry) != TYPE_DICTIONARY:
@@ -105,7 +121,13 @@ static func normalize_store(saved: Variant) -> Dictionary:
 			# Legacy saves tracked estimates against the whole account. Leave
 			# those shares in the manual position rather than assuming ownership.
 			var migrated := legacy and held > 0
+			var xp:=maxi(0,int(entry.get("xp",0)))
+			var grade:String=entry.get("grade","") if entry.get("grade") in ["S","A","B","C"] else ""
+			var link:bool=entry.get("fundLinked",false)==true and linked<2 and (grade in ["S","A"] or xp>=100)
+			if link: linked+=1
 			clean.append(SmaQuantBotLegs.normalize({
+				"xp":xp,"level":level_for(xp),"grade":grade,"fundLinked":link,
+				"roundPnl":float(entry.get("roundPnl",0)),"maxBudget":60000 if xp>=250 else 30000,
 				"id": id,
 				"ticker": tid,
 				"strategy": strat,
@@ -150,13 +172,14 @@ static func deploy(store: Dictionary, ticker: String, strategy: String, budget: 
 	var bot_id := int(norm["nextId"])
 	norm["nextId"] = bot_id + 1
 	var bot := {
+		"xp":0,"level":1,"grade":"","fundLinked":false,"maxBudget":30000,"roundPnl":0.0,
 		"id": bot_id,
 		"ticker": tk,
 		"strategy": strat,
 		"params": _normalize_params(strat, params),
 		"intradayStop": intraday_stop and direction != "short",
 		"stopOrderId": "",
-		"budget": clampf(budget, 1000.0, 250000.0),
+		"budget": clampf(budget, 1000.0, 30000.0),
 		"stopLossPct": clampf(stop_loss_pct, 1.0, 35.0),
 		"paused": false,
 		"createdDay": maxi(0, day),
@@ -271,6 +294,16 @@ static func evaluate_signal(strategy: String, closes: Array[float], last_price: 
 
 
 static func _append_log(bot: Dictionary, entry: Dictionary) -> void:
+	entry["strategy"]=bot.strategy
+	entry["fundLinked"]=bot.get("fundLinked",false)
+	entry["stopTriggered"]=entry.reason=="stop_loss"
+	if entry.action not in ["buy","short"]:
+		bot.roundPnl=bot.get("roundPnl",0.0)+entry.pnl
+		if SmaQuantBotLegs.units(bot)==0:
+			bot.xp=bot.get("xp",0)+25+40*int(bot.roundPnl>0)+10*int(entry.stopTriggered)
+			bot.level=level_for(bot.xp)
+			bot.maxBudget=60000 if bot.level==3 else 30000
+			bot.roundPnl=0.0
 	var logs: Array = bot.get("logs", [])
 	logs.append(entry)
 	if logs.size() > MAX_LOGS_PER_BOT:
@@ -280,7 +313,8 @@ static func _append_log(bot: Dictionary, entry: Dictionary) -> void:
 
 ## The account is the source of truth after splits, assignments and forced sales.
 static func reconcile_positions(store: Dictionary, exchange: SmaExchange,
-		stop_submit: Callable = Callable()) -> void:
+		stop_submit: Callable = Callable()) -> Array:
+	var events:=[]
 	var longs := {}
 	var shorts := {}
 	for bot: Dictionary in store["bots"]:
@@ -291,8 +325,9 @@ static func reconcile_positions(store: Dictionary, exchange: SmaExchange,
 		if not stop_id.is_empty() and not exchange.is_live_order(stop):
 			if int(stop.get("botId", 0)) == int(bot["id"]) and String(stop.get("ticker", "")) == ticker:
 				if int(stop.get("filledQty", 0)) > 0 and int(bot["holdingQty"]) > 0:
-					_record_execution(bot, {"order": stop}, int(exchange.state["dayIndex"]),
+					var fill:=_record_execution(bot, {"order": stop}, int(exchange.state["dayIndex"]),
 						"stop_loss", "stop_loss")
+					if not fill.is_empty(): events.append(fill)
 					trigger = stop.get("triggeredAt", {})
 			bot["stopOrderId"] = ""
 		var adjusted := false
@@ -308,6 +343,7 @@ static func reconcile_positions(store: Dictionary, exchange: SmaExchange,
 			cancel_stop(bot, exchange)
 		if stop_submit.is_valid():
 			_arm_stop(bot, exchange, stop_submit, trigger)
+	return events
 
 
 static func cancel_stop(bot: Dictionary, exchange: SmaExchange) -> void:
@@ -331,7 +367,7 @@ static func _arm_stop(bot: Dictionary, exchange: SmaExchange, submit: Callable,
 	var stop_price := maxf(0.01, SmaFormat.round_to(entry * (1.0 - float(bot["stopLossPct"]) / 100.0), 2))
 	var result: Dictionary = submit.call({
 		"ticker": ticker, "side": "sell", "type": "stop", "qty": qty, "stopPrice": stop_price,
-		"botId": bot["id"], "excludeSelf": true,
+		"botId": bot["id"], "botLevel":bot.get("level",1), "excludeSelf": true,
 	})
 	if result.get("ok", false):
 		var order: Dictionary = result["order"]
@@ -359,7 +395,7 @@ static func close_holding(bot: Dictionary, exchange: SmaExchange, submit: Callab
 		bot["lastError"] = "error.order.insufficientShares"
 		return {}
 	var event := _record_execution(bot, submit.call({
-		"ticker": ticker, "side": "sell", "type": "market", "qty": qty, "botId": bot["id"],
+		"ticker": ticker, "side": "sell", "type": "market", "qty": qty, "botId": bot["id"], "botLevel":bot.get("level",1),
 	}), day, signal_id, reason)
 	if protect_remaining:
 		_arm_stop(bot, exchange, submit)
@@ -436,7 +472,7 @@ static func _close_leg(bot: Dictionary, exchange: SmaExchange, submit: Callable,
 static func _execute_leg(bot: Dictionary, submit: Callable, day: int, leg: Dictionary,
 		qty: int, side: String, reason: String, opening: bool) -> Dictionary:
 	var result: Dictionary = submit.call({"ticker": bot[leg["symbol"]], "side": side,
-		"type": "market", "qty": qty, "botId": bot["id"]})
+		"type": "market", "qty": qty, "botId": bot["id"], "botLevel":bot.get("level",1)})
 	var event := SmaQuantBotLegs.record(bot, leg, result, day, side, reason, opening)
 	if not event.is_empty():
 		_append_log(bot, event)
@@ -513,7 +549,7 @@ static func run_step(store: Dictionary, exchange: SmaExchange, day: int,
 		execute = func(params: Dictionary) -> Dictionary:
 			params["excludeSelf"] = true
 			return exchange.submit_order(params)
-	reconcile_positions(normalized, exchange, execute if allow_intraday_stop else Callable())
+	events.append_array(reconcile_positions(normalized, exchange, execute if allow_intraday_stop else Callable()))
 	var companies: Dictionary = exchange.state["companies"]
 	for bot: Dictionary in normalized["bots"]:
 		if target_bot_id > 0 and int(bot["id"]) != target_bot_id:
@@ -576,7 +612,7 @@ static func run_step(store: Dictionary, exchange: SmaExchange, day: int,
 			var qty: int = company["book"].buy_quantity_for_budget(budget, exchange.fee_bps, "player")
 			if qty > 0:
 				event = _record_execution(bot, execute.call({
-					"ticker": ticker, "side": "buy", "type": "market", "qty": qty, "botId": bot["id"],
+					"ticker": ticker, "side": "buy", "type": "market", "qty": qty, "botId": bot["id"], "botLevel":bot.get("level",1),
 				}), day, signal_id, reason)
 			else:
 				bot["lastError"] = "bots.noAffordableLiquidity"

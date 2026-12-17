@@ -1335,6 +1335,7 @@ func _ready() -> void:
 	await _check_v14_actions(main, failures)
 	await _check_v15_tick_stability(main, failures)
 	await _check_v15_dialogs(main, failures)
+	await _check_v21_living_floor_and_quant(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -5595,3 +5596,95 @@ func _check_gallery_replays(story: SmaStoryScreen, player: SmaCutscenePlayer,
 	Game.preview_films = false
 	Game.legacy.unlockedCutscenes = saved
 	story.refresh("gallery")
+
+
+func _check_v21_living_floor_and_quant(main: SmaMain, failures: Array[String]) -> void:
+	const FloorFixture := preload("res://tests/living_floor_fixture.gd")
+	Game.save_path = _test_dir.path_join("v21.json")
+	Game.new_game("living-floor")
+	await _walk_opening_dialogue(main)
+	var original := get_window().size
+	var locale := I18n.locale
+	get_window().size = Vector2i(1440,900)
+	for day in [0, Game.FIRST_MANDATE_DAY]:
+		Game.exchange.state.dayIndex = day
+		var step := Game.next_player_guidance()
+		if step != Game.next_player_guidance() or step.title.is_empty() or step.button.is_empty():
+			failures.append("unstable desk guidance day %d" % day)
+	FloorFixture.configure(main)
+	for i in 5: await get_tree().process_frame
+	var banner := main._office_banner
+	banner._layout_seats()
+	for id in ["protagonist","gu_yan","lin_lan","wang"]:
+		if not FloorFixture.click(main,id):
+			failures.append("missing seat "+id)
+			continue
+		var card := main.get_node_or_null("FloorActorDialog") as SmaFloorActorDialog
+		if not card or card.actor_id != id:
+			failures.append("wrong seat card "+id)
+			continue
+		if id == "protagonist" and not card.find_child("NextAction",true,false):
+			failures.append("missing next action")
+		if id != "protagonist" and (not card.find_child("BondTalk",true,false) or not card.find_child("LiveStatus",true,false)):
+			failures.append("missing live profile "+id)
+		card.dismiss()
+		await get_tree().process_frame
+	if not FloorFixture.click(main,"research") or Game.staff_skill_cooldown("research") <= 0:
+		failures.append("research seat did not cast")
+	if not FloorFixture.click(main,"rack"):
+		failures.append("missing rack")
+		main.navigate("quant",true)
+	var lab := main._screens.quant as SmaQuantScreen
+	if not lab._rack or not lab.find_child("ChenXiPicks",true,false):
+		failures.append("bad default rack")
+	else:
+		FloorFixture.inspect(lab)
+		if lab._picks.size()!=3 or lab._bot_ticker!=lab._picks[0].ticker or not lab.find_child("QuantInspection",true,false) or lab._inspection.grade not in ["S","A","B","C"]:
+			failures.append("bad pre-flight")
+		lab.find_child("QuantLaunch",true,false).pressed.emit()
+		if not lab.find_child("QuantRack1",true,false):
+			failures.append("missing deployed rack")
+		lab.select_rack(false)
+		if lab.find_child("ResearchModes",true,false).get_child_count()!=5 or lab.find_child("QuantRackTab",true,false).button_pressed:
+			failures.append("research mode lost")
+	Game.set_pixel_office_mode("auto")
+	if Game.pending_close_recap_dialog():
+		failures.append("unexpected headless report")
+	for resolution in [Vector2i(1440,900), Vector2i(1280,720), Vector2i(390,720)]:
+		get_window().size = resolution
+		for lang in ["zh_CN","en"]:
+			I18n.set_locale(lang)
+			main.navigate("trade",true)
+			main._sync_compact_layout()
+			for frame in 5: await get_tree().process_frame
+			banner = main._office_banner
+			banner._on_fill({"ticker":"APLA","realized":600})
+			if not banner.compact_mode or banner._actor_hits.is_empty() or not Rect2(Vector2.ZERO,banner.size).encloses(banner._compact_mentor_rect()):
+				failures.append("compact avatar "+str(resolution))
+			main.open_close_recap()
+			for frame in 5: await get_tree().process_frame
+			var dialog := main.get_node_or_null("CloseRecapDialog") as SmaCloseRecapDialog
+			if not dialog:
+				failures.append("missing report")
+				continue
+			for key in ["CloseMetrics","CloseComment"]:
+				var part := dialog.find_child(key,true,false) as Control
+				if not part or not dialog.get_global_rect().encloses(part.get_global_rect()):
+					failures.append("report overflow "+key+" "+str(resolution)+" "+lang)
+			dialog.dismiss()
+			await get_tree().process_frame
+			if main.has_node("CloseRecapDialog"): failures.append("report remained open")
+	Game.career.quests.currentChapter = 4
+	Game.fund = SmaFund.setup("Atlas Capital","longOnly","balanced",1000000.0,0.02,0.2,"index",0.0,false,"none",0,"v21",Game.exchange.market_index()).fund
+	if Game.next_player_guidance().title.is_empty(): failures.append("missing fund guidance")
+	var store := {}
+	for ticker in ["APLA","MKT","TECH"]:
+		store = SmaQuantBots.deploy(store,ticker,"ma_cross",5000,6,3,24).store
+	Game._save_quant_bots_store(store)
+	if Game.link_quant_bot_to_fund(1,true): failures.append("unqualified link")
+	for bot in store.bots: bot.grade = "A"
+	Game._save_quant_bots_store(store)
+	if not Game.link_quant_bot_to_fund(1,true) or not Game.link_quant_bot_to_fund(2,true) or Game.link_quant_bot_to_fund(3,true):
+		failures.append("two sleeve limit")
+	get_window().size = original
+	I18n.set_locale(locale)

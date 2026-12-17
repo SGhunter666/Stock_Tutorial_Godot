@@ -210,6 +210,15 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 
 static func _normalize_close_recap(saved: Dictionary) -> Dictionary:
 	var recap := saved.duplicate(true)
+	for key in ["botCount","botPnl"]:
+		if not _is_recap_number(recap.get(key)):
+			recap.erase(key)
+	for key in ["bestExit","worstExit"]:
+		var item: Variant = recap.get(key)
+		if not (item is Dictionary and item.get("ticker") is String and _is_recap_number(item.get("pnl"))):
+			recap.erase("bestExit")
+			recap.erase("worstExit")
+			break
 	var raw: Variant = recap.get("sessionUpdates", [])
 	var updates: Array = []
 	if raw is Array:

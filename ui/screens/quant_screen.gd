@@ -1,6 +1,4 @@
-## Quant Lab: backtests, parameter optimisation with an out-of-sample split,
-## factor research, pooled regression and a small stock-selection model. Nothing
-## on this page mutates the trading account.
+## Live strategy racks and isolated research tools.
 class_name SmaQuantScreen
 extends SmaScreen
 
@@ -21,6 +19,10 @@ var _bot_params: Dictionary = {}
 var _bot_intraday_stop := false
 var _bot_direction := "long"
 var _bot_pair_ticker := ""
+var _rack := true
+var _inspection := {}
+var _picks := []
+var _session := 0
 var _mobile_layout := false
 
 
@@ -52,6 +54,13 @@ func refresh(_reason: String = "") -> void:
 	_fields.clear()
 	if game == null or not game.started:
 		return
+	if game.exchange.get_instance_id() != _session:
+		_session = game.exchange.get_instance_id()
+		_rack = true
+		_clear_check(true)
+		_draft = {}
+		_bot_params = {}
+		_bot_ticker = ""
 	if _draft.is_empty():
 		_draft = SmaQuant.normalize_config(game.quant)
 		if String(_draft["ticker"]) == "":
@@ -62,11 +71,22 @@ func refresh(_reason: String = "") -> void:
 			or int(game.get_day()) >= 10):
 		_render_locked()
 		return
-	_render_live_bots()
-	_render_modes()
-	_render_config()
-	_render_result()
-	_body.add_child(SmaKit.muted(I18n.t("quant.note"), 10))
+	var tabs := SmaKit.flow(6)
+	var group := ButtonGroup.new()
+	for rack in [true, false]:
+		var tab := SmaKit.toggle(I18n.t("chip.rack" if rack else "chip.lab"), group)
+		tab.name = "QuantRackTab" if rack else "QuantLabTab"
+		tab.set_pressed_no_signal(rack == _rack)
+		tab.pressed.connect(select_rack.bind(rack))
+		tabs.add_child(tab)
+	_body.add_child(tabs)
+	if _rack:
+		_render_live_bots()
+	else:
+		_render_modes()
+		_render_config()
+		_render_result()
+		_body.add_child(SmaKit.muted(I18n.t("quant.note"), 10))
 	if _mobile_layout:
 		SmaKit.set_touch_targets(self, true)
 		SmaKit.set_mobile_wrap(self, true)
@@ -79,6 +99,7 @@ func _render_header() -> void:
 	var subtitle := SmaKit.muted(I18n.t("quant.subtitle"), 12)
 	subtitle.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	titles.add_child(subtitle)
+	subtitle.visible = not _rack
 	header.add_child(titles)
 	if not _mobile_layout:
 		header.add_child(SmaKit.hspacer())
@@ -109,7 +130,8 @@ func _render_modes() -> void:
 	var box := SmaKit.vbox(5)
 	card.add_child(box)
 	var row := SmaKit.flow(6)
-	for mode in SmaQuant.MODES:
+	row.name = "ResearchModes"
+	for mode in ["backtest", "optimize", "factor", "regression", "ml"]:
 		var button := SmaKit.toggle(I18n.t("quant.mode.%s" % mode))
 		button.button_pressed = mode == _mode
 		button.custom_minimum_size.y = 32
@@ -144,7 +166,10 @@ func _render_config() -> void:
 	grid.add_theme_constant_override("h_separation", 12)
 	grid.add_theme_constant_override("v_separation", 6)
 	box.add_child(grid)
-	if _mode == "backtest" or _mode == "optimize":
+	if _mode == "factor":
+		grid.add_child(_factor_field())
+		grid.add_child(_simple_spin("quant.factorLookbackLabel", "factorLookback", 20, 250, 1))
+	elif _mode == "backtest" or _mode == "optimize":
 		grid.add_child(_ticker_field())
 		grid.add_child(_strategy_field())
 		grid.add_child(_cash_field())
@@ -170,7 +195,9 @@ func _render_config() -> void:
 		grid.add_child(_autotune_field())
 	var actions := SmaKit.hbox(8)
 	var run_key := "quant.run"
-	if _mode == "optimize":
+	if _mode == "factor":
+		run_key = "quant.mode.factor"
+	elif _mode == "optimize":
 		run_key = "quant.runOptimize"
 	elif _mode == "regression":
 		run_key = "quant.runRegression"
@@ -354,8 +381,11 @@ func _read_config() -> Dictionary:
 
 
 func _run() -> void:
+	_rack = false
 	var config := _read_config()
 	match _mode:
+		"factor":
+			_factor_result = game.quant_factor_research(config.factor, config.factorLookback)
 		"backtest":
 			_backtest_config = config.duplicate(true)
 			_result = game.quant_backtest(config)
@@ -372,6 +402,10 @@ func _run() -> void:
 
 
 func _render_result() -> void:
+	if _mode == "factor":
+		if not _factor_result.is_empty():
+			_render_factor()
+		return
 	if _result.is_empty() and _mode == "backtest":
 		var config := _read_config()
 		_backtest_config = config.duplicate(true)
@@ -443,6 +477,8 @@ func _render_backtest() -> void:
 func _prefill_bot(preset: Dictionary) -> void:
 	if not bool(preset.get("ok", false)):
 		return
+	_rack = true
+	_clear_check(true)
 	_bot_ticker = String(preset["ticker"])
 	_bot_strategy = String(preset["strategy"])
 	_bot_params = preset["params"].duplicate(true)
@@ -798,7 +834,16 @@ func _render_live_bots() -> void:
 		}), 12, SmaKit.value_color(total_pnl)))
 	box.add_child(head)
 
+	var linked := 0
+	var fills := 0
+	for bot in bots:
+		linked += int(bot.fundLinked)
+		for entry in bot.logs:
+			if entry.get("day") == game.get_day() and entry.get("qty", 0) > 0:
+				fills += 1
+	box.add_child(SmaKit.caption(I18n.t("chip.summary", {"n":fills, "k":linked})))
 	var sub := SmaKit.muted(I18n.t("bots.subtitle", {"max": max_slots}), 11)
+	sub.visible = bots.is_empty()
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(sub)
 	var bot_sources: Array = game.office_perk_sources().get("botSlots", [])
@@ -810,126 +855,6 @@ func _render_live_bots() -> void:
 		src_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		box.add_child(src_lbl)
 
-	# Deploy form
-	var form := SmaKit.flow(8)
-	var tickers: Array[String] = []
-	for tk in game.exchange.state.get("companies", {}).keys():
-		tickers.append(String(tk))
-	tickers.sort()
-	if _bot_ticker == "" or not tickers.has(_bot_ticker):
-		_bot_ticker = String(_draft.get("ticker", game.selected_ticker))
-		if not tickers.has(_bot_ticker) and not tickers.is_empty():
-			_bot_ticker = tickers[0]
-
-	var tk_sel := OptionButton.new()
-	tk_sel.custom_minimum_size.x = 110
-	for i in tickers.size():
-		tk_sel.add_item(tickers[i])
-		if tickers[i] == _bot_ticker:
-			tk_sel.selected = i
-	tk_sel.item_selected.connect(func(idx: int):
-		_bot_ticker = tk_sel.get_item_text(idx)
-		if _bot_strategy == "pairs_spread":
-			refresh("bot_ticker"))
-	form.add_child(_field_box("bots.fieldTicker", tk_sel))
-
-	var strat_sel := OptionButton.new()
-	strat_sel.custom_minimum_size.x = 175
-	var short_unlocked: bool = game.academy_is_tool_unlocked("trade.short")
-	for i in SmaQuantBots.STRATEGIES.size():
-		var spec: Dictionary = SmaQuantBots.STRATEGIES[i]
-		strat_sel.add_item(I18n.t(String(spec["labelKey"])))
-		strat_sel.set_item_disabled(i, spec["id"] == "pairs_spread" and not short_unlocked)
-		if String(spec["id"]) == _bot_strategy:
-			strat_sel.selected = i
-	strat_sel.item_selected.connect(func(idx: int):
-		_bot_strategy = String(SmaQuantBots.STRATEGIES[idx]["id"])
-		_bot_params.clear()
-		refresh("bot_strategy"))
-	form.add_child(_field_box("bots.fieldStrategy", strat_sel))
-
-	var paired := _bot_strategy == "pairs_spread"
-	if paired:
-		var peer_sel := OptionButton.new()
-		peer_sel.custom_minimum_size.x = 100
-		peer_sel.add_item(I18n.t("bots.choosePair"))
-		for ticker in tickers:
-			if ticker != _bot_ticker and not SmaEtfs.is_etf(ticker):
-				peer_sel.add_item(ticker)
-				peer_sel.set_item_metadata(peer_sel.item_count - 1, ticker)
-				if ticker == _bot_pair_ticker:
-					peer_sel.selected = peer_sel.item_count - 1
-		if peer_sel.selected <= 0:
-			_bot_pair_ticker = ""
-		peer_sel.item_selected.connect(func(index: int):
-			_bot_pair_ticker = String(peer_sel.get_item_metadata(index)) if index > 0 else ""
-			refresh("bot_pair"))
-		form.add_child(_field_box("bots.fieldPair", peer_sel))
-	else:
-		var directions := ["long", "short", "both"]
-		var direction_sel := OptionButton.new()
-		for index in directions.size():
-			direction_sel.add_item(I18n.t("bots.direction.%s" % directions[index]))
-			direction_sel.set_item_disabled(index, index > 0 and not short_unlocked)
-		if not short_unlocked:
-			_bot_direction = "long"
-			direction_sel.tooltip_text = I18n.t("error.order.shortLocked")
-		direction_sel.selected = directions.find(_bot_direction)
-		direction_sel.item_selected.connect(func(index: int):
-			_bot_direction = directions[index]
-			refresh("bot_direction"))
-		form.add_child(_field_box("bots.fieldDirection", direction_sel))
-
-	var bud_sel := OptionButton.new()
-	bud_sel.custom_minimum_size.x = 120
-	for i in SmaQuantBots.BUDGET_PRESETS.size():
-		var val := float(SmaQuantBots.BUDGET_PRESETS[i])
-		bud_sel.add_item(SmaFormat.money(val))
-		if is_equal_approx(val, _bot_budget):
-			bud_sel.selected = i
-	bud_sel.item_selected.connect(func(idx: int):
-		_bot_budget = float(SmaQuantBots.BUDGET_PRESETS[idx]))
-	form.add_child(_field_box("bots.fieldBudget", bud_sel))
-
-	var sl_sel := OptionButton.new()
-	sl_sel.custom_minimum_size.x = 96
-	for i in SmaQuantBots.STOP_LOSS_PRESETS.size():
-		var sv := float(SmaQuantBots.STOP_LOSS_PRESETS[i])
-		sl_sel.add_item("-%d%%" % int(sv))
-		if is_equal_approx(sv, _bot_stop):
-			sl_sel.selected = i
-	sl_sel.item_selected.connect(func(idx: int):
-		_bot_stop = float(SmaQuantBots.STOP_LOSS_PRESETS[idx]))
-	form.add_child(_field_box("bots.fieldStopLoss", sl_sel))
-
-	var intraday := CheckBox.new()
-	intraday.text = I18n.t("bots.intradayStop")
-	var long_stop := not paired and _bot_direction != "short"
-	intraday.disabled = not long_stop or not game.academy_is_tool_unlocked("order.stop")
-	intraday.button_pressed = _bot_intraday_stop and not intraday.disabled
-	intraday.tooltip_text = I18n.t("bots.stopLongOnly") if not long_stop \
-		else (I18n.t("error.order.stopLocked") if intraday.disabled else "")
-	intraday.toggled.connect(func(checked: bool): _bot_intraday_stop = checked)
-	form.add_child(intraday)
-	var deploy_btn := SmaKit.arcade_button(I18n.t("bots.deploy"), "buy", func():
-		var res: Dictionary = game.deploy_quant_bot(_bot_ticker, _bot_strategy, _bot_budget,
-			_bot_stop, _bot_params, intraday.button_pressed, _bot_direction, _bot_pair_ticker)
-		if bool(res.get("ok", false)):
-			refresh("bot_deploy"))
-	deploy_btn.disabled = bots.size() >= max_slots or (paired and (_bot_pair_ticker.is_empty()
-		or not short_unlocked or SmaEtfs.is_etf(_bot_ticker)))
-	if bots.size() >= max_slots:
-		deploy_btn.tooltip_text = I18n.t("bots.errorSlots")
-	elif paired and not short_unlocked:
-		deploy_btn.tooltip_text = I18n.t("error.order.shortLocked")
-	elif paired and (_bot_pair_ticker.is_empty() or SmaEtfs.is_etf(_bot_ticker)):
-		deploy_btn.tooltip_text = I18n.t("bots.errorPair")
-	deploy_btn.size_flags_vertical = Control.SIZE_SHRINK_END
-	form.add_child(deploy_btn)
-	box.add_child(form)
-	if not _bot_params.is_empty():
-		box.add_child(SmaKit.muted(_describe_bot_params(_bot_params), 11))
-
 	if bots.is_empty():
 		box.add_child(SmaKit.muted(I18n.t("bots.empty"), 11))
 	else:
@@ -940,23 +865,38 @@ func _render_live_bots() -> void:
 			var row_card := PanelContainer.new()
 			row_card.add_theme_stylebox_override("panel",
 				SmaUiTheme.panel_style(SmaUiTheme.PANEL, SmaUiTheme.BORDER, 8, false))
-			var rb: Container = SmaKit.vbox(6) if _mobile_layout else SmaKit.hbox(10)
+			row_card.name = "QuantRack%d" % bid
+			var rb := SmaKit.vbox(6)
 			row_card.add_child(rb)
 
 			var info := SmaKit.vbox(2)
 			info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			var title_row: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(8)
-			title_row.add_child(SmaKit.label("#%d %s" % [bid, String(bot["ticker"])], 13, SmaUiTheme.GOLD))
+			var title_row := SmaKit.flow(6)
 			var params: Dictionary = bot["params"]
-			var strategy_key := String(SmaQuant.strategy(String(params["sourceStrategy"]))["nameKey"]) \
-				if not params.is_empty() else "bots.strategy.%s" % String(bot["strategy"])
-			title_row.add_child(SmaKit.label(I18n.t(strategy_key), 12, SmaUiTheme.ACCENT))
-			title_row.add_child(SmaKit.label(
-				I18n.t("bots.statePaused" if paused else "bots.stateLive"), 10,
-				SmaUiTheme.WARNING if paused else SmaUiTheme.POSITIVE))
+			var level := int(bot.level)
+			var color := Color(SmaQuantBots.CHIP_META[bot.strategy].chipColor)
+			var latest: Dictionary = {} if bot.logs.is_empty() else bot.logs.back()
+			var stopped := bool(latest.get("stopTriggered", false))
+			var status := "pause" if paused else ("stop" if stopped else ("gain" if bot.unrealizedPnl > 0 else "live"))
+			title_row.add_child(SmaKit.button("#%d %s" % [bid, bot.ticker], get_tree().get_first_node_in_group("main").open_ticker.bind(bot.ticker)))
+			title_row.add_child(SmaKit.badge(I18n.t("chip." + bot.strategy), color, Color("#151932")))
+			if bot.grade != "":
+				title_row.add_child(_grade_stamp(bot.grade))
+			title_row.add_child(SmaKit.label("● " + I18n.t("chip." + status), 12,
+				SmaUiTheme.WARNING if paused or stopped else SmaUiTheme.POSITIVE))
 			info.add_child(title_row)
-
+			var meter := ProgressBar.new()
+			meter.show_percentage = false
+			meter.max_value = 100 if level == 1 else 250
+			meter.value = bot.xp
+			meter.custom_minimum_size.y = 6
+			info.add_child(meter)
+			var level_text := ("★ " if level == 3 else "") + "Lv.%d %s   %d XP" % [level, I18n.t("chip.lv%d" % level), bot.xp]
+			info.add_child(SmaKit.wrapped(level_text, 12, SmaUiTheme.GOLD if level == 3 else SmaUiTheme.ACCENT))
+			info.add_child(SmaKit.wrapped(I18n.t("chip.perks"), 10))
 			var hold := SmaQuantBotLegs.units(bot)
+			var reason := "hold" if hold > 0 else ("stop" if stopped else ("exit" if bot.lastAction in ["sell","cover"] else "wait"))
+			info.add_child(SmaKit.wrapped(I18n.t("chip." + reason), 12))
 			var active_legs: Array = []
 			for leg in SmaQuantBotLegs.ALL:
 				if int(bot.get(leg["qty"], 0)) > 0:
@@ -998,7 +938,7 @@ func _render_live_bots() -> void:
 				info.add_child(SmaKit.caption(I18n.t(error_key)))
 			rb.add_child(info)
 
-			var controls: Container = SmaKit.flow(6) if _mobile_layout else rb
+			var controls := SmaKit.flow(6)
 			var pnl_lbl := SmaKit.label(SmaFormat.signed_money(net_pnl), 14, SmaKit.value_color(net_pnl))
 			pnl_lbl.custom_minimum_size.x = 0 if _mobile_layout else 92
 			pnl_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _mobile_layout else HORIZONTAL_ALIGNMENT_RIGHT
@@ -1022,12 +962,232 @@ func _render_live_bots() -> void:
 				refresh("bot_remove"))
 			SmaKit.set_small_font(rm_btn, 10)
 			controls.add_child(rm_btn)
-			if _mobile_layout:
-				rb.add_child(controls)
+			if game.is_fund_active():
+				controls.add_child(SmaKit.button(I18n.t("chip.unlink" if bot.fundLinked else "chip.link"), func():
+					game.link_quant_bot_to_fund(bid, not bot.fundLinked)
+					refresh("bot_link")))
+			if level == 3 and bot.budget < 60000:
+				controls.add_child(SmaKit.button(I18n.t("chip.expand"), game.upgrade_quant_budget.bind(bid)))
+			rb.add_child(controls)
 
 			box.add_child(row_card)
 
 	_body.add_child(card)
+
+	_render_chips()
+	_render_setup(bots, max_slots)
+
+
+func select_rack(value: bool) -> void:
+	_rack = value
+	refresh("tab")
+	if built:
+		_body.get_parent().set_deferred("scroll_vertical", 0)
+
+
+func _clear_check(clear_picks := false) -> void:
+	_inspection = {}
+	if clear_picks:
+		_picks = []
+
+
+func _grade_stamp(grade: String) -> Control:
+	var colors := {"S":"#fbbf24", "A":"#2dd4bf", "B":"#7dd3fc", "C":"#fb7185"}
+	return SmaKit.badge(" " + grade + " ", Color(colors[grade]), Color("#151932"))
+
+
+func _render_chips() -> void:
+	_body.add_child(SmaKit.label(I18n.t("chip.select"), 15))
+	var grid := GridContainer.new()
+	grid.name = "StrategyChips"
+	grid.columns = 1 if _mobile_layout else 3
+	var group := ButtonGroup.new()
+	for key in SmaQuantBots.CHIP_META:
+		var card := SmaKit.card(7)
+		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var box := SmaKit.vbox(4)
+		var strip := ColorRect.new()
+		strip.color = Color(SmaQuantBots.CHIP_META[key].chipColor)
+		strip.custom_minimum_size.y = 4
+		box.add_child(strip)
+		var btn := SmaKit.toggle(I18n.t("chip." + key), group)
+		btn.set_pressed_no_signal(_bot_strategy == key)
+		btn.pressed.connect(func():
+			_bot_strategy = key
+			_bot_params = {}
+			_clear_check(true)
+			refresh("chip"))
+		box.add_child(btn)
+		box.add_child(SmaKit.wrapped(I18n.t("chip.edge." + key), 12))
+		card.add_child(box)
+		grid.add_child(card)
+	_body.add_child(grid)
+
+
+func _choose_pill(value: float, budget: bool) -> void:
+	if budget:
+		_bot_budget = value
+	else:
+		_bot_stop = value
+	_clear_check()
+	refresh("pill")
+
+
+func _reveal_inspection() -> void:
+	# The result changes the scroll range after the container layout pass.
+	await get_tree().process_frame
+	if is_inside_tree() and not _inspection.is_empty() and _rack:
+		_body.get_parent().set_deferred("scroll_vertical", 99999)
+
+
+func _render_setup(bots: Array, max_slots: int) -> void:
+	var card := SmaKit.card(10)
+	var box := SmaKit.vbox(7)
+	card.add_child(box)
+	_body.add_child(card)
+	var btn := SmaKit.button("★ " + I18n.t("chip.picks"), func():
+		_picks = game.quant_recommend_tickers(_bot_strategy)
+		refresh("recommend"))
+	btn.name = "ChenXiPicks"
+	box.add_child(btn)
+	var picks := SmaKit.flow(6)
+	for pick in _picks:
+		var symbol: String = pick.ticker + ("/" + pick.pairTicker if pick.pairTicker != "" else "")
+		var pill := SmaKit.button(symbol + "   " + I18n.t(pick.reasonKey, pick.reasonParams), func():
+			_bot_ticker = pick.ticker
+			_bot_pair_ticker = pick.pairTicker
+			_clear_check()
+			refresh("pick"), pick.ticker == _bot_ticker and pick.pairTicker == _bot_pair_ticker)
+		picks.add_child(pill)
+	picks.name = "QuantPicks"
+	box.add_child(picks)
+	# Deploy form
+	var form := SmaKit.flow(8)
+	var tickers: Array[String] = []
+	for tk in game.exchange.state.get("companies", {}).keys():
+		tickers.append(String(tk))
+	tickers.sort()
+	if _bot_ticker == "" or not tickers.has(_bot_ticker):
+		_bot_ticker = String(_draft.get("ticker", game.selected_ticker))
+		if not tickers.has(_bot_ticker) and not tickers.is_empty():
+			_bot_ticker = tickers[0]
+
+	var tk_sel := OptionButton.new()
+	tk_sel.custom_minimum_size.x = 110
+	for i in tickers.size():
+		tk_sel.add_item(tickers[i])
+		if tickers[i] == _bot_ticker:
+			tk_sel.selected = i
+	tk_sel.item_selected.connect(func(idx: int):
+		_bot_ticker = tk_sel.get_item_text(idx)
+		_clear_check()
+		refresh("bot_ticker"))
+	form.add_child(_field_box("bots.fieldTicker", tk_sel))
+
+	var short_unlocked: bool = game.academy_is_tool_unlocked("trade.short")
+	var paired := _bot_strategy == "pairs_spread"
+	if paired:
+		var peer_sel := OptionButton.new()
+		peer_sel.custom_minimum_size.x = 100
+		peer_sel.add_item(I18n.t("bots.choosePair"))
+		for ticker in tickers:
+			if ticker != _bot_ticker and not SmaEtfs.is_etf(ticker):
+				peer_sel.add_item(ticker)
+				peer_sel.set_item_metadata(peer_sel.item_count - 1, ticker)
+				if ticker == _bot_pair_ticker:
+					peer_sel.selected = peer_sel.item_count - 1
+		if peer_sel.selected <= 0:
+			_bot_pair_ticker = ""
+		peer_sel.item_selected.connect(func(index: int):
+			_bot_pair_ticker = String(peer_sel.get_item_metadata(index)) if index > 0 else ""
+			_clear_check()
+			refresh("bot_pair"))
+		form.add_child(_field_box("bots.fieldPair", peer_sel))
+	else:
+		var directions := ["long", "short", "both"]
+		var direction_sel := OptionButton.new()
+		for index in directions.size():
+			direction_sel.add_item(I18n.t("bots.direction.%s" % directions[index]))
+			direction_sel.set_item_disabled(index, index > 0 and not short_unlocked)
+		if not short_unlocked:
+			_bot_direction = "long"
+			direction_sel.tooltip_text = I18n.t("error.order.shortLocked")
+		direction_sel.selected = directions.find(_bot_direction)
+		direction_sel.item_selected.connect(func(index: int):
+			_bot_direction = directions[index]
+			_clear_check()
+			refresh("bot_direction"))
+		form.add_child(_field_box("bots.fieldDirection", direction_sel))
+
+	box.add_child(form)
+	for budget in [true, false]:
+		var pills := SmaKit.flow(4)
+		pills.add_child(SmaKit.caption(I18n.t("bots.fieldBudget" if budget else "bots.fieldStopLoss")))
+		var group := ButtonGroup.new()
+		for value in (SmaQuantBots.BUDGET_PRESETS if budget else SmaQuantBots.STOP_LOSS_PRESETS):
+			var pill := SmaKit.toggle("$%dk" % (value / 1000) if budget else "%d%%" % value, group)
+			pill.set_pressed_no_signal(value == (_bot_budget if budget else _bot_stop))
+			pill.pressed.connect(_choose_pill.bind(value, budget))
+			pills.add_child(pill)
+		box.add_child(pills)
+
+	var intraday := CheckBox.new()
+	intraday.text = I18n.t("bots.intradayStop")
+	var long_stop := not paired and _bot_direction != "short"
+	intraday.disabled = not long_stop or not game.academy_is_tool_unlocked("order.stop")
+	intraday.button_pressed = _bot_intraday_stop and not intraday.disabled
+	intraday.tooltip_text = I18n.t("bots.stopLongOnly") if not long_stop \
+		else (I18n.t("error.order.stopLocked") if intraday.disabled else "")
+	intraday.toggled.connect(func(checked: bool): _bot_intraday_stop = checked)
+	form.add_child(intraday)
+	var check := SmaKit.button(I18n.t("chip.inspect"), func():
+		_inspection = game.quant_grade_draft(_bot_ticker, _bot_strategy, _bot_stop, _bot_direction, _bot_pair_ticker, _bot_params)
+		refresh("inspect")
+		_reveal_inspection(), true)
+	check.name = "QuantPreFlight"
+	check.disabled = paired and _bot_pair_ticker.is_empty()
+	box.add_child(check)
+	if _inspection.get("ok", false):
+		var row := SmaKit.hbox(8)
+		row.name = "QuantInspection"
+		var insp_mood := "praise" if _inspection.grade in ["S", "A"] else ("crisis" if _inspection.grade == "C" else "calm")
+		row.add_child(SmaFloorActorDialog.portrait("chen_xi", insp_mood, 54))
+		var details := SmaKit.vbox(4)
+		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var stamp := SmaKit.flow(6)
+		stamp.add_child(_grade_stamp(_inspection.grade))
+		stamp.add_child(SmaKit.caption(I18n.t("chip.risk" if _inspection.overfitRisk else "chip.clear")))
+		details.add_child(stamp)
+		var stats: Dictionary = _inspection.metrics
+		details.add_child(SmaKit.wrapped(I18n.t("chip.metrics", {"ret":SmaFormat.pct(stats.totalReturnPct, 1),
+			"bench":SmaFormat.pct(stats.benchmarkReturnPct, 1), "dd":SmaFormat.pct_plain(absf(stats.maxDrawdownPct), 1),
+			"stop":int(_inspection.recommendedStopPct)}), 12))
+		details.add_child(SmaKit.wrapped(I18n.t(_inspection.verdictKey), 12, SmaUiTheme.ACCENT))
+		row.add_child(details)
+		box.add_child(row)
+	elif not _inspection.is_empty():
+		box.add_child(SmaKit.wrapped(I18n.t(_inspection.error, {"min":22}), 12))
+	var deploy_btn := SmaKit.arcade_button(I18n.t("chip.deploy"), "buy", func():
+		var res: Dictionary = game.deploy_quant_bot(_bot_ticker, _bot_strategy, _bot_budget,
+			_bot_stop, _bot_params, intraday.button_pressed, _bot_direction, _bot_pair_ticker)
+		if bool(res.get("ok", false)):
+			_clear_check()
+			select_rack(true))
+	deploy_btn.name = "QuantLaunch"
+	deploy_btn.disabled = not _inspection.get("ok", false) or bots.size() >= max_slots or (paired and (_bot_pair_ticker.is_empty()
+		or not short_unlocked or SmaEtfs.is_etf(_bot_ticker)))
+	if bots.size() >= max_slots:
+		deploy_btn.tooltip_text = I18n.t("bots.errorSlots")
+	elif paired and not short_unlocked:
+		deploy_btn.tooltip_text = I18n.t("error.order.shortLocked")
+	elif paired and (_bot_pair_ticker.is_empty() or SmaEtfs.is_etf(_bot_ticker)):
+		deploy_btn.tooltip_text = I18n.t("bots.errorPair")
+	deploy_btn.size_flags_vertical = Control.SIZE_SHRINK_END
+	box.add_child(deploy_btn)
+	if paired and not short_unlocked:
+		box.add_child(SmaKit.wrapped(I18n.t("error.order.shortLocked"), 11))
+	if not _bot_params.is_empty():
+		box.add_child(SmaKit.muted(_describe_bot_params(_bot_params), 11))
 
 
 func _render_signals() -> void:

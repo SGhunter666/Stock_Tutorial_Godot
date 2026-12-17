@@ -15,7 +15,7 @@ signal hotspot_clicked(kind: String, payload: Dictionary)
 signal expand_requested
 
 const FULL_HEIGHT := 118.0
-const COMPACT_HEIGHT := 34.0
+const COMPACT_HEIGHT := 42.0
 const TICKER_STRIDE := 138.0
 
 var compact_mode := false:
@@ -26,6 +26,7 @@ var compact_mode := false:
 		custom_minimum_size.y = COMPACT_HEIGHT if value else FULL_HEIGHT
 		_expand_button.visible = value
 		_position_expand_button()
+		_layout_seats()
 		_hover_zone = ""
 		_hover_ticker = ""
 		tooltip_text = ""
@@ -105,26 +106,42 @@ const ANALYST_MALE := [
 	"...kkk..kkk...",
 ]
 
-const TRADER_SEATED := [
-	"....kkkkkk....",
-	"...kHHHHHHk...",
-	"..kHHhHHHHHk..",
-	"..kHhhhhhhHk..",
-	"..kHhhhhhhss..",
-	"...khhhhhssk..",
-	"....kkkksssk..",
-	"..kkSSSSSSkk..",
-	".kSSsSSSSsSSk.",
-	".kCCCCCCCCCCk.",
-	"kCCccccccccCCk",
-	"kCCccccccccCCk",
-	"kCCccccccccCCk",
-	".kCCCCCCCCCCk.",
-	"..kkkkkkkkkk..",
-	"....kddddk....",
-	"...kddddddk...",
-	"..kkkkkkkkkk..",
+const PROTAGONIST_SPRITE := [
+	"....kkkkkk.....","..kkhhhhhhkk...",".khhHHHHHhhhkk.",".khHHHHHHHhhhk.",
+	"khHHHhhHHHhhhk.","khhhhsHhhsshhk.","khhssssssssshk.",".khssssssssshk.",
+	".ksssssssssssk.",".ksssssssssssk.","..ksssssssssk..","...kkssssskk...",
+	"..kwwkkwkkwwk..",".kbwwwwtwwwwbk.",".kbbwwtttwwbbk.",".kbbwwwtwwwbbk.",
+	".kbbwwwtwIbIbk.",".kbbwwwtwIIIbk.",".kbbwwwtwwwbbk.","..kdddddddddk..",
+	"..kdddk.kdddk..","..kkkkk.kkkkk..",
 ]
+const PIPS := {
+	"story_bang":["..#..","..#..","..#..",".....","..#.."],
+	"skill_bolt":["..##.",".##..","#####","..##.",".##.."],
+	"warning":["..#..",".###.",".#.#.","##.##","#####"],
+	"shield":["#####","#.#.#","#...#",".#.#.","..#.."],
+	"coin":[".###.","##..#","##..#","##..#",".###."],
+	"star":["..#..","#####",".###.",".###.","#...#"],
+	"sweat":["..#..","..#..",".###.","##.##",".###."],
+	"cloud":[".....",".##..","####.","#####",".#.#."],
+	"heart":[".#.#.","#####","#####",".###.","..#.."],
+	"alpha":[".....",".#..#","#.##.","..#..","....."],
+	"tea":[".#.#.","#.#..","####.","#####",".###."],
+	"steam_red":[".#.#.","#.#..",".#.#.","#.#..",".#.#."],
+}
+var _actor_hits: Array[Dictionary] = []
+var _floor := {}
+var _reaction := {}
+var _age := 10.0
+var _skit := {}
+var _beat := 8.0
+var _session := ""
+var _ambient := 0.0
+var _hover_id := ""
+var _hover_rect := Rect2()
+var _popup := ""
+var _actor_positions := {}
+var _rack_rect := Rect2()
+
 
 var game: Node
 var _anim_accum := 0.0
@@ -153,6 +170,7 @@ func _init() -> void:
 	_expand_button.hide()
 	add_child(_expand_button)
 	resized.connect(_position_expand_button)
+	resized.connect(_layout_seats)
 	mouse_exited.connect(func():
 		if _hover_zone != "":
 			_hover_zone = ""
@@ -171,6 +189,7 @@ func setup(game_ref: Node) -> void:
 	game = game_ref
 	if not game.trade_filled.is_connected(_on_fill):
 		game.trade_filled.connect(_on_fill)
+	game.quant_bot_filled.connect(_on_bot_fill)
 	refresh_state()
 
 
@@ -182,6 +201,21 @@ func _process(delta: float) -> void:
 			queue_redraw()
 	if not is_visible_in_tree() or DisplayServer.get_name() == "headless":
 		return
+	_age += delta
+	_beat += delta
+	_ambient += delta
+	if _age < 5.5 or _beat < 7.0:
+		queue_redraw()
+	if _age >= 5.5 and not _reaction.is_empty():
+		_reaction = {}
+		_refresh_cast()
+	if _beat >= 7.0 and not _skit.is_empty():
+		_skit.clear()
+		queue_redraw()
+	if _ambient > 12:
+		_ambient = 0
+		_refresh_cast()
+		_play_skit()
 	var ratio := _session_ratio()
 	var light_step := 0 if ratio < 0.35 else 1 + int(smoothstep(0.72, 1.0, ratio) * 24.0)
 	if light_step != _session_light_step:
@@ -204,6 +238,7 @@ func _process(delta: float) -> void:
 		if _frame % 8 == 0:
 			_refresh_tape()
 			_refresh_intelligence()
+			_refresh_cast()
 		queue_redraw()
 
 
@@ -232,6 +267,8 @@ func _hired_staff_ids() -> Array[String]:
 
 
 func _hit_test(pos: Vector2) -> Dictionary:
+	for hit in _actor_hits:
+		if hit.rect.has_point(pos): return hit
 	if compact_mode:
 		var tape := _compact_tape_rect()
 		var item := _ticker_hit(pos, tape)
@@ -239,13 +276,14 @@ func _hit_test(pos: Vector2) -> Dictionary:
 			return item
 		var mentor := _compact_mentor_rect()
 		if mentor.has_point(pos):
-			var info := _mentor_tip_info(_is_alert_state())
+			var info := _speech(_is_alert_state())
+			if info.get("skit",false): return {"zone":"actor","id":info.char,"rect":mentor}
 			if info.has("page"):
 				return {"zone": "intel", "page": info["page"], "rect": mentor}
 			return {"zone": "mentor", "mentor": info["char"], "rect": mentor}
 		return {"zone": ""}
-	if _bubble_rect.has_point(pos):
-		return {"zone":"quest","rect":_bubble_rect}
+	if size.x < 840:
+		return _ticker_hit(pos,Rect2(4,0,size.x-8,24)) if pos.y < 24 and not _tape_items.is_empty() else {"zone":""}
 	var win_x := _win_x_grid()
 	var w := int(floor(size.x / float(PX)))
 	var win_total_w := maxi(60, w - win_x - 3)
@@ -258,7 +296,8 @@ func _hit_test(pos: Vector2) -> Dictionary:
 		var avatar := _mentor_avatar_rect().grow(2)
 		var bubble := _mentor_bubble_rect().grow(2)
 		if avatar.has_point(pos) or bubble.has_point(pos):
-			var info := _mentor_tip_info(_is_alert_state())
+			var info := _speech(_is_alert_state())
+			if bubble.has_point(pos) and info.get("skit",false): return {"zone":"actor","id":info.char,"rect":bubble}
 			if bubble.has_point(pos) and info.has("page"):
 				return {"zone": "intel", "page": String(info["page"]), "rect": bubble}
 			return {"zone": "mentor", "mentor": String(info["char"]), "rect": avatar}
@@ -278,10 +317,6 @@ func _hit_test(pos: Vector2) -> Dictionary:
 	var coffee_rect := Rect2(float(left_desk_x * PX), float(22 * PX), float(58 * PX), size.y - float(26 * PX))
 	if coffee_rect.has_point(pos):
 		return {"zone": "coffee", "rect": coffee_rect}
-	# 5. Visiting Rival Chibi Zone in front of panoramic window
-	var vis_rect := Rect2(float((win_x + 2) * PX), float(24 * PX), float(17 * PX), size.y - float(26 * PX))
-	if vis_rect.has_point(pos):
-		return {"zone": "visitor", "rival": _current_visitor_id(), "rect": vis_rect}
 	# 6. Interactive Desk Tabby Cat ("橘宝 / Mochi") cushion beside the window
 	var pet_rect := Rect2(float((win_x + 19) * PX), float(34 * PX), float(11 * PX), size.y - float(36 * PX))
 	if win_x + 32 < w - 20 and pet_rect.has_point(pos):
@@ -302,6 +337,9 @@ func _ticker_hit(pos: Vector2, tape: Rect2) -> Dictionary:
 	if not tape.has_point(pos) or _tape_items.is_empty():
 		return {}
 	var cycle := maxf(tape.size.x, _tape_items.size() * TICKER_STRIDE)
+	if tape.size.x < 2*TICKER_STRIDE:
+		var current := int(_tape_scroll/TICKER_STRIDE) % _tape_items.size()
+		return {"zone":"ticker","ticker":String(_tape_items[current].sym),"rect":tape}
 	var offset := fposmod(pos.x - tape.position.x + _tape_scroll, cycle)
 	var index := mini(int(offset / TICKER_STRIDE), _tape_items.size() - 1)
 	return {"zone": "ticker", "ticker": String(_tape_items[index]["sym"]), "rect": tape}
@@ -312,7 +350,10 @@ func _gui_input(event: InputEvent) -> void:
 		var hit := _hit_test(event.position)
 		var z := String(hit.get("zone", ""))
 		var sym := String(hit.get("ticker", ""))
-		if z != _hover_zone or sym != _hover_ticker:
+		var id: String = hit.get("id","")
+		if z != _hover_zone or sym != _hover_ticker or id != _hover_id:
+			_hover_id = id
+			_hover_rect = hit.get("rect",Rect2())
 			_hover_zone = z
 			_hover_ticker = sym
 			mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if z != "" else Control.CURSOR_ARROW
@@ -350,7 +391,9 @@ func _gui_input(event: InputEvent) -> void:
 		if z == "":
 			return
 		accept_event()
-		if z == "quest":
+		if z in ["actor","specialist","quant_rack"]:
+			hotspot_clicked.emit(z, {"id":hit.id,"role":hit.id,"pos":get_global_transform_with_canvas()*event.position})
+		elif z == "quest":
 			hotspot_clicked.emit("quest",{"id":_bubble_id})
 		elif z == "shop":
 			hotspot_clicked.emit("shop", {})
@@ -393,6 +436,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func refresh_state() -> void:
+	_refresh_cast()
 	_refresh_tape()
 	_refresh_intelligence()
 	queue_redraw()
@@ -516,11 +560,17 @@ func _sky_bands(alert: bool, ratio: float) -> Array[Color]:
 
 
 func _draw() -> void:
+	_layout_seats()
+	if size.x < 840 and not compact_mode:
+		_draw_phone_room()
+		_draw_hover()
+		return
 	if compact_mode:
 		_draw_compact()
+		_draw_hover()
 		return
 	var w := int(floor(size.x / float(PX)))
-	var h := int(floor(size.y / float(PX)))
+	var h := int(FULL_HEIGHT/PX)
 	if w < 80 or h < 45:
 		return
 	var tier := _tier()
@@ -567,6 +617,8 @@ func _draw() -> void:
 
 	# 6. Dynamic text overlays (Banner title, scrolling colored LED quotes, Mentor tip bubble)
 	_draw_text_and_mentor_overlay(tier, win_x, win_total_w, alert)
+	_draw_cast()
+	_draw_hover()
 
 
 func _position_expand_button() -> void:
@@ -581,12 +633,12 @@ func _position_expand_button() -> void:
 
 func _compact_mentor_rect() -> Rect2:
 	var right := size.x - _expand_button.get_combined_minimum_size().x - 9.0
-	var width := minf(292.0, size.x * (0.64 if _reaction_count > 0 else 0.43))
+	var width := minf(292.0, maxf(78.0,right-166.0))
 	return Rect2(right - width, 4.0, width, size.y - 8.0)
 
 
 func _compact_tape_rect() -> Rect2:
-	return Rect2(6.0, 4.0, maxf(0.0, _compact_mentor_rect().position.x - 12.0), size.y - 8.0)
+	return Rect2(48,4,maxf(0,_compact_mentor_rect().position.x-52),size.y-8)
 
 
 func _draw_compact() -> void:
@@ -595,9 +647,14 @@ func _draw_compact() -> void:
 	draw_line(Vector2(0, size.y - 1), Vector2(size.x, size.y - 1), SmaUiTheme.BORDER, 2.0)
 	var tape := _compact_tape_rect()
 	draw_rect(tape, Color("#0b1324"))
-	_draw_ticker_tape(tape.position.x + 4.0, tape.end.x - 4.0, 21.0, alert)
+	_draw_ticker_tape(tape.position.x, tape.end.x, 25.0, alert)
+	var hero := _load_portrait("protagonist")
+	draw_texture_rect_region(hero,Rect2(4,8,26,26),Rect2(0,0,96,96))
+	var actor:Dictionary = _floor.get("actors",{}).get("protagonist",{})
+	_pip(14,6,actor.get("emote","none") if actor.get("emote","none")!="none" else "shield")
+	if _age<2.2: _draw_popup(tape)
 	var mentor := _compact_mentor_rect()
-	var info := _mentor_tip_info(alert)
+	var info := _speech(alert)
 	var reaction := bool(info.get("reaction", false))
 	var bear_tip := reaction and String(info["tipKey"]).begins_with("pixelOffice.reaction.bear.")
 	draw_rect(mentor, Color("#fee2e2") if bear_tip else SmaUiTheme.PANEL)
@@ -610,15 +667,8 @@ func _draw_compact() -> void:
 			Rect2(0, 0, side, minf(side, float(tex.get_height()))))
 	var font := SmaUiTheme.pixel_font_10()
 	var width := maxf(0.0, mentor.size.x - 33.0)
-	var tip := String(info["tip"])
-	if reaction:
-		var color := Color("#541e2a") if bear_tip else SmaUiTheme.TEXT
-		var baseline := 11 if font.get_string_size(tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x > width else 17
-		draw_multiline_string(font, mentor.position + Vector2(28, baseline), tip,
-			HORIZONTAL_ALIGNMENT_LEFT, width, 10, 2, color)
-	else:
-		draw_string(font, mentor.position + Vector2(28, 17), tip,
-			HORIZONTAL_ALIGNMENT_LEFT, width, 10, SmaUiTheme.TEXT)
+	var tip := _fit_text(info.tip,width,font,10)
+	draw_string(font,mentor.position+Vector2(28,20),tip,HORIZONTAL_ALIGNMENT_LEFT,width,10,Color("#541e2a") if bear_tip else SmaUiTheme.TEXT)
 
 
 func _draw_left_zone(tier: int, win_x: int, floor_y: int, alert: bool) -> void:
@@ -854,65 +904,6 @@ func _draw_workstation_left(gx: int, floor_y: int, quad: bool, alert: bool) -> v
 	_px(gx + 46, desk_y + 5, 3, 1, Color("#5c3116"))
 	_px(gx + 46, desk_y + 9, 3, 1, Color("#5c3116"))
 
-	# Seated chibi trader (player) in ergonomic swivel chair
-	var bob := 0 if (_frame % 8 < 4) else 1
-	var t_pal := {
-		"k": INK,
-		"H": Color("#4a2c18"), "h": Color("#6e4326"),
-		"s": Color("#fcd5b8"),
-		"S": Color("#e2e8f0"),
-		"C": Color("#1e293b"), "c": Color("#334155"),
-		"d": Color("#0f172a"),
-	}
-	_draw_sprite(gx + 24, floor_y - 18 + bob, TRADER_SEATED, t_pal)
-
-
-func _draw_center_analysts(gx: int, floor_y: int, include_male: bool, alert: bool) -> void:
-	var desk_y := floor_y - 12
-	var desk_w := 74 if include_male else 38
-	# Monitors behind desk
-	_draw_monitor(gx + 22, desk_y - 11, 14, 10, alert, 4)
-	_px(gx + 28, desk_y - 1, 2, 1, INK)
-	if include_male:
-		_draw_monitor(gx + 37, desk_y - 11, 14, 10, alert, 6)
-		_px(gx + 43, desk_y - 1, 2, 1, INK)
-
-	# Desk surface & legs
-	_px(gx + 12, desk_y, desk_w, 3, INK)
-	_px(gx + 13, desk_y + 1, desk_w - 2, 1, Color("#d98a4e"))
-	_px(gx + 13, desk_y + 2, desk_w - 2, 1, Color("#9a582b"))
-	_px(gx + 14, desk_y + 3, 2, 9, INK)
-	_px(gx + 12 + desk_w - 4, desk_y + 3, 2, 9, INK)
-	if include_male:
-		_px(gx + 46, desk_y + 3, 2, 9, INK)
-
-	# Female analyst (Lin Lan / Research mentor) with tablet
-	var blink_f := (_frame == 7)
-	var f_pal := {
-		"k": INK,
-		"H": Color("#5c3324"), "h": Color("#824b37"),
-		"s": Color("#fcd5b8"),
-		"w": Color("#fcd5b8") if blink_f else Color("#ffffff"),
-		"m": Color("#c26d68"),
-		"B": Color("#94a3b8"), "b": Color("#cbd5e1"),
-		"t": Color("#475569"),
-		"C": Color("#1e3a5f"), "d": Color("#1e293b"),
-	}
-	_draw_sprite(gx + 2, floor_y - 20, ANALYST_FEMALE, f_pal)
-
-	if include_male:
-		var blink_m := (_frame == 13)
-		var m_pal := {
-			"k": INK,
-			"H": Color("#1e293b"), "h": Color("#334155"),
-			"s": Color("#d69e76"),
-			"w": Color("#d69e76") if blink_m else Color("#ffffff"),
-			"m": Color("#8c583a"),
-			"W": Color("#f8fafc"),
-			"T": Color("#2563eb"),
-			"d": Color("#1e293b"),
-		}
-		_draw_sprite(gx + 54, floor_y - 19, ANALYST_MALE, m_pal)
 
 
 func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool) -> void:
@@ -945,11 +936,6 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 	# Left workstation (Player's desk — upgraded to Quad Rig if tier>=2 or bloomberg_rig owned)
 	var left_desk_x := maxi(26, win_x - 74)
 	_draw_workstation_left(left_desk_x, floor_y, tier >= 2 or _has_prop("bloomberg_rig"), alert)
-	_draw_mindset_pip(left_desk_x + 25, floor_y - 28)
-
-	# Rotating Visiting Rival Chibi (Gu Yan / Chen Xi / Lao Chen) in trading room!
-	if win_x + 36 < w - 30:
-		_draw_visiting_rival(win_x + 4, floor_y)
 	# Interactive Orange Tabby Desk Cat ("橘宝 / Mochi") curled beside the window
 	if win_x + 32 < w - 20:
 		_draw_desk_cat(win_x + 19, floor_y)
@@ -965,7 +951,7 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 		_px(vx + 18, vy + 9, 2, 2, Color("#78350f"))
 
 	# Quant Server Rack OR Potted plant separating left wall & window
-	if _has_prop("server_rack") and win_x + 4 < w - 30:
+	if (_has_prop("server_rack") or _has_prop("quant_cluster")) and win_x + 4 < w - 30:
 		var rx := win_x - 15
 		var ry := floor_y - 27
 		_px(rx, ry, 13, 27, INK)
@@ -982,107 +968,22 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 	elif win_x + 4 < w - 30:
 		_draw_sprite(win_x - 14, floor_y - 16, PLANT_SPRITE, plant_pal)
 
-	# Center analyst desk in front of panoramic window (Lin Lan + Gu Yan / Hired Staff)
-	var hired := _hired_staff_ids()
-	var center_x := win_x + 26
-	if center_x + 48 < w - 20:
-		var show_second := (tier >= 2 or not hired.is_empty()) and (center_x + 92 < w - 24)
-		_draw_center_analysts(center_x, floor_y, show_second, alert)
-		# Golden Maneki-Neko (Lucky Cat) on center analyst desk
-		if _has_prop("lucky_cat"):
-			var cat_x := center_x + 15
-			var cat_y := floor_y - 19
-			var paw_up := (_frame % 6) < 3
-			_px(cat_x, cat_y, 6, 7, INK)
-			_px(cat_x + 1, cat_y + 1, 4, 5, Color("#fde047"))
-			_px(cat_x + 1, cat_y + 4, 4, 1, Color("#ef4444"))
-			_px(cat_x + 2, cat_y + 5, 2, 1, Color("#f59e0b"))
-			if paw_up:
-				_px(cat_x, cat_y - 1, 2, 2, Color("#fef08a"))
-
-	# Right workstation on wide trading floors (Quant / Hired Fund Specialists)
-	var right_reserve := 136 if w >= 420 else 18
-	var third_x := center_x + 104
-	if third_x + 58 < w - right_reserve:
-		_draw_workstation_left(third_x, floor_y, tier >= 3 or hired.size() >= 2, alert)
-
-	# Extra Hired Fund Specialists standing/working along panoramic window!
-	var role_colors := {
-		"research": Color("#38bdf8"),
-		"quant": Color("#a855f7"),
-		"risk": Color("#f59e0b"),
-		"trader": Color("#22c55e"),
-		"macro": Color("#ec4899"),
-		"operations": Color("#94a3b8"),
-		"compliance": Color("#14b8a6"),
-	}
-	var ready_skills: Array[String] = game.ready_staff_skills() if (game != null and game.started and game.has_method("ready_staff_skills")) else []
-	var spec_x := third_x + 60
-	var max_draw := mini(hired.size(), 5)
-	var step_x := 18 if max_draw <= 3 else 15
-	for s_idx in max_draw:
-		var role_id := hired[s_idx]
-		var draw_sx := spec_x + s_idx * step_x
-		if draw_sx + 14 >= w - right_reserve - 16:
-			break
-		var coat_c: Color = role_colors.get(role_id, Color("#3b82f6"))
-		var s_pal := {
-			"k": INK,
-			"H": Color("#1e293b") if (s_idx % 2 == 0) else Color("#78350f"),
-			"h": Color("#475569") if (s_idx % 2 == 0) else Color("#9a582b"),
-			"s": Color("#fcd5b8"),
-			"w": Color("#ffffff"),
-			"m": Color("#b45309"),
-			"W": coat_c,
-			"T": Color("#fef08a"),
-			"d": Color("#0f172a"),
-		}
-		_draw_sprite(draw_sx, floor_y - 19, ANALYST_MALE, s_pal)
-		if ready_skills.has(role_id):
-			var bob := -1 if ((_frame / 3 + s_idx) % 2 == 0) else 0
-			var bx := draw_sx + 1
-			var by := floor_y - 29 + bob
-			_px(bx, by, 9, 7, INK)
-			_px(bx + 1, by + 1, 7, 5, Color("#fef9c3"))
-			_px(bx + 4, by + 7, 2, 1, INK)
-			_px(bx + 4, by + 6, 1, 1, Color("#fef9c3"))
-			# Pulsing pixel "!" / skill indicator in role accent color
-			var pulse_col := coat_c if ((_frame + s_idx) % 4 != 0) else Color("#d97706")
-			_px(bx + 4, by + 2, 1, 2, pulse_col)
-			_px(bx + 4, by + 5, 1, 1, pulse_col)
-			_px(bx + 2, by + 3, 1, 1, Color("#fde047"))
-			_px(bx + 6, by + 3, 1, 1, Color("#fde047"))
-
 	# Random Floor Visitor Encounter Chibi (with bobbing golden "?" speech bubble)
 	var guest := _active_floor_guest()
 	if not guest.is_empty():
+		var right_reserve := 108
 		var g_x := win_x + 102
 		if g_x + 16 < w - right_reserve:
 			_draw_floor_guest(g_x, floor_y, guest)
 
-	# Charging Gold Bull Statue on Pedestal in front of panoramic skyline!
+	if _has_prop("lucky_cat"):
+		_px(21,35,5,6,Color("#ffd95e"))
+		_px(20,34+int(_frame%4>1),1,4,Color("#ffe682"))
 	if _has_prop("bull_statue"):
-		var bull_x := w - right_reserve - 34
-		if bull_x > center_x + 86:
-			var by := floor_y - 14
-			# Pedestal
-			_px(bull_x, floor_y - 5, 16, 5, INK)
-			_px(bull_x + 1, floor_y - 4, 14, 3, Color("#475569"))
-			_px(bull_x + 2, floor_y - 4, 12, 1, Color("#94a3b8"))
-			# Golden Bull Body & Horns
-			_px(bull_x + 2, by + 2, 11, 6, INK)
-			_px(bull_x + 3, by + 3, 9, 4, Color("#fbbf24"))
-			_px(bull_x + 3, by + 3, 7, 1, Color("#fef08a"))
-			_px(bull_x + 11, by + 1, 4, 4, INK)
-			_px(bull_x + 12, by + 2, 2, 2, Color("#fbbf24"))
-			_px(bull_x + 14, by, 2, 2, Color("#fef08a")) # Horn!
-			_px(bull_x + 3, by + 7, 2, 2, Color("#d97706"))
-			_px(bull_x + 10, by + 7, 2, 2, Color("#d97706"))
-
-	# Far-right plant
-	if w - right_reserve - 16 > center_x + 56:
-		_draw_sprite(w - right_reserve - 14, floor_y - 16, PLANT_SPRITE, plant_pal)
-
+		_px(32,44,13,6,INK)
+		_px(33,44,10,4,Color("#efac25"))
+		_px(42,42,4,4,Color("#ffda67"))
+		_px(45,41,1,2,Color("#ffda67"))
 	# Late-game Prestige Office Upgrades (WP-A sinks rendered visibly!)
 	if _has_prop("private_vault") and win_x > 96:
 		var vx := 90
@@ -1095,8 +996,8 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 		_px(vx + 6, vy + 3, 2, 1, Color("#fef9c3"))
 
 	if _has_prop("macro_globe"):
-		var gx := center_x + 84
-		if gx + 12 < w - right_reserve - 18:
+		var gx := win_x + 3
+		if gx + 12 < w - 18:
 			var gy := floor_y - 18
 			_px(gx + 3, floor_y - 4, 6, 4, INK)
 			_px(gx + 4, floor_y - 3, 4, 2, Color("#d97706"))
@@ -1107,18 +1008,6 @@ func _draw_floor_actors(tier: int, win_x: int, w: int, floor_y: int, alert: bool
 			_px(gx + 6 - (shift % 3), gy + 5, 3, 2, Color("#22c55e"))
 			_px(gx + 3, gy + 2, 2, 1, Color("#bae6fd"))
 
-	if _has_prop("quant_cluster"):
-		var qx := w - right_reserve - 54
-		if qx > center_x + 98:
-			var qy := floor_y - 29
-			_px(qx, qy, 16, 29, INK)
-			_px(qx + 1, qy + 1, 14, 27, Color("#0f172a"))
-			_px(qx + 7, qy + 1, 2, 27, Color("#1e293b"))
-			for row_i in 6:
-				var ry2 := qy + 3 + row_i * 4
-				var pulse := ((_frame + row_i) % 3) == 0
-				_px(qx + 2, ry2, 4, 2, Color("#38bdf8") if pulse else Color("#0369a1"))
-				_px(qx + 10, ry2, 4, 2, Color("#22d3ee") if not pulse else Color("#0ea5e9"))
 
 
 func _draw_mood_atmosphere(win_x: int, win_total_w: int, floor_y: int, alert: bool) -> void:
@@ -1135,7 +1024,7 @@ func _draw_mood_atmosphere(win_x: int, win_total_w: int, floor_y: int, alert: bo
 	if game == null or not game.started:
 		return
 	var idx_chg: float = float(game.market_index_change()) if game.has_method("market_index_change") else 0.0
-	var is_celebrate: bool = (int(game.get("celebrate_day")) == game.get_day() and game.get_day() > 0) or idx_chg >= 1.2
+	var is_celebrate: bool = _floor.get("celebrate",false) or (int(game.get("celebrate_day")) == game.get_day() and game.get_day() > 0) or idx_chg >= 1.2
 	var is_panic: bool = alert or idx_chg <= -1.5
 	if is_panic:
 		var blink_on := (_frame % 6) < 3
@@ -1187,16 +1076,16 @@ func _load_portrait(char_id: String) -> Texture2D:
 
 
 func _show_expanded_tip() -> bool:
-	return size.x >= 840.0 or _reaction_count > 0
+	return size.x >= 840
 
 
 func _mentor_avatar_rect() -> Rect2:
-	return Rect2(size.x - 60.0, size.y - 64.0, 48.0, 48.0)
+	return Rect2(size.x - 60, FULL_HEIGHT - 64, 48, 48)
 
 
 func _mentor_bubble_rect() -> Rect2:
 	var avatar := _mentor_avatar_rect()
-	var width := minf(250.0, size.x - 82.0)
+	var width := clampf(size.x*0.128,122,210)
 	return Rect2(avatar.position.x - width - 8.0, avatar.position.y + 4.0, width, 40.0)
 
 
@@ -1229,7 +1118,7 @@ func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, aler
 
 	# 3. Mentor Pixel Tip Bubble + Chibi Portrait Avatar in bottom-right corner (Reference B!)
 	if _show_expanded_tip():
-		var info := _mentor_tip_info(alert)
+		var info := _speech(alert)
 		var tip_text := _quip_text if _quip_text != "" and not alert and _intel.is_empty() else String(info["tip"])
 		var tex := _load_portrait(String(info["char"]))
 		var avatar := _mentor_avatar_rect()
@@ -1257,7 +1146,7 @@ func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, aler
 			Color("#fee2e2") if risk_tip else Color("#fef3c7"))
 
 		draw_multiline_string(font12,
-			Vector2(bubble_x + 8, bubble_y + 15), tip_text,
+			Vector2(bubble_x + 8, bubble_y + 15), _fit_text(tip_text,bubble_w-14,font12,12,2),
 			HORIZONTAL_ALIGNMENT_LEFT, bubble_w - 14.0, 12, 2, Color("#0f172a"))
 
 		# Framed pixel mentor avatar
@@ -1284,6 +1173,11 @@ func _draw_ticker_tape(left: float, right: float, baseline: float, alert: bool) 
 	if _tape_items.is_empty() or right <= left:
 		return
 	var font := SmaUiTheme.pixel_font_12()
+	if right-left < 2*TICKER_STRIDE:
+		var current: Dictionary = _tape_items[int(_tape_scroll/TICKER_STRIDE) % _tape_items.size()]
+		var label := "%s %s" % [current.sym, SmaFormat.pct(current.chg,1)]
+		draw_string(font,Vector2(left,baseline),label,HORIZONTAL_ALIGNMENT_CENTER,right-left,12,SmaUiTheme.crt_value_color(current.chg))
+		return
 	var cycle := maxf(right - left, _tape_items.size() * TICKER_STRIDE)
 	var shift := fmod(_tape_scroll, cycle)
 	for copy in 2:
@@ -1302,45 +1196,7 @@ func _draw_ticker_tape(left: float, right: float, baseline: float, alert: bool) 
 
 
 func _current_visitor_id() -> String:
-	var day := int(game.get_day()) if (game != null and game.started) else 0
-	var roster := ["gu_yan", "chen_xi", "lao_chen"]
-	return String(roster[day % roster.size()])
-
-
-func _draw_visiting_rival(gx: int, floor_y: int) -> void:
-	var rid := _current_visitor_id()
-	var bob := -1 if ((_frame / 4) % 2 == 1) else 0
-	var blink := (_frame == 11)
-	if rid == "chen_xi":
-		var pal := {
-			"k": INK,
-			"H": Color("#0f172a"), "h": Color("#1e3a8a"),
-			"s": Color("#fde2cc"),
-			"w": Color("#fde2cc") if blink else Color("#ffffff"),
-			"m": Color("#d97777"),
-			"B": Color("#38bdf8"), "b": Color("#7dd3fc"),
-			"t": Color("#0284c7"),
-			"C": Color("#1e293b"), "d": Color("#0f172a"),
-		}
-		_draw_sprite(gx, floor_y - 20 + bob, ANALYST_FEMALE, pal)
-	else:
-		var tie_c := Color("#ef4444") if rid == "gu_yan" else Color("#22c55e")
-		var hair_c := Color("#3f2d21") if rid == "gu_yan" else Color("#94a3b8")
-		var pal := {
-			"k": INK,
-			"H": hair_c, "h": hair_c.lightened(0.2),
-			"s": Color("#f5cba7"),
-			"w": Color("#f5cba7") if blink else Color("#ffffff"),
-			"m": Color("#9a5b44"),
-			"W": Color("#f8fafc"), "T": tie_c, "d": Color("#1e293b"),
-		}
-		_draw_sprite(gx, floor_y - 19 + bob, ANALYST_MALE, pal)
-	# Floating golden "!" chat badge above visiting rival
-	var bx := gx + 5
-	var by := floor_y - 26 + bob
-	_px(bx, by, 5, 5, INK)
-	_px(bx + 1, by + 1, 3, 3, Color("#fbbf24"))
-	_px(bx + 2, by + 1, 1, 2, INK)
+	return "gu_yan"
 
 
 func _visitor_quip(rid: String) -> String:
@@ -1359,34 +1215,6 @@ func _active_floor_guest() -> Dictionary:
 	if game != null and game.started and game.has_method("active_floor_visitor"):
 		return game.active_floor_visitor()
 	return {}
-
-
-func _draw_mindset_pip(px_x: int, px_y: int) -> void:
-	if game == null or not game.started or not game.has_method("mindset_summary"):
-		return
-	var ms: Dictionary = game.mindset_summary()
-	var st := String(ms.get("state", "calm"))
-	if st == "calm":
-		return
-	var bob := -1 if ((_frame / 3) % 2 == 0) else 0
-	var py := px_y + bob
-	var col := Color("#5eead4") if st == "focused" else (
-		Color("#fbbf24") if st == "euphoric" else Color("#f87171"))
-	_px(px_x, py, 7, 6, INK)
-	_px(px_x + 1, py + 1, 5, 4, Color("#0f172a"))
-	if st == "focused":
-		_px(px_x + 3, py + 1, 1, 4, col)
-		_px(px_x + 2, py + 2, 3, 2, col)
-	elif st == "euphoric":
-		_px(px_x + 3, py + 1, 1, 4, col)
-		_px(px_x + 1, py + 2, 5, 1, Color("#fef08a"))
-		_px(px_x + 2, py + 3, 3, 1, col)
-	else:
-		# Pulsing tilted alert bolt
-		var bolt_c := col if (_frame % 4) < 2 else Color("#fef08a")
-		_px(px_x + 3, py + 1, 2, 1, bolt_c)
-		_px(px_x + 2, py + 2, 3, 1, bolt_c)
-		_px(px_x + 3, py + 3, 1, 2, bolt_c)
 
 
 func _draw_desk_cat(cx: int, floor_y: int) -> void:
@@ -1454,13 +1282,8 @@ func _draw_floor_guest(gx: int, floor_y: int, guest: Dictionary) -> void:
 	_px(bx + 4, by + 6, 1, 1, qcol)
 
 
-func _on_fill(_fill:Dictionary) -> void:
-	_reaction_until = Time.get_ticks_msec()+5500
-	queue_redraw()
-
-
 func _storm() -> bool:
-	return game != null and game.started and (_bear_pressure() or game.market_index_change() <= -2.0 or
+	return game != null and game.started and (_floor.get("storm",false) or _bear_pressure() or game.market_index_change() <= -2.0 or
 		(game.career.quests.currentChapter==4 and not SmaBlackFriday.is_complete(game.black_friday)))
 
 
@@ -1504,7 +1327,7 @@ func _draw_rewards(x:int,floor_y:int) -> void:
 	if game == null or not game.started:
 		return
 	var cups:int = SmaEndgame.total_fund_trophies(game.fund)+game.legacy.unlockedEndings.size()
-	for i in mini(7,cups):
+	for i in mini(5,cups):
 		var cx := 27+9*i
 		var gold := Color("#ffd35c") if i%3!=1 else Color("#daeaff")
 		_px(cx-1,34,9,9,INK)
@@ -1514,22 +1337,277 @@ func _draw_rewards(x:int,floor_y:int) -> void:
 		_px(cx+3,38,1,2,gold)
 		_px(cx+1,40,5,1,gold)
 		_px(cx-1,42,9,1,Color("#986443"))
-	_bubble_id = ""
-	for id in game.career.quests.sideQuests:
-		var cid:String = id.trim_prefix("sq_")
-		if game.career.quests.sideQuests[id].status=="completed" and not SmaDeskBonds.is_story_completed(game.career.bonds,cid):
-			_bubble_id = cid
-			break
-	if _bubble_id=="" and Time.get_ticks_msec()>_reaction_until:
+
+
+func _refresh_cast() -> void:
+	if game == null: return
+	var current := game.floor_director_state(_reaction) as Dictionary
+	if _session != game._floor_session:
+		_session = game._floor_session
+		_reaction = {}
+		_skit.clear()
+		_age = 10
+		_floor = game.floor_director_state()
+		_play_skit()
+	else:
+		_floor = current
+	_layout_seats()
+	queue_redraw()
+
+
+func _play_skit(cue := "") -> void:
+	if _floor.is_empty(): return
+	var skit := SmaFloorDirector.select_micro_skit(_floor,game.floor_skits_seen,cue)
+	if not skit.is_empty():
+		game.floor_skits_seen.append(skit.id)
+		_skit=skit
+		_beat=0
+
+
+func _on_bot_fill(event: Dictionary) -> void:
+	var fill := event.duplicate()
+	fill.kind="quant_bot_filled"
+	_on_fill(fill)
+
+
+func _on_fill(fill: Dictionary) -> void:
+	if game.is_fast_forwarding() or (fill.has("botId") and not fill.has("kind")): return
+	var context:Dictionary = game.floor_director_state({"pnl":fill.get("realized",0)})
+	_session = game._floor_session
+	_reaction = SmaFloorDirector.react_to_event(fill,context)
+	_refresh_cast()
+	_age=0
+	_skit={}
+	if _reaction.cue!="": _play_skit(_reaction.cue)
+	var symbol: String = fill.get("ticker","")
+	var side: String = fill.get("action","buy")
+	_popup=I18n.t("floor.sell" if side in ["short","openShort","sell","closeLong"] else "floor.buy",{"ticker":symbol})
+	if _reaction.pnl!=0: _popup=SmaFormat.signed_money(_reaction.pnl)
+	if _reaction.cue=="stop": _popup=I18n.t("floor.stop")
+	if _reaction.get("poses",{}).has("quant_rack"):
+		_popup = "%s %s %s" % [I18n.t("chip."+fill.strategy),symbol,SmaFormat.signed_money(_reaction.pnl)]
+	game.floor_event_reacted.emit(_reaction)
+
+
+func _speech(alert:bool) -> Dictionary:
+	var info := _mentor_tip_info(alert)
+	if not alert and _reaction_count==0:
+		if _age<5.5 and _reaction.get("poses",{}).has("quant_rack") and (_beat<1.4 or _skit.is_empty()):
+			return {"char":"chen_xi","tip":_popup,"skit":true}
+		if _beat<7 and not _skit.is_empty():
+			var beat:Dictionary = _skit.beats[int(_beat>=3.5)]
+			return {"char":beat.id,"tip":I18n.t(beat.key),"skit":true}
+		if _age<5.5 and _reaction.get("poses",{}).has("su_he"):
+			return {"char":"su_he","tip":I18n.t("floor.line.risk"),"skit":true}
+	return info
+
+
+func _fit_text(value:String, width:float, font:Font, px:int, lines:=1) -> String:
+	var s:=value
+	while not s.is_empty() and font.get_string_size(s,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>width*lines-(16 if lines>1 else 0):
+		s=s.left(-1)
+	if s!=value: return s.left(maxi(0,s.length()-2))+"…"
+	return s
+
+
+func _layout_seats() -> void:
+	_actor_hits.clear()
+	_actor_positions.clear()
+	_rack_rect=Rect2()
+	var mobile := size.x < 840
+	var hires:Dictionary = _floor.get("staff",{})
+	var base := 174 if mobile else int(FULL_HEIGHT)
+	custom_minimum_size.y=COMPACT_HEIGHT if compact_mode else base+(50 if not hires.is_empty() else 0)
+	if compact_mode:
+		_actor_hits.append({"zone":"actor","id":"protagonist","rect":Rect2(0,0,46,42)})
 		return
-	var bx := x+32
-	var by := maxi(15,floor_y-36) + (0 if _reduced_motion() else int(_frame%8<4))
-	_bubble_rect = Rect2(bx*PX,by*PX,11*PX,12*PX)
-	_px(bx,by,11,10,INK)
-	_px(bx+1,by+1,9,8,Color("#ffda69"))
-	_px(bx+4,by+10,3,2,INK)
-	_px(bx+5,by+2,1,4,INK)
-	_px(bx+5,by+7,1,1,INK)
-	if _bubble_id=="":
-		_px(bx+6,by+2,2,2,INK)
-		_px(bx+3,by+6,3,2,INK)
+	if _floor.is_empty(): return
+	var ids:Array = _floor.actors.keys()
+	var w:=int(size.x/2)
+	var right:=int(_mentor_bubble_rect().position.x/2)-4
+	if _floor.storm:
+		ids.erase("lin_lan")
+		ids.insert(1,"lin_lan")
+	if mobile:
+		var cols:=4
+		for i in ids.size():
+			_actor_positions[ids[i]]=Vector2i(3+(i%cols)*((w-22)/cols),48+(i/cols)*35)
+		if _floor.rack: _rack_rect=Rect2(size.x-34,56,30,56)
+	else:
+		var start:=_win_x_grid()+32
+		_actor_positions.protagonist=Vector2i(_win_x_grid()-45,52)
+		ids.erase("protagonist")
+		if _floor.rack:
+			right-=16
+			_rack_rect=Rect2(right*2,48,30,56)
+		var guest:=not _active_floor_guest().is_empty()
+		# Pack whole seats in the two clear spans, reserving the visitor's stool.
+		var seats := []
+		var gap_start := _win_x_grid()+98
+		var gap_end := _win_x_grid()+121
+		var left_count := mini(3,ids.size()) if guest else 0
+		if guest:
+			for i in left_count:
+				if start+20*i+19 <= mini(gap_start,right):
+					seats.append(start+20*i)
+			start = gap_end
+		var remaining := maxi(1,ids.size()-seats.size())
+		var step := clampi((right-start)/remaining,20,50)
+		for i in remaining:
+			if start+step*i+19 <= right: seats.append(start+step*i)
+		if seats.size()<ids.size():
+			ids.sort_custom(func(a,b):return _priority(a)>_priority(b))
+			ids.resize(seats.size())
+		for i in ids.size():
+			_actor_positions[ids[i]]=Vector2i(seats[i],52)
+	for id in _actor_positions:
+		var pos:Vector2i = _actor_positions[id]
+		_actor_hits.append({"zone":"actor","id":id,"rect":Rect2(pos.x*2,(pos.y-34)*2,38,68)})
+	if _rack_rect.has_area(): _actor_hits.append({"zone":"quant_rack","id":"rack","rect":_rack_rect})
+	var j:=0
+	for role in hires:
+		var stride:=int(size.x/hires.size())
+		_actor_hits.append({"zone":"specialist","id":role,"role":role,"rect":Rect2(j*stride+2,base+1,stride-4,48)})
+		j+=1
+
+
+func _priority(id:String) -> int:
+	var actor:Dictionary=_floor.actors[id]
+	return 100*int(_reaction.get("poses",{}).has(id))+50*int(actor.badge in ["risk_warn","story_bang"])+20*int(id=="lin_lan")+10*int(actor.emote!="none")-SmaFloorDirector.CAST.keys().find(id)
+
+
+func _draw_phone_room() -> void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color("#101b31"))
+	_draw_ticker_tape(4,size.x-4,18,false)
+	for i in int(size.x/30):
+		var y:=34+(i*11)%31
+		draw_rect(Rect2(i*30,y,28,165-y),Color("#203654"))
+		for k in 6: draw_rect(Rect2(i*30+5,y+5+k*13,17,4),Color("#426584"))
+	_draw_cast()
+	_draw_hover()
+
+
+func _draw_cast() -> void:
+	for id in _actor_positions:
+		var p:Vector2i = _actor_positions[id]
+		_draw_person(id,p.x,p.y)
+	if _rack_rect.has_area():
+		var x:=int(_rack_rect.position.x/2)
+		var y:=int(_rack_rect.position.y/2)
+		_px(x,y,15,28,INK)
+		for i in 6:
+			_px(x+1,y+2+i*4,13,3,Color("#344762"))
+			_px(x+3,y+3+i*4,6,1,Color("#13233a"))
+			var bright:bool = _reaction.get("poses",{}).has("quant_rack") or (_floor.bots>0 and (_frame+i)%4>0)
+			_px(x+10,y+3+i*4,3,1,Color("#4affca") if bright else Color("#5182ac"))
+	for hit in _actor_hits:
+		if hit.zone!="specialist": continue
+		var r:Rect2=hit.rect
+		var ready:bool=_floor.staff[hit.id]=="skill_bolt"
+		draw_rect(r,Color("#182940"))
+		var x:=int(r.position.x/2)+3
+		var y:=int(r.position.y/2)+2
+		_draw_sprite(x,y,ANALYST_MALE,{"k":INK,"H":Color("#4e3428"),"h":Color("#ac704f"),"s":Color("#ffcaa2"),
+			"W":Color.from_hsv(float(SmaStaffSkills.role_ids().find(hit.id))/7,0.55,0.88),"T":Color.WHITE,"d":INK})
+		if ready: _pip(x+9,y,"skill_bolt")
+		if r.size.x>=90:
+			draw_string(SmaUiTheme.pixel_font_10(),r.position+Vector2(43,26),_fit_text(I18n.t("fund.role.%s.name"%hit.id),r.size.x-45,SmaUiTheme.pixel_font_10(),10),HORIZONTAL_ALIGNMENT_LEFT,r.size.x-45,10,Color.WHITE)
+	if _age<2.2 and not _actor_hits.is_empty():
+		var anchor:Rect2=_actor_hits[0].rect
+		if _reaction.poses.has("quant_rack") and _rack_rect.has_area(): anchor=_rack_rect
+		var width:=minf(size.x-6,SmaUiTheme.pixel_font_12().get_string_size(_popup,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+16)
+		_draw_popup(Rect2(clampf(anchor.get_center().x-width/2,3,size.x-width-3),maxf(27,anchor.position.y),width,20))
+
+
+func _draw_popup(r:Rect2) -> void:
+	var color:=Color("#ffce67") if _reaction.get("pnl",0)>=0 else Color("#ff9c9c")
+	if not _reduced_motion():
+		r.position.y+=maxf(0,8-_age*4)
+		color.a=clampf((2.2-_age)*2,0,1)
+	draw_rect(r,Color("#101728"))
+	draw_rect(r,color,false)
+	draw_string(SmaUiTheme.pixel_font_12(),r.position+Vector2(1,r.size.y/2+4),_fit_text(_popup,r.size.x-4,SmaUiTheme.pixel_font_12(),12),HORIZONTAL_ALIGNMENT_CENTER,r.size.x-2,12,color)
+
+
+func _pip(x:int,y:int,kind:String) -> void:
+	if kind in ["none",""]: return
+	var icon:String = {"bond_star":"star","risk_warn":"warning"}.get(kind,kind)
+	var color:=Color("#ffda64")
+	if kind in ["cloud","warning","risk_warn","steam_red"]: color=Color("#ff7979")
+	elif kind in ["shield","skill_bolt","tea"]: color=Color("#58f6b0")
+	elif kind in ["alpha","sweat","bond_star"]: color=Color("#6cdaff")
+	elif kind=="heart": color=Color("#ff9dce")
+	_px(x,y,9,9,INK)
+	_px(x+1,y+1,7,7,color)
+	_px(x+3,y+9,2,1,INK)
+	_draw_sprite(x+2,y+2,PIPS[icon],{"#":INK})
+
+
+func _draw_person(id:String,x:int,floor_y:int) -> void:
+	var row:Dictionary=_floor.actors[id]
+	var pal:Array=SmaFloorDirector.CAST[id]
+	var hair:=Color(pal[1])
+	var bright:bool=row.pose in ["cheer","celebrate","brag"]
+	var down:bool=row.pose in ["slump","sweat","tilt"]
+	var jump:=int(bright and _frame%6<3)
+	var y:=floor_y-23-jump+(5 if row.pose=="slump" else int(down))
+	var face:=Color("#ffcfaa")
+	var tie:=Color(pal[3])
+	var shirt:=Color(pal[2])
+	if id in ["lin_lan","su_he"]: _px(x+2,y+4,15,12,hair)
+	_draw_sprite(x+2,y,PROTAGONIST_SPRITE,{"k":INK,"H":Color("#243b63") if id=="protagonist" else hair.lightened(0.22),
+		"h":hair,"s":face,"w":shirt,"t":tie,"b":shirt.darkened(0.14),"I":Color("#9daec5"),"d":Color("#293452")})
+	if id=="gu_yan": _px(x+6,y-1,3,3,hair)
+	if id=="zhou_heng": _px(x+6,y+2,8,1,Color("#b6b0a5"))
+	if id=="wang": _px(x+9,y+10,4,1,hair)
+	for i in 2:
+		var eye:=x+7+i*5
+		if id in ["chen_xi","su_he"]: _px(eye-1,y+7,4,4,Color("#7dd3fc"))
+		_px(eye,y+8,2,1 if down or _frame==15 else 2+int(bright),INK)
+		if bright: _px(eye,y+8,1,1,Color.WHITE)
+		var hand:=y+17-int(row.pose=="typing" and (_frame+i)%2==0)
+		if bright:
+			hand=y+9
+			_px(x+1+i*16,hand+1,2,6,shirt)
+		_px(x+1+i*15,hand,3,3,face)
+	_px(x+9,y+11,3,1,Color("#a05448"))
+	if id=="lao_chen":
+		_px(x+1,y+15,5,4,Color.WHITE)
+		_px(x+2,y+14-(_frame%3),1,2,Color("#cee8e0"))
+	elif id in ["su_he","lin_lan","wang"]:
+		_px(x,y+14,7,7,INK)
+		_px(x+1,y+15,5,5,Color("#c67c38") if id=="wang" else (Color("#f25a4c") if row.pose=="alert" else tie))
+		_px(x+2,y+16,3,1,Color.WHITE)
+	_px(x,floor_y-4,19,4,INK)
+	_px(x+1,floor_y-3,17,1,Color("#ca8455"))
+	_px(x+2,floor_y-2,14,1,Color("#ff4545") if row.pose=="slump" and _frame%4<2 else tie)
+	if id in ["gu_yan","chen_xi"]:
+		for i in 2:
+			_px(x+i*13,floor_y-10,6,6,INK)
+			_px(x+1+i*13,floor_y-9,4,4,Color("#ac2935") if row.pose=="slump" and _frame%4<2 else Color("#1f4d65"))
+			_px(x+2+i*13,floor_y-8,2,1,tie)
+	var badge:String=row.badge
+	if row.emote!="none": _pip(x,floor_y-34,row.emote)
+	if badge!="none": _pip(x+10,floor_y-34,badge)
+
+
+func _draw_hover() -> void:
+	if _hover_zone not in ["actor","specialist","quant_rack"] or not _hover_rect.has_area(): return
+	draw_rect(_hover_rect.grow(-1),Color("#6fffe2"),false,2)
+	var label: String
+	if _hover_zone=="actor":
+		var who:=game.display_player_name() as String if _hover_id=="protagonist" else I18n.t("story.char.%s.name"%_hover_id)
+		var a:Dictionary=_floor.get("actors",{}).get(_hover_id,{})
+		var tag:=I18n.t("floor.desk") if _hover_id=="protagonist" else I18n.t("story.char.%s.role"%_hover_id)
+		if not a.get("stats",{}).is_empty(): tag=I18n.t("floor.shift",{"pct":SmaFormat.pct(a.stats.todayPct)})
+		label=who+" · "+tag+" · "+I18n.t("floor.pip" if _hover_id=="protagonist" else "floor.hint")
+	elif _hover_zone=="specialist":
+		label=I18n.t("staff.skill.%s.title"%_hover_id)+" · "+I18n.t("floor.team" if game.staff_skill_cooldown(_hover_id)>0 else "staff.skill.castBtn")
+	else:
+		label=I18n.t("floor.rack",{"n":_floor.bots})+" · "+I18n.t("floor.hint")
+	var font:=SmaUiTheme.pixel_font_12()
+	var width:=minf(size.x-4,font.get_string_size(label,HORIZONTAL_ALIGNMENT_LEFT,-1,12).x+14)
+	var box:=Rect2(clampf(_hover_rect.get_center().x-width/2,2,size.x-width-2),2,width,22)
+	draw_rect(box,INK)
+	draw_rect(box,Color("#62e2ca"),false)
+	draw_string(font,box.position+Vector2(4,15),_fit_text(label,width-8,font,12),HORIZONTAL_ALIGNMENT_CENTER,width-8,12,Color.WHITE)

@@ -86,6 +86,7 @@ static func apply_black_friday(host: Node, index: int, stage: int, event: String
 	if not was_complete and SmaBlackFriday.is_complete(host.black_friday):
 		var snap := SmaBlackFriday.snapshot(host.black_friday["attempts"][0])
 		if host.narrative != null:
+			host.narrative.flags["floorStormDay"] = host.get_day()
 			host.narrative.flags["crisis_choice"] = String(snap["crisisChoice"])
 			host.narrative.seen["black_friday"] = true
 			host.narrative.handle_event("story_ch4_aftermath_verdict")

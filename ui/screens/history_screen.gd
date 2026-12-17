@@ -1033,7 +1033,7 @@ func _update_events(day: int) -> void:
 			var lt := String(lat.get("tone", "neutral"))
 			var lcol := SmaUiTheme.NEGATIVE if lt == "down" else (
 				SmaUiTheme.POSITIVE if lt == "up" else SmaUiTheme.ACCENT)
-			var prefix := "⚡ " if lt == "down" else ("▲ " if lt == "up" else "◆ ")
+			var prefix := "! " if lt == "down" else ("▲ " if lt == "up" else "◆ ")
 			_wire_label.text = "%s[%s] %s — %s" % [
 				prefix,
 				String(lat.get("date", "")),

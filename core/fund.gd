@@ -2753,3 +2753,46 @@ static func attribution(fund: Dictionary, exchange: SmaExchange, period: Diction
 			"volatilityPct": absf(float(metrics_data["drawdown"])),
 			"pe": 0.0},
 		"positions": rows, "investedWeightPct": (1.0 - cash_weight) * 100.0}
+
+
+# Apply a mirrored signal through the same execution, tax and exposure checks as manual orders.
+# A sleeve never adopts a pre-existing manual position. Stage both legs before committing.
+static func mirror_signals(fund:Dictionary,quotes:Dictionary,events:Array,day:int,short_allowed:bool) -> Dictionary:
+	if fund.get("status")!="active" or events.is_empty(): return {"ok":false}
+	var staged:=fund.duplicate(true)
+	var budget:=maxf(0,float(staged.account.cash)*0.1)
+	var cap:=budget/events.size()
+	for event in events:
+		var tk:String=event.ticker
+		var price:=float(quotes.get(tk,{}).get("last",0))
+		if price<=0: return {"ok":false}
+		var pos:Dictionary=staged.account.positions.get(tk,{})
+		var opening:bool=event.action in ["buy","short"]
+		var result:Dictionary
+		if opening:
+			if not pos.is_empty(): return {"ok":false}
+			var qty:=mini(event.qty,floori((cap-_trade_fee(staged,day))/(price*1.015)))
+			if event.action=="short":
+				if not short_allowed or staged.strategy=="longOnly": return {"ok":false}
+				result=short_sell(staged,quotes,tk,qty,day)
+			else:
+				result=buy(staged,quotes,tk,qty,day)
+			if not result.ok: return result
+			var trade:Dictionary=staged.account.trades.back()
+			if trade.qty*trade.price+trade.fee+trade.get("levy",0)>cap: return {"ok":false}
+			var held:Dictionary=staged.account.positions[tk]
+			held.sleeveId=event.botId
+			held.sleeveQty=result.qty
+		else:
+			if pos.get("sleeveId",-1)!=event.botId: return {"ok":false}
+			var qty:=mini(absi(pos.qty),pos.sleeveQty)
+			result=cover(staged,quotes,tk,qty,day) if pos.qty<0 else sell(staged,quotes,tk,qty,day)
+			if not result.ok: return result
+			pos.erase("sleeveId")
+			pos.erase("sleeveQty")
+		var log_entry:Dictionary=staged.account.trades.back()
+		log_entry.botId=event.botId
+		log_entry.strategy=event.strategy
+		log_entry.source="quant_sleeve"
+	fund.account=staged.account
+	return {"ok":true}

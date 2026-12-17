@@ -65,7 +65,7 @@ func _refresh_page(_reason: String) -> void:
 		for item in range(1, 6):
 			var key := "roadmap.p%d.i%d" % [phase, item]
 			if I18n.has_key(key):
-				items.append("✓ " + I18n.t(key))
+				items.append("◆ " + I18n.t(key))
 		if not items.is_empty():
 			box.add_child(SmaKit.muted("\n".join(items), 10))
 		_body.add_child(card)

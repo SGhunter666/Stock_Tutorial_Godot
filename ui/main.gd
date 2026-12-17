@@ -33,15 +33,15 @@ const NAV_ITEMS := [
 	["settings", "nav.settings"],
 	["story", "nav.story"],
 ]
-const CORE_NAV := ["dashboard", "market", "trade", "portfolio", "news", "career"]
+const CORE_NAV := ["dashboard", "market", "trade", "portfolio", "story", "fund", "quant", "career"]
 const NAV_GROUPS := [
 	{"id": "desk", "titleKey": "", "items": CORE_NAV},
 	{"id": "research", "titleKey": "nav.group.research", "items": [
 		"watchlist", "screener", "earnings", "statements", "macro", "etf", "options",
-		"futures", "multiasset", "fund", "quant",
+		"futures", "multiasset", "news",
 	]},
 	{"id": "archive", "titleKey": "nav.group.archive", "items": [
-		"academy", "story", "challenges", "flash_trainer", "history", "replay", "tax",
+		"academy", "challenges", "flash_trainer", "history", "replay", "tax",
 		"sandbox", "glossary", "settings",
 	]},
 ]
@@ -310,7 +310,13 @@ func _ready() -> void:
 	Game.day_closed.connect(func(_day):
 		if Game.is_jumping_to_event():
 			return
-		_refresh_nav())
+		_refresh_nav()
+		if Game.pending_close_recap_dialog():
+			_open_automatic_report.call_deferred(_day))
+	Game.quant_bot_filled.connect(func(event: Dictionary):
+		if _pixel_fx != null and is_instance_valid(_office_banner) and _office_banner.visible:
+			_pixel_fx.spawn_burst(_office_banner.global_position + _office_banner.size * Vector2(0.74,0.55),
+				SmaUiTheme.GOLD if event.get("pnl",0) > 0 else SmaUiTheme.ACCENT, 10))
 	Game.achievement_unlocked.connect(func(ids: Array):
 		_play_sound("achievement")
 		if _pixel_fx != null and not ids.is_empty():
@@ -987,6 +993,8 @@ func _nav_badge_for(screen_id: String) -> String:
 			if bool(Game.career_progress().get("ready", false)):
 				return I18n.t("nav.badge.promote")
 		"fund":
+			if Game.show_opening_mandate_card() or not Game.active_fund_event().is_empty():
+				return "●"
 			var fstatus := String(Game.fund.get("status", "none"))
 			if Game.fund_unlocked() and fstatus == "none":
 				return I18n.t("nav.badge.foundFund")
@@ -1214,8 +1222,66 @@ func _offer_shared_daily() -> void:
 	show_toast(I18n.t("daily.sharedInvite", {"code": Game.shared_daily_code}))
 
 
+func _open_automatic_report(day: int) -> void:
+	if Game.pending_close_recap_dialog() and Game.get_day() == day and not trade_shortcuts_blocked():
+		open_close_recap()
+
+
+func open_close_recap() -> void:
+	if Game.last_close_recap.is_empty() or Game.is_cutscene_active() or Game.narrative.is_active():
+		return
+	for child in get_children():
+		if (child is SmaCloseRecapDialog or child is SmaFloorActorDialog) and child.visible:
+			return
+	var dialog := SmaCloseRecapDialog.new()
+	add_child(dialog)
+	dialog.setup(Game.last_close_recap)
+
+
+func follow_guidance(step: Dictionary) -> void:
+	if step.has("bond"):
+		Game.launch_bond_story(step.bond)
+	elif step.has("story") and step.story in Game.narrative.queue and not Game.narrative.is_active():
+		Game.narrative.queue.erase(step.story)
+		Game.narrative.start_story(step.story)
+	elif step.get("ticker","")!="":
+		open_ticker(step.ticker)
+	else:
+		navigate(step.target)
+		if step.get("mandate",false):
+			_screens.dashboard.show_mandate()
+		elif step.target=="story":
+			_screens.story.select_tab("quests")
+
+
+func open_floor_team() -> void:
+	_screens.fund._active_tab="clients"
+	navigate("fund",true)
+
+
+func open_floor_actor(id: String) -> void:
+	if id not in SmaFloorDirector.CAST or Game.is_story_paused(): return
+	var dialog:=SmaFloorActorDialog.new()
+	add_child(dialog)
+	dialog.setup(id)
+
+
 func _on_office_hotspot(kind: String, payload: Dictionary) -> void:
 	match kind:
+		"actor": open_floor_actor(payload.id)
+		"specialist":
+			var role:String=payload.role
+			var result:=Game.cast_floor_specialist_skill(role)
+			if result.ok:
+				if _pixel_fx!=null: _pixel_fx.spawn_burst(payload.pos,SmaUiTheme.ACCENT,12)
+				show_toast(_screens.fund._format_staff_intel(role,Game.staff_skill_intel(role)))
+			else:
+				show_toast(I18n.t("floor.skill",{"n":result.get("days",0)})+" · "+I18n.t("floor.team"))
+				open_floor_team()
+		"quant_rack":
+			_play_sound("pixel_click")
+			_screens.quant.select_rack(true)
+			navigate("quant")
 		"quest":
 			navigate("story")
 			_screens.story.select_tab("bonds")
@@ -1859,7 +1925,7 @@ func trade_shortcuts_blocked() -> bool:
 	for child in get_children():
 		if child is Window and child.visible:
 			return true
-		if (child is SmaCommandPalette or child is SmaReportPoster) and child.is_visible_in_tree():
+		if (child is SmaCloseRecapDialog or child is SmaFloorActorDialog or child is SmaCommandPalette or child is SmaReportPoster) and child.is_visible_in_tree():
 			return true
 	return false
 

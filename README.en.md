@@ -20,6 +20,8 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 
 ## Highlights
 
+**v2.1.0** makes the floor interactive. Click Lu Yuan for your next move or a colleague to compare holdings, chat or use a specialist skill. In My Quant Rack, choose a chip, try Chen Xi’s picks and review the grade before deployment. Reopen the daily close report on the dashboard. See the [changelog](CHANGELOG.md#v210).
+
 **v2.0.0** follows Lu Yuan or your own named trader through four chapters and seven personal quests. Choose one of three backgrounds and investigate a liquidation from seven years ago. Graduate through coursework or live trading. See [CHANGELOG.md](CHANGELOG.md#v200).
 
 | Item | Count / Content |

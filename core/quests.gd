@@ -92,7 +92,7 @@ static func ending_compass(s:Dictionary) -> Dictionary:
 	return {
 		"fiduciaryTrust":clampi(maxi(int(s.get("avgTrust",0)),int(s.get("mandatesDone",0))*25),0,100),
 		"alphaScale":clampi(int(s.get("careerRank",1))*10+int(s.get("fundReturnPct",0))*2,0,100),
-		"quantDepth":mini(100,int(s.get("liveBots",0))*40+int(s.get("backtest",false))*20),
+		"quantDepth":mini(100,int(s.get("liveBots",0))*40+int(s.get("backtest",false))*20+15*int(s.get("fundLinked",false))),
 		"discipline":clampi(100-int(float(s.get("maxDrawdownPct",0))*5),0,100),
 		"nearest":SmaEndgame.evaluate_ending(s).id
 	}

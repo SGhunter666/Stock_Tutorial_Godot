@@ -9,6 +9,7 @@ var _greeting_key := ""
 var _portfolio_labels: Array[Label] = []
 var _index_labels: Array[Label] = []
 var _mover_rows: Array[HBoxContainer] = []
+var _briefs_open := false
 var _mandate_card: Control = null
 var _mandate_ui_state: Dictionary = {}
 var _mobile_layout := false
@@ -53,7 +54,6 @@ func refresh(reason: String = "") -> void:
 	var has_gap: bool = game.opening_gap_unlocked()
 	var day: int = game.get_day()
 	var show_mandate: bool = game.show_opening_mandate_card()
-	var mandate_active: bool = game.is_mandate_active()
 	_render_header()
 	if game.career["riskReview"]["status"] == "pending":
 		_body.add_child(SmaKit.button(I18n.t("wallet.reviewPending"), func():
@@ -62,15 +62,17 @@ func refresh(reason: String = "") -> void:
 				main.navigate("career"), true))
 	if reason == "nav":
 		_scroll.set_deferred("scroll_vertical", 0)
-	if show_mandate and day == game.FIRST_MANDATE_DAY:
+	if show_mandate:
 		_mandate_card = _render_mandate_invite()
 		_body.add_child(_mandate_card)
 	elif opening_desk and day < game.FIRST_MANDATE_DAY:
 		_body.add_child(_render_opening_desk())
+	elif game.black_friday_unlocked() and game.career.quests.currentChapter == 4:
+		_body.add_child(_render_black_friday())
+	elif not game.sandbox_mode and not game.daily_sprint_active:
+		_body.add_child(_quest_tracker())
 	else:
 		_body.add_child(_render_objective())
-	if not game.sandbox_mode and not game.daily_sprint_active:
-		_body.add_child(_quest_tracker())
 	_body.add_child(_render_action_inbox(day, not opening_desk or day >= game.FIRST_MANDATE_DAY))
 	var standings: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var rivals := _render_rivals()
@@ -83,18 +85,24 @@ func refresh(reason: String = "") -> void:
 	_body.add_child(standings)
 	if not game.last_close_recap.is_empty():
 		_body.add_child(_render_close_recap())
-	if show_mandate and mandate_active and day > game.FIRST_MANDATE_DAY:
-		_mandate_card = _render_mandate_invite()
-		_body.add_child(_mandate_card)
-	if show_mandate and not mandate_active and day > game.FIRST_MANDATE_DAY:
-		_mandate_card = _render_mandate_invite()
-		_body.add_child(_mandate_card)
+	if not game.sandbox_mode and not game.daily_sprint_active and not _body.find_child("QuestTracker", true, false):
+		_body.add_child(_quest_tracker())
 	if not game.intro.is_empty():
 		_body.add_child(_render_intro())
 	if has_gap:
 		_body.add_child(_render_opening_gap())
-	if game.black_friday_unlocked():
+	if game.black_friday_unlocked() and (game.career.quests.currentChapter != 4 or show_mandate):
 		_body.add_child(_render_black_friday())
+	var briefs := SmaKit.vbox(10)
+	briefs.name = "MoreDeskBriefs"
+	briefs.visible = _briefs_open or game.career.riskReview.status == "pending"
+	var expand := SmaKit.toggle(I18n.t("report.more"))
+	expand.set_pressed_no_signal(briefs.visible)
+	expand.toggled.connect(func(value: bool):
+		_briefs_open = value
+		briefs.visible = value)
+	_body.add_child(expand)
+	_body.add_child(briefs)
 	var summaries := SmaKit.adaptive_stack(_mobile_layout, 10)
 	summaries.name = "DashboardSessionSummaries"
 	for card: Control in [_render_theme_wave(), _render_mindset_card()]:
@@ -102,7 +110,7 @@ func refresh(reason: String = "") -> void:
 			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			summaries.add_child(card)
 	if summaries.get_child_count() > 0:
-		_body.add_child(summaries)
+		briefs.add_child(summaries)
 	else:
 		summaries.free()
 	var session_activity := SmaKit.adaptive_stack(_mobile_layout, 10)
@@ -113,7 +121,7 @@ func refresh(reason: String = "") -> void:
 	var activity := _render_activity()
 	activity.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	session_activity.add_child(activity)
-	_body.add_child(session_activity)
+	briefs.add_child(session_activity)
 	var bottom: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var corporate := _render_corporate()
 	corporate.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -122,7 +130,7 @@ func refresh(reason: String = "") -> void:
 	review.custom_minimum_size.x = 0 if _mobile_layout else 420
 	review.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bottom.add_child(review)
-	_body.add_child(bottom)
+	briefs.add_child(bottom)
 	on_tick()
 	if _mobile_layout:
 		SmaKit.set_touch_targets(self, true)
@@ -220,22 +228,45 @@ func _show_inbox_card(cards: Dictionary, scroller: ScrollContainer, id: String) 
 
 
 func _render_header() -> void:
-	var title_box := SmaKit.vbox(0)
-	_greeting = SmaKit.label("", 22)
+	var main := get_tree().get_first_node_in_group("main")
+	var card := SmaKit.card(8)
+	card.name = "DashboardHeroCard"
+	_body.add_child(card)
+	var desk: BoxContainer = SmaKit.vbox(6) if _mobile_layout else SmaKit.hbox(12)
+	card.add_child(desk)
+	var identity := SmaKit.hbox(8)
+	desk.add_child(identity)
+	var mind: Dictionary = game.mindset_summary()
+	var mind_state := String(mind.get("state", "calm"))
+	var hero_mood := "crisis" if mind_state == "tilted" else ("praise" if mind_state in ["focused", "euphoric"] else "calm")
+	var portrait := SmaFloorActorDialog.portrait("protagonist", hero_mood, 48)
+	var hit := Button.new()
+	hit.flat = true
+	hit.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	hit.pressed.connect(func(): main.open_floor_actor("protagonist"))
+	portrait.add_child(hit)
+	identity.add_child(portrait)
+	var title_box := SmaKit.vbox(3)
+	identity.add_child(title_box)
+	_greeting = SmaKit.wrapped("", 16)
 	_greeting.name = "DashboardGreeting"
 	title_box.add_child(_greeting)
 	_update_greeting()
-	title_box.add_child(SmaKit.muted(SmaCalendar.iso_date(game.get_day()), 12))
-	if _mobile_layout:
-		_greeting.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var bio := SmaKit.flow(4)
+	title_box.add_child(bio)
+	for key in [SmaProtagonist.origin_def(game.protagonist_origin()).titleKey,
+			SmaCareer.rank_def(game.get_career_rank()).titleKey, mind.meta.titleKey]:
+		bio.add_child(SmaKit.badge(I18n.t(key), SmaUiTheme.PANEL_ALT, SmaUiTheme.ACCENT))
+	var action := SmaKit.vbox(4)
+	desk.add_child(action)
+	var step: Dictionary = game.next_player_guidance()
+	action.add_child(SmaKit.wrapped(step.title, 13))
+	var header := SmaKit.flow(6)
+	action.add_child(header)
+	header.add_child(SmaKit.button(step.button, func(): main.follow_guidance(step), true))
 	var bsum: Dictionary = game.quant_bots_summary()
 	if int(bsum.get("count", 0)) <= 0:
-		_body.add_child(title_box)
 		return
-	var header: Container = SmaKit.flow(8) if _mobile_layout else SmaKit.hbox(10)
-	header.add_child(title_box)
-	if not _mobile_layout:
-		header.add_child(SmaKit.hspacer())
 	var bpnl := float(bsum.get("totalPnl", 0.0))
 	var bbtn := SmaKit.button(I18n.t("bots.dashboardChip", {
 		"active": int(bsum.get("activeCount", 0)),
@@ -246,7 +277,6 @@ func _render_header() -> void:
 			m.navigate("quant"))
 	bbtn.name = "DashboardBotChip"
 	header.add_child(bbtn)
-	_body.add_child(header)
 
 
 func _update_greeting() -> void:
@@ -333,7 +363,14 @@ func _render_mandate_invite() -> Control:
 	)
 
 
+func show_mandate() -> void:
+	if is_instance_valid(_mandate_card):
+		_scroll.ensure_control_visible.call_deferred(_mandate_card)
+
+
 func show_first_trade_review() -> void:
+	_briefs_open = true
+	_body.get_node("MoreDeskBriefs").show()
 	var card := _body.get_node_or_null("IntroTask") as Control
 	if card != null:
 		_scroll.ensure_control_visible.call_deferred(card)
@@ -363,6 +400,8 @@ func _render_close_recap() -> Control:
 		jump.name = "JumpResult"
 		jump.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		body.add_child(jump)
+	body.add_child(SmaKit.button(I18n.t("report.reopen"), func():
+		get_tree().get_first_node_in_group("main").open_close_recap()))
 	if not r.has("nextDay"):
 		return card
 	var row: Container = SmaKit.flow(6) if _mobile_layout else SmaKit.hbox(12)
@@ -1015,7 +1054,7 @@ func _render_duel_strip(live: Dictionary) -> Control:
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, Color(String(live["colorHex"])), 9, false))
 	var row: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(10)
 	var spread := float(live["leadSpread"])
-	var txt := SmaKit.label("⚡ %s · #%d (%s %s) · %dd" % [
+	var txt := SmaKit.label("! %s · #%d (%s %s) · %dd" % [
 		I18n.t("duel.format.%s.title" % String(live["formatId"])),
 		int(live["playerRank"]),
 		I18n.t("duel.leadShort" if spread >= 0.0 else "duel.trailShort"),

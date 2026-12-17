@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.1.0
+
+### 中文
+
+- 四号席与七位同事随行情、成交和章节做出反应。点击人物看近况、交谈，或使用已聘专家的技能。
+- 量化机房提供五种芯片、陈曦精选、试跑评级与三级成长。正式基金最多联动两台合格机柜，每次开仓受现金和原有风控约束。研究实验室保留回测、优化、因子研究、回归和机器学习。
+- 首页加入下一步指引与可折叠简报。收盘战报可回看，也可在设置中关闭自动显示。旧档沿用版本 1。
+
+### English
+
+- Desk 04 and seven colleagues react to events, fills and the market. Open character cards, chat or activate hired specialists.
+- Five strategy chips, Chen Xi's picks, pre-flight grades and three levels power the quant rack. Link up to two qualified bots to the fund within its cash and risk limits. All five research modes remain available.
+- The dashboard highlights the next action and folds extra briefs away. Reopen the daily report or turn off automatic reports in Settings. Version 1 saves remain compatible.
+
 ## v2.0.0
 
 ### 中文

@@ -410,7 +410,7 @@ func _render_active() -> void:
 		var kind := String(check["kind"])
 		var done := bool(check["done"])
 		var line := SmaKit.hbox(8)
-		line.add_child(SmaKit.label("✓" if done else "○", 12,
+		line.add_child(SmaKit.label("◆" if done else "○", 12,
 			SmaUiTheme.POSITIVE if done else SmaUiTheme.DIM))
 		var text := I18n.t("challenges.metric.%s" % kind)
 		if float(check.get("target", 0.0)) > 0.0:

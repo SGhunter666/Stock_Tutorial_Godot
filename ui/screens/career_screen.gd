@@ -210,7 +210,7 @@ func _render_current(data: Dictionary) -> void:
 		var row := SmaKit.vbox(2)
 		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
 		var done := bool(requirement["done"])
-		line.add_child(SmaKit.label("✓" if done else "○", 12,
+		line.add_child(SmaKit.label("◆" if done else "○", 12,
 			SmaUiTheme.POSITIVE if done else SmaUiTheme.DIM))
 		line.add_child(SmaKit.label(_requirement_label(requirement), 12,
 			SmaUiTheme.TEXT if done else SmaUiTheme.MUTED))
@@ -242,7 +242,7 @@ func _render_current(data: Dictionary) -> void:
 			var ck_kind := String(check.get("kind", ""))
 			var ck_done := bool(check.get("done", false))
 			var ck_line := SmaKit.adaptive_stack(_mobile_layout, 8)
-			ck_line.add_child(SmaKit.label("✓" if ck_done else "○", 12,
+			ck_line.add_child(SmaKit.label("◆" if ck_done else "○", 12,
 				SmaUiTheme.POSITIVE if ck_done else SmaUiTheme.DIM))
 			var ck_lbl := I18n.t("career.req.equity", {"value": SmaFormat.money(float(check["target"]))}) \
 				if ck_kind == "equity" else I18n.t("career.liveTrack.%s" % ck_kind, {
@@ -614,7 +614,7 @@ func _render_certificates(data: Dictionary) -> void:
 	for certificate in data["certificates"]:
 		var earned := bool(certificate["earned"])
 		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
-		line.add_child(SmaKit.label("✓" if earned else "○", 12,
+		line.add_child(SmaKit.label("◆" if earned else "○", 12,
 			SmaUiTheme.POSITIVE if earned else SmaUiTheme.DIM))
 		line.add_child(SmaKit.label(I18n.t(String(certificate["titleKey"])), 12))
 		if not _mobile_layout:

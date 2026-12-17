@@ -7,6 +7,10 @@ signal state_changed(reason: String)
 signal tick
 signal day_closed(day: int)
 signal trade_filled(trade: Dictionary)
+signal quant_bot_filled(event: Dictionary)
+signal floor_event_reacted(event: Dictionary)
+var floor_skits_seen: Array = []
+var _floor_session := ""
 signal order_rejected(error_key: String)
 signal story_changed
 signal film_changed(id: String)
@@ -96,7 +100,7 @@ var speed := 1
 var selected_ticker := "APLA"
 var chart_drawings: Dictionary = {}
 var settings := {"locale": "zh_CN", "speed": 1, "layout": "beginner", "navMode": "guided",
-	"theme": "pixel", "pixelMigrated": true, "showPixelOffice": true, "pixelOfficeMode": "auto", "reducedMotion": false,
+	"theme": "pixel", "pixelMigrated": true, "showPixelOffice": true, "pixelOfficeMode": "auto", "reducedMotion": false, "autoCloseRecap": true,
 	"chartPixelStepped": true, "fontScale": "comfortable",
 	"colorScheme": "intl", "playerName": "", "displayMode": "windowed",
 	"windowPreset": "auto", "uiScale": "auto",
@@ -115,7 +119,7 @@ var _keep_preferences_backup := false
 
 const GLOBAL_PREFERENCES := ["locale", "theme", "colorScheme", "fontScale",
 	"displayMode", "windowPreset", "uiScale", "masterVolume", "musicVolume",
-	"sfxVolume", "muted", "reducedMotion", "showPixelOffice", "pixelOfficeMode", "layout"]
+	"sfxVolume", "muted", "autoCloseRecap", "reducedMotion", "showPixelOffice", "pixelOfficeMode", "layout"]
 
 var _accum := 0.0
 var _last_clock_frame_usec := Time.get_ticks_usec()
@@ -811,6 +815,25 @@ func _begin_session_recap(day_after: int, dividends_paid: float) -> void:
 	recap["sessionUpdates"] = []
 	recap["rank"] = now_rank
 	recap["prevRank"] = prev_rank if prev_rank > 0 else now_rank
+	# The settlement pass can already be on the next session. Attribute fills by
+	# their own timestamps, including bots removed before the closing bell.
+	var exits := []
+	recap.botPnl = 0.0
+	recap.botCount = quant_bots_summary().count
+	recap.stopped = false
+	for trade in exchange.state.account.trades:
+		if trade.get("day",-1) != recap.closedDay:
+			continue
+		if trade.has("botId"):
+			recap.botPnl += trade.get("realized", 0.0)
+		if trade.get("stopTriggered", false):
+			recap.stopped = true
+		if trade.get("action","") in ["closeLong", "closeShort", "sell", "cover"]:
+			exits.append({"ticker":trade.ticker, "pnl":trade.realized})
+	if not exits.is_empty():
+		exits.sort_custom(func(a,b): return a.pnl > b.pnl)
+		recap.bestExit = exits.front()
+		recap.worstExit = exits.back()
 	last_close_recap = recap
 
 
@@ -1292,6 +1315,18 @@ func set_locale(value: String) -> void:
 	settings["locale"] = value if value in I18n.LOCALES else I18n.FALLBACK
 	save_preferences(["locale"])
 	I18n.set_locale(settings["locale"])
+
+
+func set_auto_close_recap(value: bool) -> void:
+	settings.autoCloseRecap = value
+	save_preferences(["autoCloseRecap"])
+
+
+func pending_close_recap_dialog() -> bool:
+	return started and not last_close_recap.is_empty() and settings.get("autoCloseRecap", true) \
+		and not is_fast_forwarding() and not is_jumping_to_event() and not sandbox_mode and not daily_sprint_active \
+		and not is_cutscene_active() and not is_story_paused() and not narrative.is_active() \
+		and DisplayServer.get_name() != "headless"
 
 
 func set_reduced_motion(value: bool) -> void:
@@ -5326,6 +5361,7 @@ func ending_snapshot() -> Dictionary:
 		"prestigeCount": _prestige_items_owned(),
 		"hasQuantCluster": bool(perks.get("hasQuantCluster", false)),
 		"liveBots": live_bots,
+		"fundLinked": active_f and bots_summary.get("bots",[]).any(func(b):return b.fundLinked),
 		"quantPlanEnabled": bool(fund.get("quantPlan", {}).get("enabled", false)),
 	}
 
@@ -6360,3 +6396,164 @@ func request_finale() -> void:
 
 func is_ending_film() -> bool:
 	return _film_tag=="credits"
+
+
+func quant_unlocked() -> bool:
+	return sandbox_mode or is_unit_complete("u16") or get_day() >= 10
+
+
+func floor_director_state(reaction := {}) -> Dictionary:
+	if not started or exchange == null or narrative == null:
+		return {}
+	var day := get_day()
+	var session := "%s/%d" % [exchange.get_instance_id(),day]
+	if session != _floor_session:
+		floor_skits_seen.clear()
+		_floor_session = session
+	var rivals := {}
+	for row in rival_leaderboard():
+		rivals[row.id] = row
+	var mm := mandate_metrics() if is_mandate_active() else {}
+	var flags := narrative.flags
+	var staff := []
+	for worker in office_staff():
+		var role: String = worker.get("id",worker.get("role",""))
+		if role not in staff: staff.append(role)
+	var bonds := {}
+	var stored := SmaDeskBonds.ensure_state(career)
+	var ctx := bond_context()
+	for spec in SmaDeskBonds.CHARACTERS:
+		bonds[spec.id] = {"storyUnlocked":SmaDeskBonds.can_launch_story(stored,spec.id,ctx),
+			"storyDone":SmaDeskBonds.is_story_completed(stored,spec.id),
+			"talkCooldown":SmaDeskBonds.talk_cooldown_remaining(stored,spec.id,day),
+			"quoteKey":SmaDeskBonds.contextual_quote(spec.id,ctx,stored.talkCount.get(spec.id,0))}
+	var macro := macro_snapshot()
+	var seed_text := str(exchange.state.seed)
+	var macro_day: bool = macro.get("regime")!=SmaMacro.snapshot(maxi(day-1,0),seed_text).regime or active_market_event().get("kind")=="fomc"
+	var next_rate := -1
+	for event in SmaMacro.calendar(day,seed_text,0,6):
+		if event.day==day and event.type in ["cpi","centralBank"]: macro_day = true
+		if event.type=="centralBank" and event.day>=day and next_rate<0: next_rate=event.day-day
+	var cash_pct := 100.0*get_cash()/maxf(get_equity(),1)
+	var redemption := false
+	for client in fund.get("clients",[]):
+		if client.get("request") != null: redemption=true
+	for request in fund.get("redemptions",[]):
+		if request.get("status","pending")=="pending": redemption=true
+	var running := 0
+	for bot in SmaBotController.stored(self).get("bots",[]):
+		if not bot.get("paused",false): running+=1
+	var q:Dictionary = career.quests
+	var mood:Dictionary = career.get("mindset",{})
+	var gu:Dictionary = rivals.gu_yan
+	var event_pnl := float(reaction.get("pnl",0))
+	var gap := float(rivals.player.equity)-float(gu.equity)
+	var cue := ""
+	if not narrative.queue.is_empty():
+		var nodes:Dictionary = narrative.stories.get(narrative.queue.front(),{}).get("nodes",{})
+		for node in nodes.values():
+			cue = narrative.speaker_lookup.get(localize(node.get("speaker","")),"")
+			if cue!="": break
+	return SmaFloorDirector.direct({"day":day,"chapter":q.currentChapter,"side":q.sideQuests,
+		"equity":get_equity(),"rivals":rivals,"bonds":bonds,"index":market_index_change(),"cash":cash_pct,
+		"mood":mood.get("state","calm"),"discipline":mood.get("winStreak",0)>1,
+		"ath":rivals.player.returnPct>0 and rivals.player.todayPct>0 and exchange.state.account.equityHistory.all(func(pt): return pt.equity<rivals.player.equity),
+		"duel":not active_rival_duel().is_empty(),"weight":studio_concentration().weight*100,
+		"call":_current_call_id()!="","reflecting":office_rival_reflecting(),"bear":office_bear_pressure(),
+		"overtook":gap>=0 and gap<event_pnl,"mandateDD":mm.get("drawdownPct",0),"mandateReturn":mm.get("returnPct",0),
+		"client":is_mandate_active() or opening_mandate_available() or narrative.seen.has("ch1_wang_enters") or "ch1_wang_enters" in narrative.queue,
+		"redemption":redemption,"fundDD":fund_metrics().get("maxDrawdownPct",0) if is_fund_active() else 0,
+		"macro":macro,"macroDay":macro_day or next_rate==1,"nextRate":next_rate,"flags":flags,
+		"cueActor":cue,"eve":narrative.seen.has("ch3_storm_gathering") or black_friday_active,
+		"complete":is_black_friday_complete(),"celebrate":flags.get("floorStormDay",-1)==day,
+		"bots":running,"unlocked":quant_unlocked(),"skills":ready_staff_skills(),"staff":staff,"trophy":office_new_trophy()},reaction)
+
+
+func floor_actor_profile(id: String) -> Dictionary:
+	var state := floor_director_state()
+	var actor: Dictionary = state.get("actors",{}).get(id,{})
+	if actor.is_empty() and SmaFloorDirector.CAST.has(id):
+		state.chapter = 5
+		state.complete = true
+		state.day = maxi(1,get_day())
+		actor = SmaFloorDirector.direct(state).actors[id]
+	if not actor.is_empty():
+		for row in desk_bond_rows():
+			if row.id==id:
+				actor.bond=row
+		actor.context = state.duplicate()
+		actor.context.erase("actors")
+	return actor
+
+
+func cast_floor_specialist_skill(role_id: String) -> Dictionary:
+	if role_id not in ready_staff_skills():
+		return {"ok":false,"days":staff_skill_cooldown(role_id)}
+	return activate_staff_skill(role_id)
+
+
+func next_player_guidance() -> Dictionary:
+	if not started or exchange==null:
+		return {"title":I18n.t("floor.line.bell"),"target":"trade","button":I18n.t("nav.trade")}
+	if _current_call_id()!="" or is_career_suspended():
+		var dest := "career" if is_career_suspended() else "portfolio"
+		return {"title":I18n.t("floor.review"),"target":dest,"button":I18n.t("nav."+dest)}
+	if not narrative.is_active() and not is_cutscene_active() and not sandbox_mode:
+		if not narrative.queue.is_empty():
+			var id:String=narrative.queue.front()
+			return {"title":localize(narrative.stories[id].title),"target":"story","story":id,"button":I18n.t("floor.read")}
+		var bonds:=SmaDeskBonds.ensure_state(career)
+		var ctx:=bond_context()
+		for spec in SmaDeskBonds.CHARACTERS:
+			if not SmaDeskBonds.is_story_completed(bonds,spec.id) and SmaDeskBonds.can_launch_story(bonds,spec.id,ctx):
+				return {"title":localize(narrative.stories[spec.storyId].title),"target":"story","bond":spec.id,"button":I18n.t("floor.read")}
+	if black_friday_unlocked() and not is_black_friday_complete():
+		return {"title":I18n.t("cg.sub4"),"target":"black_friday","button":I18n.t("bf.start" if black_friday.is_empty() else "bf.resume")}
+	if has_opening_desk() and get_day()<FIRST_MANDATE_DAY:
+		var task:=_desk_objective()
+		if task.target=="dashboard":
+			task.target="earnings"
+			task.button=I18n.t("nav.earnings")
+		return task
+	if opening_mandate_available() or is_mandate_active():
+		return {"title":I18n.t("quests.ch2_deliver_mandate" if is_mandate_active() else "quests.ch2_sign_wang"),
+			"target":"dashboard","mandate":true,"button":I18n.t("floor.client")}
+	var q:Dictionary=career.quests
+	if q.currentChapter<=4 and not sandbox_mode:
+		for key in SmaQuests.MAIN_CHAPTERS[q.currentChapter-1]:
+			if key not in q.claimedMainSteps:
+				var target:String={"ch1_first_fill":"trade","ch1_apla_preview":"earnings","ch1_desk_standing":"trade",
+					"ch2_build_studio":"fund","ch3_launch_fund":"fund","ch3_client_pledge":"fund","ch3_weather_shift":"portfolio"}.get(key,"story")
+				return {"title":I18n.t("quests."+key),"target":target,"button":I18n.t("nav."+target)}
+	var target:="quant" if quant_unlocked() else "trade"
+	return {"title":I18n.t("floor.explore" if target=="quant" else "floor.line.bell"),"target":target,"button":I18n.t("nav."+target)}
+
+
+func link_quant_bot_to_fund(bot_id:int,enabled:bool) -> bool:
+	return SmaBotController.link(self,bot_id,enabled)
+
+
+func upgrade_quant_budget(bot_id:int) -> void:
+	var store:=_quant_bots_store()
+	for bot in store.bots:
+		if bot.id==bot_id and bot.level==3 and bot.budget<60000:
+			bot.budget=60000
+			_save_quant_bots_store(store)
+			save_game(false)
+			state_changed.emit("quant_bots")
+
+
+func quant_recommend_tickers(strategy:String,limit:=3) -> Array:
+	return SmaQuant.recommend_targets(exchange.state,strategy,limit)
+
+
+func quant_grade_draft(ticker:String,strategy:String,stop:=6.0,direction:="long",pair:="",params:={}) -> Dictionary:
+	var firms:Dictionary=exchange.state.companies
+	if not firms.has(ticker) or firms[ticker].get("delisted",false):
+		return {"ok":false,"error":"bots.errorTicker"}
+	var peer:Array=[]
+	if strategy=="pairs_spread":
+		if ticker==pair or not firms.has(pair) or firms[pair].get("delisted",false):
+			return {"ok":false,"error":"bots.errorPair"}
+		peer=firms[pair].series.daily
+	return SmaQuant.chip_preview(firms[ticker].series.daily,peer,strategy,stop,direction,params,exchange.fee_bps)

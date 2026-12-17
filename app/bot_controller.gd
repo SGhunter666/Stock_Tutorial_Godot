@@ -23,8 +23,9 @@ static func reconcile(host: Node) -> void:
 	if exchange != null and not stored(host).is_empty():
 		var store := store_for(host)
 		var submit: Callable = host._execute_stock_order.bind(true) if host.academy_is_tool_unlocked("order.stop") else Callable()
-		SmaQuantBots.reconcile_positions(store, exchange, submit)
+		var stops:=SmaQuantBots.reconcile_positions(store, exchange, submit)
 		save_store(host, store)
+		_publish(host, stops)
 
 
 static func manual_available_shares(host: Node, ticker: String) -> int:
@@ -84,6 +85,8 @@ static func deploy(host: Node, ticker: String, strategy: String, budget: float,
 		host.last_error = String(res.get("error", "bots.errorSlots"))
 		host.order_rejected.emit(host.last_error)
 		return res
+	var report:Dictionary=host.quant_grade_draft(symbol,strategy,stop_loss_pct,direction,pair,params)
+	res.bot.grade=report.get("grade","")
 	save_store(host, res["store"])
 	host.save_game(false)
 	var applied: Dictionary = res["bot"]["params"]
@@ -118,7 +121,7 @@ static func remove(host: Node, bot_id: int, liquidate: bool = true) -> bool:
 	if not host.started or exchange == null:
 		return false
 	var store := store_for(host)
-	SmaQuantBots.reconcile_positions(store, exchange)
+	_publish(host,SmaQuantBots.reconcile_positions(store, exchange))
 	var bots: Array = store["bots"]
 	for index in bots.size():
 		var bot: Dictionary = bots[index]
@@ -127,8 +130,8 @@ static func remove(host: Node, bot_id: int, liquidate: bool = true) -> bool:
 		var fill_start := exchange.last_player_fills.size()
 		if liquidate and SmaQuantBotLegs.units(bot) > 0:
 			bot["paused"] = true
-			SmaQuantBots.close_all(bot, exchange, host._execute_stock_order.bind(true),
-				int(exchange.state["dayIndex"]), "retired", host.academy_is_tool_unlocked("order.stop"))
+			_publish(host,SmaQuantBots.close_all(bot, exchange, host._execute_stock_order.bind(true),
+				int(exchange.state["dayIndex"]), "retired", host.academy_is_tool_unlocked("order.stop")))
 		else:
 			SmaQuantBots.cancel_stop(bot, exchange)
 		var remaining := SmaQuantBotLegs.units(bot)
@@ -155,6 +158,7 @@ static func step(host: Node, target_bot_id: int = -1, force_same_day: bool = fal
 		target_bot_id, force_same_day, host._execute_stock_order.bind(true), host.academy_is_tool_unlocked("order.stop"))
 	save_store(host, result["store"])
 	var evts: Array = result["events"]
+	_publish(host,evts)
 	for ev in evts:
 		if ev.has("betaReduction"):
 			host._record_practical_trade("beta_control_drill", ev)
@@ -184,3 +188,33 @@ static func disable_cancelled_stop(host: Node, order_id: String) -> void:
 			bot["stopOrderId"] = ""
 			break
 	save_store(host, store)
+
+
+static func _publish(host:Node,events:Array) -> void:
+	var groups:={}
+	for event in events:
+		if host.is_fund_active() and event.get("fundLinked",false) and not host.is_career_suspended():
+			if not groups.has(event.botId): groups[event.botId]=[]
+			groups[event.botId].append(event)
+	for group in groups.values():
+		var result:=SmaFund.mirror_signals(host.fund,host.fund_quotes(),group,host.get_day(),host.academy_is_tool_unlocked("trade.short"))
+		if not result.ok: host.toast_requested.emit(I18n.t("chip.skip"))
+	for event in events:
+		host.quant_bot_filled.emit(event)
+
+
+static func link(host:Node,id:int,enabled:bool) -> bool:
+	var store:=store_for(host)
+	for bot in store.bots:
+		if bot.id!=id: continue
+		if enabled and (not host.is_fund_active() or not SmaQuantBots.qualified(bot)
+				or store.bots.filter(func(b):return b.id!=id and b.fundLinked).size()>=2):
+			host.toast_requested.emit(I18n.t("chip.gate"))
+			return false
+		bot.fundLinked=enabled
+		save_store(host,store)
+		host.sync_quests()
+		host.save_game(false)
+		host.state_changed.emit("quant_bots")
+		return true
+	return false

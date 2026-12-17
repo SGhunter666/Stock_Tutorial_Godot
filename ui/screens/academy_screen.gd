@@ -207,7 +207,7 @@ func _unit_row(entry: Dictionary) -> Control:
 	var has_drills := not SmaScenarioDrills.drills_for_unit(unit_id).is_empty()
 	var title_text := I18n.t(String(entry["titleKey"]))
 	if has_drills:
-		title_text = "⚡ " + title_text
+		title_text = "! " + title_text
 	var title := SmaKit.label(title_text, 12,
 		SmaUiTheme.TEXT if unlocked else SmaUiTheme.DIM)
 	title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -368,7 +368,7 @@ func _render_unit() -> void:
 		var section_id := String(section["id"])
 		var read := SmaAcademy.is_section_read(game.academy, _selected_unit, section_id)
 		var full_title := I18n.t(String(section["titleKey"]))
-		var text := "%d. %s%s" % [index + 1, full_title, " ✓" if read else ""]
+		var text := "%d. %s%s" % [index + 1, full_title, " ◆" if read else ""]
 		var button := SmaKit.button(text, _select_section.bind(section_id))
 		SmaKit.set_small_font(button, 11)
 		button.clip_text = true
@@ -513,7 +513,7 @@ func _render_block(box: VBoxContainer, block: Dictionary) -> void:
 			for index in items.size():
 				var prefix := "• "
 				if String(block.get("variant", "")) == "check":
-					prefix = "✓ "
+					prefix = "◆ "
 				elif String(block.get("variant", "")) == "number":
 					prefix = "%d. " % (index + 1)
 				var item := SmaKit.label(prefix + I18n.t(String(items[index])), 13, SmaUiTheme.MUTED)

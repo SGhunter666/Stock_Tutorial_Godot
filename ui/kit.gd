@@ -630,7 +630,7 @@ static func build_hedge_special_card(game_ref: Node, on_resolved: Callable,
 	card.add_child(box)
 
 	var head: BoxContainer = vbox(2) if mobile else hbox(8)
-	var badge := label("⚡ " + I18n.t("hedge.special.badge"), 10, border)
+	var badge := label("! " + I18n.t("hedge.special.badge"), 10, border)
 	head.add_child(badge)
 	var ttl := label(I18n.t("hedge.special.%s.title" % eid, {"ticker": ticker}), 15, SmaUiTheme.TEXT)
 	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -953,7 +953,7 @@ static func build_ipo_desk_card(game_ref: Node, on_changed: Callable,
 
 		var sub_tier := String(ipo.get("tier", ""))
 		if sub_tier != "":
-			var conf := label("✓ " + I18n.t("ipo.subscribedBanner", {
+			var conf := label("◆ " + I18n.t("ipo.subscribedBanner", {
 				"tier": I18n.t("ipo.tier.%s.title" % sub_tier),
 				"amount": SmaFormat.money(float(ipo["deposit"])),
 				"days": int(ipo["daysToDebut"]),
@@ -1044,7 +1044,7 @@ static func build_halt_auction_card(game_ref: Node, on_resolved: Callable,
 	card.add_child(box)
 
 	var head: BoxContainer = vbox(2) if mobile else hbox(8)
-	head.add_child(label("⚡ " + I18n.t("micro.halt.badge"), 10, border))
+	head.add_child(label("! " + I18n.t("micro.halt.badge"), 10, border))
 	var ttl := label(I18n.t("micro.halt.%s.title" % hid, {"ticker": tk}), 14, SmaUiTheme.TEXT)
 	ttl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
