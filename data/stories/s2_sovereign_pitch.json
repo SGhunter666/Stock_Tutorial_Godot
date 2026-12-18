@@ -1,0 +1,79 @@
+{
+  "id": "s2_sovereign_pitch",
+  "title": {
+    "zh_CN": "主权母基金邀标",
+    "en": "The Sovereign Tender"
+  },
+  "start": "0",
+  "nodes": {
+    "0": {
+      "type": "line",
+      "next": "1",
+      "character": "zhou_heng",
+      "speaker": {
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
+      },
+      "text": {
+        "zh_CN": "刚收到的烫金邀标函：晨港主权母基金今年只批一只新锐主动管理人，首批锚定出资额一百五十万美元，锁定期三年。",
+        "en": "An embossed invitation just arrived. Harbor Sovereign Endowment is selecting one emerging manager this year for a one-and-a-half-million-dollar three-year anchor."
+      }
+    },
+    "1": {
+      "type": "line",
+      "next": "2",
+      "character": "su_he",
+      "speaker": {
+        "zh_CN": "苏禾",
+        "en": "Su He"
+      },
+      "text": {
+        "zh_CN": "评委会将连续追问三轮：极端赎回流动性方案、管理费与业绩报酬对齐机制、以及相关性趋近于一时的尾部对冲。答对两轮以上才能拿到签字。",
+        "en": "The committee will press three rounds: redemption liquidity tiers, fee alignment, and tail-risk hedging when correlations spike. Pass at least two to win the mandate."
+      }
+    },
+    "2": {
+      "type": "choice",
+      "character": "lin_lan",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "进答辩厅前，我们先把开场基调定下来。你准备用什么主轴说服他们？",
+        "en": "Before we step into the hearing room, set our opening thesis. What will anchor your pitch?"
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "先亮回撤底线与流动性分层，告诉他们钱放在远望能睡安稳觉。",
+            "en": "Lead with drawdown limits and tiered liquidity so they know their capital is safe."
+          },
+          "next": "3",
+          "effects": [{"set_flag": "s2_pitch_focus", "value": "risk_budget"}]
+        },
+        {
+          "text": {
+            "zh_CN": "用跨周期超额收益与量化风控结合的数据，证明我们不仅守得住还打得赢。",
+            "en": "Lead with cross-cycle alpha paired with quantitative risk discipline."
+          },
+          "next": "3",
+          "effects": [{"set_flag": "s2_pitch_focus", "value": "alpha_edge"}]
+        }
+      ]
+    },
+    "3": {
+      "type": "line",
+      "next": "",
+      "character": "protagonist",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "答辩议程已经在基金经营页排好了。把三轮问题正面接住，这笔长期基石资金就是远望的。",
+        "en": "The pitch docket is ready on the Fund desk. Let us answer all three rounds cleanly and bring that anchor home."
+      }
+    }
+  }
+}

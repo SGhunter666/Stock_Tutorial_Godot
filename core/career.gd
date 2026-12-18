@@ -287,6 +287,8 @@ static func normalize_state(saved: Variant, day: int = 0) -> Dictionary:
 		state["duels"] = SmaDuels.normalize_state(data.get("duels"))
 	if data.has("microEvents"):
 		state["microEvents"] = SmaMicroEvents.normalize_state(data.get("microEvents"))
+	if data.has("seasonTwo"):
+		state["seasonTwo"] = SmaSeasonTwo.normalize_state(data.get("seasonTwo"))
 	var history: Variant = data.get("history", [])
 	state["history"] = history if typeof(history) == TYPE_ARRAY and not history.is_empty() \
 		else [{"rank": rank, "day": current_day}]

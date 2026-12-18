@@ -20,6 +20,8 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 
 ## Highlights
 
+**v2.7.0** Brings living Farview cast briefings and risk gauges to all five core screens (Fund, Career, Academy, Portfolio, and Market), adds a live 1:2 risk ruler and same-day catalyst pulse to the Trade Desk, and unlocks the post-graduation **Season 2: Farview Partner Arc (Days 50+)**—featuring Gu Yan’s 15-session Red Tide Macro duel, a 3-round `$1.5M` Sovereign Endowment pitch, a Short-Seller Raid defense, 5 new bilingual stories, and 2 new PC-98 pixel CGs in the cross-save gallery.
+
 **v2.6.0** Day 03’s Opening Gap drill gains a full pixel stage with mentor coaching and a closing seal, while rank promotions, launching your first fund, and seasonal awards trigger milestone ceremonies. Clearing any ending unlocks four combinable New Game+ Challenge Modifiers with bronze/silver/gold seals displayed alongside era medals and ending trophies on the trading floor’s pixel Honors Wall, plus live win-streak cheers and mentor feedback in Flash Trainer and Scenario Drills.
 
 **v2.5.0** Pick a save slot at dawn over the harbour, then choose your trader’s background and market era. Open Story → Gallery → Main Chronicle Stills to revisit Mr. Wang’s mandate, Gu Yan’s margin call, the family trading slip and the graduation hearing. Watch the liquidity gauge and listen to the desk on Black Friday, or track both returns and the score gap in the duel arena.

@@ -76,6 +76,8 @@ var _institution: SmaInstitutionalTicket
 var _ticket_ticker := ""
 var _limit_row: HBoxContainer
 var _estimate_label: Label
+var _risk_bar_host: VBoxContainer
+var _risk_ruler_label: Label
 var _fee_label: Label
 var _weight_label: Label
 var _available_label: Label
@@ -665,6 +667,13 @@ func _build() -> void:
 	ticket.add_child(_micro_warn_label)
 	_weight_label = SmaKit.caption("")
 	ticket.add_child(_weight_label)
+	_risk_bar_host = SmaKit.vbox(2)
+	_risk_bar_host.name = "TradeRiskGauge"
+	_risk_ruler_label = SmaKit.caption("")
+	_risk_ruler_label.name = "TradeRiskRuler"
+	_risk_ruler_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ticket.add_child(_risk_bar_host)
+	ticket.add_child(_risk_ruler_label)
 	_available_label = SmaKit.caption("")
 	_available_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ticket.add_child(_available_label)
@@ -1480,6 +1489,20 @@ func _update_ticker_news(ticker: String) -> void:
 		return
 	var company_name := String(SmaCompanyCatalog.get_company(ticker).get("name", ticker))
 	for item in matched:
+		var item_day := int(item.get("day", -1))
+		var item_pct := float(item.get("pct", 0.0))
+		if item_day == cur_day and absf(item_pct) >= 1.5:
+			var c_who := "su_he" if item_pct <= -4.0 else ("chen_xi" if item_pct >= 0.0 else "zhou_heng")
+			var c_mood := "crisis" if item_pct <= -4.0 else ("praise" if item_pct >= 2.0 else "focus")
+			var c_key := "trade.catalyst.surge" if item_pct >= 0.0 else "trade.catalyst.drop"
+			var pulse := SmaKit.coach_strip(c_who, c_mood, I18n.t(c_key, {
+				"ticker": ticker,
+				"pct": SmaFormat.pct(item_pct, 1),
+			}), 32)
+			pulse.name = "TradeCatalystPulse"
+			_ticker_news_box.add_child(pulse)
+			break
+	for item in matched:
 		var pct := float(item.get("pct", 0.0))
 		var tkey := "news.template.%s" % String(item.get("template", ""))
 		var headline := I18n.t(tkey, {
@@ -2290,6 +2313,27 @@ func _update_estimate() -> void:
 		_weight_label.text = I18n.t("trade.postWeight", {"pct": SmaFormat.pct_plain(pct, 1)})
 		_weight_label.add_theme_color_override("font_color",
 			SmaUiTheme.WARNING if pct > 25.0 else SmaUiTheme.DIM)
+		if _risk_bar_host != null and _risk_ruler_label != null:
+			var ratio := clampf(pct / 40.0, 0.0, 1.0)
+			var bar_col := SmaUiTheme.NEGATIVE if pct > 30.0 else (SmaUiTheme.WARNING if pct > 20.0 else SmaUiTheme.POSITIVE)
+			SmaKit.clear_children(_risk_bar_host)
+			var bar := SmaKit.pressure_bar(ratio, bar_col, SmaUiTheme.BORDER)
+			bar.name = "TradeRiskBar"
+			_risk_bar_host.add_child(bar)
+			var stop_gap := 0.05
+			if _stop_price != null and _stop_row != null and _stop_row.visible and price > 0.0:
+				stop_gap = clampf(absf(price - _stop_price.value) / price, 0.005, 0.5)
+			var risk_amt := value * stop_gap
+			var reward_amt := value * (stop_gap * 2.0)
+			var nav_risk_pct := (risk_amt / equity * 100.0) if equity > 0.0 else 0.0
+			_risk_ruler_label.text = I18n.t("trade.riskRuler", {
+				"stopPct": SmaFormat.pct_plain(stop_gap * 100.0, 1),
+				"risk": SmaFormat.money(risk_amt),
+				"reward": SmaFormat.money(reward_amt),
+				"navRisk": SmaFormat.pct_plain(nav_risk_pct, 1),
+			})
+			_risk_ruler_label.add_theme_color_override("font_color",
+				SmaUiTheme.speaker_color(SmaUiTheme.NEGATIVE if nav_risk_pct >= 2.5 else SmaUiTheme.MUTED))
 		var order_w := (value / equity * 100.0) if (equity > 0.0 and _side in ["buy", "short"]) else 0.0
 		_update_mindset_strip(order_w)
 

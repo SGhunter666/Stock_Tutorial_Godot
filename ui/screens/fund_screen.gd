@@ -557,6 +557,144 @@ func _render_header() -> void:
 	elif status == "closed":
 		header.add_child(SmaKit.label(I18n.t("fund.status.closed"), 11, SmaUiTheme.WARNING))
 	_body.add_child(header)
+	_render_partner_brief()
+	_render_season_two_card()
+
+
+func _render_partner_brief() -> void:
+	var card := SmaKit.card(10)
+	card.name = "FundPartnerBrief"
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	if not game.is_fund_active():
+		var who := "wang" if game.is_mandate_active() else "lin_lan"
+		var mood := "focus"
+		var line := I18n.t("fund.brief.mandate" if game.is_mandate_active() else ("fund.brief.ready" if game.fund_unlocked() else "fund.brief.locked"), {
+			"rank": SmaFund.RANK_REQUIREMENT,
+			"current": game.get_career_rank(),
+		})
+		box.add_child(SmaKit.coach_strip(who, mood, line, 40))
+		_body.add_child(card)
+		return
+	var metrics: Dictionary = game.fund_metrics()
+	var dd_pct := float(metrics.get("drawdownPct", 0.0))
+	var dd_limit := maxf(4.0, SmaPresets.drawdown_limit(game.fund, float(game.fund.get("drawdownLimitPct", 12.0))))
+	var ratio := clampf(dd_pct / dd_limit, 0.0, 1.0)
+	var pending := 0
+	var avg_trust := 0.0
+	var clients: Array = game.fund.get("clients", [])
+	for c in clients:
+		if typeof(c) == TYPE_DICTIONARY:
+			avg_trust += float(c.get("trust", 70.0))
+			if c.get("request", null) != null:
+				pending += 1
+	avg_trust = avg_trust / float(maxi(1, clients.size()))
+	var who := "lin_lan"
+	var mood := "calm"
+	var key := "fund.brief.steady"
+	if ratio >= 0.65 or pending > 0:
+		who = "su_he"
+		mood = "crisis"
+		key = "fund.brief.alert"
+	elif avg_trust >= 82.0 and float(metrics.get("navPerUnit", 1.0)) >= 1.02:
+		who = "wang"
+		mood = "praise"
+		key = "fund.brief.trustHigh"
+	box.add_child(SmaKit.coach_strip(who, mood, I18n.t(key, {
+		"dd": SmaFormat.pct_plain(dd_pct, 1),
+		"limit": SmaFormat.pct_plain(dd_limit, 0),
+		"trust": roundi(avg_trust),
+		"pending": pending,
+	}), 40))
+	var bar_col := SmaUiTheme.NEGATIVE if ratio >= 0.7 else (SmaUiTheme.WARNING if ratio >= 0.4 else SmaUiTheme.POSITIVE)
+	var hbar := SmaKit.pressure_bar(ratio, bar_col, SmaUiTheme.BORDER, ratio >= 0.75 and not bool(game.settings.get("reducedMotion", false)))
+	hbar.name = "FundHealthBar"
+	box.add_child(hbar)
+	_body.add_child(card)
+
+
+func _render_season_two_card() -> void:
+	var s2: Dictionary = game.season_two_view()
+	if not bool(s2.get("unlocked", false)):
+		return
+	var card := SmaKit.card(12)
+	card.name = "Season2CommandCard"
+	var box := SmaKit.vbox(8)
+	card.add_child(box)
+	var head := SmaKit.hbox(8)
+	head.add_child(SmaKit.label(I18n.t("s2.card.title"), 15, SmaUiTheme.speaker_color(SmaUiTheme.GOLD)))
+	head.add_child(SmaKit.hspacer())
+	head.add_child(SmaKit.badge(I18n.t("s2.card.act", {"act": int(s2.get("act", 1))}), SmaUiTheme.PANEL_ALT, SmaUiTheme.speaker_color(SmaUiTheme.ACCENT)))
+	box.add_child(head)
+
+	# Act I: Gu Yan's Red Tide 15-Day Institutional Duel
+	var rival: Dictionary = s2.get("rival", {})
+	var rstat := String(rival.get("status", "locked"))
+	if rstat == "available":
+		box.add_child(SmaKit.coach_strip("gu_yan", "smirk", I18n.t("s2.rival.prompt"), 40))
+		var btn := SmaKit.button(I18n.t("s2.rival.accept"), func():
+			game.start_season2_rival_duel()
+			refresh("season2"), true)
+		btn.name = "S2AcceptRivalDuel"
+		box.add_child(btn)
+	elif rstat == "active":
+		box.add_child(SmaKit.coach_strip("gu_yan", "focus", I18n.t("s2.rival.live", {
+			"day": int(rival.get("daysElapsed", 0)),
+			"total": SmaSeasonTwo.RIVAL_DUEL_DAYS,
+			"pScore": SmaFormat.pct(float(rival.get("playerScore", 0.0)), 1),
+			"rScore": SmaFormat.pct(float(rival.get("rivalScore", 0.0)), 1),
+		}), 38))
+		var p_lead := clampf(0.5 + (float(rival.get("playerScore", 0.0)) - float(rival.get("rivalScore", 0.0))) / 20.0, 0.08, 0.92)
+		var rbar := SmaKit.pressure_bar(p_lead, SmaUiTheme.POSITIVE if p_lead >= 0.5 else SmaUiTheme.WARNING, SmaUiTheme.BORDER)
+		rbar.name = "S2RivalLeadBar"
+		box.add_child(rbar)
+	elif rstat in ["won", "lost", "draw"]:
+		box.add_child(SmaKit.wrapped(I18n.t("s2.rival.done." + rstat, {
+			"pScore": SmaFormat.pct(float(rival.get("playerScore", 0.0)), 1),
+			"rScore": SmaFormat.pct(float(rival.get("rivalScore", 0.0)), 1),
+		}), 12, SmaUiTheme.speaker_color(SmaUiTheme.POSITIVE if rstat == "won" else SmaUiTheme.MUTED)))
+
+	# Act II: Sovereign Endowment 3-Round Pitch
+	var pitch: Dictionary = s2.get("pitch", {})
+	var pstat := String(pitch.get("status", "locked"))
+	if pstat in ["available", "active"]:
+		var ridx := clampi(int(pitch.get("round", 0)), 0, SmaSeasonTwo.PITCH_QUESTIONS.size() - 1)
+		var q: Dictionary = SmaSeasonTwo.PITCH_QUESTIONS[ridx]
+		var qid := String(q["id"])
+		box.add_child(SmaKit.separator())
+		box.add_child(SmaKit.coach_strip("zhou_heng", "focus", I18n.t("s2.pitch.q." + qid, {
+			"round": ridx + 1, "total": SmaSeasonTwo.PITCH_QUESTIONS.size(), "score": int(pitch.get("score", 0)),
+		}), 38))
+		var qrow := SmaKit.flow(6)
+		for cid in q["choices"]:
+			var cbtn := SmaKit.button(I18n.t("s2.pitch.c." + String(cid)), func():
+				game.answer_season2_pitch(String(cid))
+				refresh("season2"))
+			cbtn.name = "S2PitchChoice_" + String(cid)
+			qrow.add_child(cbtn)
+		box.add_child(qrow)
+	elif pstat in ["won", "failed"]:
+		box.add_child(SmaKit.wrapped(I18n.t("s2.pitch.done." + pstat, {"score": int(pitch.get("score", 0))}), 12,
+			SmaUiTheme.speaker_color(SmaUiTheme.GOLD if pstat == "won" else SmaUiTheme.MUTED)))
+
+	# Act III: Short-Seller Raid Defense
+	var attack: Dictionary = s2.get("attack", {})
+	var astat := String(attack.get("status", "locked"))
+	if astat == "available":
+		box.add_child(SmaKit.separator())
+		box.add_child(SmaKit.coach_strip("su_he", "crisis", I18n.t("s2.attack.prompt"), 38))
+		var arow := SmaKit.flow(6)
+		for rid in SmaSeasonTwo.ATTACK_RESPONSES:
+			var abtn := SmaKit.button(I18n.t("s2.attack.c." + String(rid)), func():
+				game.resolve_season2_attack(String(rid))
+				refresh("season2"), rid == "publish_audit")
+			abtn.name = "S2AttackChoice_" + String(rid)
+			arow.add_child(abtn)
+		box.add_child(arow)
+	elif astat == "resolved":
+		var seal := SmaKit.award_seal(I18n.t("s2.apex.seal"), SmaUiTheme.GOLD, "S2ApexSeal")
+		box.add_child(seal)
+	_body.add_child(card)
 
 
 func _render_locked() -> void:
@@ -1737,6 +1875,9 @@ func _render_clients() -> void:
 		var value := float(client["units"]) * float(metrics.get("navPerUnit", 1.0))
 		var request: Variant = client.get("request", null)
 		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
+		var cid_str := String(client.get("id", ""))
+		if cid_str.contains("wang") or game.fund_client_name(client).contains("王"):
+			line.add_child(SmaKit.cast_portrait("wang", "crisis" if request != null else "calm", 28))
 		line.add_child(SmaKit.label(game.fund_client_name(client), 11))
 		line.add_child(SmaKit.muted(I18n.t(String(client["typeKey"])), 10))
 		if not _mobile_layout:

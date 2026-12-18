@@ -275,6 +275,9 @@ func _render_library_page() -> void:
 		_render_unit()
 		return
 	SmaKit.clear_children(_content)
+	var lic_coach := SmaKit.coach_strip("lin_lan", "focus", I18n.t("academy.coach.lin_lan.study"), 38)
+	lic_coach.name = "AcademyMentorStrip"
+	_content.add_child(lic_coach)
 	var cards := GridContainer.new()
 	cards.columns = 1 if _mobile_layout else 2
 	cards.add_theme_constant_override("v_separation", 8)
@@ -324,6 +327,17 @@ func _render_unit() -> void:
 	var meta_text := I18n.t("lesson.unitNumber", {"number": entry.get("number", 0)})
 	if bool(entry.get("optional", false)):
 		meta_text = "B%s" % String(entry["id"]).trim_prefix("b")
+	var unit_num := int(entry.get("number", 1))
+	var mentor_id := "chen_xi" if bool(entry.get("optional", false)) or unit_num >= 17 \
+		else ("zhou_heng" if unit_num >= 13 else ("su_he" if unit_num >= 9 else ("lao_chen" if unit_num >= 5 else "lin_lan")))
+	var unit_done := SmaAcademy.is_unit_complete(game.academy, _selected_unit)
+	var coach_line := I18n.t("academy.coach.%s.%s" % [mentor_id, "done" if unit_done else "study"])
+	var coach := SmaKit.coach_strip(mentor_id, "praise" if unit_done else "focus", coach_line, 38)
+	coach.name = "AcademyMentorStrip"
+	if unit_done:
+		var seal := SmaKit.award_seal(I18n.t("academy.unitCleared"), SmaUiTheme.GOLD, "AcademyUnitSeal")
+		coach.add_child(seal)
+	head_box.add_child(coach)
 	var track_label := I18n.t("academy.track.%s" % SmaAcademy.track_id(entry))
 	head_box.add_child(SmaKit.caption("%s · %s · %s" % [
 		meta_text, track_label, I18n.t("academy.minutes", {"minutes": entry.get("minutes", 0)})]))

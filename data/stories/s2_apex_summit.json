@@ -1,0 +1,132 @@
+{
+  "id": "s2_apex_summit",
+  "title": {
+    "zh_CN": "晨港之巅",
+    "en": "Summit Over Morning Harbor"
+  },
+  "start": "0",
+  "nodes": {
+    "0": {
+      "type": "line",
+      "next": "1",
+      "cg": "res://assets/cg/s2_sovereign_summit.png",
+      "cgEffects": {"dust": true},
+      "speaker": {
+        "zh_CN": "远望交易大厅",
+        "en": "Farview Trading Floor"
+      },
+      "text": {
+        "zh_CN": "晨光穿过顶层会议室百叶窗，在深色长桌上折出一道金色光带。盖着火漆印的主权母基金协议与季度业绩归档并排静静摊开。",
+        "en": "Morning sunlight cuts across the penthouse blinds in warm golden bands. The wax-sealed sovereign mandate sits beside Farview's audited quarterly ledger."
+      }
+    },
+    "1": {
+      "type": "line",
+      "next": "2",
+      "character": "lin_lan",
+      "cg": "res://assets/cg/s2_sovereign_summit.png",
+      "cgEffects": {"dust": true},
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "从四号见习工位到顶层合伙人会议室，你熬过了黑五、接住了赤潮的战书，又把那场恶意做空正面挡了回去。",
+        "en": "From Desk Four to the penthouse boardroom, you weathered Black Friday, met Red Tide head-on, and turned back a coordinated short raid."
+      },
+      "text_by_flag": [
+        {
+          "condition": {"flag": "s2_rival_stance", "value": "sharpe"},
+          "text": {
+            "zh_CN": "跟顾言那十五天你坚持用回撤定胜负，整条街都记住了远望的风格——不赌风口，只赢赔率与纪律。",
+            "en": "Winning that fifteen-day duel with Gu Yan on drawdown discipline stamped Farview's reputation across the entire harbour."
+          }
+        },
+        {
+          "condition": {"flag": "s2_rival_stance", "value": "scale"},
+          "text": {
+            "zh_CN": "跟顾言那十五天你靠研究厚度稳稳接住了大船的节奏，连最挑剔的同业都服了气。",
+            "en": "Holding steady through that fifteen-day duel on pure research depth won respect even from our fiercest peers."
+          }
+        }
+      ]
+    },
+    "2": {
+      "type": "line",
+      "next": "3",
+      "character": "zhou_heng",
+      "cg": "res://assets/cg/s2_sovereign_summit.png",
+      "cgEffects": {"dust": true},
+      "speaker": {
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
+      },
+      "text": {
+        "zh_CN": "主权母基金委员会今早正式发来贺信，他们把你的答辩纪要放进了年度机构精选册。",
+        "en": "The Sovereign Endowment committee sent formal congratulations this morning and placed your pitch notes in their annual benchmark dossier."
+      },
+      "text_by_flag": [
+        {
+          "condition": {"flag": "s2_pitch_focus", "value": "risk_budget"},
+          "text": {
+            "zh_CN": "主权委员会特别圈出了你那句‘先亮回撤底线再谈回报’——他们说，这才是能管长钱的合伙人。",
+            "en": "The Sovereign committee underlined your opening pledge to show drawdown limits before returns. That is who they trust with long-term capital."
+          }
+        },
+        {
+          "condition": {"flag": "s2_pitch_focus", "value": "alpha_edge"},
+          "text": {
+            "zh_CN": "主权委员会把你的跨周期超额与量化风控模型列成了标杆——这笔基石资金会陪远望走过下一轮大周期。",
+            "en": "The Sovereign committee cited your cross-cycle alpha and quantitative risk discipline as a benchmark for the next decade."
+          }
+        }
+      ]
+    },
+    "3": {
+      "type": "line",
+      "next": "4",
+      "character": "wang",
+      "cg": "res://assets/cg/s2_sovereign_summit.png",
+      "cgEffects": {"dust": true},
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "老陈和陈曦刚才还在门口笑呢，说当年那张五万美元的专户单，如今滚成了整座港湾最稳的灯塔。",
+        "en": "Lao Chen and Chen Xi were smiling outside just now. That fifty-thousand-dollar mandate grew into the steadiest beacon on the harbour."
+      },
+      "text_by_flag": [
+        {
+          "condition": {"flag": "s2_attack_defense", "value": "transparent_audit"},
+          "text": {
+            "zh_CN": "特别是做空夜里你二话不说摊开第三方审计账本那一手，让我这个老客户心里彻底踏实了。",
+            "en": "Opening the independent audit ledger without flinching during the short raid gave every long-term client peace of mind."
+          }
+        },
+        {
+          "condition": {"flag": "s2_attack_defense", "value": "liquidity_counter"},
+          "text": {
+            "zh_CN": "做空夜里你纹丝不动用流动性把抛盘吃干净，第二天开盘整个港湾都在替远望鼓掌。",
+            "en": "Standing firm with iron liquidity through the short raid had the whole harbour applauding Farview at the next morning's bell."
+          }
+        }
+      ]
+    },
+    "4": {
+      "type": "line",
+      "next": "",
+      "character": "protagonist",
+      "cg": "res://assets/cg/s2_sovereign_summit.png",
+      "cgEffects": {"dust": true},
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "谢谢各位。行情永远会有下一个风浪，但只要账本清白、敬畏风险，远望的灯就会一直亮到下一个十年。",
+        "en": "Thank you all. Another storm will always wait over the horizon, yet as long as our ledger stays clean and our risk honest, Farview's lights stay on."
+      }
+    }
+  }
+}

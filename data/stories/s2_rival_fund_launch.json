@@ -1,0 +1,110 @@
+{
+  "id": "s2_rival_fund_launch",
+  "title": {
+    "zh_CN": "赤潮战书",
+    "en": "The Red Tide Challenge"
+  },
+  "start": "0",
+  "nodes": {
+    "0": {
+      "type": "line",
+      "next": "1",
+      "speaker": {
+        "zh_CN": "远望交易大厅",
+        "en": "Farview Trading Floor"
+      },
+      "text": {
+        "zh_CN": "结业季刚过，暮色落满港湾玻璃窗。一本黑金封面的招募书啪地按在红木长桌上。",
+        "en": "Dusk settles across the harbour windows as graduation fades. A black-and-gold prospectus lands flat on the mahogany table."
+      }
+    },
+    "1": {
+      "type": "line",
+      "next": "2",
+      "character": "gu_yan",
+      "cg": "res://assets/cg/s2_rival_challenge.png",
+      "cgEffects": {"dust": true},
+      "speaker": {
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
+      },
+      "text": {
+        "zh_CN": "赤潮宏观基金今天拿到牌照了。当年强平的那笔债，我已经连本带利还清。现在我想看看，远望的新合伙人敢不敢和我打一场十五个交易日的机构真章。",
+        "en": "Red Tide Macro cleared its license today. Every cent from that margin call is paid back. Now I want to see if Farview's new partner will face me in a fifteen-session institutional match."
+      }
+    },
+    "2": {
+      "type": "line",
+      "next": "3",
+      "character": "protagonist",
+      "cg": "res://assets/cg/s2_rival_challenge.png",
+      "cgEffects": {"dust": true},
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "你把领带换成了银灰，脾气还是老样子。十五个交易日，比收益，也比最大回撤——按同业净值说话。",
+        "en": "New silver tie, same fire. Fifteen sessions, measured on both return and drawdown. We let audited net value speak."
+      }
+    },
+    "3": {
+      "type": "choice",
+      "character": "gu_yan",
+      "cg": "res://assets/cg/s2_rival_challenge.png",
+      "cgEffects": {"dust": true},
+      "speaker": {
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
+      },
+      "text": {
+        "zh_CN": "痛快。立个赌注之前先报亮牌：这一局，你打算拿什么赢我？",
+        "en": "Good. Before the opening bell rings tomorrow, tell me what edge you plan to beat me with."
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "用回撤控制赢你。你冲得越猛，风口一转掉得越深。",
+            "en": "Drawdown discipline. The harder you push leverage, the deeper you drop when winds turn."
+          },
+          "next": "4",
+          "effects": [{"set_flag": "s2_rival_stance", "value": "sharpe"}]
+        },
+        {
+          "text": {
+            "zh_CN": "用机构研究和规模耐力赢你，十五天见真章。",
+            "en": "Research depth and institutional staying power. Fifteen sessions will settle it."
+          },
+          "next": "4",
+          "effects": [{"set_flag": "s2_rival_stance", "value": "scale"}]
+        }
+      ]
+    },
+    "4": {
+      "type": "line",
+      "next": "5",
+      "character": "lin_lan",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "战书已经录进基金经营页。去接下他的十五日机构赛吧——别为了赢他乱了节奏，远望的牌子靠的是稳健。",
+        "en": "The challenge is logged on the Fund desk. Accept his fifteen-day match when ready, and keep Farview's rhythm intact."
+      }
+    },
+    "5": {
+      "type": "line",
+      "next": "",
+      "character": "protagonist",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "放心，这一回我不会只盯着他屏幕上的红绿数字。明天开盘见。",
+        "en": "Count on it. I will trade our book, not his tape. See you at tomorrow's bell."
+      }
+    }
+  }
+}

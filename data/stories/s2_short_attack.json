@@ -1,0 +1,79 @@
+{
+  "id": "s2_short_attack",
+  "title": {
+    "zh_CN": "做空狙击夜",
+    "en": "Night of the Short Raid"
+  },
+  "start": "0",
+  "nodes": {
+    "0": {
+      "type": "line",
+      "next": "1",
+      "character": "chen_xi",
+      "speaker": {
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
+      },
+      "text": {
+        "zh_CN": "出事了！一份匿名做空报告刚在盘后全网扩散，直指我们前三大重仓股流动性虚高，还点名猜测远望账上现金不足以应对集中赎回。",
+        "en": "Trouble. An anonymous short-seller report just flooded the wire after close, targeting our top holdings and claiming Farview lacks liquidity for redemptions."
+      }
+    },
+    "1": {
+      "type": "line",
+      "next": "2",
+      "character": "wang",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "我刚接到两个机构朋友打来打听消息的电话。我信你不是靠嘴说出来的，但这次全市场都在盯着你的反手动作。",
+        "en": "Two institutional friends already called asking if the rumors are true. I trust your ledger, yet the whole street is watching how you answer tonight."
+      }
+    },
+    "2": {
+      "type": "choice",
+      "character": "su_he",
+      "speaker": {
+        "zh_CN": "苏禾",
+        "en": "Su He"
+      },
+      "text": {
+        "zh_CN": "托管行审计回执和现金明细我都备好了。定个主方案，我们立刻在基金经营页落地反击。",
+        "en": "The custodian audit and cash breakdown are on my desk. Call the primary strategy and we will execute it from the Fund desk."
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "公开第三方托管审计与现金清单，让谣言在实打实的账本前见光死。",
+            "en": "Publish the independent custodian audit and cash ledger so the rumor collapses in daylight."
+          },
+          "next": "3",
+          "effects": [{"set_flag": "s2_attack_defense", "value": "transparent_audit"}]
+        },
+        {
+          "text": {
+            "zh_CN": "稳住流动性备付、正面承接抛盘，让空头自己为借券成本买单。",
+            "en": "Hold iron liquidity and absorb the attack until the short sellers bleed on borrow costs."
+          },
+          "next": "3",
+          "effects": [{"set_flag": "s2_attack_defense", "value": "liquidity_counter"}]
+        }
+      ]
+    },
+    "3": {
+      "type": "line",
+      "next": "",
+      "character": "protagonist",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "当年没人替我爸把账本摊在阳光下。今天轮到我守远望，一分一毫都要堂堂正正亮给市场看。",
+        "en": "Nobody laid the ledger out in daylight for my father back then. Tonight Farview answers in the open, down to the last cent."
+      }
+    }
+  }
+}

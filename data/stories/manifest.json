@@ -36,7 +36,12 @@
     "ch3_storm_gathering.json",
     "ch4_aftermath_verdict.json",
     "zhou_heng_cycle_notes.json",
-    "wang_tea_and_ledger.json"
+    "wang_tea_and_ledger.json",
+    "s2_rival_fund_launch.json",
+    "s2_rival_fund_verdict.json",
+    "s2_sovereign_pitch.json",
+    "s2_short_attack.json",
+    "s2_apex_summit.json"
   ],
   "triggers": "triggers.json"
 }

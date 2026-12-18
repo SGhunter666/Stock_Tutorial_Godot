@@ -10,6 +10,8 @@ const SECTOR_COLORS := ["#7dd3fc", "#5eead4", "#c4b5fd", "#fbbf24", "#fda4af", "
 var _stat_values: Dictionary = {}
 var _risk_values: Dictionary = {}
 var _risk_level_label: Label
+var _risk_coach_host: VBoxContainer
+var _risk_coach_sig := ""
 var _diag_radar: SmaRadarChart
 var _diag_archetype: Label
 var _diag_metrics: Label
@@ -143,6 +145,9 @@ func _build() -> void:
 	risk_head.add_child(SmaKit.hspacer())
 	risk_head.add_child(_risk_level_label)
 	risk_box.add_child(risk_head)
+	_risk_coach_host = SmaKit.vbox(5)
+	_risk_coach_host.name = "PortfolioRiskCoachHost"
+	risk_box.add_child(_risk_coach_host)
 	var risk_grid := GridContainer.new()
 	risk_grid.columns = 2 if _mobile_layout else 5
 	risk_grid.add_theme_constant_override("h_separation", 18)
@@ -531,6 +536,26 @@ func _update_risk() -> void:
 		_risk_level_label.add_theme_color_override("font_color", SmaUiTheme.WARNING)
 	else:
 		_risk_level_label.add_theme_color_override("font_color", SmaUiTheme.POSITIVE)
+	if _risk_coach_host != null:
+		var dd_pct := float(risk["maxDrawdownPct"])
+		var largest_pct := float(risk["largestPct"])
+		var sig := "%s|%d|%d" % [level, roundi(dd_pct), roundi(largest_pct)]
+		if sig != _risk_coach_sig:
+			_risk_coach_sig = sig
+			SmaKit.clear_children(_risk_coach_host)
+			var ratio := 0.92 if level == "high" else (0.56 if level == "medium" else 0.22)
+			var bar_col := SmaUiTheme.NEGATIVE if level == "high" else (SmaUiTheme.WARNING if level == "medium" else SmaUiTheme.POSITIVE)
+			var rbar := SmaKit.pressure_bar(ratio, bar_col, SmaUiTheme.BORDER, level == "high" and not bool(game.settings.get("reducedMotion", false)))
+			rbar.name = "PortfolioRiskBar"
+			_risk_coach_host.add_child(rbar)
+			var mood := "crisis" if level == "high" else ("focus" if level == "medium" else "calm")
+			var line := I18n.t("portfolio.coach.%s" % level, {
+				"dd": SmaFormat.pct_plain(dd_pct, 1),
+				"largest": SmaFormat.pct_plain(largest_pct, 0),
+			})
+			var strip := SmaKit.coach_strip("su_he", mood, line, 36)
+			strip.name = "PortfolioRiskStrip"
+			_risk_coach_host.add_child(strip)
 
 
 func _update_diagnostics() -> void:

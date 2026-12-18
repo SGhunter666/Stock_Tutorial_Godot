@@ -1341,6 +1341,7 @@ func _ready() -> void:
 	await _check_v24_dialogue(main, failures)
 	await _check_v25_staging_and_title(main, failures)
 	await _check_v26_ceremony_modifiers_and_polish(main, failures)
+	await _check_v27_season_two_and_core_rpg(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -6059,3 +6060,101 @@ func _check_staging_matrix(main: SmaMain, failures: Array[String], version: Stri
 	Game.settings.reducedMotion = reduced
 	I18n.set_locale(locale)
 	Game.set_theme(theme)
+
+
+func _check_v27_season_two_and_core_rpg(main: SmaMain, failures: Array[String]) -> void:
+	var window := get_window()
+	var orig_size := window.size
+	var orig_locale: String = I18n.locale
+	var orig_theme: String = Game.settings.theme
+	Game.new_game(Game.DEFAULT_SEED, Game.START_CASH)
+	Game.set_paused(true)
+	await _walk_opening_dialogue(main)
+	for res in [Vector2i(1440, 900), Vector2i(390, 720)]:
+		window.size = res
+		main._sync_compact_layout()
+		for lang in ["zh_CN", "en"]:
+			I18n.set_locale(lang)
+			var tag := "v27_%d_%s_" % [res.x, lang]
+			main.navigate("market", true)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			if not main._screens.market.find_child("MarketBriefStrip", true, false):
+				failures.append(tag + "missing MarketBriefStrip")
+			main.navigate("portfolio", true)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			if not main._screens.portfolio.find_child("PortfolioRiskStrip", true, false) \
+					or not main._screens.portfolio.find_child("PortfolioRiskBar", true, false):
+				failures.append(tag + "missing PortfolioRiskStrip/Bar")
+			main.navigate("career", true)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			if not main._screens.career.find_child("CareerDossierCard", true, false) \
+					or not main._screens.career.find_child("CareerCoachStrip", true, false) \
+					or not main._screens.career.find_child("CareerRankBar", true, false):
+				failures.append(tag + "missing Career RPG dossier")
+			main.navigate("academy", true)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			if not main._screens.academy.find_child("AcademyMentorStrip", true, false):
+				failures.append(tag + "missing AcademyMentorStrip")
+			main.navigate("trade", true)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			var ruler := main._screens.trade.find_child("TradeRiskRuler", true, false) as Label
+			if not main._screens.trade.find_child("TradeRiskBar", true, false) or ruler == null or ruler.text.is_empty():
+				failures.append(tag + "missing TradeRiskBar/Ruler")
+	# Verify Season 2 playable flow on Fund screen + Season 2 Gallery stills
+	window.size = Vector2i(1440, 900)
+	main._sync_compact_layout()
+	I18n.set_locale("zh_CN")
+	Game.career["rank"] = 5
+	Game.exchange.state["day"] = 72
+	Game.narrative.seen["epilogue"] = true
+	SmaSeasonTwo.advance_day(Game.career, 72, Game.get_equity(), Game.exchange.state, Game.wallet, true)
+	main.navigate("fund", true)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	if not main._screens.fund.find_child("FundPartnerBrief", true, false) \
+			or not main._screens.fund.find_child("Season2CommandCard", true, false):
+		failures.append("v27 missing FundPartnerBrief/Season2CommandCard")
+	var accept_btn: Button = main._screens.fund.find_child("S2AcceptRivalDuel", true, false) as Button
+	if accept_btn == null:
+		failures.append("v27 missing S2AcceptRivalDuel")
+	else:
+		accept_btn.pressed.emit()
+		await get_tree().process_frame
+		if not main._screens.fund.find_child("S2RivalLeadBar", true, false):
+			failures.append("v27 missing S2RivalLeadBar after accepting duel")
+	for cid in ["cash_tier", "high_water", "index_hedge"]:
+		var pbtn: Button = main._screens.fund.find_child("S2PitchChoice_" + cid, true, false) as Button
+		if pbtn == null:
+			failures.append("v27 missing pitch button " + cid)
+			break
+		pbtn.pressed.emit()
+		await get_tree().process_frame
+	var atk_btn: Button = main._screens.fund.find_child("S2AttackChoice_publish_audit", true, false) as Button
+	if atk_btn == null:
+		failures.append("v27 missing S2AttackChoice_publish_audit")
+	else:
+		atk_btn.pressed.emit()
+		await get_tree().process_frame
+		await _walk_opening_dialogue(main)
+		main.navigate("fund", true)
+		await get_tree().process_frame
+		if not main._screens.fund.find_child("S2ApexSeal", true, false):
+			failures.append("v27 missing S2ApexSeal after resolving attack")
+	SmaEndgame.restore_season2_cgs(Game.legacy, ["s2_rival_fund_launch", "s2_apex_summit"])
+	main.navigate("story", true)
+	main._screens.story.select_tab("gallery")
+	await get_tree().process_frame
+	var s2_album: Node = main._screens.story.find_child("Season2Album", true, false)
+	if s2_album == null or s2_album.find_children("Thumbnail", "TextureRect", true, false).size() != 2:
+		failures.append("v27 Season2Album missing 2 CG thumbnails")
+	print("V27 Season 2 & 5-screen RPG checks complete")
+	window.size = orig_size
+	main._sync_compact_layout()
+	I18n.set_locale(orig_locale)
+	Game.set_theme(orig_theme)
+	Game.new_game(Game.DEFAULT_SEED, Game.START_CASH)

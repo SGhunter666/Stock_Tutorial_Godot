@@ -190,7 +190,7 @@ func run() -> void:
 
 func _check_talk_catalog() -> void:
 	describe("dialogue synthesis and release")
-	eq(ProjectSettings.get_setting("application/config/version"), "v2.6.0", "release version")
+	eq(ProjectSettings.get_setting("application/config/version"), "v2.7.0", "release version")
 	var service := AudioScript.new()
 	service._build_streams()
 	var registered := AudioScript.SFX_KEYS.duplicate()

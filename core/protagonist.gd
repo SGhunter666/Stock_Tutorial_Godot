@@ -14,9 +14,25 @@ const MAIN_CGS := [
 	{"id":"main_graduation_hearing", "storyId":"ch4_aftermath_verdict", "chapter":4},
 ]
 
+const SEASON2_CGS := [
+	{"id":"s2_rival_challenge", "storyId":"s2_rival_fund_launch", "act":1},
+	{"id":"s2_sovereign_summit", "storyId":"s2_apex_summit", "act":3},
+]
+
 
 static func main_cg(id: String) -> String:
 	return "res://assets/cg/%s.png" % id
+
+
+static func season2_cg(id: String) -> String:
+	return "res://assets/cg/%s.png" % id
+
+
+static func season2_still(story: String) -> String:
+	for spec in SEASON2_CGS:
+		if spec.storyId == story:
+			return spec.id
+	return ""
 
 
 static func main_still(story: String) -> String:

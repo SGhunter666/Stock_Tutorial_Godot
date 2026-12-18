@@ -17,6 +17,8 @@ var _count_label: Label
 var _index_label: Label
 var _index_change: Label
 var _wave_label: Label
+var _brief_host: VBoxContainer
+var _brief_sig := ""
 var _heat_tiles: Dictionary = {}
 var _heat_buckets: Dictionary = {}
 var _sector_grid: GridContainer
@@ -89,6 +91,9 @@ func _build() -> void:
 	_wave_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_wave_label.visible = false
 	root.add_child(_wave_label)
+	_brief_host = SmaKit.vbox(4)
+	_brief_host.name = "MarketBriefHost"
+	root.add_child(_brief_host)
 
 	var filters := SmaKit.flow(8)
 	_search = LineEdit.new()
@@ -526,9 +531,51 @@ func _refresh_theme_wave() -> void:
 	_wave_label.visible = true
 
 
+func _refresh_morning_brief() -> void:
+	if _brief_host == null or game == null or not game.started or game.exchange == null:
+		return
+	var wave: Dictionary = game.active_market_theme()
+	var idx_chg := float(game.market_index_change())
+	var who := "zhou_heng"
+	var mood := "focus"
+	var key := "market.brief.calm"
+	var params := {"idx": SmaFormat.pct(idx_chg, 1)}
+	if not wave.is_empty():
+		who = "zhou_heng"
+		mood = "focus"
+		key = "market.brief.wave"
+		var hots: PackedStringArray = []
+		for s in wave.get("hot", []):
+			hots.append(SmaKit.sector_label(String(s)))
+		params["wave"] = I18n.t(String(wave["titleKey"]))
+		params["hot"] = " / ".join(hots)
+	elif idx_chg <= -1.2:
+		who = "su_he"
+		mood = "crisis"
+		key = "market.brief.drop"
+	elif idx_chg >= 1.2:
+		who = "chen_xi"
+		mood = "praise"
+		key = "market.brief.rally"
+	else:
+		who = "lin_lan"
+		mood = "calm"
+		key = "market.brief.calm"
+	var sig := "%s|%s|%s|%s" % [who, mood, key, params.get("wave", "")]
+	if sig == _brief_sig:
+		return
+	_brief_sig = sig
+	SmaKit.clear_children(_brief_host)
+	var strip := SmaKit.coach_strip(who, mood, I18n.t(key, params), 36)
+	strip.name = "MarketBriefStrip"
+	_brief_host.add_child(strip)
+
+
 func refresh(_reason: String = "") -> void:
 	_next_treemap_update = 0
+	_brief_sig = ""
 	_refresh_theme_wave()
+	_refresh_morning_brief()
 	_update_rows()
 	_apply_filter()
 	_apply_sort()

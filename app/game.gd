@@ -507,6 +507,11 @@ func _unlock_current_cg() -> void:
 		if SmaEndgame.restore_main_cgs(legacy, [narrative.active_id]):
 			_save_legacy()
 		return
+	var s2_still := SmaProtagonist.season2_still(narrative.active_id)
+	if s2_still != "" and path == SmaProtagonist.season2_cg(s2_still):
+		if SmaEndgame.restore_season2_cgs(legacy, [narrative.active_id]):
+			_save_legacy()
+		return
 	for spec in SmaDeskBonds.CHARACTERS:
 		if narrative.active_id == spec.storyId and path == SmaProtagonist.character_cg(spec.id) and spec.id not in legacy.unlockedCharacterCgs:
 			legacy.unlockedCharacterCgs.append(spec.id)
@@ -5247,6 +5252,7 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	history = loaded["history"]
 	narrative = loaded["narrative"]
 	var restored := SmaEndgame.restore_main_cgs(legacy, narrative.seen)
+	restored = SmaEndgame.restore_season2_cgs(legacy, narrative.seen) or restored
 	if SmaEndgame.restore_character_cgs(legacy, career.get("bonds")) or restored:
 		_save_legacy()
 	_unlock_current_cg()
@@ -5689,6 +5695,15 @@ func _advance_mindset_and_visitors(day_after: int) -> void:
 	# 2. Live 1v1 Rival Duels & Championship Cup tick
 	var init_cash := float(exchange.state["account"].get("initialCash", START_CASH))
 	var duel_res := SmaDuels.advance_day(career, wallet, exchange.state, eq_now, init_cash, day_after)
+	if _milestone_career() and narrative != null and day_after >= SmaSeasonTwo.RIVAL_START_DAY:
+		var s2_metric := float(fund_metrics().get("navPerUnit", 1.0)) * 100000.0 if is_fund_active() else eq_now
+		var s2_res := SmaSeasonTwo.advance_day(career, day_after, s2_metric, exchange.state, wallet, bool(narrative.seen.get("epilogue", false)))
+		if bool(s2_res.get("rivalSettled", false)):
+			if not _fast_forward_active:
+				sound_requested.emit("duel_gong")
+				if String(s2_res.get("rivalOutcome", "")) == "won":
+					sound_requested.emit("stamp_slam")
+			narrative.handle_event("story_s2_rival_verdict")
 	if bool(duel_res.get("settled", false)):
 		var out_str := String(duel_res["outcome"])
 		if not _fast_forward_active:
@@ -6781,3 +6796,59 @@ func review_last_close() -> void:
 	if SmaAcademy.award_xp(academy,"review:"+str(review.orderId),5)>0:
 		academy_changed.emit()
 		save_game(false)
+
+
+# ---------------------------------------------------------------------------
+# Season 2: Farview Partner Arc (Days 50+)
+# ---------------------------------------------------------------------------
+
+func season_two_view() -> Dictionary:
+	if career.is_empty() or exchange == null:
+		return SmaSeasonTwo.create_state()
+	return SmaSeasonTwo.live_view(career, get_day())
+
+
+func start_season2_rival_duel() -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "s2.err.duelActive"}
+	var metric := float(fund_metrics().get("navPerUnit", 1.0)) * 100000.0 if is_fund_active() else get_equity()
+	var res := SmaSeasonTwo.start_rival_duel(career, get_day(), metric, exchange.state)
+	if res.get("ok", false):
+		sound_requested.emit("duel_gong")
+		toast_requested.emit(I18n.t("s2.toast.duelStarted"))
+		state_changed.emit("season2")
+		save_game(false)
+	return res
+
+
+func answer_season2_pitch(choice_id: String) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "s2.err.pitchInactive"}
+	var res := SmaSeasonTwo.answer_pitch(career, choice_id, fund, wallet, get_day())
+	if res.get("ok", false):
+		sound_requested.emit("stamp_slam" if bool(res.get("done", false)) else "card_flip")
+		if bool(res.get("done", false)) and bool(res.get("won", false)):
+			celebrate_day = get_day()
+			sound_requested.emit("award_fanfare")
+			toast_requested.emit(I18n.t("s2.toast.pitchWon"))
+		state_changed.emit("season2")
+		save_game(false)
+	return res
+
+
+func resolve_season2_attack(response_id: String) -> Dictionary:
+	if exchange == null:
+		return {"ok": false, "error": "s2.err.attackUnavailable"}
+	var positive := float(fund_metrics().get("navPerUnit", 1.0)) >= 1.0 if is_fund_active() else get_equity() >= get_initial_cash()
+	var res := SmaSeasonTwo.resolve_attack(career, response_id, fund, wallet, get_day(), positive)
+	if res.get("ok", false):
+		var st := SmaSeasonTwo.ensure_state(career)
+		st["apexCompleted"] = true
+		celebrate_day = get_day()
+		sound_requested.emit("stamp_slam")
+		toast_requested.emit(I18n.t("s2.toast.attackResolved"))
+		if narrative != null and _milestone_career():
+			narrative.handle_event("story_s2_apex_summit")
+		state_changed.emit("season2")
+		save_game(false)
+	return res

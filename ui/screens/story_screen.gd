@@ -42,6 +42,7 @@ var _profile: VBoxContainer
 var _compass: VBoxContainer
 var _gallery: VBoxContainer
 var _chronicle: VBoxContainer
+var _season2_album: VBoxContainer
 var _album: VBoxContainer
 var _viewer: Control
 
@@ -84,9 +85,11 @@ func _build() -> void:
 	_gallery = SmaKit.vbox(8)
 	_chronicle = SmaKit.vbox(6)
 	_chronicle.name = "MainChronicleAlbum"
+	_season2_album = SmaKit.vbox(6)
+	_season2_album.name = "Season2Album"
 	_album = SmaKit.vbox(8)
 	_album.name = "CharacterAlbum"
-	for page in [_quest_list,_profile,_compass,_gallery,_chronicle,_album]:
+	for page in [_quest_list,_profile,_compass,_gallery,_chronicle,_season2_album,_album]:
 		root.add_child(page)
 	var active_card := SmaKit.card(14)
 	_active_box = SmaKit.vbox(8)
@@ -174,7 +177,7 @@ func _build() -> void:
 	report_wrap.add_child(_report_box)
 	root.add_child(report_card)
 	_pages = {"quests":[_quest_list,objective_card],"chapters":[active_card,columns,notes_card],
-		"bonds":[_profile,bonds_card,char_card,rivals_card],"endings":[_compass,report_card],"gallery":[_gallery,_chronicle,_album]}
+		"bonds":[_profile,bonds_card,char_card,rivals_card],"endings":[_compass,report_card],"gallery":[_gallery,_chronicle,_season2_album,_album]}
 	select_tab(current_tab)
 
 
@@ -634,7 +637,7 @@ func _meter(value:int,total:int) -> ProgressBar:
 
 
 func _render_log() -> void:
-	for page in [_quest_list,_profile,_compass,_gallery,_chronicle,_album]:
+	for page in [_quest_list,_profile,_compass,_gallery,_chronicle,_season2_album,_album]:
 		SmaKit.clear_children(page)
 	var q:Dictionary = game.career.quests
 	if game.can_request_finale():
@@ -741,6 +744,10 @@ func _render_log() -> void:
 		frame.add_child(rows)
 	for spec in SmaProtagonist.MAIN_CGS:
 		_still_card(spec.id, spec.id in game.legacy.unlockedMainCgs, spec, rows)
+	var s2_unlocked: Array = game.legacy.get("unlockedSeason2Cgs", [])
+	_season2_album.add_child(SmaKit.wrapped(I18n.t("album.season2")+"   %d / 2" % s2_unlocked.size(),16,SmaUiTheme.GOLD))
+	for spec in SmaProtagonist.SEASON2_CGS:
+		_still_card(spec.id, spec.id in s2_unlocked, spec, null, _season2_album)
 	_album.add_child(SmaKit.label(I18n.t("album.title")+"   %d / 7" % game.legacy.unlockedCharacterCgs.size(),16,SmaUiTheme.GOLD))
 	for id in CHARACTER_ORDER:
 		_still_card(id, id in game.legacy.unlockedCharacterCgs)
@@ -805,7 +812,7 @@ func _draw_film_frame(thumb: TextureRect) -> void:
 	thumb.draw_rect(bounds.grow(-1), SmaUiTheme.BORDER, false, 2)
 
 
-func _still_card(id: String, unlocked: bool, spec := {}, rows: VBoxContainer = null) -> void:
+func _still_card(id: String, unlocked: bool, spec := {}, rows: VBoxContainer = null, target_album: VBoxContainer = null) -> void:
 	var main_still := not spec.is_empty()
 	var row := SmaKit.hbox(8)
 	if rows:
@@ -814,7 +821,7 @@ func _still_card(id: String, unlocked: bool, spec := {}, rows: VBoxContainer = n
 	else:
 		var card := SmaKit.card(8)
 		card.name = ("Main_" if main_still else "Character_")+id
-		var album := _chronicle if main_still else _album
+		var album: VBoxContainer = target_album if target_album != null else (_chronicle if main_still else _album)
 		album.add_child(card)
 		card.add_child(row)
 	var thumb := TextureRect.new()
@@ -855,7 +862,7 @@ func _still_card(id: String, unlocked: bool, spec := {}, rows: VBoxContainer = n
 
 
 func _open_cg(id: String) -> void:
-	var main_still: bool = id in game.legacy.unlockedMainCgs
+	var main_still: bool = id in game.legacy.unlockedMainCgs or id in game.legacy.get("unlockedSeason2Cgs", [])
 	if is_instance_valid(_viewer) or not (main_still or id in game.legacy.unlockedCharacterCgs): return
 	game.sound_requested.emit("card_flip")
 	_viewer = Control.new()

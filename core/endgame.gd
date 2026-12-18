@@ -476,6 +476,7 @@ static func create_legacy() -> Dictionary:
 		"unlockedCutscenes": [],
 		"unlockedCharacterCgs": [],
 		"unlockedMainCgs": [],
+		"unlockedSeason2Cgs": [],
 		"unlockedModifierSeals": [],
 		"unlockedEraMedals": [],
 		"eraMedals": {},
@@ -522,6 +523,19 @@ static func restore_main_cgs(legacy: Dictionary, seen: Variant, chapter: Variant
 	return count != legacy.unlockedMainCgs.size()
 
 
+static func restore_season2_cgs(legacy: Dictionary, seen: Variant) -> bool:
+	if not legacy.has("unlockedSeason2Cgs") or not (legacy["unlockedSeason2Cgs"] is Array):
+		legacy["unlockedSeason2Cgs"] = []
+	var count: int = legacy.unlockedSeason2Cgs.size()
+	if seen is Dictionary or seen is Array:
+		for story in seen:
+			if seen is Dictionary and not seen[story]: continue
+			var id := SmaProtagonist.season2_still(str(story))
+			if id != "" and id not in legacy.unlockedSeason2Cgs:
+				legacy.unlockedSeason2Cgs.append(id)
+	return count != legacy.unlockedSeason2Cgs.size()
+
+
 static func normalize_legacy(raw: Variant, seen: Dictionary = {}) -> Dictionary:
 	var state := create_legacy()
 	if typeof(raw) != TYPE_DICTIONARY:
@@ -535,8 +549,15 @@ static func normalize_legacy(raw: Variant, seen: Dictionary = {}) -> Dictionary:
 		for id in d.unlockedMainCgs:
 			if id in valid_stills and id not in state.unlockedMainCgs:
 				state.unlockedMainCgs.append(id)
+	if d.get("unlockedSeason2Cgs") is Array:
+		var valid_s2 := SmaProtagonist.SEASON2_CGS.map(func(spec): return spec.id)
+		for id in d.unlockedSeason2Cgs:
+			if id in valid_s2 and id not in state.unlockedSeason2Cgs:
+				state.unlockedSeason2Cgs.append(id)
 	restore_main_cgs(state, seen)
 	restore_main_cgs(state, d.get("seen"), d.get("chapter"))
+	restore_season2_cgs(state, seen)
+	restore_season2_cgs(state, d.get("seen"))
 	if d.get("unlockedCharacterCgs") is Array:
 		for spec in SmaDeskBonds.CHARACTERS:
 			if spec.id in d.unlockedCharacterCgs:

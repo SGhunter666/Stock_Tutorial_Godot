@@ -1,5 +1,30 @@
 # Changelog
 
+## v2.7.0
+
+### 中文
+
+- 五大常驻核心页面全面 RPG 化升级：
+  - 基金经营页新增「合伙人/客户态势简报」与实时回撤压力条，王先生客户行显示像素头像；
+  - 生涯档案页新增陆远像素工牌档案卡、晋升进度条与林岚实时晋升诊断条；
+  - 交易图书馆各章接入林岚/老陈/苏禾/周衡/陈曦五位对应导师站台点评与通关印章；
+  - 持仓页新增苏禾实时风控雷达条与集中度警示，行情总览页新增开盘晨报条（板块轮动/大盘风向）。
+- 新增第 45 天结业后的**「第二季 · 远望合伙人篇（Day 50+）」**终局主线与三幕可玩机构大戏：
+  - 第一幕：顾言创立「赤潮宏观基金」下战书，开启 15 个交易日同业实盘净值与回撤对决（含全新 PC-98 像素 CG《赤潮战书》）；
+  - 第二幕：晨港主权母基金 3 轮机构委员会答辩，答辩过关直接引入 150 万美元长期基石出资人；
+  - 第三幕：匿名做空报告狙击战与终局加冕（含全新 PC-98 像素 CG《晨港之巅》），5 段双语新剧情全选择回收，跨档「第二季名场面」画册自动存档可回放。
+- 交易台升级下单直观度：新增实时「风险标尺」可视化仓位条与 1:2 盈亏比预估，盘中触发当日突发催化时自动弹出同事高亮催化脉冲提示。存档版本保持 1，第 1–45 日标准基线零漂移。
+
+### English
+
+- Upgraded all five daily core screens with living RPG cast presence and visual risk gauges:
+  - Fund Management gains a live Partner/Client Brief strip with drawdown pressure bar and Mr. Wang's pixel portrait on client rows;
+  - Career adds Lu Yuan's pixel desk dossier, promotion progress bar, and Lin Lan's live promotion coach;
+  - Academy pairs each curriculum stage with its mentor (Lin Lan, Lao Chen, Su He, Zhou Heng, Chen Xi) plus completion seals;
+  - Portfolio adds Su He's live risk radar bar, and Market adds a morning desk briefing strip for sector rotation and index moves.
+- Added the post-graduation **Season 2: Farview Partner Arc (Days 50+)** featuring 5 interconnected bilingual stories, 2 new `320×180` PC-98 pixel CGs (`s2_rival_challenge.png` & `s2_sovereign_summit.png`), a cross-save Season 2 gallery strip, and 3 playable institutional acts: Gu Yan's 15-session Red Tide Macro duel, a 3-round Harbor Sovereign Endowment pitch awarding a `$1,500,000` anchor LP, and a Short-Seller Raid defense.
+- Upgraded the Trade Desk with a real-time position-weight bar, 1:2 stop/target risk ruler, and same-day intraday catalyst pulse alerts. Save version 1 remains backward-compatible with zero Day 1–45 standard-baseline drift.
+
 ## v2.6.0
 
 ### 中文

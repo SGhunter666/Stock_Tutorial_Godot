@@ -103,14 +103,48 @@ func _render_header(data: Dictionary) -> void:
 	if not _mobile_layout:
 		header.add_child(SmaKit.hspacer())
 	header.add_child(SmaKit.label(I18n.t(String(data["rank"]["titleKey"])), 12,
-		SmaUiTheme.ACCENT))
+		SmaUiTheme.speaker_color(SmaUiTheme.ACCENT)))
 	_body.add_child(header)
-	var badge := SmaKit.wrapped(I18n.t("trait."+game.protagonist_origin()),12,SmaUiTheme.ACCENT)
+
+	var dossier := SmaKit.card(10)
+	dossier.name = "CareerDossierCard"
+	var d_row := SmaKit.adaptive_stack(_mobile_layout, 10)
+	dossier.add_child(d_row)
+	var ready_now := bool(data.get("ready", false))
+	var id_box := SmaKit.hbox(10)
+	id_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	id_box.add_child(SmaKit.cast_portrait("protagonist", "praise" if ready_now else "focus", 48))
+	var id_meta := SmaKit.vbox(3)
+	id_meta.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var rank_num := int(data.get("rank", {}).get("number", 1))
+	id_meta.add_child(SmaKit.wrapped("%s · %s" % [
+		game.display_player_name(), I18n.t("career.rankLabel", {"number": rank_num})
+	], 14, SmaUiTheme.speaker_color(SmaUiTheme.GOLD)))
+	var badge := SmaKit.wrapped(I18n.t("trait."+game.protagonist_origin()),12,SmaUiTheme.speaker_color(SmaUiTheme.ACCENT))
 	badge.name = "OriginTrait"
-	_body.add_child(badge)
-	var rules := SmaKit.wrapped(I18n.t("rules."+game.career.presetId),12,SmaUiTheme.INFO)
+	id_meta.add_child(badge)
+	var rules := SmaKit.wrapped(I18n.t("rules."+game.career.presetId),12,SmaUiTheme.speaker_color(SmaUiTheme.INFO))
 	rules.name = "RunRules"
-	_body.add_child(rules)
+	id_meta.add_child(rules)
+	var checks: Array = data.get("checks", [])
+	var done_checks := 0
+	for chk in checks:
+		if typeof(chk) == TYPE_DICTIONARY and bool(chk.get("done", false)):
+			done_checks += 1
+	var pct := 1.0 if checks.is_empty() else float(done_checks) / float(checks.size())
+	var rank_bar := SmaKit.pressure_bar(pct, SmaUiTheme.GOLD if ready_now else SmaUiTheme.ACCENT, SmaUiTheme.BORDER)
+	rank_bar.name = "CareerRankBar"
+	id_meta.add_child(rank_bar)
+	id_box.add_child(id_meta)
+	d_row.add_child(id_box)
+
+	var coach_key := "career.coach.ready" if ready_now else ("career.coach.max" if checks.is_empty() else "career.coach.climb")
+	var coach := SmaKit.coach_strip("lin_lan", "praise" if (ready_now or checks.is_empty()) else "focus",
+		I18n.t(coach_key, {"done": done_checks, "total": maxi(1, checks.size())}), 40)
+	coach.name = "CareerCoachStrip"
+	coach.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	d_row.add_child(coach)
+	_body.add_child(dossier)
 
 
 func _render_stats(data: Dictionary) -> void:

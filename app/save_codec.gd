@@ -130,6 +130,8 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		return {}
 	if saved_career_check.has("microEvents") and not SmaMicroEvents.is_valid(saved_career_check.get("microEvents")):
 		return {}
+	if saved_career_check.has("seasonTwo") and not SmaSeasonTwo.is_valid(saved_career_check.get("seasonTwo")):
+		return {}
 	var saved_office_check: Dictionary = payload.get("office", {})
 	if saved_office_check.has("visitors") and not SmaVisitors.is_valid(saved_office_check.get("visitors")):
 		return {}

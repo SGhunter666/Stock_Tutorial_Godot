@@ -1,0 +1,77 @@
+{
+  "id": "s2_rival_fund_verdict",
+  "title": {
+    "zh_CN": "赤潮终盘",
+    "en": "Closing Bell on Red Tide"
+  },
+  "start": "0",
+  "nodes": {
+    "0": {
+      "type": "line",
+      "next": "1",
+      "speaker": {
+        "zh_CN": "远望交易大厅",
+        "en": "Farview Trading Floor"
+      },
+      "text": {
+        "zh_CN": "第十五个交易日收盘钟声落下，同业托管行发来最终净值核对单。顾言拎着两杯热美式推开玻璃门。",
+        "en": "The fifteenth closing bell fades as the custodian sends the final net-value sheet. Gu Yan pushes the glass door open carrying two hot coffees."
+      }
+    },
+    "1": {
+      "type": "line",
+      "next": "2",
+      "character": "gu_yan",
+      "speaker": {
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
+      },
+      "text": {
+        "zh_CN": "十五天一分不差。这回我把止损线焊死在盘面上，结果净值曲线还是被你咬得死死的。",
+        "en": "Fifteen sessions to the penny. I kept hard stops on every ticket this time, and your curve still refused to blink."
+      },
+      "text_by_flag": [
+        {
+          "condition": {"flag": "s2_rival_stance", "value": "sharpe"},
+          "text": {
+            "zh_CN": "你还真说到做到，硬是靠回撤把夏普拉成一条铁线。我在高波动那两天差点又把仓位打满，看见你的曲线才硬生生收了手。",
+            "en": "You kept your word and turned drawdown control into an iron line. On those two wild sessions I almost sized up again until I saw your tape hold."
+          }
+        },
+        {
+          "condition": {"flag": "s2_rival_stance", "value": "scale"},
+          "text": {
+            "zh_CN": "我以前总觉得大船掉头慢，这十五天才看明白，你们的研究和仓位耐力才是最难缠的护城河。",
+            "en": "I used to think big books turned too slowly. Fifteen sessions proved your research depth and staying power are the real moat."
+          }
+        }
+      ]
+    },
+    "2": {
+      "type": "line",
+      "next": "3",
+      "character": "protagonist",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "text": {
+        "zh_CN": "你也比二章那晚稳多了。下个月晨港主权母基金公开招标，赤潮也会去吧？",
+        "en": "You traded far steadier than that rainy night in Chapter Two. Red Tide will pitch the Harbor Sovereign tender next month too, right?"
+      }
+    },
+    "3": {
+      "type": "line",
+      "next": "",
+      "character": "gu_yan",
+      "speaker": {
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
+      },
+      "text": {
+        "zh_CN": "当然。不过那群老家伙最挑剔流动性与风控底线——答辩厅里可没人给你二次重来的机会。回头见，合伙人。",
+        "en": "Count on it. That committee dissects liquidity and risk limits without mercy. See you in the pitch room, partner."
+      }
+    }
+  }
+}

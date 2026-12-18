@@ -880,6 +880,54 @@
       "event": "story_ch4_aftermath_verdict",
       "story": "ch4_aftermath_verdict",
       "once": true
+    },
+    {
+      "id": "s2_rival_fund_launch",
+      "event": "day_closed",
+      "story": "s2_rival_fund_launch",
+      "once": true,
+      "condition": {
+        "all": [
+          {"day_gte": 50},
+          {"story_seen": "epilogue"}
+        ]
+      }
+    },
+    {
+      "id": "s2_rival_fund_verdict",
+      "event": "story_s2_rival_verdict",
+      "story": "s2_rival_fund_verdict",
+      "once": true
+    },
+    {
+      "id": "s2_sovereign_pitch",
+      "event": "day_closed",
+      "story": "s2_sovereign_pitch",
+      "once": true,
+      "condition": {
+        "all": [
+          {"day_gte": 60},
+          {"story_seen": "s2_rival_fund_launch"}
+        ]
+      }
+    },
+    {
+      "id": "s2_short_attack",
+      "event": "day_closed",
+      "story": "s2_short_attack",
+      "once": true,
+      "condition": {
+        "all": [
+          {"day_gte": 70},
+          {"story_seen": "s2_sovereign_pitch"}
+        ]
+      }
+    },
+    {
+      "id": "s2_apex_summit",
+      "event": "story_s2_apex_summit",
+      "story": "s2_apex_summit",
+      "once": true
     }
   ]
 }
