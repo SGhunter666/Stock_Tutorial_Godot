@@ -139,6 +139,28 @@
           "text": {
             "zh_CN": "欢迎来到远望，{playerName}。离九点半开盘还有十五分钟。",
             "en": "Welcome to Farview, {playerName}. Fifteen minutes until the opening bell."
+          },
+          "presets": {
+            "bootstrap": {
+              "zh_CN": "三万块见习席位，全楼最窄的起跑线。欢迎来到远望，{playerName}，每一分钱都要花在刀刃上。",
+              "en": "A $30,000 probation desk, the narrowest start on the floor. Welcome to Farview, {playerName}; make every cent count."
+            },
+            "whipsaw": {
+              "zh_CN": "传闻一夜翻盘，两只热门股昨天刚上演天地反转。欢迎走进震荡场，{playerName}。",
+              "en": "Rumors flipped two leaders overnight. Welcome to a whipsaw floor, {playerName}; keep your stops tight."
+            },
+            "high_rates": {
+              "zh_CN": "央行把利率抬到了十年高点，高估值成长盘每天都在失血。欢迎来到高息纪元，{playerName}。",
+              "en": "Rates just hit a ten-year high and stretched growth books are bleeding. Welcome to the tight-money era, {playerName}."
+            },
+            "crisis_gauntlet": {
+              "zh_CN": "隔夜刚有两家券商爆雷，敢在这时候坐进四号席的人不多。系紧安全带，{playerName}。",
+              "en": "Two brokerages just blew up overnight, yet you still showed up for Desk 04. Buckle in, {playerName}."
+            },
+            "iron_fiduciary": {
+              "zh_CN": "七年前旧案之后，远望签下了全城最严的受托契约。{playerName}，客户付更高费率，买的不是奇迹，是守线。",
+              "en": "After the scandal seven years ago, Farview signed the strictest risk covenant in town. {playerName}, higher fees buy discipline, not miracles."
+            }
           }
         },
         {

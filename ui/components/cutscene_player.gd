@@ -122,7 +122,9 @@ func show_line() -> void:
 	if portrait.visible:
 		portrait.texture = load("res://assets/portraits/pixel/%s.png"%voice)
 	speaker.text = Game.display_player_name() if voice=="protagonist" else (title.text if voice=="" else I18n.t("story.char.%s.name"%voice))
-	caption.text = Game.localize(line.get("origins",{}).get(Game.protagonist_origin(),line.text))
+	var chosen: Variant = line.get("presets", {}).get(Game.current_preset_id(),
+		line.get("origins", {}).get(Game.protagonist_origin(), line.text))
+	caption.text = Game.localize(chosen)
 	ticks = 0
 	caption.visible_characters = -1 if stage.frozen else 0
 

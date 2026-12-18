@@ -190,6 +190,7 @@ func setup(game_ref: Node) -> void:
 	if not game.trade_filled.is_connected(_on_fill):
 		game.trade_filled.connect(_on_fill)
 	game.quant_bot_filled.connect(_on_bot_fill)
+	game.institutional_trade_filled.connect(_on_fill)
 	refresh_state()
 
 
@@ -1386,6 +1387,8 @@ func _on_fill(fill: Dictionary) -> void:
 	if _reaction.cue=="stop": _popup=I18n.t("floor.stop")
 	if _reaction.get("poses",{}).has("quant_rack"):
 		_popup = "%s %s %s" % [I18n.t("chip."+fill.strategy),symbol,SmaFormat.signed_money(_reaction.pnl)]
+	if fill.has("book"):
+		_popup = "["+I18n.t("desk22."+fill.book)+"] "+_popup
 	game.floor_event_reacted.emit(_reaction)
 
 

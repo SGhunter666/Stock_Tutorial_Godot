@@ -65,12 +65,12 @@ static func quotes(day: int, seed: String, macro: Dictionary,
 	return rows
 
 
-static func history(commodity_id: String, day: int, seed: String, lookback: int = 60) -> Dictionary:
+static func history(commodity_id: String, day: int, seed: String, lookback: int = 60, rate_offset := 0.0) -> Dictionary:
 	var asset := definition(commodity_id)
 	if asset.is_empty():
 		return {}
 	var quote := func(session: int, macro: Dictionary): return price(asset, session, seed, macro)
-	return SmaMacro.asset_price_history(day, seed, lookback, quote)
+	return SmaMacro.asset_price_history(day, seed, lookback, quote,rate_offset)
 
 
 static func commodity_value(account: Dictionary) -> float:

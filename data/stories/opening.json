@@ -28,6 +28,43 @@
         "zh_CN": "账上有 {initialCash}。后天开盘前，APLA 发预告。你有两个收盘的机会决定留多少。",
         "en": "You have {initialCash}. APLA reports before the third open. Two closes to decide how much to carry."
       },
+      "text_by_flag": [
+        {
+          "condition": { "preset_id": "bootstrap" },
+          "text": {
+            "zh_CN": "见习账户只有 {initialCash}，容错空间很小，但只要守住回撤，客户给你的受托费提成会比常规席位高出两成半。后天 APLA 发预告，先稳住第一脚。",
+            "en": "Your probation book starts with only {initialCash}, leaving little room for error, though disciplined mandates pay 25% higher fees. APLA reports before day three; keep your footing."
+          }
+        },
+        {
+          "condition": { "preset_id": "whipsaw" },
+          "text": {
+            "zh_CN": "账上有 {initialCash}。这阵子场内热钱乱窜，盘中振幅比平时大近一半，追涨杀跌的人活不过一周。后天 APLA 发预告，先定好止损线。",
+            "en": "You have {initialCash}. Hot money is whipping sectors nearly 50% harder than usual; chasers do not last a week. APLA reports before day three; set your stop first."
+          }
+        },
+        {
+          "condition": { "preset_id": "high_rates" },
+          "text": {
+            "zh_CN": "账上有 {initialCash}。政策利率被抬高了三个半百分点，借钱加杠杆很贵，但闲置现金也在吃利息。后天 APLA 发预告，别替别人的高估值买单。",
+            "en": "You have {initialCash}. Policy rates sit 3.5% higher; leverage burns fast while idle cash earns real yield. APLA reports before day three; do not overpay for hype."
+          }
+        },
+        {
+          "condition": { "preset_id": "crisis_gauntlet" },
+          "text": {
+            "zh_CN": "风口浪尖只批了 {initialCash}，手续费也更贵。市场刚经历连锁违约，黑天鹅随时会再来。后天 APLA 发预告，每笔单子都当危机演练。",
+            "en": "In this storm you start with {initialCash} and stiffer friction. Credit shocks are hitting faster and harder; treat APLA's third-open report as a live stress drill."
+          }
+        },
+        {
+          "condition": { "preset_id": "iron_fiduciary" },
+          "text": {
+            "zh_CN": "账上有 {initialCash}，经营钱包也压得很紧。董事会收紧了两个百分点的回撤红线，但只要稳住净值，客户信任和托管费回报都会更厚。后天 APLA 见真章。",
+            "en": "You have {initialCash} and a lean operating wallet. The board tightened every drawdown cap by two points, yet steady trust earns richer fees. APLA reports on day three."
+          }
+        }
+      ],
       "next": "gu_yan_pass"
     },
     "gu_yan_pass": {
@@ -40,6 +77,22 @@
         "zh_CN": "让让，冰美式要洒了。笔试考进来的？书呆子，先活过三天再说。",
         "en": "Mind the iced coffee. You got in on the written exam? Last three days first, bookworm."
       },
+      "text_by_flag": [
+        {
+          "condition": { "origin_id": "finance_grad" },
+          "text": {
+            "zh_CN": "让让，冰美式要洒了。听说你是千人海选的优等生？学院论文在实盘里可不包赔，先活过三天再说。",
+            "en": "Mind the iced coffee. Top pick out of a thousand grads? Textbook models do not cover live losses. Last three days first."
+          }
+        },
+        {
+          "condition": { "origin_id": "broker_clerk" },
+          "text": {
+            "zh_CN": "让让，冰美式要洒了。营业部柜台转过来的？替散户敲单和自己扛真金白银可是两码事，先活过三天再说。",
+            "en": "Mind the iced coffee. Came over from a brokerage counter? Keying client tickets is not the same as carrying live risk. Last three days first."
+          }
+        }
+      ],
       "next": "lin_reply"
     },
     "lin_reply": {
@@ -52,6 +105,22 @@
         "zh_CN": "三天后见。还有，你刚才跟人说的“稳赚”，我听过。后来那个人没再接我家的电话。",
         "en": "See you in three days. I’ve heard that line about guaranteed returns before. That man stopped taking our calls."
       },
+      "text_by_flag": [
+        {
+          "condition": { "origin_id": "finance_grad" },
+          "text": {
+            "zh_CN": "三天后见。我背着助学贷款坐到四号席，不是来炫耀公式的，是来算清那些藏在财报角落里的风险。",
+            "en": "See you in three days. I carried student loans into Desk 04 not to show off formulas, but to catch the risks people hide in footnotes."
+          }
+        },
+        {
+          "condition": { "origin_id": "broker_clerk" },
+          "text": {
+            "zh_CN": "三天后见。我在柜台递过上百张追保通知——你刚才喊的“满融必胜”，每次结局我都见过。",
+            "en": "See you in three days. I handed out hundreds of margin notices at the counter. I have seen how full-leverage promises end."
+          }
+        }
+      ],
       "next": "choice",
       "character": "protagonist"
     },

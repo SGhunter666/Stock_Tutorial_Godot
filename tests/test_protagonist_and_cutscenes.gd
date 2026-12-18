@@ -77,6 +77,8 @@ func _check_cinema_assets(characters: Dictionary) -> void:
 					check(actor.has("pixelPortrait") and ResourceLoader.exists(actor.pixelPortrait), "actor in " + id)
 				for variant in line.get("origins", {}).values():
 					_check_caption(variant, id)
+				for variant in line.get("presets", {}).values():
+					_check_caption(variant, id)
 		var poster := String(item.get("poster", item.shots[0].get("image", "")))
 		check(plates.has(poster) and film_images.has(poster), "valid gallery poster " + id)
 		posters[poster] = true

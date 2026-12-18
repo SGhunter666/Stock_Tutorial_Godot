@@ -57,6 +57,10 @@ func _refresh_page(_reason: String) -> void:
 	_quarter_index = clampi(_quarter_index, 0, history.size() - 1)
 	var report: Dictionary = history[_quarter_index]
 	_render_header(tickers, history, report)
+	if game.origin_traits().researchHints:
+		var pe: Variant = SmaCompanyCatalog.get_company(_ticker).get("financials",{}).get("pe")
+		_body.add_child(SmaKit.wrapped(I18n.t("trait.earnings",{"ticker":_ticker,
+			"pe":"%.1f"%pe if pe!=null else "-"}),12,SmaUiTheme.INFO))
 	_render_summary(report)
 	_render_financial_chart(history)
 	_render_dupont(report)

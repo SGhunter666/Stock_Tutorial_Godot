@@ -405,6 +405,9 @@ func evaluate(condition: Variant) -> bool:
 	if data.has("origin_id"):
 		if host == null or not host.has_method("protagonist_origin") or host.protagonist_origin() != data.origin_id:
 			return false
+	if data.has("preset_id"):
+		if host == null or not host.has_method("current_preset_id") or host.current_preset_id() != data.preset_id:
+			return false
 	if data.has("bond_rank_gte"):
 		if host == null or not host.has_method("story_bond_rank") or host.story_bond_rank(data.character)<data.bond_rank_gte:
 			return false

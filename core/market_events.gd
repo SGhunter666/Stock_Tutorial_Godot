@@ -92,10 +92,18 @@ const TEMPLATES := [
 ]
 
 
-static func slot_for_day(day: int) -> int:
+static func interval(state: Dictionary) -> int:
+	return maxi(1,roundi(SLOT_INTERVAL/SmaPresets.modifier(state,"eventFreqMult")))
+
+
+static func shock_multiplier(state: Dictionary) -> float:
+	return SmaPresets.modifier(state,"volMult")*SmaPresets.modifier(state,"eventSeverityMult")
+
+
+static func slot_for_day(day: int, state: Dictionary = {}) -> int:
 	if day < 1:
 		return -1
-	return int((day - 1) / SLOT_INTERVAL)
+	return int((day - 1) / interval(state))
 
 
 static func _template_for_slot(state: Dictionary, slot: int) -> Dictionary:
@@ -111,14 +119,18 @@ static func _template_for_slot(state: Dictionary, slot: int) -> Dictionary:
 
 static func tick_active_catalysts(state: Dictionary, academy: Dictionary) -> Array:
 	var day := int(state.get("dayIndex", 0))
-	var slot := slot_for_day(day)
+	var slot := slot_for_day(day,state)
 	if slot < 0:
 		return []
 	var store := _event_store(academy)
 	var active: Dictionary = store.get("catalysts", {})
 	var updates := SmaMarketCatalysts.phase_updates(state, active, _template_for_slot(state, slot),
-		slot, slot * SLOT_INTERVAL + 1)
+		slot, slot * interval(state) + 1)
 	if not updates.is_empty():
+		var severity := SmaPresets.modifier(state,"eventSeverityMult")
+		if severity != 1.0:
+			for update in updates:
+				for move in update.moves: move.pct *= severity
 		store["catalysts"] = active
 		_save_event_store(academy, store)
 	return updates
@@ -126,7 +138,7 @@ static func tick_active_catalysts(state: Dictionary, academy: Dictionary) -> Arr
 
 static func active_event(state: Dictionary, academy: Dictionary) -> Dictionary:
 	var day := int(state.get("dayIndex", 0))
-	var slot := slot_for_day(day)
+	var slot := slot_for_day(day,state)
 	if slot < 0:
 		return {}
 	var tmpl := _template_for_slot(state, slot)
@@ -142,6 +154,9 @@ static func active_event(state: Dictionary, academy: Dictionary) -> Dictionary:
 	if SmaMarketCatalysts.is_live_kind(kind) and not store.get("catalysts", {}).has("%d:%s" % [slot, code]):
 		return {}
 	var macro: Dictionary = state.get("macro", {})
+	var offset := SmaPresets.modifier(state,"rateOffset")
+	if offset!=0.0:
+		macro = SmaMacro.snapshot(state.get("dayIndex",0),state.get("seed","sim"),offset)
 	var policy_rate := float(macro.get("policyRate", 3.5))
 	var inflation := float(macro.get("inflation", 2.4))
 	var regime := String(macro.get("regime", "expansion"))
@@ -176,7 +191,7 @@ static func active_event(state: Dictionary, academy: Dictionary) -> Dictionary:
 		"id": event_id,
 		"slot": slot,
 		"day": day,
-		"expiresDay": (slot + 1) * SLOT_INTERVAL,
+		"expiresDay": (slot + 1) * interval(state),
 		"code": code,
 		"kind": kind,
 		"ticker": String(tmpl.get("ticker", "MKT")),
@@ -232,6 +247,9 @@ static func resolve(state: Dictionary, academy: Dictionary, choice_id: String,
 	var rng := SmaRng.new(seed_str)
 	var tmpl := _template_for_slot(state, slot)
 	var macro: Dictionary = state.get("macro", {})
+	var offset := SmaPresets.modifier(state,"rateOffset")
+	if offset!=0.0:
+		macro = SmaMacro.snapshot(state.get("dayIndex",0),state.get("seed","sim"),offset)
 	var policy_rate := float(macro.get("policyRate", 3.5))
 	var inflation := float(macro.get("inflation", 2.4))
 
@@ -249,7 +267,7 @@ static func resolve(state: Dictionary, academy: Dictionary, choice_id: String,
 		var base_pop := float(tmpl.get("basePop", 0.0))
 		var rate_drag := -0.14 if (bool(tmpl.get("rateSensitive", false)) and policy_rate >= 4.75) else 0.0
 		var noise := rng.range_float(-0.07, 0.08)
-		var pop_pct := clampf(base_pop + rate_drag + noise, -0.32, 0.42)
+		var pop_pct := clampf(base_pop + rate_drag + noise, -0.32, 0.42)*SmaPresets.modifier(state,"eventSeverityMult")
 		metric_text = SmaFormat.pct(pop_pct * 100.0, 1)
 		if choice_id == "skip":
 			if pop_pct < 0.0:
@@ -269,7 +287,7 @@ static func resolve(state: Dictionary, academy: Dictionary, choice_id: String,
 			verdict_key = "events.verdict.ipoPop" if cash_delta >= 0.0 else "events.verdict.ipoBreak"
 	elif kind == "earnings_call":
 		var correct := String(tmpl.get("correctCall", "drop"))
-		var move_pct := rng.range_float(5.5, 9.5) * (1.0 if correct == "rally" else -1.0)
+		var move_pct := rng.range_float(5.5, 9.5)*SmaPresets.modifier(state,"eventSeverityMult") * (1.0 if correct == "rally" else -1.0)
 		metric_text = SmaFormat.pct(move_pct, 1)
 		if choice_id == "wait":
 			cash_delta = 150.0
@@ -315,6 +333,9 @@ static func resolve(state: Dictionary, academy: Dictionary, choice_id: String,
 			tone = "loss"
 			verdict_key = "events.verdict.fomcMiss"
 
+	if kind in ["earnings_call","fomc"]:
+		cash_delta = SmaFormat.round_to(cash_delta*SmaPresets.modifier(state,"eventSeverityMult"),2)
+	xp_gain = SmaAcademy.award_xp(academy,"mktevt:%s"%evt.id,xp_gain)
 	var resolution := {
 		"eventId": String(evt["id"]),
 		"choiceId": choice_id,
@@ -334,7 +355,6 @@ static func resolve(state: Dictionary, academy: Dictionary, choice_id: String,
 	history.push_front(resolution)
 	store["history"] = history.slice(0, 24)
 	_save_event_store(academy, store)
-	SmaAcademy.award_xp(academy, "mktevt:%s" % String(evt["id"]), xp_gain)
 	return {"ok": true, "event": evt, "resolution": resolution}
 
 

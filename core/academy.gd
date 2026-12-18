@@ -342,6 +342,12 @@ static func progress_rows(state: Dictionary, entry: Dictionary) -> Dictionary:
 static func award_xp(state: Dictionary, key: String, amount: int) -> int:
 	if state["xpAwards"].has(key):
 		return 0
+	var scale := float(state.get("xpMult",1.0))
+	if key.get_slice(":",0) in ["quiz","practice","section","unit"]:
+		scale *= float(state.get("academyXpMult",1.0))
+	elif key.begins_with("career:report:") or key.begins_with("review:"):
+		scale *= float(state.get("reviewXpMult",1.0))
+	amount = roundi(amount*scale)
 	state["xpAwards"][key] = amount
 	state["xp"] = int(state["xp"]) + amount
 	return amount

@@ -54,6 +54,10 @@ static func react_to_event(event: Dictionary, ctx: Dictionary) -> Dictionary:
 		poses.protagonist = ["typing","none"]
 		if ctx.get("weight",0)>30:
 			poses.su_he = ["alert","warning"]
+	if event.get("book") in ["mandate","fund"]:
+		poses.su_he = ["inspect","shield"]
+		if event.book == "mandate":
+			poses.wang = ["sweat","sweat"] if pnl<0 else ["inspect","heart"]
 	return {"poses":poses,"cue":cue,"pnl":pnl,"event":event,"duration":5.5}
 
 
@@ -81,6 +85,10 @@ static func actor_dialogue(id: String, ctx: Dictionary) -> String:
 			if ctx.get("index",0)<=-1.2: return "floor.line.tea"
 		"chen_xi":
 			if ctx.get("bots",0)>0: return "floor.line.server"
+		"lin_lan":
+			var pid := String(ctx.get("presetId","standard"))
+			if pid != "standard" and int(ctx.get("day",0)) <= 2:
+				return "floor.line.preset." + pid
 	return row.get("quoteKey",ctx.get("bonds",{}).get(id,{}).get("quoteKey","floor.line.bell"))
 
 

@@ -69,6 +69,10 @@ var _tape_empty: Label
 var _book_ticker := ""
 var _qty: SpinBox
 var _limit: SpinBox
+var _book_bar: HFlowContainer
+var _book_buttons := {}
+var _personal_cards := []
+var _institution: SmaInstitutionalTicket
 var _ticket_ticker := ""
 var _limit_row: HBoxContainer
 var _estimate_label: Label
@@ -116,6 +120,7 @@ var _left_scroll: ScrollContainer
 var _body_scroll: ScrollContainer
 var _right_column: VBoxContainer
 var _root: VBoxContainer
+var _estimates: HBoxContainer
 var _ticket_actions: PanelContainer
 var _mobile_tabs: HFlowContainer
 var _mobile_left: VBoxContainer
@@ -200,6 +205,23 @@ func _build() -> void:
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
 
+	_book_bar = SmaKit.flow(5)
+	root.add_child(_book_bar)
+	var group := ButtonGroup.new()
+	for id in ["personal","mandate","fund"]:
+		var btn := SmaKit.toggle(I18n.t("desk22."+id),group)
+		btn.name = "Book_"+id
+		btn.pressed.connect(_switch_book.bind(id))
+		SmaKit.set_small_font(btn,12)
+		var accent: Color = {"personal":SmaUiTheme.ACCENT,"mandate":SmaUiTheme.GOLD,"fund":SmaUiTheme.INFO}[id]
+		btn.add_theme_color_override("font_color",accent)
+		# Keep the same content width as a normal button across book switches.
+		var selected := SmaPixelArt.button_box(SmaUiTheme.PANEL_ALT,accent,accent.darkened(0.35),7,true)
+		btn.add_theme_stylebox_override("pressed",selected)
+		btn.add_theme_stylebox_override("hover_pressed",selected)
+		btn.add_theme_color_override("font_pressed_color",SmaUiTheme.TEXT)
+		_book_buttons[id] = btn
+		_book_bar.add_child(btn)
 	var quote_card := SmaKit.card(8)
 	var quote_head := SmaKit.flow(14)
 	_quote_head = quote_head
@@ -514,7 +536,8 @@ func _build() -> void:
 
 	var ticket_card := SmaKit.card(8)
 	_ticket_card = ticket_card
-	_ticket_style = ticket_card.get_theme_stylebox("panel")
+	_ticket_style = SmaUiTheme.panel_style(SmaUiTheme.PANEL,SmaUiTheme.ACCENT,8,false)
+	ticket_card.add_theme_stylebox_override("panel",_ticket_style)
 	_tilted_ticket_style = StyleBoxFlat.new()
 	_tilted_ticket_style.bg_color = SmaUiTheme.PANEL
 	_tilted_ticket_style.border_color = Color("#ab565d")
@@ -525,7 +548,7 @@ func _build() -> void:
 	_tilted_ticket_style.shadow_size = 3
 	var ticket := SmaKit.vbox(4)
 	ticket_card.add_child(ticket)
-	ticket.add_child(SmaKit.label(I18n.t("trade.title"), 14))
+	ticket.add_child(SmaKit.label(I18n.t("desk22.personal")+" · "+I18n.t("trade.title"),14,SmaUiTheme.ACCENT))
 	var side_row := SmaKit.flow(4)
 	for entry in [["buy", "trade.buy"], ["sell", "trade.sell"], ["short", "trade.short"], ["cover", "trade.cover"]]:
 		var side_id := String(entry[0])
@@ -622,6 +645,7 @@ func _build() -> void:
 	ticket.add_child(_trail_row)
 	ticket.add_child(SmaKit.separator())
 	var estimates := SmaKit.hbox(12)
+	_estimates = estimates
 	var estimate_row := SmaKit.vbox(0)
 	estimate_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	estimate_row.add_child(SmaKit.caption(I18n.t("trade.estimate")))
@@ -786,6 +810,10 @@ func _build() -> void:
 	order_scroll.add_child(_orders_box)
 	orders_box.add_child(order_scroll)
 	_mobile_book.add_child(orders_card)
+	_personal_cards = [ticket_card,rr_card,position_card,orders_card]
+	_institution = SmaInstitutionalTicket.new()
+	_institution.setup(game)
+	_mobile_order.add_child(_institution)
 
 	var news_card := SmaKit.card(10)
 	var news_wrap := SmaKit.vbox(5)
@@ -820,6 +848,8 @@ func set_mobile_layout(enabled: bool) -> void:
 	_intro_review.reparent(_quote_body if enabled else _quote_actions, false)
 	_quote_actions.reparent(_mobile_book if enabled else _quote_head, false)
 	_ticket_actions.reparent(_root if enabled else _right_column, false)
+	_estimates.reparent(_ticket_card.get_child(0) if enabled else _ticket_actions.get_child(0),false)
+	if not enabled: _ticket_actions.get_child(0).move_child(_estimates,0)
 	if enabled:
 		_mobile_book.move_child(_book_card, 0)
 		_mobile_book.move_child(_quote_actions, 0)
@@ -839,7 +869,17 @@ func set_mobile_layout(enabled: bool) -> void:
 	_left_scroll.vertical_scroll_mode = scroll_mode
 	_chart.custom_minimum_size.x = 260.0 if enabled else 320.0
 	_chart_hint_label.text = I18n.t("chart.touchHint" if enabled else "chart.hintPro")
-	_quote_identity.custom_minimum_size.x = 175.0 if enabled else 0.0
+	_quote_identity.custom_minimum_size.x = 100.0 if enabled else 0.0
+	# Leave space for the ticket on short viewports. Detailed company data
+	# stays with the mobile order book, the last price stays above all tabs.
+	_name_label.reparent(_quote_secondary if enabled else _quote_identity,false)
+	_change_label.reparent(_quote_head if enabled else _last_label.get_parent(),false)
+	_last_label.add_theme_font_size_override("font_size",19 if enabled else 30)
+	_ticker_label.add_theme_font_size_override("font_size",17 if enabled else 24)
+	_root.add_theme_constant_override("separation",4 if enabled else 8)
+	_chart.custom_minimum_size.y = 266 if enabled else 320
+	var chart_box := _chart.get_parent()
+	chart_box.move_child(_chart,0 if enabled else chart_box.get_child_count()-1)
 	for label: Label in [_name_label, _meta_label, _profile_label, _sensitivity_label]:
 		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if enabled else TextServer.AUTOWRAP_OFF
 	SmaKit.set_touch_targets(self, enabled)
@@ -870,7 +910,7 @@ func _build_close_review(root: VBoxContainer) -> void:
 
 func _update_close_review() -> void:
 	var summary: Dictionary = game.last_stock_close_review
-	_close_review_card.visible = not summary.is_empty() and summary.get("exitDay") == game.get_day() \
+	_close_review_card.visible = game.active_trade_book=="personal" and not summary.is_empty() and summary.get("exitDay") == game.get_day() \
 		and summary.get("exchangeId") == game.exchange.get_instance_id()
 	if not _close_review_card.visible:
 		return
@@ -891,6 +931,7 @@ func _open_trade_journal() -> void:
 	var main := get_tree().get_first_node_in_group("main") as SmaMain
 	if main == null:
 		return
+	game.review_last_close()
 	main.navigate("portfolio", true)
 	var portfolio: SmaPortfolioScreen = main._screens["portfolio"]
 	portfolio.show_trade_journal()
@@ -917,7 +958,8 @@ func _select_mobile_tab(tab: String) -> void:
 	if not _mobile_layout:
 		return
 	_mobile_tab = tab
-	_mobile_tabs.get_node(tab).set_pressed_no_signal(true)
+	for button in _mobile_tabs.get_children():
+		button.set_pressed_no_signal(button.name==tab)
 	_apply_mobile_tab()
 	_body_scroll.scroll_vertical = 0
 
@@ -927,7 +969,7 @@ func _apply_mobile_tab() -> void:
 	_right_column.visible = not _mobile_layout or _mobile_tab != "chart"
 	_mobile_order.visible = not _mobile_layout or _mobile_tab == "order"
 	_mobile_book.visible = not _mobile_layout or _mobile_tab == "positions"
-	_ticket_actions.visible = not _mobile_layout or _mobile_tab == "order"
+	_ticket_actions.visible = game.active_trade_book=="personal" and (not _mobile_layout or _mobile_tab == "order")
 
 
 func _create_book_row(accent: Color) -> Dictionary:
@@ -1020,6 +1062,10 @@ func _update_time_and_sales(ticker: String) -> void:
 
 
 func _pick_book_price(price: float) -> void:
+	if game.active_trade_book!="personal":
+		_institution.prefill(price,"limit")
+		_select_mobile_tab("order")
+		return
 	if _order_type == "stop":
 		_stop_price.value = SmaFormat.round_to(price, 2)
 		_update_estimate()
@@ -1081,6 +1127,7 @@ func _apply_quick_amount(amount: float) -> void:
 
 
 func _quick_close(side: String, qty: int) -> void:
+	if game.active_trade_book!="personal": return
 	if game == null or not game.started or qty <= 0:
 		return
 	var result: Dictionary = game.submit_order({
@@ -1186,13 +1233,13 @@ func refresh(reason: String = "") -> void:
 		_timeframe = timeframe
 		for tf in _timeframe_buttons:
 			(_timeframe_buttons[tf] as Button).set_pressed_no_signal(String(tf) == _timeframe)
-	var show_intro_review: bool = game.has_intro_task() and not game.intro["receipt"].is_empty()
+	var show_intro_review: bool = game.active_trade_book=="personal" and game.has_intro_task() and not game.intro["receipt"].is_empty()
 	if show_intro_review and not _intro_review.visible:
 		_right_scroll.set_deferred("scroll_vertical", 0)
 		_select_mobile_tab("order")
 	_intro_review.visible = show_intro_review
 	var lock: Dictionary = game.market_lock_info(ticker)
-	var locked := bool(lock.get("locked", false))
+	var locked: bool = game.active_trade_book!="fund" and bool(lock.get("locked", false))
 	var halted: bool = game.exchange.is_trading_halted(ticker)
 	var auction: Dictionary = game.active_halt_auction() if halted else {}
 	_submit_button.disabled = halted
@@ -1301,6 +1348,7 @@ func refresh(reason: String = "") -> void:
 	_update_available()
 	_update_estimate()
 	_update_oco(ticker, last)
+	_sync_books()
 
 
 func _peer_pe_percentile(ticker: String, sector: String, own_pe: float) -> int:
@@ -1510,6 +1558,7 @@ func on_tick() -> void:
 	_update_orders()
 	_update_available()
 	_update_estimate()
+	_sync_books()
 
 
 func capture_draft() -> Dictionary:
@@ -1577,7 +1626,7 @@ func _price_text(value: Variant) -> String:
 
 
 func _update_book(ticker: String) -> void:
-	var depth_unlocked: bool = game.academy_is_tool_unlocked("market.depth")
+	var depth_unlocked: bool = game.origin_traits().depth or game.academy_is_tool_unlocked("market.depth")
 	var levels := 5 if depth_unlocked else 1
 	var animate: bool = _book_ticker == ticker and not game.settings.get("reducedMotion", false) \
 		and DisplayServer.get_name() != "headless"
@@ -1678,6 +1727,8 @@ func _update_chart(ticker: String) -> void:
 		_catalyst_cache_key = cat_key
 		_chart.set_candle_notes(SmaKit.format_candle_catalysts(game.exchange.state, ticker))
 	var account: Dictionary = game.exchange.state["account"]
+	if game.active_trade_book=="mandate": account = game.mandate
+	if game.active_trade_book=="fund": account = game.fund.account
 	var markers: Array = []
 	for trade in account.get("trades", []):
 		if String(trade.get("ticker", "")) == ticker:
@@ -1691,6 +1742,8 @@ func _update_chart(ticker: String) -> void:
 	var short_position: Dictionary = account.get("shorts", {}).get(ticker, {})
 	if int(short_position.get("qty", 0)) > 0:
 		short_cost = float(short_position.get("avgPrice", 0.0))
+	if game.active_trade_book=="fund" and position.get("qty",0)<0:
+		short_cost = position.avgCost
 	_chart.set_position_cost(long_cost, short_cost)
 	_chart.set_price_lines(_collect_price_lines(ticker))
 
@@ -1706,6 +1759,12 @@ func _collect_price_lines(ticker: String) -> Array:
 				"label": "⚑ %s" % tag,
 				"color": SmaUiTheme.INFO,
 			})
+	if game.active_trade_book!="personal":
+		var ledger: Dictionary = game.fund if game.active_trade_book=="fund" else game.mandate
+		for o in ledger.pendingOrders:
+			if o.ticker==ticker:
+				lines.append({"price":o.price,"label":I18n.t("trade."+o.type),"color":SmaUiTheme.GOLD})
+		return lines
 	for order in game.exchange.open_order_rows("player"):
 		if String(order.get("ticker", "")) != ticker:
 			continue
@@ -1779,6 +1838,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if key.ctrl_pressed or key.meta_pressed:
 		return
+	if game.active_trade_book!="personal" and key.keycode not in [KEY_BRACKETLEFT,KEY_BRACKETRIGHT]:
+		return
 	match key.keycode:
 		KEY_BRACKETLEFT:
 			game.cycle_trade_ticker(-1)
@@ -1832,6 +1893,7 @@ func _on_user_drawings_changed(lines: Array, trends: Array) -> void:
 
 
 func _on_chart_order_reprice(order_id: String, price: float) -> void:
+	if game.active_trade_book!="personal": return
 	var result: Dictionary = game.modify_order_price(order_id, price)
 	if bool(result.get("ok", false)):
 		_set_ticket_feedback(I18n.t("chart.orderRepriced", {"order": order_id, "price": SmaFormat.money(price)}))
@@ -1861,6 +1923,10 @@ func _on_chart_price_action(price: float, action: String) -> void:
 				"direction": I18n.t("alerts." + side), "price": SmaFormat.money(p)}))
 		else:
 			game.toast(I18n.t(result["error"]))
+		return
+	if game.active_trade_book!="personal":
+		_institution.prefill(p,action)
+		_select_mobile_tab("order")
 		return
 	if action == "limit_buy" or action == "limit_sell":
 		if not bool(game.academy_is_tool_unlocked("order.limit")):
@@ -2154,7 +2220,7 @@ func _update_oco(ticker: String, last: float) -> void:
 	var action := "closeLong" if long_qty > 0 else "closeShort"
 	var available: int = game.manual_available_shares(ticker) if long_qty > 0 \
 		else game.manual_available_short_shares(ticker)
-	_oco_card.visible = available > 0
+	_oco_card.visible = available > 0 and game.active_trade_book=="personal"
 	if not _oco_card.visible:
 		_oco_key = ""
 		_oco_feedback.text = ""
@@ -2383,6 +2449,7 @@ func _confirmation_key() -> Dictionary:
 
 
 func _submit() -> void:
+	if game.active_trade_book!="personal": return
 	if game == null or not game.started or _submit_button.disabled:
 		return
 	var params := _order_params()
@@ -2411,6 +2478,7 @@ func _submit() -> void:
 
 
 func _cancel(order_id: String) -> void:
+	if game.active_trade_book!="personal": return
 	var result: Dictionary = game.cancel_order(order_id)
 	_orders_key = ""
 	refresh()
@@ -2420,6 +2488,7 @@ func _cancel(order_id: String) -> void:
 
 
 func _submit_oco() -> void:
+	if game.active_trade_book!="personal": return
 	if game == null or not game.started or _oco_card == null:
 		return
 	var quantity := int(_oco_qty.value)
@@ -2522,6 +2591,7 @@ func _apply_risk_qty() -> void:
 
 
 func _submit_risk_bracket() -> void:
+	if game.active_trade_book!="personal": return
 	var calc := _current_risk_calc()
 	if not bool(calc.get("ok", false)) or not bool(calc.get("validTarget", false)):
 		return
@@ -2578,3 +2648,36 @@ func _flatten_button(ticker: String, side: String, qty: int) -> Button:
 		reset.call()
 		_quick_close(side, qty))
 	return button
+
+
+func _switch_book(id: String) -> void:
+	game.active_trade_book = id
+	_confirmed_order.clear()
+	_right_scroll.scroll_vertical = 0
+	_select_mobile_tab("order")
+	refresh("selection")
+
+
+func _sync_books() -> void:
+	var active: String = game.active_trade_book
+	var personal := active=="personal"
+	var show_fund: bool = game.is_fund_active()
+	var show_client: bool = game.is_mandate_active()
+	_book_bar.visible = (show_fund or show_client) and not game.sandbox_mode and not game.daily_sprint_active
+	_book_buttons.mandate.visible = show_client
+	_book_buttons.fund.visible = show_fund
+	if show_client:
+		_book_buttons.mandate.text = I18n.t("desk22.mandate")+" · "+I18n.t("desk22.days",{"n":maxi(0,game.mandate.endDay-game.get_day())})
+	if show_fund:
+		var nav := SmaFund.equity(game.fund.account,game.fund_quotes())-float(game.fund.get("feePayable",0))
+		_book_buttons.fund.text = I18n.t("desk22.fund")+" · $"+SmaFormat.compact(roundf(nav/100)*100)
+	for id in _book_buttons:
+		var btn: Button = _book_buttons[id]
+		btn.set_pressed_no_signal(id==active)
+	for panel in _personal_cards:
+		panel.visible = personal
+	_ticket_actions.visible = personal and (not _mobile_layout or _mobile_tab=="order")
+	_institution.visible = not personal
+	if not personal:
+		_oco_card.hide()
+		_institution.sync()

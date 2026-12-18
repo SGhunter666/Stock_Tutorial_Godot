@@ -223,6 +223,7 @@ static func terms(client_id: String) -> Dictionary:
 
 static func create_state() -> Dictionary:
 	return {
+		"pendingOrders": [], "nextOrderId": 1,
 		"status": "none",
 		"clientId": CLIENT_ID,
 		"capital": CAPITAL,
@@ -314,6 +315,7 @@ static func normalize_state(raw: Variant, current_day: int = 0) -> Dictionary:
 	if not status in VALID_STATUSES:
 		return out
 	out["status"] = status
+	SmaInstitutionalOrders.restore(out,data,true)
 	out["clientId"] = String(data.get("clientId", CLIENT_ID))
 	var capital := maxf(1000.0, float(data.get("capital", CAPITAL)))
 	out["capital"] = SmaFormat.round_to(capital, 2)
@@ -391,6 +393,7 @@ static func start(mandate: Dictionary, day: int, trust_bonus: float = 0.0,
 		return {"ok": false, "error": "mandate.errorRetryTomorrow"}
 	var attempts := int(mandate.get("attempts", 0)) + 1
 	var completed := int(mandate.get("completedCount", 0))
+	mandate["pendingOrders"] = []
 	mandate["status"] = "active"
 	mandate["clientId"] = client_id
 	mandate["capital"] = capital
@@ -471,7 +474,7 @@ static func metrics(mandate: Dictionary, quotes: Dictionary, day: int) -> Dictio
 		peak = maxf(peak, nav)
 	var cur_dd := SmaFormat.round_to(maxf(0.0, (peak - nav) / peak * 100.0), 2) if status == "active" else float(mandate.get("maxDrawdownPct", 0.0))
 	var max_dd := SmaFormat.round_to(maxf(float(mandate.get("maxDrawdownPct", 0.0)), cur_dd), 2)
-	var headroom := SmaFormat.round_to(maxf(0.0, float(contract["drawdown"]) - cur_dd), 2)
+	var headroom := SmaFormat.round_to(maxf(0.0, SmaPresets.drawdown_limit(mandate,contract["drawdown"]) - cur_dd), 2)
 	var start_day := int(mandate.get("startDay", -1))
 	var end_day := int(mandate.get("endDay", -1))
 	var elapsed := clampi(day - start_day, 0, DURATION_DAYS) if start_day >= 0 else 0
@@ -493,7 +496,7 @@ static func metrics(mandate: Dictionary, quotes: Dictionary, day: int) -> Dictio
 		"daysElapsed": elapsed,
 		"daysLeft": days_left,
 		"durationDays": int(contract["days"]),
-		"maxDrawdownLimitPct": float(contract["drawdown"]),
+		"maxDrawdownLimitPct": SmaPresets.drawdown_limit(mandate,contract["drawdown"]),
 		"maxPositionWeight": float(contract["position"]),
 		"minCashWeight": float(contract["cash"]),
 		"trust": clampi(int(mandate.get("trust", START_TRUST)), 0, 100),
@@ -512,7 +515,7 @@ static func buy(mandate: Dictionary, quotes: Dictionary, ticker: String, qty: in
 	if String(mandate.get("status", "none")) != "active":
 		return {"ok": false, "error": "mandate.errorNotActive"}
 	var symbol := ticker.to_upper()
-	var rule_res := rule_check(String(mandate.get("clientId", CLIENT_ID)), company_meta)
+	var rule_res := ticker_rule(String(mandate.get("clientId", CLIENT_ID)),symbol,company_meta)
 	if not bool(rule_res.get("ok", true)):
 		return rule_res
 	var quote: Dictionary = quotes.get(symbol, {})
@@ -616,13 +619,14 @@ static func apply_close(mandate: Dictionary, quotes: Dictionary, day: int) -> Di
 	elif dd >= 3.0:
 		trust -= 4
 	elif nav >= capital:
-		trust += 3
+		trust += roundi(3*SmaPresets.modifier(mandate,"trustGainMult"))
 	else:
 		trust -= 1
 	mandate["trust"] = clampi(trust, 10, 100)
 
 	var contract := terms(String(mandate["clientId"]))
-	if dd >= float(contract["drawdown"]):
+	if dd >= SmaPresets.drawdown_limit(mandate,contract["drawdown"]):
+		mandate.pendingOrders = []
 		_liquidate_to_cash(mandate, quotes)
 		mandate["status"] = "breached"
 		mandate["endedDay"] = day
@@ -638,11 +642,12 @@ static func apply_close(mandate: Dictionary, quotes: Dictionary, day: int) -> Di
 		}
 
 	if day >= int(mandate.get("endDay", day)):
+		mandate.pendingOrders = []
 		_liquidate_to_cash(mandate, quotes)
 		var profit := maxf(0.0, nav - capital)
 		var perf_rate := float(contract.get("perfRate", PERF_FEE_RATE))
 		var perf_fee := SmaFormat.round_to(profit * perf_rate, 2)
-		var payout := SmaFormat.round_to(float(contract["fee"]) + perf_fee, 2)
+		var payout := SmaFormat.round_to((float(contract["fee"]) + perf_fee)*SmaPresets.modifier(mandate,"feeIncomeMult"), 2)
 		var met_target := ret_pct >= float(contract["target"])
 		var xp := int(contract["xp"]) + (60 if met_target else 0)
 		mandate["status"] = "completed"
@@ -652,7 +657,7 @@ static func apply_close(mandate: Dictionary, quotes: Dictionary, day: int) -> Di
 		mandate["payout"] = payout
 		mandate["xpAwarded"] = xp
 		mandate["metTarget"] = met_target
-		mandate["trust"] = clampi(trust + (12 if met_target else 6), 50, 100)
+		mandate["trust"] = clampi(trust + roundi((12 if met_target else 6)*SmaPresets.modifier(mandate,"trustGainMult")), 50, 100)
 		mandate["completedCount"] = int(mandate.get("completedCount", 0)) + 1
 		var done_clients: Array = mandate.get("completedClients", [])
 		var cid := String(mandate.get("clientId", CLIENT_ID))
@@ -680,8 +685,9 @@ static func close_for_fund(mandate: Dictionary, quotes: Dictionary, day: int) ->
 	var ret_pct := SmaFormat.round_to((nav / capital - 1.0) * 100.0, 2)
 	var profit := maxf(0.0, nav - capital)
 	var contract := terms(String(mandate["clientId"]))
-	var payout := SmaFormat.round_to(profit * float(contract.get("perfRate", PERF_FEE_RATE)), 2)
+	var payout := SmaFormat.round_to(profit * float(contract.get("perfRate", PERF_FEE_RATE))*SmaPresets.modifier(mandate,"feeIncomeMult"), 2)
 	_liquidate_to_cash(mandate, quotes)
+	mandate.pendingOrders = []
 	mandate["status"] = "graduated"
 	mandate["endedDay"] = day
 	mandate["finalEquity"] = nav
@@ -696,12 +702,14 @@ static func max_buyable_qty(mandate: Dictionary, quotes: Dictionary, ticker: Str
 		return 0
 	var symbol := ticker.to_upper()
 	var quote: Dictionary = quotes.get(symbol, {})
-	var price := SmaFormat.round_to(SmaOffice.execution_price(quote, true, 0.0), 2)
+	if not ticker_rule(mandate.clientId,symbol,quote.get("company",{})).ok or quote.get("halted",false):
+		return 0
+	var price := SmaFormat.round_to(SmaOffice.execution_price(quote, true, quote.get("executionImprovementPct",0)), 2)
 	if price <= 0.0:
 		return 0
 	var nav := equity(mandate, quotes)
 	var cash := float(mandate.get("cash", 0.0))
-	var spendable := cash - nav * float(terms(String(mandate["clientId"]))["cash"]) - TRADE_FEE
+	var spendable := cash - nav * float(terms(String(mandate["clientId"]))["cash"]) - SmaFormat.round_to(TRADE_FEE*(1.0-quote.get("feeDiscount",0)),2)
 	if spendable <= 0.0:
 		return 0
 	var held := int(mandate.get("positions", {}).get(symbol, {}).get("qty", 0))
@@ -712,6 +720,7 @@ static func max_buyable_qty(mandate: Dictionary, quotes: Dictionary, ticker: Str
 
 
 static func _liquidate_to_cash(mandate: Dictionary, quotes: Dictionary) -> void:
+	mandate.pendingOrders = []
 	mandate["cash"] = equity(mandate, quotes)
 	mandate["positions"] = {}
 
@@ -722,3 +731,37 @@ static func _record_trade(mandate: Dictionary, fill: Dictionary) -> void:
 	if trades.size() > MAX_TRADES:
 		trades = trades.slice(trades.size() - MAX_TRADES)
 	mandate["trades"] = trades
+
+
+static func submit_pending_order(mandate: Dictionary, quotes: Dictionary, params: Dictionary, day: int) -> Dictionary:
+	return SmaInstitutionalOrders.submit(mandate,quotes,params,day,true)
+
+
+static func cancel_pending_order(mandate: Dictionary, order_id: Variant) -> bool:
+	return SmaInstitutionalOrders.cancel(mandate,order_id)
+
+
+static func process_pending_orders(mandate: Dictionary, quotes: Dictionary, day: int) -> Array:
+	return SmaInstitutionalOrders.process(mandate,quotes,day,true)
+
+
+static func ticker_rule(client_id: String, ticker: String, meta: Dictionary = {}) -> Dictionary:
+	var rule: String = client_def(client_id).get("ruleType","")
+	if rule.is_empty():
+		return {"ok":true}
+	if not SmaEtfs.is_etf(ticker):
+		var company := SmaCompanyCatalog.get_company(ticker) if meta.is_empty() else meta
+		return rule_check(client_id,company) if not company.is_empty() else {"ok":false,"error":"error.unknownTicker"}
+	# Look through the ETF. Sector limits bind every holding, income is weighted.
+	var dividend := 0.0
+	for member in SmaEtfs.definition(ticker).components:
+		var company := SmaCompanyCatalog.get_company(member.ticker)
+		if company.is_empty():
+			return {"ok":false,"error":"error.unknownTicker"}
+		if rule == "min_div":
+			dividend += float(company.get("div",0))*member.weight
+		else:
+			var result := rule_check(client_id,company)
+			if not result.ok:
+				return result
+	return rule_check(client_id,{"div":dividend}) if rule=="min_div" else {"ok":true}

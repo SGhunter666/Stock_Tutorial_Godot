@@ -44,3 +44,17 @@ static func normalize_state(raw: Variant) -> Dictionary:
 static func is_valid(raw: Variant) -> bool:
 	return raw is Dictionary and raw.get("originId") in ORIGINS and raw.get("noteStage") in [1,2,3,4] \
 		and raw.get("cutscenesSeen") is Array and films(raw.cutscenesSeen) == raw.cutscenesSeen
+
+
+static func origin_traits(origin_id: String) -> Dictionary:
+	var traits := {"recoveryMult":1.0,"reviewXpMult":1.0,"lossIntensityMult":1.0,
+		"cooldownReduction":0,"academyXpMult":1.0,"researchHints":false,
+		"commissionMult":1.0,"trustBonus":0,"depth":false}
+	match origin_id:
+		"broker_clerk":
+			traits.merge({"commissionMult":0.8,"trustBonus":5,"depth":true},true)
+		"finance_grad":
+			traits.merge({"cooldownReduction":1,"academyXpMult":1.15,"researchHints":true},true)
+		_:
+			traits.merge({"recoveryMult":1.25,"reviewXpMult":1.20,"lossIntensityMult":0.85},true)
+	return traits

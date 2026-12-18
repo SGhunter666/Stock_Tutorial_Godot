@@ -685,6 +685,7 @@ func _render_log() -> void:
 	var label_box := SmaKit.vbox(4)
 	label_box.size_flags_horizontal = SIZE_EXPAND_FILL
 	profile.add_child(label_box)
+	label_box.add_child(SmaKit.wrapped(I18n.t("trait."+game.protagonist_origin()),12,SmaUiTheme.INFO))
 	label_box.add_child(SmaKit.wrapped(game.localize("{playerName} · {originTitle}"),16,SmaUiTheme.ACCENT))
 	label_box.add_child(SmaKit.wrapped(I18n.t("protagonist.origin.%s.desc"%game.protagonist_origin()),13))
 	label_box.add_child(SmaKit.wrapped(I18n.t("quests.note%d"%game.career.protagonist.noteStage),12,SmaUiTheme.GOLD))

@@ -21,9 +21,9 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	if verification == "v21":
-		await _verify_v20(0, "v21")
-		print("V21 MATRIX OK")
+	if verification in ["v21","v22"]:
+		await _verify_v20(0, verification)
+		print(verification.to_upper()+" MATRIX OK")
 		get_tree().quit()
 		return
 	if verification in ["v20p", "v20p-art", "v20p-gallery"]:
@@ -3386,7 +3386,7 @@ func _v15_dialogs(window: Window, tag: String) -> bool:
 func _v15_versions(window: Window, tag: String) -> bool:
 	main._show_start_overlay()
 	await _settle(3)
-	var expected := I18n.t("app.version", {"version": "v2.1.0"})
+	var expected := I18n.t("app.version", {"version": "v2.2.0"})
 	var title_version: Label
 	for label: Label in main._start_overlay.find_children("*", "Label", true, false):
 		if label.text == expected:
@@ -3485,6 +3485,9 @@ func _verify_v20(wp:int, cinema_mode := "") -> void:
 				Game.set_theme(mode)
 				await _settle(4)
 				var prefix := "%d_%s_%s_"%[res.x,lang,mode]
+				if cinema_mode == "v22":
+					await _v22_frames(window,prefix)
+					continue
 				if cinema_mode == "v21":
 					await _v21_frames(window,prefix)
 					continue
@@ -3719,3 +3722,74 @@ func _v21_frames(window: Window, prefix: String) -> void:
 	await _shot(prefix+"close_recap_v21",window)
 	main.get_node("CloseRecapDialog").dismiss()
 	await _settle(2)
+
+
+func _v22_frames(window: Window,prefix: String) -> void:
+	const Fixture := preload("res://tests/institutional_fixture.gd")
+	Game.new_game("v22")
+	_dismiss_story()
+	Game.set_paused(true)
+	var index := int(prefix.begins_with("390"))+2*int(prefix.begins_with("1280"))
+	if prefix.contains("_en_"): index += 3
+	Game.selected_origin = SmaProtagonist.ORIGINS[index%3]
+	main._career_preset = Game.CAREER_PRESETS.keys()[index]
+	Game.career.protagonist = SmaProtagonist.create_state(Game.selected_origin)
+	Game.career.presetId = main._career_preset
+	Game._apply_run_rules()
+	Fixture.client(Game)
+	Game.state_changed.emit("day")
+	main.navigate("career",true)
+	await _settle(6)
+	main._clear_toasts()
+	await _shot(prefix+"career_v22",window)
+	if is_instance_valid(main._start_overlay):
+		main._start_overlay.queue_free()
+		main._start_overlay = null
+	main._show_start_overlay()
+	main._start_overlay.find_child("CareerPresetToggle",true,false).button_pressed = true
+	await _settle(6)
+	await _shot(prefix+"new_game_origins_presets_v22",window)
+	main._start_overlay.hide()
+	Game.open_trade_for("APLA","mandate")
+	await _settle(6)
+	var desk: SmaTradeScreen = main._screens.trade
+	var ticket := desk._institution
+	ticket.size_order(20)
+	main._clear_toasts()
+	await _settle(4)
+	await _shot(prefix+"trade_mandate_book_v22",window)
+	Fixture.launch(Game)
+	Game.fund_buy("TECH",1800)
+	Game.open_trade_for("TECH","fund")
+	await _settle(5)
+	ticket.prefill(Game.exchange.quote("TECH").last*0.88,"stop_sell")
+	ticket.qty.value = 500
+	ticket.submit.pressed.emit()
+	ticket._choose("buy")
+	ticket._choose("market")
+	ticket.size_order(5)
+	main._clear_toasts()
+	await _settle(6)
+	await _shot(prefix+"trade_fund_book_v22",window)
+	var scroll := desk._body_scroll if desk._mobile_layout else desk._right_scroll
+	scroll.ensure_control_visible(ticket.exits)
+	await _settle(4)
+	await _shot(prefix+"trade_fund_orders_v22",window)
+	if desk._mobile_layout:
+		desk._select_mobile_tab("chart")
+		await _settle(5)
+		await _shot(prefix+"trade_fund_chart_v22",window)
+	desk._switch_book("personal")
+	await _settle(6)
+	await _shot(prefix+"trade_personal_v22",window)
+	Game.fund_buy("APLA",900)
+	Game.fund_buy("MSFY",380)
+	var page: SmaFundScreen = main._screens.fund
+	page._active_tab = "hedge"
+	main.navigate("fund",true)
+	await _settle(6)
+	var sim := page.find_child("CrisisSimulator",true,false) as Control
+	page._scroll.scroll_vertical = maxi(0,int(sim.position.y)-10)
+	main._clear_toasts()
+	await _settle(4)
+	await _shot(prefix+"fund_hedge_sim_v22",window)

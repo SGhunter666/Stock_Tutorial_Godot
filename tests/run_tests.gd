@@ -4,6 +4,7 @@ extends SceneTree
 ##   godot --headless --path godot --script res://tests/run_tests.gd
 
 const SUITES := [
+	"res://tests/test_institutional_desk_and_presets_v22.gd",
 	"res://tests/test_living_floor_and_quant_v21.gd",
 	"res://tests/test_quests.gd",
 	"res://tests/test_protagonist_and_cutscenes.gd",

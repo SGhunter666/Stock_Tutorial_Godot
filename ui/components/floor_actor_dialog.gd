@@ -62,6 +62,7 @@ func _render() -> void:
 	layout.add_child(right)
 	var chapter:=I18n.t("cg.ch%d"%Game.career.quests.currentChapter)
 	if hero:
+		bio.add_child(SmaKit.wrapped(I18n.t("trait."+Game.protagonist_origin()),12,SmaUiTheme.INFO))
 		bio.add_child(SmaKit.wrapped(I18n.t(SmaProtagonist.origin_def(Game.protagonist_origin()).titleKey),14,SmaUiTheme.ACCENT))
 		bio.add_child(SmaKit.wrapped(I18n.t(SmaCareer.rank_def(Game.get_career_rank()).titleKey)+" · "+chapter,12))
 		bio.add_child(SmaKit.wrapped(I18n.t("quests.note%d"%Game.career.protagonist.noteStage),12,SmaUiTheme.GOLD))

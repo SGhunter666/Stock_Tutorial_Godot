@@ -6,6 +6,7 @@ extends SmaScreen
 var _scroll: ScrollContainer
 var _body: VBoxContainer
 var _active_tab := "overview"
+var _hedge_ratio := 50
 var _selected_ticker := ""
 var _trade_qty := 10
 var _liquidity_warning: Label
@@ -116,6 +117,7 @@ func _refresh_page(_reason: String) -> void:
 	_render_tabs()
 	match _active_tab:
 		"hedge":
+			_render_crisis_simulator()
 			_render_macro_hedges()
 			_render_hedge_desk()
 		"quant":
@@ -195,9 +197,9 @@ func _render_advanced_offer() -> void:
 			var terms_lbl := SmaKit.label(I18n.t("mandate.rosterTerms", {
 				"amount": SmaFormat.compact(float(spec["capital"])),
 				"days": int(spec["days"]),
-				"dd": SmaFormat.pct_plain(float(spec["drawdown"]), 0),
-				"fee": SmaFormat.money(float(spec["fee"])),
-				"perf": SmaFormat.pct_plain(float(spec["perfRate"]) * 100.0, 0),
+				"dd": SmaFormat.pct_plain(SmaPresets.drawdown_limit(game.mandate,spec.drawdown),0),
+				"fee": SmaFormat.money(spec.fee*SmaPresets.modifier(game.mandate,"feeIncomeMult")),
+				"perf": SmaFormat.pct_plain(spec.perfRate*100*SmaPresets.modifier(game.mandate,"feeIncomeMult"),1),
 			}), 11, SmaUiTheme.POSITIVE)
 			terms_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			ib.add_child(terms_lbl)
@@ -260,9 +262,9 @@ func _render_advanced_offer() -> void:
 		var terms_lbl := SmaKit.label(I18n.t("mandate.rosterTerms", {
 			"amount": SmaFormat.compact(float(spec["capital"])),
 			"days": int(spec["days"]),
-			"dd": SmaFormat.pct_plain(float(spec["drawdown"]), 0),
-			"fee": SmaFormat.money(float(spec["fee"])),
-			"perf": SmaFormat.pct_plain(float(spec["perfRate"]) * 100.0, 0),
+			"dd": SmaFormat.pct_plain(SmaPresets.drawdown_limit(game.mandate,spec.drawdown),0),
+			"fee": SmaFormat.money(spec.fee*SmaPresets.modifier(game.mandate,"feeIncomeMult")),
+			"perf": SmaFormat.pct_plain(spec.perfRate*100*SmaPresets.modifier(game.mandate,"feeIncomeMult"),1),
 		}), 11, SmaUiTheme.ACCENT)
 		terms_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		ib.add_child(terms_lbl)
@@ -762,7 +764,7 @@ func _render_metrics() -> void:
 		float(metrics["totalReturn"])))
 	grid.add_child(_stat("fund.stats.drawdown",
 		SmaFormat.pct_plain(float(metrics["drawdown"]), 2),
-		I18n.t("fund.stats.drawdownSub", {"limit": SmaFund.MAX_DRAWDOWN}),
+		I18n.t("fund.stats.drawdownSub", {"limit": metrics.drawdownLimit}),
 		-float(metrics["drawdown"])))
 	grid.add_child(_stat("fund.stats.cashRatio",
 		SmaFormat.pct_plain(float(metrics["cashRatio"]), 2),
@@ -992,8 +994,8 @@ func _render_risk(metrics: Dictionary) -> void:
 				"value": SmaFormat.pct_plain(top_limit, 2)}),
 			bool(metrics["positionBreach"]) or bool(metrics.get("macroHedgeBreach", false))],
 		["fund.risk.drawdown", SmaFormat.pct_plain(float(metrics["drawdown"]), 2),
-			I18n.t("fund.risk.maxDrawdown", {"value": str(SmaFund.MAX_DRAWDOWN)}),
-			float(metrics["drawdown"]) >= SmaFund.MAX_DRAWDOWN],
+			I18n.t("fund.risk.maxDrawdown", {"value": str(metrics.drawdownLimit)}),
+			float(metrics["drawdown"]) >= metrics.drawdownLimit],
 	]
 	for row in rows:
 		var line := SmaKit.adaptive_stack(_mobile_layout, 8)
@@ -1013,7 +1015,7 @@ func _render_risk(metrics: Dictionary) -> void:
 
 func _render_trading() -> void:
 	var metrics: Dictionary = game.fund_metrics()
-	var tickers: Array = SmaCompanyCatalog.load_companies().keys()
+	var tickers: Array = game.fund_quotes().keys()
 	tickers.sort()
 	if _selected_ticker == "" or not tickers.has(_selected_ticker):
 		_selected_ticker = String(tickers[0])
@@ -1052,6 +1054,14 @@ func _render_trading() -> void:
 	btn_bar.add_child(SmaKit.button(I18n.t("fund.trade.cover"), _cover))
 	row.add_child(btn_bar)
 	box.add_child(row)
+	var sizes := SmaKit.flow(5)
+	for pct in [5,10,20]:
+		sizes.add_child(SmaKit.button("%s%% NAV"%pct,func():
+			var q: Dictionary = game.fund_quotes()
+			if q.has(_selected_ticker):
+				qty.value = floori(game.fund_metrics().nav*pct/100.0/maxf(0.01,q[_selected_ticker].last))))
+	box.add_child(sizes)
+	box.add_child(SmaKit.button(I18n.t("desk22.jump"),func(): game.open_trade_for(_selected_ticker,"fund"),true))
 	_liquidity_warning = SmaKit.label("", 11, SmaUiTheme.WARNING)
 	_liquidity_warning.name = "FundLiquidityImpactWarning"
 	_liquidity_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -1072,6 +1082,9 @@ func _render_trading() -> void:
 			var pnl := float(position["pnl"])
 			var pqty := int(position["qty"])
 			var weight := float(position["value"]) / maxf(1.0, float(metrics["nav"])) * 100.0
+			var jump := SmaKit.button(position.ticker+" · "+I18n.t("desk22.chart"),game.open_trade_for.bind(position.ticker,"fund"))
+			jump.name = "FundChart_"+position.ticker
+			box.add_child(jump)
 			var tk_label := String(position["ticker"]) + (" [S]" if pqty < 0 else "")
 			box.add_child(SmaKit.data_row([
 				tk_label, SmaFormat.num(float(pqty), 0),
@@ -2106,3 +2119,51 @@ func _event_text(event: Dictionary) -> String:
 			return I18n.t("fund.event.closed", {
 				"reason": I18n.t("fund.closeReason.%s" % String(event.get("reason", "")))})
 	return I18n.t("fund.event.other")
+
+
+func _render_crisis_simulator() -> void:
+	var card := SmaKit.card(10)
+	card.name = "CrisisSimulator"
+	var box := SmaKit.vbox(6)
+	card.add_child(box)
+	_body.add_child(card)
+	box.add_child(SmaKit.wrapped(I18n.t("desk22.sim"),16,SmaUiTheme.INFO))
+	var choices := SmaKit.flow(6)
+	choices.add_child(SmaKit.label(I18n.t("desk22.ratio"),12))
+	var group := ButtonGroup.new()
+	for ratio in [25,50,75]:
+		var btn := SmaKit.toggle(str(ratio)+"%",group)
+		btn.set_pressed_no_signal(ratio==_hedge_ratio)
+		btn.pressed.connect(func():
+			_hedge_ratio = ratio
+			refresh("hedge"))
+		choices.add_child(btn)
+	box.add_child(choices)
+	var quotes: Dictionary = game.fund_quotes()
+	var result := {}
+	for shock in [-10,-20]:
+		result = SmaHedgeOps.simulate_fund_shock(game.fund,quotes,shock,_hedge_ratio)
+		box.add_child(SmaKit.wrapped("%d%%  "%shock+I18n.t("desk22.compare",{
+			"value":SmaFormat.money(result.savedDollars,0)}),12))
+		var row := SmaKit.hbox(8)
+		for key in ["unhedgedDropPct","hedgedDropPct"]:
+			var tint := SmaUiTheme.WARNING if key=="unhedgedDropPct" else SmaUiTheme.INFO
+			row.add_child(SmaKit.label("%.2f%%"%result[key],12,tint))
+			var bar := ProgressBar.new()
+			bar.show_percentage = false
+			bar.max_value = maxf(20,-result.unhedgedDropPct)
+			bar.value = -result[key]
+			bar.size_flags_horizontal = SIZE_EXPAND_FILL
+			bar.add_theme_stylebox_override("fill",SmaUiTheme.panel_style(tint,tint,0,false))
+			row.add_child(bar)
+		box.add_child(row)
+	box.add_child(SmaKit.wrapped(I18n.t("desk22.result",{"before":"%.1f%%"%result.netExposureBeforePct,
+		"after":"%.1f%%"%result.netExposureAfterPct,"qty":result.suggestedMktShortShares,
+		"cost":SmaFormat.money(result.suggestedCost)}),12))
+	var execute := SmaKit.button(I18n.t("desk22.execute"),func():
+		var live := SmaHedgeOps.simulate_fund_shock(game.fund,game.fund_quotes(),-20,_hedge_ratio)
+		if live.suggestedMktShortShares>0: game.fund_short("MKT",live.suggestedMktShortShares)
+		refresh("hedge"),true)
+	execute.name = "CrisisExecute"
+	execute.disabled = result.suggestedMktShortShares<=0
+	box.add_child(execute)

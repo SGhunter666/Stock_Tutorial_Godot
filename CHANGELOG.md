@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.2.0
+
+### 中文
+
+- 个人、专户和基金共用图表，分别记录成交、成本线和挂单。机构账户支持股票与 ETF，可按净值的 5%、10%、20% 或合规上限下单。限价单和止损单不预占资金，触发时再次检查持仓、现金和委托限制。无法合规成交时会撤单并说明原因。
+- 在基金对冲页选择净敞口的 25%、50% 或 75%，对比两档市场下跌情景，再决定是否执行 MKT 空头对冲。推演按当前持仓的贝塔估算，执行成本单列，实际成交受价格和杠杆上限影响。
+- 三种出身分别拥有专属背景对白与实盘特性（复盘与心态、研究与学习、佣金与信任）。六种预设均配有时代背景故事与真实规则机制（初始资金、波动、利率、事件、受托限制及奖励），并会在序章、首日开场、交易室对白及职业页中体现。
+- 存档版本保持 1。旧档未记录的挂单列表按空列表载入，缺失预设和出身时分别使用标准市场和转行自学。
+
+### English
+
+- Personal, mandate and fund books share the chart and keep separate fills, cost lines and working orders. Trade stocks and ETFs in institutional books at 5%, 10%, 20% of NAV or the allowed maximum. Limit and stop orders reserve no assets. The desk checks the rules again at execution and explains any cancellation.
+- Compare two market declines at 25%, 50% or 75% of net exposure before shorting MKT. The simulator uses current portfolio beta and shows estimated execution costs separately. Live prices and leverage limits affect the fill.
+- Three origins each carry tailored opening dialogue and gameplay traits (recovery & reviews, research & learning, or commissions & client trust). Six career presets pair era story backdrops across the prologue, Day 1 briefing, and trading floor with real engine mutators (cash, volatility, rates, shocks, fiduciary caps, and rewards).
+- Save version 1 remains supported. Missing order lists default to empty. Older careers without a preset or origin default to Standard and Career Switcher.
+
 ## v2.1.0
 
 ### 中文

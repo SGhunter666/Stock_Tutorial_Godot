@@ -701,3 +701,30 @@ static func resolve_special(fund: Dictionary, wallet: Dictionary, choice_id: Str
 		"xp": xp,
 		"hasSynergy": has_syn,
 	}
+
+
+## Linear beta stress on today's NAV. Ratio is a fraction of net long exposure.
+static func simulate_fund_shock(fund: Dictionary, quotes: Dictionary, shock_pct: float,
+		added_mkt_short_weight: float) -> Dictionary:
+	var catalog := SmaCompanyCatalog.load_companies().duplicate()
+	for spec in SmaEtfs.DEFS: catalog[spec.ticker] = spec
+	var exposure := exposure_summary(fund,quotes,catalog)
+	var nav := maxf(0.01,exposure.get("nav",0))
+	var beta := float(exposure.get("netBeta",0))
+	var ratio := clampf(added_mkt_short_weight / (100.0 if added_mkt_short_weight > 1 else 1.0),0,1)
+	var price := maxf(0.01,exposure.get("mktPrice",0))
+	var shares := 0
+	var cost := 0.0
+	if exposure.get("hedgeAction") == "short" and quotes.has(HEDGE_TICKER):
+		shares = mini(exposure.hedgeQty,roundi(beta * nav * ratio / price))
+		var trial := fund.duplicate(true)
+		if shares > 0 and SmaFund.short_sell(trial,quotes,HEDGE_TICKER,shares,0).ok:
+			cost = maxf(0,shares*price-(trial.account.cash-fund.account.cash))
+		else:
+			shares = 0
+	var after := beta-shares*price/nav
+	var before_drop := -absf(shock_pct)*maxf(beta,0)
+	var after_drop := -absf(shock_pct)*maxf(after,0)
+	return {"unhedgedDropPct":before_drop,"hedgedDropPct":after_drop,
+		"savedDollars":(after_drop-before_drop)*nav/100.0,"suggestedMktShortShares":shares,
+		"suggestedCost":cost,"netExposureBeforePct":beta*100,"netExposureAfterPct":after*100}

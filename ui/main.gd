@@ -306,6 +306,14 @@ func _ready() -> void:
 	Game.layout_changed.connect(_on_layout_changed)
 	Game.theme_changed.connect(_on_theme_changed)
 	Game.trade_filled.connect(_on_stock_fill)
+	Game.trade_book_requested.connect(func(ticker: String):
+		open_ticker(ticker)
+		if _screens.get("trade") != null:
+			_screens.trade._switch_book(Game.active_trade_book)
+		_layout_active_toast())
+	Game.institutional_trade_filled.connect(func(fill: Dictionary):
+		if _pixel_fx != null and not Game.is_fast_forwarding():
+			_pixel_fx.spawn_trade_fill(fill))
 	Game.order_rejected.connect(func(_error): _play_sound("reject"))
 	Game.day_closed.connect(func(_day):
 		if Game.is_jumping_to_event():
@@ -1672,18 +1680,18 @@ func _show_start_overlay() -> void:
 		left_col.add_child(welcome_badge)
 		outer.add_child(left_col)
 
-	var box := SmaKit.vbox(5 if mobile else 7)
+	var box := SmaKit.vbox(3 if mobile else 4)
 	outer.add_child(box)
 	var brand_row := SmaKit.hbox(8)
 	if SmaUiTheme.is_pixel():
 		brand_row.add_child(SmaKit.icon_rect("logo", Vector2(22, 22)))
-	var brand := SmaKit.title(I18n.t("start.title"), 24 if mobile else 34)
+	var brand := SmaKit.title(I18n.t("start.title"), 19 if mobile else 32)
 	brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if mobile else TextServer.AUTOWRAP_OFF
 	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	brand_row.add_child(brand)
 	box.add_child(brand_row)
 	box.add_child(SmaKit.muted(I18n.t("start.subtitle"), 13))
-	box.add_child(SmaKit.caption(I18n.t("app.tagline")))
+	if not mobile: box.add_child(SmaKit.caption(I18n.t("app.tagline")))
 	box.add_child(SmaKit.separator())
 	var name_row := SmaKit.adaptive_stack(mobile, 4)
 	name_row.add_child(SmaKit.label(I18n.t("start.playerNameLabel"), 12, SmaUiTheme.MUTED))
@@ -1696,15 +1704,18 @@ func _show_start_overlay() -> void:
 	name_edit.text_changed.connect(func(v: String): Game.settings["playerName"] = v.strip_edges().substr(0, 24))
 	name_row.add_child(name_edit)
 	box.add_child(name_row)
-	var picker := SmaKit.hbox(3)
+	var picker := SmaKit.flow(3)
 	picker.name = "StartOriginPicker"
 	var origin_group := ButtonGroup.new()
+	var trait_label := SmaKit.wrapped(I18n.t("trait."+Game.selected_origin),12,SmaUiTheme.ACCENT)
+	trait_label.name = "OriginTrait"
 	var desc := SmaKit.caption(I18n.t(SmaProtagonist.origin_def(Game.selected_origin).descKey))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	for id in SmaProtagonist.ORIGINS:
 		var def := SmaProtagonist.origin_def(id)
 		var choice := SmaKit.button(I18n.t(def.titleKey), func():
 			Game.selected_origin = id
+			trait_label.text = I18n.t("trait."+id)
 			desc.text = I18n.t(def.descKey))
 		choice.toggle_mode = true
 		choice.button_group = origin_group
@@ -1713,7 +1724,9 @@ func _show_start_overlay() -> void:
 		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		picker.add_child(choice)
 	box.add_child(picker)
+	box.add_child(trait_label)
 	box.add_child(desc)
+	desc.visible = not mobile
 	var slot_box := SmaKit.vbox(4)
 	slot_box.add_child(SmaKit.caption(I18n.t("start.saveSlotTitle")))
 	var slot_row := GridContainer.new()
@@ -1752,21 +1765,32 @@ func _show_start_overlay() -> void:
 	preset_button.toggle_mode = true
 	box.add_child(preset_button)
 	var preset_box := SmaKit.vbox(5)
+	var rule_label := SmaKit.wrapped(I18n.t("rules."+_career_preset),12,SmaUiTheme.INFO)
+	rule_label.name = "RunRules"
 	var preset_choices := OptionButton.new()
+	preset_choices.name = "StartPreset"
+	preset_choices.fit_to_longest_item = false
+	preset_choices.clip_text = true
 	var preset_ids: Array = Game.CAREER_PRESETS.keys()
 	for id: String in preset_ids:
-		preset_choices.add_item(I18n.t("start.preset." + id))
+		preset_choices.add_item(I18n.t("start.presetShort."+id)+" · $"+SmaFormat.compact(Game.CAREER_PRESETS[id].cash))
 	preset_choices.selected = maxi(0, preset_ids.find(_career_preset))
 	var preset_desc := SmaKit.caption(I18n.t("start.presetDesc." + _career_preset))
 	preset_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	preset_choices.item_selected.connect(func(index: int):
 		_career_preset = preset_ids[index]
+		rule_label.text = I18n.t("rules."+_career_preset)
 		preset_desc.text = I18n.t("start.presetDesc." + _career_preset))
 	preset_box.add_child(preset_choices)
 	preset_box.add_child(preset_desc)
+	preset_desc.visible = not mobile
 	preset_box.hide()
 	preset_button.toggled.connect(preset_box.set_visible)
 	box.add_child(preset_box)
+	box.add_child(rule_label)
+	box.move_child(preset_button,desc.get_index()+1)
+	box.move_child(preset_box,preset_button.get_index()+1)
+	box.move_child(rule_label,preset_box.get_index()+1)
 
 	var leg_cycle := int(Game.legacy.get("cycle", 0))
 	var leg_endings := (Game.legacy.get("unlockedEndings", []) as Array).size()
@@ -2128,6 +2152,8 @@ func _layout_active_toast() -> void:
 	_toast_panel.reset_size()
 	_toast_panel.position = Vector2(size.x * 0.5 - _toast_panel.size.x * 0.5,
 		size.y - maxf(76.0, _toast_panel.size.y + 18.0))
+	if _current_screen=="trade" and Game.active_trade_book!="personal" and size.x<MOBILE_WIDTH:
+		_toast_panel.position.y = 6
 
 
 func _open_toast_history() -> void:

@@ -223,10 +223,12 @@ static func maybe_emit(state: Dictionary, rng: SmaRng) -> Array:
 	if companies.is_empty():
 		return emitted
 	var day := int(state.get("dayIndex", 0))
-	if rng.next() < 0.22:
+	var freq := SmaPresets.modifier(state,"eventFreqMult")
+	var amplitude := SmaMarketEvents.shock_multiplier(state)
+	if rng.next() < 0.22*freq:
 		var kind: Dictionary = rng.pick(MACRO_EVENTS)
 		var tmpl := String(kind["template"])
-		var pct := rng.range_float(float(kind["min"]), float(kind["max"]))
+		var pct := rng.range_float(float(kind["min"]), float(kind["max"]))*amplitude
 		for entry in companies:
 			var cs: Dictionary = state["companies"][String(entry["ticker"])]
 			var mult := macro_sector_multiplier(tmpl, entry["company"])
@@ -238,7 +240,7 @@ static func maybe_emit(state: Dictionary, rng: SmaRng) -> Array:
 		}
 		_push(state, news)
 		emitted.append(news)
-	if rng.next() < 0.52:
+	if rng.next() < 0.52*freq:
 		var count := 2 if rng.next() < 0.20 else 1
 		for index in count:
 			var entry: Dictionary = rng.pick(companies)
@@ -249,7 +251,7 @@ static func maybe_emit(state: Dictionary, rng: SmaRng) -> Array:
 				kind = {"template": "shortSqueeze", "min": 10.5, "max": 21.0}
 			else:
 				kind = rng.pick(pool_for_company(company))
-			var pct := rng.range_float(float(kind["min"]), float(kind["max"]))
+			var pct := rng.range_float(float(kind["min"]), float(kind["max"]))*amplitude
 			var cs: Dictionary = state["companies"][String(entry["ticker"])]
 			_apply_shock(cs, pct)
 			var news := {

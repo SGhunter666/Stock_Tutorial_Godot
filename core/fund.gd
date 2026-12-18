@@ -182,6 +182,7 @@ static func _account(cash: float) -> Dictionary:
 
 static func create_state() -> Dictionary:
 	return {
+		"pendingOrders": [], "nextOrderId": 1,
 		"status": "none", "name": "", "strategy": "longOnly",
 		"riskProfile": "balanced", "initialAum": 0.0, "createdDay": null,
 		"account": null, "units": 0.0, "highWaterMark": 1.0, "peakNav": 1.0,
@@ -240,6 +241,7 @@ static func normalize_state(saved: Variant, day: int = 0, seed: String = "academ
 	for key in state.keys():
 		if data.has(key) and key not in ["studioTeam", "studioBrief"]:
 			state[key] = data[key]
+	SmaInstitutionalOrders.restore(state,data,false)
 	if typeof(state["account"]) != TYPE_DICTIONARY:
 		state["account"] = _account(float(state.get("initialAum", 0.0)))
 	state["account"]["macroHedges"] = _normalize_macro_hedges(state["account"].get("macroHedges"))
@@ -341,8 +343,9 @@ static func _normalize_macro_hedges(raw: Variant) -> Dictionary:
 
 static func macro_hedge_quotes(exchange_state: Dictionary, day: int) -> Dictionary:
 	var seed := String(exchange_state.get("seed", "academy-2026"))
-	var macro := SmaMacro.world(day, seed)
-	var previous_macro := SmaMacro.world(day - 1, seed)
+	var offset := SmaPresets.modifier(exchange_state,"rateOffset")
+	var macro := SmaMacro.world(day, seed,offset)
+	var previous_macro := SmaMacro.world(day - 1, seed,offset)
 	var quotes := {}
 	for asset_id: String in MACRO_HEDGE_ASSETS:
 		var definition := SmaBonds.bond_def(asset_id) if asset_id == "gov10" else SmaCommodities.definition(asset_id)
@@ -585,7 +588,7 @@ static func metrics(fund: Dictionary, quotes: Dictionary, index_value: float,
 		"operatingCosts": float(fund.get("operatingCosts", 0.0)),
 		"operatingDue": float(fund.get("operatingDue", 0.0)),
 		"avgExpectedReturn": weighted_expected / units if units > 0.0 else 0.0,
-		"drawdownLimit": MAX_DRAWDOWN, "riskDays": int(fund.get("riskBreachDays", 0)),
+		"drawdownLimit": SmaPresets.drawdown_limit(fund,MAX_DRAWDOWN), "riskDays": int(fund.get("riskBreachDays", 0)),
 		"day": day,
 	}
 
@@ -662,7 +665,7 @@ static func initialize_peer_window(fund: Dictionary, exchange_state: Dictionary)
 		fund["peerWindow"] = _new_peer_window(int(fund["createdDay"]), levels)
 
 
-static func _peer_step(window: Dictionary, levels: Dictionary, day: int, seed: String, settled: bool) -> void:
+static func _peer_step(window: Dictionary, levels: Dictionary, day: int, seed: String, settled: bool, rate_offset := 0.0) -> void:
 	if levels.is_empty():
 		return
 	var previous: Dictionary = window["levels"]
@@ -671,7 +674,7 @@ static func _peer_step(window: Dictionary, levels: Dictionary, day: int, seed: S
 		return
 	var move := float(levels["market"]) / float(previous["market"]) - 1.0
 	var growth := float(levels["growth"]) / float(previous["growth"]) - 1.0
-	var macro := SmaMacro.world(day, seed)
+	var macro := SmaMacro.world(day, seed,rate_offset)
 	var rate := float(macro["policyRate"]) / 100.0
 	var real_rate := float(macro["realRate"]) / 100.0
 	var noise := SmaRng.new("%s|fund-peer|%d" % [seed, day]).range_float(-1.0, 1.0)
@@ -700,7 +703,7 @@ static func settle_peer_window(fund: Dictionary, day: int, exchange_state: Dicti
 		window = _new_peer_window(created, inception)
 	for session in range(int(window["day"]), day):
 		_peer_step(window, _peer_levels(exchange_state, SmaCalendar.iso_date(session)),
-			session, String(exchange_state.get("seed", "")), true)
+			session, String(exchange_state.get("seed", "")), true,SmaPresets.modifier(exchange_state,"rateOffset"))
 	window["day"] = day
 	fund["peerWindow"] = window
 
@@ -716,7 +719,7 @@ static func leaderboard(fund: Dictionary, day: int, exchange_state: Dictionary =
 		window = view["peerWindow"]
 		var current_day := int(exchange_state.get("dayIndex", day))
 		if day >= current_day:
-			_peer_step(window, _peer_levels(exchange_state), day, String(exchange_state.get("seed", "")), false)
+			_peer_step(window, _peer_levels(exchange_state), day, String(exchange_state.get("seed", "")), false,SmaPresets.modifier(exchange_state,"rateOffset"))
 	var rows: Array = []
 	for peer: Dictionary in PEER_FUNDS:
 		var total_return := (pow(1.0 + float(peer["annual"]), float(days) / 252.0) - 1.0) * 100.0
@@ -793,7 +796,7 @@ static func strategy_status(fund: Dictionary, quotes: Dictionary, exchange_state
 				bear_shield = 0.25 if absf(beta) <= NEUTRAL_BETA_LIMIT else 0.0
 		"macro":
 			var seed_str := String(exchange_state.get("seed", fund.get("seed", "academy-2026")))
-			var macro := SmaMacro.world(day, seed_str)
+			var macro := SmaMacro.world(day, seed_str,SmaPresets.modifier(exchange_state,"rateOffset"))
 			var regime := String(macro.get("regime", "neutral"))
 			var favored: Array = MACRO_REGIME_SECTORS.get(regime, MACRO_REGIME_SECTORS["neutral"])
 			var nav := maxf(1.0, float(metrics_data.get("nav", 0.0)))
@@ -962,6 +965,8 @@ static func _mark_macro_hedges(account: Dictionary, quotes: Dictionary) -> void:
 static func liquidity_impact(ticker: String, qty: int, price: float,
 		execution_improvement_pct: float = 0.0) -> Dictionary:
 	var volume := maxf(1.0, float(SmaCompanyCatalog.get_company(ticker.to_upper()).get("avgVolume", 1000000.0)))
+	if SmaEtfs.is_etf(ticker):
+		volume = maxf(volume,SmaEtfs.definition(ticker).get("avgVolume",5000000.0))
 	var participation := maxi(0, qty) * 100.0 / volume
 	var raw := minf(1.50, 0.25 * maxf(0.0, sqrt(participation / 0.25) - 1.0))
 	var impact := raw * (1.0 - clampf(execution_improvement_pct, 0.0, 40.0) / 100.0)
@@ -1399,6 +1404,7 @@ static func _push_event(fund: Dictionary, event: Dictionary) -> void:
 # ---------------------------------------------------------------------------
 
 static func _close(fund: Dictionary, day: int, reason: String, events: Array) -> void:
+	fund.pendingOrders = []
 	fund["status"] = "closed"
 	fund["closedDay"] = day
 	fund["closeReason"] = reason
@@ -1536,12 +1542,7 @@ static func _append_unique_insight(fund: Dictionary, insight: Dictionary) -> voi
 static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Dictionary:
 	if fund.is_empty() or String(fund.get("status", "")) != "active":
 		return {"fund": fund, "events": []}
-	var quotes: Dictionary = {}
-	for ticker in SmaCompanyCatalog.load_companies().keys():
-		quotes[String(ticker)] = exchange.quote(String(ticker))
-	var mkt_quote: Dictionary = exchange.quote(SmaHedgeOps.HEDGE_TICKER)
-	if not mkt_quote.is_empty():
-		quotes[SmaHedgeOps.HEDGE_TICKER] = mkt_quote
+	var quotes := listed_quotes(exchange)
 	var events: Array = []
 	var account: Dictionary = fund["account"]
 	if not (account.get("macroHedges", {}) as Dictionary).is_empty():
@@ -1562,7 +1563,7 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 	_settle_fee_payable(fund)
 	if day >= int(fund["lastFeeDay"]) + FEE_INTERVAL:
 		var nav_before := maxf(0.0, equity(account, quotes) - float(fund.get("feePayable", 0.0)))
-		var management_fee := _round2(nav_before * float(fund["managementRate"]) / 12.0)
+		var management_fee := _round2(nav_before * float(fund["managementRate"]) / 12.0*SmaPresets.modifier(fund,"feeIncomeMult"))
 		if management_fee > 0.0:
 			_pay_obligation(fund, management_fee)
 			fund["managementFees"] = _round2(float(fund["managementFees"]) + management_fee)
@@ -1573,7 +1574,7 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 		var hurdle_value := high_water_value * float(fund["hurdleRate"]) / 12.0
 		var excess := nav_after_management - high_water_value - hurdle_value
 		if excess > 0.0 and float(fund["performanceRate"]) > 0.0:
-			var performance_fee := _round2(excess * float(fund["performanceRate"]))
+			var performance_fee := _round2(excess * float(fund["performanceRate"])*SmaPresets.modifier(fund,"feeIncomeMult"))
 			if performance_fee > 0.0:
 				_pay_obligation(fund, performance_fee)
 				fund["performanceFees"] = _round2(float(fund["performanceFees"]) + performance_fee)
@@ -1617,6 +1618,8 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 				trust -= 1.0
 			if client.get("request", null) != null:
 				trust -= 3.0
+			var gain := maxf(0,trust-float(client.get("trust",60.0)))
+			trust += gain*(SmaPresets.modifier(fund,"trustGainMult")-1.0)
 			client["trust"] = clampf(trust, 0.0, 100.0)
 		for role in ["research", "quant", "macro", "risk"]:
 			var hired := false
@@ -1828,7 +1831,7 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 	peak = maxf(float(fund["peakNav"]), nav_per_unit)
 	fund["peakNav"] = peak
 	drawdown = (peak - nav_per_unit) / peak * 100.0 if peak > 0.0 else 0.0
-	if drawdown >= MAX_DRAWDOWN and String(fund["status"]) == "active":
+	if drawdown >= SmaPresets.drawdown_limit(fund,MAX_DRAWDOWN) and String(fund["status"]) == "active":
 		_close(fund, day, "drawdown", events)
 	if float(fund["units"]) <= 0.0001 and String(fund["status"]) == "active":
 		_close(fund, day, "redeemed", events)
@@ -1990,9 +1993,7 @@ static func build_plan(fund: Dictionary, exchange: SmaExchange, day: int,
 	if String(fund.get("status", "")) != "active":
 		return {"ok": false, "error": "fund.errorNotActive"}
 	var plan_config := _normalize_plan(config)
-	var quotes: Dictionary = {}
-	for ticker in SmaCompanyCatalog.load_companies().keys():
-		quotes[String(ticker)] = exchange.quote(String(ticker))
+	var quotes := listed_quotes(exchange)
 	var metrics_data := metrics(fund, quotes, exchange.market_index(),
 		float(exchange.quote("MKT").get("last", 0.0)), day)
 	if metrics_data.is_empty() or float(metrics_data["nav"]) <= 0.0:
@@ -2087,9 +2088,7 @@ static func apply_plan(fund: Dictionary, exchange: SmaExchange, plan: Dictionary
 		day: int) -> Dictionary:
 	if plan.is_empty() or typeof(plan.get("trades")) != TYPE_ARRAY:
 		return {"ok": false, "error": "fund.plan.errorEmpty"}
-	var quotes: Dictionary = {}
-	for ticker in SmaCompanyCatalog.load_companies().keys():
-		quotes[String(ticker)] = exchange.quote(String(ticker))
+	var quotes := listed_quotes(exchange)
 	var applied := 0
 	var failures: Array = []
 	for trade in plan["trades"]:
@@ -2556,9 +2555,7 @@ static func _range_weights(count: int, total: float) -> Array:
 
 static func factor_risk(fund: Dictionary, exchange: SmaExchange,
 		lookback: int = 60) -> Dictionary:
-	var quotes: Dictionary = {}
-	for ticker in SmaCompanyCatalog.load_companies().keys():
-		quotes[String(ticker)] = exchange.quote(String(ticker))
+	var quotes := listed_quotes(exchange)
 	var metrics_data := metrics(fund, quotes, exchange.market_index(),
 		float(exchange.quote("MKT").get("last", 0.0)), int(exchange.state["dayIndex"]))
 	if metrics_data.is_empty():
@@ -2630,9 +2627,7 @@ static func optimizer_plan(fund: Dictionary, exchange: SmaExchange, weights: Arr
 		day: int) -> Dictionary:
 	if String(fund.get("status", "")) != "active":
 		return {"ok": false, "error": "fund.errorNotActive"}
-	var quotes: Dictionary = {}
-	for ticker in SmaCompanyCatalog.load_companies().keys():
-		quotes[String(ticker)] = exchange.quote(String(ticker))
+	var quotes := listed_quotes(exchange)
 	var metrics_data := metrics(fund, quotes, exchange.market_index(),
 		float(exchange.quote("MKT").get("last", 0.0)), day)
 	if metrics_data.is_empty():
@@ -2693,9 +2688,7 @@ static func optimizer_plan(fund: Dictionary, exchange: SmaExchange, weights: Arr
 
 
 static func attribution(fund: Dictionary, exchange: SmaExchange, period: Dictionary = {}) -> Dictionary:
-	var quotes: Dictionary = {}
-	for ticker in SmaCompanyCatalog.load_companies().keys():
-		quotes[String(ticker)] = exchange.quote(String(ticker))
+	var quotes := listed_quotes(exchange)
 	var metrics_data := metrics(fund, quotes, exchange.market_index(),
 		float(exchange.quote("MKT").get("last", 0.0)), int(exchange.state["dayIndex"]))
 	if metrics_data.is_empty():
@@ -2796,3 +2789,24 @@ static func mirror_signals(fund:Dictionary,quotes:Dictionary,events:Array,day:in
 		log_entry.source="quant_sleeve"
 	fund.account=staged.account
 	return {"ok":true}
+
+
+static func submit_pending_order(fund: Dictionary, quotes: Dictionary, params: Dictionary, day: int) -> Dictionary:
+	return SmaInstitutionalOrders.submit(fund,quotes,params,day,false)
+
+
+static func cancel_pending_order(fund: Dictionary, order_id: Variant) -> bool:
+	return SmaInstitutionalOrders.cancel(fund,order_id)
+
+
+static func process_pending_orders(fund: Dictionary, quotes: Dictionary, day: int) -> Array:
+	return SmaInstitutionalOrders.process(fund,quotes,day,false)
+
+
+## Every valuation path marks the same universe, including sector ETFs.
+static func listed_quotes(exchange: SmaExchange) -> Dictionary:
+	var quotes := {}
+	for ticker in exchange.state.companies:
+		if not exchange.state.companies[ticker].get("delisted",false):
+			quotes[ticker] = exchange.quote(ticker)
+	return quotes

@@ -25,7 +25,7 @@ static func _round2(value: float) -> float:
 	return roundf(value * 100.0) / 100.0
 
 
-static func snapshot(day: int, seed: String) -> Dictionary:
+static func snapshot(day: int, seed: String, rate_offset: float = 0.0) -> Dictionary:
 	var phase := seed_phase(seed)
 	var policy := _round1(2.6 + 1.6 * _wave(day, 240.0, phase)
 		+ 0.7 * _wave(day, 60.0, phase + 1.0))
@@ -33,6 +33,7 @@ static func snapshot(day: int, seed: String) -> Dictionary:
 		+ 0.4 * _wave(day, 45.0, phase))
 	var growth := _round1(2.1 + 1.3 * _wave(day, 300.0, phase + 1.2))
 	var unemployment := _round1(5.1 - 0.9 * _wave(day, 200.0, phase + 0.3))
+	if rate_offset != 0.0: policy += rate_offset
 	var real_rate := _round1(policy - inflation)
 	var regime := "neutral"
 	if growth >= 2.6:
@@ -66,21 +67,21 @@ static func clamp_derivative_rate(rate: float, fallback: float) -> float:
 	return clampf(rate, 0.0025, 0.15) if is_finite(rate) else fallback
 
 
-static func asset_price_history(day: int, seed: String, lookback: int, quote: Callable) -> Dictionary:
+static func asset_price_history(day: int, seed: String, lookback: int, quote: Callable, rate_offset := 0.0) -> Dictionary:
 	if lookback <= 0:
 		return {}
 	var prices: Array[float] = []
 	var dates: Array[String] = []
 	for session in range(day - lookback + 1, day + 1):
-		prices.append(float(quote.call(session, world(session, seed))))
+		prices.append(float(quote.call(session, world(session, seed,rate_offset))))
 		dates.append(SmaCalendar.iso_date(session))
 	return {"values": prices, "dates": dates, "high": prices.max(), "low": prices.min(),
 		"returnPct": (prices.back() / prices.front() - 1.0) * 100.0}
 
 
 ## Extended picture used by the economy page, bonds, FX and commodities.
-static func world(day: int, seed: String) -> Dictionary:
-	var data := snapshot(day, seed)
+static func world(day: int, seed: String, rate_offset: float = 0.0) -> Dictionary:
+	var data := snapshot(day, seed, rate_offset)
 	var phase := seed_phase(seed)
 	var confidence := _round1(
 		100.0 + float(data["growth"]) * 7.0
@@ -127,7 +128,7 @@ static func _event_surprise(seed: String, date: int, type: String) -> float:
 
 
 ## Recent and upcoming deterministic macro releases with forecasts and surprises.
-static func calendar(day: int, seed: String, past: int = 3, future: int = 3) -> Array:
+static func calendar(day: int, seed: String, past: int = 3, future: int = 3, rate_offset := 0.0) -> Array:
 	var phase := seed_phase(seed)
 	var events: Array = []
 	var first := int(floor(float(day - past * CALENDAR_INTERVAL) / CALENDAR_INTERVAL)) \
@@ -137,7 +138,7 @@ static func calendar(day: int, seed: String, past: int = 3, future: int = 3) -> 
 		if date >= 0:
 			var type := String(CALENDAR_TYPES[absi(int(floor(float(date) / CALENDAR_INTERVAL)))
 				% CALENDAR_TYPES.size()])
-			var snapshot_data := snapshot(maxi(0, date), seed)
+			var snapshot_data := snapshot(maxi(0, date), seed,rate_offset)
 			var forecast := 50.0
 			var sensitivity := 0.2
 			var positive_when := 1.0
@@ -236,14 +237,14 @@ static func yield_curve_points(economy: Dictionary) -> Dictionary:
 	}
 
 
-static func macro_history_series(day: int, seed: String, lookback: int = 120) -> Dictionary:
+static func macro_history_series(day: int, seed: String, lookback: int = 120, rate_offset := 0.0) -> Dictionary:
 	var end := maxi(0, day)
 	var first := maxi(0, end - maxi(0, lookback))
 	var policy_rates: Array[float] = []
 	var inflations: Array[float] = []
 	var yield_tens: Array[float] = []
 	for index in range(first, end + 1):
-		var frame := world(index, seed)
+		var frame := world(index, seed,rate_offset)
 		policy_rates.append(float(frame["policyRate"]))
 		inflations.append(float(frame["inflation"]))
 		yield_tens.append(float(frame["yield10"]))

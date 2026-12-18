@@ -105,6 +105,12 @@ func _render_header(data: Dictionary) -> void:
 	header.add_child(SmaKit.label(I18n.t(String(data["rank"]["titleKey"])), 12,
 		SmaUiTheme.ACCENT))
 	_body.add_child(header)
+	var badge := SmaKit.wrapped(I18n.t("trait."+game.protagonist_origin()),12,SmaUiTheme.ACCENT)
+	badge.name = "OriginTrait"
+	_body.add_child(badge)
+	var rules := SmaKit.wrapped(I18n.t("rules."+game.career.presetId),12,SmaUiTheme.INFO)
+	rules.name = "RunRules"
+	_body.add_child(rules)
 
 
 func _render_stats(data: Dictionary) -> void:
@@ -728,7 +734,7 @@ func _render_legacy() -> void:
 	picker.size_flags_horizontal = Control.SIZE_EXPAND_FILL if _mobile_layout else Control.SIZE_SHRINK_BEGIN
 	var preset_ids: Array = Game.CAREER_PRESETS.keys()
 	for pid: String in preset_ids:
-		picker.add_item(I18n.t("start.preset." + pid))
+		picker.add_item(I18n.t("start.presetShort."+pid)+" · $"+SmaFormat.compact(Game.CAREER_PRESETS[pid].cash))
 	picker.selected = maxi(0, preset_ids.find("crisis_gauntlet"))
 	ng_row.add_child(picker)
 	var ng_btn := SmaKit.button(I18n.t("legacy.startNgPlus"), func():
@@ -738,6 +744,9 @@ func _render_legacy() -> void:
 	ng_btn.disabled = not can_archive
 	ng_row.add_child(ng_btn)
 	hbox_body.add_child(ng_row)
+	var modifiers := SmaKit.wrapped(I18n.t("rules."+preset_ids[picker.selected]),12,SmaUiTheme.INFO)
+	picker.item_selected.connect(func(index): modifiers.text = I18n.t("rules."+preset_ids[index]))
+	hbox_body.add_child(modifiers)
 
 	var bonus_now := SmaEndgame.ng_plus_wallet_bonus(leg)
 	var hint_txt := I18n.t("legacy.unlockHint", {"days": SmaEndgame.MIN_ARCHIVE_DAY}) if not can_archive \

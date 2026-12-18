@@ -1089,8 +1089,8 @@ func _draw_trade_markers(start: int) -> void:
 		var trade: Dictionary = trade_markers[trade_index]
 		var action := String(trade.get("action", ""))
 		var side := String(trade.get("side", ""))
-		var is_buy := action == "openLong" or action == "closeShort" or side == "buy"
-		var is_sell := action == "openShort" or action == "closeLong" or side == "sell"
+		var is_buy := action == "openLong" or action == "closeShort" or side in ["buy","cover"]
+		var is_sell := action == "openShort" or action == "closeLong" or side in ["sell","short"]
 		if not is_buy and not is_sell:
 			continue
 		var index := _bar_index_for_trade(trade, start)

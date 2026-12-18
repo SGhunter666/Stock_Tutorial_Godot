@@ -56,6 +56,8 @@ func spawn_trade_fill(trade: Dictionary) -> void:
 	var is_buy := action in ["openLong", "closeShort"] or String(trade.get("side", "")) in ["buy", "cover"]
 	var arrow := "▲" if is_buy else "▼"
 	var text := "%s %s ×%s @ %s" % [arrow, ticker, SmaFormat.quantity(qty), SmaFormat.money(price)]
+	if trade.has("book"):
+		text = "["+I18n.t("desk22."+trade.book)+"] "+text
 	var col := SmaUiTheme.POSITIVE if is_buy else SmaUiTheme.ACCENT
 	if absf(realized) >= 0.01:
 		text += "  (%s)" % SmaFormat.signed_money(realized)

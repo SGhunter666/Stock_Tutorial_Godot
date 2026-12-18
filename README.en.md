@@ -2,7 +2,7 @@
 
 [**Play in your browser**](https://sghunter666.github.io/Stock_Tutorial_Godot/) · [**Download for Windows or macOS**](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) · [简体中文](README.md)
 
-Farview Trading Floor is a **single-player trading simulator with 16-bit pixel art**. You start as a rookie trader with **$100,000 in virtual cash**. Once the market opens, the clock and the current one-minute candle update each second. Follow quotes and earnings reports, place orders, and review your trading costs, position size, and P&L at the close.
+Farview Trading Floor is a **single-player trading simulator with 16-bit pixel art**. In the Standard preset, you start as a rookie trader with **$100,000 in virtual cash**. Once the market opens, the clock and the current one-minute candle update each second. Follow quotes and earnings reports, place orders, and review your trading costs, position size, and P&L at the close.
 
 ## Make your first trade
 
@@ -19,6 +19,10 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 ---
 
 ## Highlights
+
+**v2.2.0** brings personal, mandate and fund orders to one chart. Choose a book above the quote or open a chart from a holding. Size orders by NAV, preview client limits or fund execution costs, and cancel working orders. The fund's hedge tab estimates how an MKT short changes losses in a 10% or 20% market decline.
+
+Combine three origins with six career presets. Career switchers recover composure faster, graduates use research and macro skills more often, and brokerage clerks pay lower commissions. Check the active rules on the Career page or read the [changelog](CHANGELOG.md).
 
 **v2.1.0** makes the floor interactive. Click Lu Yuan for your next move or a colleague to compare holdings, chat or use a specialist skill. In My Quant Rack, choose a chip, try Chen Xi’s picks and review the grade before deployment. Reopen the daily close report on the dashboard. See the [changelog](CHANGELOG.md#v210).
 

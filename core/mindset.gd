@@ -267,7 +267,7 @@ static func adjust(st: Dictionary, composure_delta: float, intensity_delta: floa
 
 
 static func record_fill(st: Dictionary, fill: Dictionary, equity: float,
-		position_value: float, day: int) -> Dictionary:
+		position_value: float, day: int, loss_intensity_mult := 1.0) -> Dictionary:
 	var cur_day := maxi(0, day)
 	if int(st.get("dayIndex", 0)) != cur_day:
 		st["dayIndex"] = cur_day
@@ -306,7 +306,7 @@ static func record_fill(st: Dictionary, fill: Dictionary, equity: float,
 			st["lossStreak"] = ls
 			st["winStreak"] = 0
 			comp -= clampf(9.0 + float(ls) * 5.0, 9.0, 24.0)
-			inten += 8.0
+			inten += 8.0*loss_intensity_mult
 			trigger = "mindset.trigger.lossStreak"
 	else:
 		# Opening / scaling a trade mildly raises active engagement toward focused flow.
@@ -386,7 +386,7 @@ static func cooldown_remaining(st: Dictionary, action_id: String, day: int) -> i
 
 
 static func apply_action(st: Dictionary, action_id: String, day: int,
-		has_espresso: bool = false) -> Dictionary:
+		has_espresso: bool = false, recovery_mult := 1.0) -> Dictionary:
 	var def := action_def(action_id)
 	if def.is_empty():
 		return {"ok": false, "error": "mindset.errorUnknownAction"}
@@ -399,6 +399,7 @@ static func apply_action(st: Dictionary, action_id: String, day: int,
 	if prev == "tilted":
 		_record_discipline(st, day)
 	var comp_gain := float(def["composure"]) + (float(def["espressoBonus"]) if has_espresso else 0.0)
+	if action_id in ["breath","journal","walk"]: comp_gain *= recovery_mult
 	var comp := float(st.get("composure", DEFAULT_COMPOSURE)) + comp_gain
 	var inten := float(st.get("intensity", DEFAULT_INTENSITY))
 	var target := float(def["targetIntensity"])

@@ -79,9 +79,9 @@ static func _build_offer(game_ref: Variant, mobile: bool, show_advance: bool,
 	box.add_child(_wrapped(I18n.t("desk.inviteTerms", {
 		"amount": SmaFormat.money(SmaMandate.CAPITAL),
 		"days": SmaMandate.DURATION_DAYS,
-		"drawdown": SmaFormat.pct_plain(SmaMandate.MAX_DRAWDOWN_PCT, 0),
-		"fee": SmaFormat.money(SmaMandate.BASE_FEE),
-		"perf": SmaFormat.pct_plain(SmaMandate.PERF_FEE_RATE * 100.0, 0),
+		"drawdown": SmaFormat.pct_plain(SmaPresets.drawdown_limit(game_ref.mandate,SmaMandate.MAX_DRAWDOWN_PCT), 0),
+		"fee": SmaFormat.money(SmaMandate.BASE_FEE*SmaPresets.modifier(game_ref.mandate,"feeIncomeMult")),
+		"perf": SmaFormat.pct_plain(SmaMandate.PERF_FEE_RATE * 100.0*SmaPresets.modifier(game_ref.mandate,"feeIncomeMult"), 1),
 	}), 12, SmaUiTheme.MUTED))
 	box.add_child(_wrapped(I18n.t("mandate.rulesLine", {
 		"cap": SmaFormat.pct_plain(SmaMandate.MAX_POSITION_WEIGHT * 100.0, 0),
@@ -263,6 +263,8 @@ static func _build_active(game_ref: Variant, mobile: bool, show_advance: bool,
 
 		order_row.add_child(btns)
 		box.add_child(order_row)
+		box.add_child(SmaKit.button(I18n.t("desk22.jump"),func():
+			game_ref.open_trade_for(selected_state.ticker,"mandate"),true))
 		box.add_child(error_lbl)
 
 	var rows: Array = game_ref.mandate_positions()
@@ -288,6 +290,9 @@ static func _build_active(game_ref: Variant, mobile: bool, show_advance: bool,
 				var res: Dictionary = game_ref.mandate_sell(tk, qty)
 				if bool(res.get("ok", false)) and on_changed.is_valid():
 					on_changed.call())
+			var jump := SmaKit.button(I18n.t("desk22.chart"),game_ref.open_trade_for.bind(tk,"mandate"))
+			jump.name = "MandateChart_"+tk
+			line.add_child(jump)
 			line.add_child(close_btn)
 			book_box.add_child(line)
 		box.add_child(book_box)
@@ -313,6 +318,8 @@ static func _build_active(game_ref: Variant, mobile: bool, show_advance: bool,
 		footer.add_child(adv)
 	if footer.get_child_count() > 0:
 		box.add_child(footer)
+	else:
+		footer.free()
 	return card
 
 

@@ -23,7 +23,7 @@ static func _round2(value: float) -> float:
 static func live_margin_rate(state: Dictionary) -> float:
 	var day := int(state.get("dayIndex", 0))
 	var seed_str := String(state.get("seed", "sim-exchange-v1"))
-	var snap := SmaMacro.snapshot(day, seed_str)
+	var snap := SmaMacro.snapshot(day, seed_str,SmaPresets.modifier(state,"rateOffset"))
 	var policy := float(snap.get("policyRate", 2.6)) / 100.0
 	return SmaFormat.round_to(clampf(policy + 0.038, 0.045, 0.125), 4)
 
@@ -238,6 +238,10 @@ static func accrue_margin_charges(state: Dictionary, days: int = 1) -> Dictionar
 	if elapsed <= 0:
 		return {"interest": 0.0, "borrowFee": 0.0, "total": 0.0}
 	var snapshot := margin_snapshot(state)
+	var offset := SmaPresets.modifier(state,"rateOffset")
+	if offset > 0.0:
+		var idle := maxf(0.0,float(account.cash)-float(snapshot.shortMarketValue)-float(account.get("reservedCash",0)))
+		account.cash = _round2(account.cash+idle*offset*elapsed/25200.0)
 	var interest_base := maxf(0.0, -float(account.get("cash", 0.0)))
 	var margin_rate := live_margin_rate(state)
 	var interest := _round2(interest_base * margin_rate * elapsed / ACCRUAL_DAYS)

@@ -19,6 +19,17 @@ var film_id := ""
 var _film_tag := ""
 var preview_films := false
 var _quests_dirty := false
+signal institutional_trade_filled(trade: Dictionary)
+signal trade_book_requested(ticker: String)
+var active_trade_book := "personal":
+	get:
+		if sandbox_mode or daily_sprint_active or (active_trade_book == "fund" and not is_fund_active()) \
+				or (active_trade_book == "mandate" and not is_mandate_active()):
+			active_trade_book = "personal"
+		return active_trade_book
+	set(value):
+		active_trade_book = value if value in ["fund","mandate"] else "personal"
+
 signal toast_requested(message: String)
 signal headline_requested(payload: Dictionary)
 signal sound_requested(sound: String)
@@ -41,14 +52,7 @@ signal price_alert_triggered(count: int)
 const SAVE_VERSION := 1
 const DEFAULT_SEED := "academy-2026"
 const START_CASH := 100000.0
-const CAREER_PRESETS := {
-	"standard": {"seed": DEFAULT_SEED, "cash": START_CASH},
-	"bootstrap": {"seed": "farview-bootstrap", "cash": 30000.0},
-	"whipsaw": {"seed": "farview-whipsaw", "cash": START_CASH},
-	"crisis_gauntlet": {"seed": "farview-crisis-1", "cash": 80000.0, "feeBps": 1.5},
-	"high_rates": {"seed": "farview-rates-99", "cash": START_CASH},
-	"iron_fiduciary": {"seed": "farview-fiduciary", "cash": 60000.0, "feeBps": 1.2, "walletStart": 1000.0},
-}
+const CAREER_PRESETS := SmaPresets.CAREER_PRESETS
 const SPEEDS := [1, 5, 10, 30, 60]
 const AUTOSAVE_SECONDS := 20.0
 const MAX_STEPS_PER_FRAME := 240
@@ -304,11 +308,7 @@ func _advance_live_clock(delta: float) -> void:
 func new_game_preset(id: String) -> void:
 	var preset_id := id if CAREER_PRESETS.has(id) else "standard"
 	var preset: Dictionary = CAREER_PRESETS[preset_id]
-	var fee_bps_val := float(preset.get("feeBps", SmaExchange.FEE_BPS))
-	new_game(String(preset["seed"]), float(preset["cash"]), true)
-	if exchange != null:
-		exchange.fee_bps = fee_bps_val
-	career["presetId"] = preset_id
+	new_game(String(preset["seed"]), float(preset["cash"]), true, preset_id)
 	var ng_cycle := int(legacy.get("cycle", 0))
 	career["ngCycle"] = ng_cycle
 	if preset.has("walletStart"):
@@ -322,21 +322,24 @@ func new_game_preset(id: String) -> void:
 	state_changed.emit("new_game")
 
 
-func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CASH, prologue := false) -> void:
+func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CASH, prologue := false, preset_id := "standard") -> void:
 	if not started and SmaSaveService.exists(save_path + ".bak"):
 		_keep_save_backup = _decode_save(SmaSaveService.read(save_path)).is_empty()
+	active_trade_book = "personal"
 	sandbox_mode = false
 	daily_sprint_active = false
 	daily_sprint_code = ""
 	_fast_forward_active = false
 	_jump.clear()
 	chart_drawings = {}
-	exchange = SmaExchange.new(seed_value, initial_cash)
+	var rules := SmaPresets.rules(preset_id)
+	exchange = SmaExchange.new(seed_value, initial_cash,rules.feeBps,rules)
 	exchange.state["openingPreview"] = true
 	academy = SmaAcademy.create_state()
 	history = SmaHistoryService.new()
 	challenges = SmaChallenges.create_state()
 	career = SmaCareer.create_state()
+	career.presetId = preset_id if CAREER_PRESETS.has(preset_id) else "standard"
 	film_id = ""
 	if prologue:
 		career.protagonist = SmaProtagonist.create_state(selected_origin)
@@ -347,6 +350,7 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	opening_mandate_record = {}
 	alerts = SmaAlerts.create_state()
 	office = SmaOffice.create_state()
+	_apply_run_rules()
 	last_close_recap = {}
 	last_headline = {}
 	_pending_headline = {}
@@ -383,6 +387,7 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	game_started.emit()
 	state_changed.emit("new_game")
 	narrative.set_flag("originId", protagonist_origin())
+	narrative.set_flag("presetId", current_preset_id())
 	if prologue:
 		play_cutscene("opening_prologue", "first_card")
 	else:
@@ -511,6 +516,8 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 			_apply_market_catalysts()
 			if not daily_sprint_active:
 				_advance_micro_events(get_day())
+		if not fund.get("pendingOrders",[]).is_empty() or not mandate.get("pendingOrders",[]).is_empty():
+			_process_institutional_orders()
 		_check_price_alerts()
 		if not exchange.last_player_fills.is_empty():
 			_record_personal_mkt_hedges(exchange.last_player_fills)
@@ -606,8 +613,8 @@ func _advance_steps(steps: int, sample_quotes: bool = true) -> void:
 		_advance_fund()
 		if _milestone_career() and not narrative.flags.has(SmaStoryService.MACRO_ARC):
 			var seed := String(exchange.state["seed"])
-			var prior_regime := String(SmaMacro.snapshot(day_after - 1, seed)["regime"])
-			narrative.observe_macro_shift(day_after, prior_regime, SmaMacro.snapshot(day_after, seed))
+			var prior_regime := String(SmaMacro.snapshot(day_after - 1, seed,SmaPresets.modifier(exchange.state,"rateOffset"))["regime"])
+			narrative.observe_macro_shift(day_after, prior_regime, SmaMacro.snapshot(day_after, seed,SmaPresets.modifier(exchange.state,"rateOffset")))
 		_advance_mandate()
 		_advance_studio(day_after)
 		_advance_mindset_and_visitors(day_after)
@@ -963,7 +970,7 @@ func mandate_unlocked_tickers() -> Array[String]:
 	for tk in preferred:
 		if companies.has(tk) and not bool(companies[tk].get("delisted", false)) \
 				and not bool(market_lock_info(tk).get("locked", false)):
-			if active_cid != "" and not bool(SmaMandate.rule_check(active_cid, companies[tk].get("company", {})).get("ok", true)):
+			if active_cid != "" and not bool(SmaMandate.ticker_rule(active_cid, tk, companies[tk].get("company", {})).get("ok", true)):
 				continue
 			out.append(tk)
 	var rest: Array[String] = []
@@ -972,7 +979,7 @@ func mandate_unlocked_tickers() -> Array[String]:
 		if out.has(tk) or bool(companies[tk].get("delisted", false)):
 			continue
 		if not bool(market_lock_info(tk).get("locked", false)):
-			if active_cid != "" and not bool(SmaMandate.rule_check(active_cid, companies[tk].get("company", {})).get("ok", true)):
+			if active_cid != "" and not bool(SmaMandate.ticker_rule(active_cid, tk, companies[tk].get("company", {})).get("ok", true)):
 				continue
 			rest.append(tk)
 	rest.sort()
@@ -1137,6 +1144,7 @@ func accept_client_mandate(client_id: String) -> Dictionary:
 	if was_wang_done and opening_mandate_record.is_empty():
 		opening_mandate_record = mandate
 	mandate = account
+	_apply_run_rules()
 	var cdef := SmaMandate.client_def(client_id)
 	toast_requested.emit(I18n.t("mandate.toastClientSigned", {
 		"client": I18n.t(String(cdef["nameKey"])),
@@ -1151,7 +1159,7 @@ func accept_client_mandate(client_id: String) -> Dictionary:
 
 func _mandate_trust_bonus() -> float:
 	var base := 65.0 if mandate.get("status") == "breached" else float(SmaMandate.START_TRUST)
-	return float(office_perks()["clientTrustBonus"]) \
+	return float(origin_traits().trustBonus)+float(office_perks()["clientTrustBonus"]) \
 		+ (base * 0.15 if SmaAcademy.has_license(academy, "steward") else 0.0)
 
 
@@ -1180,6 +1188,7 @@ func mandate_buy(ticker: String, qty: int) -> Dictionary:
 		order_rejected.emit(last_error)
 		return res
 	var fill: Dictionary = res["trade"]
+	_institutional_fill("mandate",fill)
 	toast_requested.emit(I18n.t("mandate.toastBought", {
 		"ticker": symbol, "qty": int(fill["qty"]),
 		"price": SmaFormat.money(float(fill["price"])),
@@ -1202,6 +1211,7 @@ func mandate_sell(ticker: String, qty: int) -> Dictionary:
 		order_rejected.emit(last_error)
 		return res
 	var fill: Dictionary = res["trade"]
+	_institutional_fill("mandate",fill)
 	toast_requested.emit(I18n.t("mandate.toastSold", {
 		"ticker": symbol, "qty": int(fill["qty"]),
 		"price": SmaFormat.money(float(fill["price"])),
@@ -2523,6 +2533,7 @@ func set_journal_entry(fill_key: String, tag: String, note: String) -> void:
 	academy["milestones"] = milestones
 	if not had and updated.has(fill_key):
 		var bonus_xp := 10 if bool(office_perks().get("hasJournalBoost", false)) else 5
+		bonus_xp = roundi(bonus_xp*origin_traits().reviewXpMult*academy.get("xpMult",1.0))
 		academy["xp"] = int(academy.get("xp", 0)) + bonus_xp
 		academy_changed.emit()
 	save_game(false)
@@ -2614,10 +2625,10 @@ func multiasset_history(tab: String, asset_id: String, lookback: int = 60) -> Di
 	var seed := String(exchange.state["seed"])
 	var day := get_day()
 	match tab:
-		"bonds": return SmaBonds.history(asset_id, day, seed, lookback)
-		"fx": return SmaFx.history(asset_id, day, seed, lookback)
-		"commodities": return SmaCommodities.history(asset_id, day, seed, lookback)
-		"crypto": return SmaCrypto.history(asset_id, day, seed, lookback)
+		"bonds": return SmaBonds.history(asset_id, day, seed, lookback,SmaPresets.modifier(exchange.state,"rateOffset"))
+		"fx": return SmaFx.history(asset_id, day, seed, lookback,SmaPresets.modifier(exchange.state,"rateOffset"))
+		"commodities": return SmaCommodities.history(asset_id, day, seed, lookback,SmaPresets.modifier(exchange.state,"rateOffset"))
+		"crypto": return SmaCrypto.history(asset_id, day, seed, lookback,SmaPresets.modifier(exchange.state,"rateOffset"))
 		_: return {}
 
 
@@ -3369,15 +3380,7 @@ func fund_unlocked() -> bool:
 
 
 func fund_quotes() -> Dictionary:
-	var quotes := {}
-	if exchange == null:
-		return quotes
-	for ticker in SmaCompanyCatalog.load_companies().keys():
-		quotes[String(ticker)] = exchange.quote(String(ticker))
-	var mkt_q: Dictionary = exchange.quote(SmaHedgeOps.HEDGE_TICKER)
-	if not mkt_q.is_empty():
-		quotes[SmaHedgeOps.HEDGE_TICKER] = mkt_q
-	return quotes
+	return {} if exchange == null else SmaFund.listed_quotes(exchange)
 
 
 func fund_macro_hedge_quotes() -> Dictionary:
@@ -3473,6 +3476,7 @@ func create_fund(input: Dictionary) -> Dictionary:
 		return result
 	SmaFund.transfer_studio_team(fund, result["fund"])
 	fund = result["fund"]
+	_apply_run_rules()
 	SmaFund.initialize_peer_window(fund, exchange.state)
 	_sync_office_financial_perks()
 	var grad := SmaMandate.close_for_fund(mandate, fund_quotes(), int(exchange.state["dayIndex"]))
@@ -3512,6 +3516,7 @@ func fund_buy(ticker: String, qty: int) -> Dictionary:
 		last_error = String(result.get("error", "fund.errorNotActive"))
 		order_rejected.emit(last_error)
 		return result
+	_institutional_fill("fund",fund.account.trades.back(),result.get("realized",0))
 	save_game(false)
 	state_changed.emit("fund")
 	return result
@@ -3528,6 +3533,7 @@ func fund_sell(ticker: String, qty: int) -> Dictionary:
 		last_error = String(result.get("error", "fund.errorNotActive"))
 		order_rejected.emit(last_error)
 		return result
+	_institutional_fill("fund",fund.account.trades.back(),result.get("realized",0))
 	save_game(false)
 	state_changed.emit("fund")
 	return result
@@ -4537,7 +4543,7 @@ func current_objective() -> Dictionary:
 				"title": I18n.t("mandate.objectiveTitle"),
 				"detail": I18n.t("mandate.objectiveDetail", {
 					"days": int(mm.get("daysLeft", 0)),
-					"drawdown": SmaFormat.pct_plain(SmaMandate.MAX_DRAWDOWN_PCT, 0),
+					"drawdown": SmaFormat.pct_plain(mm.maxDrawdownLimitPct, 0),
 				}),
 				"target": "fund", "button": I18n.t("mandate.openDesk"),
 				"pathHint": path_hint, "challenge": challenge_info,
@@ -5156,9 +5162,6 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	academy = loaded["academy"]
 	challenges = loaded["challenges"]
 	career = loaded["career"]
-	var loaded_preset := String(career.get("presetId", "standard"))
-	var preset_cfg: Dictionary = CAREER_PRESETS.get(loaded_preset, CAREER_PRESETS["standard"])
-	exchange.fee_bps = float(preset_cfg.get("feeBps", SmaExchange.FEE_BPS))
 	wallet = loaded["wallet"]
 	_sync_career_margin_limit()
 	quant = loaded["quant"]
@@ -5167,6 +5170,7 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	opening_mandate_record = loaded.get("openingMandateRecord", {})
 	alerts = loaded["alerts"]
 	office = loaded.get("office", SmaOffice.create_state())
+	_apply_run_rules()
 	_sync_office_financial_perks()
 	last_close_recap = loaded.get("lastCloseRecap", {})
 	last_headline = {}
@@ -5186,11 +5190,13 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	history = loaded["history"]
 	narrative = loaded["narrative"]
 	narrative.set_flag("originId", protagonist_origin())
+	narrative.set_flag("presetId", current_preset_id())
 	film_id = ""
 	if exchange.state.get("openingPreview", false):
 		narrative.set_flag("operating_career", true)
 	_connect_narrative()
 	chart_drawings = loaded.get("chartDrawings", {})
+	active_trade_book = "personal"
 	var saved_settings: Dictionary = loaded["settings"]
 	settings["ffStopDailyMovePct"] = SmaFastForward.DEFAULT_MOVE_PCT
 	for key in saved_settings:
@@ -5518,7 +5524,7 @@ func _record_mindset_fill(fill: Dictionary) -> void:
 		var q_last := float(exchange.quote(tk).get("last", pos.get("avgCost", 0.0)))
 		pos_val = float(pos.get("qty", 0)) * q_last
 	var prev_state := String(st.get("state", "calm"))
-	var res := SmaMindset.record_fill(st, fill, get_equity(), pos_val, get_day())
+	var res := SmaMindset.record_fill(st, fill, get_equity(), pos_val, get_day(),origin_traits().lossIntensityMult)
 	if bool(res.get("changed", false)) and not _fast_forward_active:
 		var next_state := String(res.get("state", "calm"))
 		if next_state in ["tilted", "euphoric"] or (next_state == "focused" and prev_state != "focused"):
@@ -5691,12 +5697,13 @@ func apply_mindset_action(action_id: String) -> Dictionary:
 		return {"ok": false, "error": "game.notStarted"}
 	var st := SmaMindset.ensure_state(career)
 	var has_esp := SmaOffice.is_owned(office, "espresso_bar")
-	var res := SmaMindset.apply_action(st, action_id, get_day(), has_esp)
+	var res := SmaMindset.apply_action(st, action_id, get_day(), has_esp,origin_traits().recoveryMult)
 	if not bool(res.get("ok", false)):
 		last_error = String(res.get("error", "mindset.errorCooldown"))
 		order_rejected.emit(last_error)
 		return res
 	var base_xp := int(res.get("xp", 0))
+	if action_id=="journal": base_xp = roundi(base_xp*origin_traits().reviewXpMult)
 	var bonus_mult := 1.0 + float(SmaMindset.xp_bonus_pct(st)) / 100.0
 	var gained := SmaOffice.scaled_xp(office, int(roundf(float(base_xp) * bonus_mult)))
 	if gained > 0:
@@ -5734,6 +5741,7 @@ func fund_short(ticker: String, qty: int) -> Dictionary:
 	_record_fund_beta_reduction(beta_before)
 	if not _fast_forward_active:
 		sound_requested.emit("hedge_exec")
+	_institutional_fill("fund",fund.account.trades.back(),result.get("realized",0))
 	save_game(false)
 	state_changed.emit("fund")
 	return result
@@ -5752,8 +5760,7 @@ func fund_cover(ticker: String, qty: int) -> Dictionary:
 		order_rejected.emit(last_error)
 		return result
 	_record_fund_beta_reduction(beta_before)
-	if not _fast_forward_active:
-		sound_requested.emit("fill")
+	_institutional_fill("fund",fund.account.trades.back(),result.get("realized",0))
 	save_game(false)
 	state_changed.emit("fund")
 	return result
@@ -6248,6 +6255,10 @@ func protagonist_origin() -> String:
 	return career.protagonist.originId
 
 
+func current_preset_id() -> String:
+	return String(career.get("presetId", "standard"))
+
+
 func is_cutscene_active() -> bool:
 	return not film_id.is_empty()
 
@@ -6429,9 +6440,9 @@ func floor_director_state(reaction := {}) -> Dictionary:
 			"quoteKey":SmaDeskBonds.contextual_quote(spec.id,ctx,stored.talkCount.get(spec.id,0))}
 	var macro := macro_snapshot()
 	var seed_text := str(exchange.state.seed)
-	var macro_day: bool = macro.get("regime")!=SmaMacro.snapshot(maxi(day-1,0),seed_text).regime or active_market_event().get("kind")=="fomc"
+	var macro_day: bool = macro.get("regime")!=SmaMacro.snapshot(maxi(day-1,0),seed_text,SmaPresets.modifier(exchange.state,"rateOffset")).regime or active_market_event().get("kind")=="fomc"
 	var next_rate := -1
-	for event in SmaMacro.calendar(day,seed_text,0,6):
+	for event in SmaMacro.calendar(day,seed_text,0,6,SmaPresets.modifier(exchange.state,"rateOffset")):
 		if event.day==day and event.type in ["cpi","centralBank"]: macro_day = true
 		if event.type=="centralBank" and event.day>=day and next_rate<0: next_rate=event.day-day
 	var cash_pct := 100.0*get_cash()/maxf(get_equity(),1)
@@ -6466,7 +6477,7 @@ func floor_director_state(reaction := {}) -> Dictionary:
 		"macro":macro,"macroDay":macro_day or next_rate==1,"nextRate":next_rate,"flags":flags,
 		"cueActor":cue,"eve":narrative.seen.has("ch3_storm_gathering") or black_friday_active,
 		"complete":is_black_friday_complete(),"celebrate":flags.get("floorStormDay",-1)==day,
-		"bots":running,"unlocked":quant_unlocked(),"skills":ready_staff_skills(),"staff":staff,"trophy":office_new_trophy()},reaction)
+		"bots":running,"unlocked":quant_unlocked(),"skills":ready_staff_skills(),"staff":staff,"trophy":office_new_trophy(),"presetId":current_preset_id()},reaction)
 
 
 func floor_actor_profile(id: String) -> Dictionary:
@@ -6557,3 +6568,133 @@ func quant_grade_draft(ticker:String,strategy:String,stop:=6.0,direction:="long"
 			return {"ok":false,"error":"bots.errorPair"}
 		peer=firms[pair].series.daily
 	return SmaQuant.chip_preview(firms[ticker].series.daily,peer,strategy,stop,direction,params,exchange.fee_bps)
+
+
+func open_trade_for(ticker: String, book: String = "personal") -> void:
+	active_trade_book = book
+	select_ticker(ticker)
+	trade_book_requested.emit(ticker)
+
+
+func _institutional_fill(book: String, raw: Dictionary, realized := 0.0) -> void:
+	raw.time = SmaCalendar.session_clock(exchange.state.second)
+	var fill := raw.duplicate()
+	fill.book = book
+	fill.action = {"buy":"openLong","sell":"closeLong","short":"openShort","cover":"closeShort"}[fill.side]
+	fill.realized = raw.get("realized",realized)
+	fill.stopTriggered = raw.get("stopTriggered",false)
+	if not is_fast_forwarding():
+		sound_requested.emit("fill")
+		if fill.stopTriggered: sound_requested.emit("stop_shield")
+		elif fill.realized >= 500: sound_requested.emit("peak_profit")
+	institutional_trade_filled.emit(fill)
+
+
+func institutional_quotes(book: String, ticker: String) -> Dictionary:
+	var quotes := fund_quotes()
+	if book == "mandate" and quotes.has(ticker):
+		var q: Dictionary = quotes[ticker].duplicate()
+		q.locked = market_lock_info(ticker).get("locked",false)
+		q.executionImprovementPct = office_perks().executionImprovementPct
+		q.feeDiscount = SmaStaffSkills.operations_discount(fund,get_day())
+		quotes[ticker] = q
+	return quotes
+
+
+func submit_institutional_order(book: String, params: Dictionary) -> Dictionary:
+	if sandbox_mode or daily_sprint_active or is_career_suspended() or book not in ["mandate","fund"]:
+		return _reject_order("wallet.reviewTradingBlocked")
+	var tk := str(params.get("ticker","")).to_upper()
+	if params.get("type") == "market":
+		var qty := int(params.get("qty",0))
+		if book == "mandate":
+			if params.side == "buy": return mandate_buy(tk,qty)
+			if params.side == "sell": return mandate_sell(tk,qty)
+		else:
+			match params.side:
+				"buy": return fund_buy(tk,qty)
+				"sell": return fund_sell(tk,qty)
+				"short": return fund_short(tk,qty)
+				"cover": return fund_cover(tk,qty)
+		return _reject_order("desk22.invalid")
+	var quotes := institutional_quotes(book,tk)
+	var result := SmaMandate.submit_pending_order(mandate,quotes,params,get_day()) if book == "mandate" \
+		else SmaFund.submit_pending_order(fund,quotes,params,get_day())
+	if not result.ok:
+		return _reject_order(result.error)
+	_process_institutional_orders()
+	save_game(false)
+	state_changed.emit(book)
+	return result
+
+
+func cancel_institutional_order(book: String, id: String) -> void:
+	if book not in ["mandate","fund"]: return
+	if SmaInstitutionalOrders.cancel(fund if book=="fund" else mandate,id):
+		save_game(false)
+		state_changed.emit(book)
+
+
+func _process_institutional_orders() -> void:
+	if sandbox_mode or daily_sprint_active or is_career_suspended(): return
+	for book in ["mandate","fund"]:
+		var ledger := mandate if book=="mandate" else fund
+		if ledger.get("status")!="active": continue
+		var triggered := false
+		for order in ledger.get("pendingOrders",[]):
+			var cs: Dictionary = exchange.state.companies.get(order.ticker,{})
+			if cs.is_empty() or cs.get("delisted",false) or SmaInstitutionalOrders.crossed(order,exchange.quote(order.ticker)):
+				triggered = true
+				break
+		if not triggered: continue
+		var quotes := fund_quotes()
+		if book=="mandate":
+			var improvement: float = office_perks().executionImprovementPct
+			for order in ledger.pendingOrders:
+				var tk: String = order.ticker
+				if quotes.has(tk):
+					var q: Dictionary = quotes[tk].duplicate()
+					q.locked = market_lock_info(tk).get("locked",false)
+					q.executionImprovementPct = improvement
+					q.feeDiscount = SmaStaffSkills.operations_discount(fund,get_day())
+					quotes[tk] = q
+		var events := SmaInstitutionalOrders.process(ledger,quotes,get_day(),book=="mandate")
+		for event in events:
+			if event.ok:
+				_institutional_fill(book,event.trade)
+				_mark_jump_event("orderFill",{"ticker":event.order.ticker})
+			else:
+				toast_requested.emit(I18n.t("desk22.cancelled",{"ticker":event.order.ticker,"reason":I18n.t(event.error)}))
+		if not events.is_empty() and not is_fast_forwarding():
+			state_changed.emit(book)
+
+
+func origin_traits() -> Dictionary:
+	return SmaProtagonist.origin_traits(protagonist_origin())
+
+
+# Derive modifiers from the canonical IDs on each load. Never compound saved fees.
+func _apply_run_rules() -> void:
+	var rules := SmaPresets.rules(career.get("presetId","standard"))
+	var traits := origin_traits()
+	exchange.state.presetMutators = rules
+	exchange.fee_bps = rules.feeBps * traits.commissionMult
+	if rules.rateOffset != 0.0:
+		exchange._refresh_session_drifts()
+	for ledger in [fund,mandate]:
+		ledger.presetMutators = rules
+	fund.cooldownReduction = traits.cooldownReduction
+	office.xpMult = rules.xpMult
+	academy.xpMult = rules.xpMult
+	academy.academyXpMult = traits.academyXpMult
+	academy.reviewXpMult = traits.reviewXpMult
+
+
+func review_last_close() -> void:
+	var review := last_stock_close_review
+	if sandbox_mode or daily_sprint_active or review.is_empty() or exchange==null \
+			or review.get("exchangeId")!=exchange.get_instance_id() or review.get("exitDay")!=get_day():
+		return
+	if SmaAcademy.award_xp(academy,"review:"+str(review.orderId),5)>0:
+		academy_changed.emit()
+		save_game(false)

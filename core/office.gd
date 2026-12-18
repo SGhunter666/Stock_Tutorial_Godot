@@ -184,6 +184,7 @@ static func active_perks(state: Dictionary) -> Dictionary:
 static func scaled_xp(state: Dictionary, base_xp: int) -> int:
 	if base_xp <= 0:
 		return 0
+	base_xp = roundi(base_xp*state.get("xpMult",1.0))
 	var bonus := int(active_perks(state).get("xpBonusPct", 0))
 	return maxi(base_xp, int(round(float(base_xp) * (1.0 + float(bonus) / 100.0))))
 

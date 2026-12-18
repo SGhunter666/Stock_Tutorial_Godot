@@ -46,7 +46,7 @@ var _hot_sectors: Array = []
 
 
 func _init(seed_value: String = "sim-exchange-v1", cash: float = START_CASH,
-		fee_bps_value: float = FEE_BPS) -> void:
+		fee_bps_value: float = FEE_BPS, mutators: Dictionary = {}) -> void:
 	fee_bps = fee_bps_value
 	var catalog := SmaCompanyCatalog.load_companies()
 	var companies := {}
@@ -60,6 +60,7 @@ func _init(seed_value: String = "sim-exchange-v1", cash: float = START_CASH,
 		sector_factors[sector] = 0.0
 	var rng := SmaRng.new(seed_value)
 	state = {
+		"presetMutators":mutators.duplicate(),
 		"seed": seed_value,
 		"rngState": rng.get_state(),
 		"dayIndex": 0,
@@ -1249,7 +1250,7 @@ func _prune_orders() -> void:
 func _refresh_session_drifts() -> void:
 	var day := int(state.get("dayIndex", 0))
 	var seed_str := String(state.get("seed", "sim-exchange-v1"))
-	var macro := SmaMacro.world(day, seed_str)
+	var macro := SmaMacro.world(day, seed_str,SmaPresets.modifier(state,"rateOffset"))
 	var real_rate := float(macro.get("realRate", 0.3))
 	var regime := String(macro.get("regime", "neutral"))
 	var next_base_q := SmaFundamentals.latest_quarter(day)
@@ -1307,6 +1308,13 @@ func _refresh_session_drifts() -> void:
 
 ## Volatility and participant counts use independent multipliers.
 func intraday_activity() -> Vector2:
+	var activity := _base_activity()
+	var mult := SmaPresets.modifier(state,"volMult")
+	if mult != 1.0: activity.x *= mult
+	return activity
+
+
+func _base_activity() -> Vector2:
 	if not bool(state.get("openingPreview", false)):
 		return Vector2.ONE
 	var second := int(state["second"])
@@ -1660,7 +1668,7 @@ func _close_session(rng: SmaRng) -> void:
 		if option_style() == "american":
 			state["earlyAssignments"] = SmaOptions.assign_early(
 				state["account"], _option_spots(), int(state["dayIndex"]), 3, 0.05, _macro_rate())
-	var macro_context := SmaMacro.world(session_day, String(state["seed"]))
+	var macro_context := SmaMacro.world(session_day, String(state["seed"]),SmaPresets.modifier(state,"rateOffset"))
 	if not state["account"].get("futures", []).is_empty():
 		state["futuresVariation"] = SmaFutures.apply_variation(
 			state["account"], _futures_spots(), session_day, SmaFutures.rate_from_macro(macro_context))
@@ -1769,7 +1777,7 @@ static func marked_equity(state: Dictionary) -> float:
 		var cs: Dictionary = state["companies"].get(ticker, {})
 		value -= int(account["shorts"][ticker]["qty"]) * float(cs.get("last", 0.0))
 	var day := int(state["dayIndex"])
-	var macro := SmaMacro.world(day, String(state["seed"]))
+	var macro := SmaMacro.world(day, String(state["seed"]),SmaPresets.modifier(state,"rateOffset"))
 	var rate := SmaOptions.rate_from_macro(macro)
 	value += SmaOptions.option_value(account, _position_spots(state, "options"), day, rate)
 	value += SmaFutures.unrealized_pnl(account, _position_spots(state, "futures"), day, rate)
@@ -2197,7 +2205,7 @@ func _macro_rate() -> float:
 
 
 func macro_world() -> Dictionary:
-	return SmaMacro.world(int(state["dayIndex"]), String(state["seed"]))
+	return SmaMacro.world(int(state["dayIndex"]), String(state["seed"]),SmaPresets.modifier(state,"rateOffset"))
 
 
 func news_items() -> Array:
@@ -2252,7 +2260,7 @@ func _market_index_from(field: String) -> float:
 
 
 func macro_calendar() -> Array:
-	return SmaMacro.calendar(int(state["dayIndex"]), String(state["seed"]))
+	return SmaMacro.calendar(int(state["dayIndex"]), String(state["seed"]),3,3,SmaPresets.modifier(state,"rateOffset"))
 
 
 func global_markets() -> Array:
@@ -2306,7 +2314,7 @@ func bond_rows() -> Array:
 func fx_quotes() -> Array:
 	var macro := macro_world()
 	var previous_macro := SmaMacro.world(maxi(0, int(state["dayIndex"]) - 1),
-		String(state["seed"]))
+		String(state["seed"]),SmaPresets.modifier(state,"rateOffset"))
 	var current := SmaFx.rates(int(state["dayIndex"]), String(state["seed"]), macro)
 	var previous := SmaFx.rates(maxi(0, int(state["dayIndex"]) - 1),
 		String(state["seed"]), previous_macro)
@@ -2359,7 +2367,7 @@ func fx_rows() -> Array:
 func commodity_quotes() -> Array:
 	var day := int(state["dayIndex"])
 	var macro := macro_world()
-	var previous_macro := SmaMacro.world(maxi(0, day - 1), String(state["seed"]))
+	var previous_macro := SmaMacro.world(maxi(0, day - 1), String(state["seed"]),SmaPresets.modifier(state,"rateOffset"))
 	return SmaCommodities.quotes(day, String(state["seed"]), macro, previous_macro)
 
 
@@ -2406,7 +2414,7 @@ func commodity_rows() -> Array:
 func crypto_quotes() -> Array:
 	var day := int(state["dayIndex"])
 	var macro := macro_world()
-	var previous_macro := SmaMacro.world(maxi(0, day - 1), String(state["seed"]))
+	var previous_macro := SmaMacro.world(maxi(0, day - 1), String(state["seed"]),SmaPresets.modifier(state,"rateOffset"))
 	return SmaCrypto.quotes(day, String(state["seed"]), macro, previous_macro)
 
 

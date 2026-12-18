@@ -133,7 +133,8 @@ static func cooldown_remaining(fund: Dictionary, role_id: String, day: int) -> i
 	if typeof(cds) != TYPE_DICTIONARY or not (cds as Dictionary).has(role_id):
 		return 0
 	var last_day := int((cds as Dictionary)[role_id])
-	return maxi(0, last_day + int(spec["cooldown"]) - day)
+	var reduction := int(fund.get("cooldownReduction",0)) if role_id in ["research","macro"] else 0
+	return maxi(0, last_day + maxi(2,int(spec["cooldown"])-reduction) - day)
 
 
 static func is_ready(fund: Dictionary, role_id: String, day: int) -> bool:

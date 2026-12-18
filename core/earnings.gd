@@ -245,6 +245,10 @@ static func _apply_shock(state: Dictionary, ticker: String, impact: float,
 		return
 	var base := float(cs["company"].get("price", cs["fairValue"]))
 	var prev_close := maxf(0.01, float(cs.get("prevClose", cs.get("last", base))))
+	var amplitude := SmaMarketEvents.shock_multiplier(state)
+	if amplitude != 1.0:
+		impact *= amplitude
+		news.impact = impact
 	var target_last := maxf(0.01, SmaFormat.round_to(prev_close * (1.0 + impact), 2))
 	var template := String(news.get("template", "earningsInline"))
 	var open_price := target_last
@@ -310,7 +314,7 @@ static func opening_preview(state: Dictionary, day: int) -> Array:
 		return []
 	var quarter := OPENING_PREVIEW_QUARTER
 	var actual := SmaFundamentals.report(ticker, quarter)
-	var macro := SmaMacro.world(day, String(state["seed"]))
+	var macro := SmaMacro.world(day, String(state["seed"]),SmaPresets.modifier(state,"rateOffset"))
 	var reaction := evaluate_reaction(ticker, quarter, actual, expected_eps(ticker, quarter),
 		_pre_earnings_runup_pct(company), _live_pe_ratio(company), macro)
 	var news := {"kind": "company", "template": OPENING_PREVIEW_TEMPLATE,
@@ -327,7 +331,7 @@ static func maybe_emit(state: Dictionary, day: int) -> Array:
 	if quarters.is_empty():
 		return emitted
 	var seed_str := String(state.get("seed", "sim-exchange-v1"))
-	var macro := SmaMacro.world(day, seed_str)
+	var macro := SmaMacro.world(day, seed_str,SmaPresets.modifier(state,"rateOffset"))
 	var tickers := eligible_tickers(state)
 	for quarter in quarters:
 		if quarter < SmaFundamentals.FIRST_QUARTER:

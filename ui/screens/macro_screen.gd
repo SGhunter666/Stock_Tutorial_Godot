@@ -167,7 +167,7 @@ func _render_curves(world: Dictionary) -> void:
 	cycle_card.add_child(cycle_box)
 	cycle_box.add_child(SmaKit.label(I18n.t("macroPage.cycleTitle"), 15))
 	cycle_box.add_child(SmaKit.caption(I18n.t("macroPage.cyclePolicyLegend")))
-	var history := SmaMacro.macro_history_series(int(game.get_day()), String(game.exchange.state["seed"]))
+	var history := SmaMacro.macro_history_series(int(game.get_day()), String(game.exchange.state["seed"]),120,SmaPresets.modifier(game.exchange.state,"rateOffset"))
 	var chart := SmaLineChart.new()
 	chart.name = "MacroTrendChart"
 	chart.custom_minimum_size.x = 240

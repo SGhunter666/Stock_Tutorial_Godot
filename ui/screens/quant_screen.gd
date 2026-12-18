@@ -1159,6 +1159,9 @@ func _render_setup(bots: Array, max_slots: int) -> void:
 		stamp.add_child(SmaKit.caption(I18n.t("chip.risk" if _inspection.overfitRisk else "chip.clear")))
 		details.add_child(stamp)
 		var stats: Dictionary = _inspection.metrics
+		if game.origin_traits().researchHints:
+			details.add_child(SmaKit.wrapped(I18n.t("trait.inspection",{"score":_inspection.score,
+				"sr":"%.2f"%stats.get("sharpe",0),"excess":SmaFormat.pct(stats.totalReturnPct-stats.benchmarkReturnPct,1)}),12,SmaUiTheme.INFO))
 		details.add_child(SmaKit.wrapped(I18n.t("chip.metrics", {"ret":SmaFormat.pct(stats.totalReturnPct, 1),
 			"bench":SmaFormat.pct(stats.benchmarkReturnPct, 1), "dd":SmaFormat.pct_plain(absf(stats.maxDrawdownPct), 1),
 			"stop":int(_inspection.recommendedStopPct)}), 12))

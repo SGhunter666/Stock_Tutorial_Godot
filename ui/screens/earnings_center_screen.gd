@@ -50,6 +50,10 @@ func _refresh_page(_reason: String) -> void:
 		return
 	_ensure_ticker()
 	_render_header()
+	if game.origin_traits().researchHints:
+		var pe: Variant = SmaCompanyCatalog.get_company(_selected_ticker).get("financials",{}).get("pe")
+		_body.add_child(SmaKit.wrapped(I18n.t("trait.earnings",{"ticker":_selected_ticker,
+			"pe":"%.1f"%pe if pe!=null else "-"}),12,SmaUiTheme.INFO))
 	_render_coverage_banner()
 	var qa_card := SmaKit.build_earnings_qa_card(game, func(): refresh("micro"), _mobile_layout)
 	if qa_card != null:

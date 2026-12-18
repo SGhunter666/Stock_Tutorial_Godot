@@ -1336,6 +1336,7 @@ func _ready() -> void:
 	await _check_v15_tick_stability(main, failures)
 	await _check_v15_dialogs(main, failures)
 	await _check_v21_living_floor_and_quant(main, failures)
+	await _check_v22_institutional_desk_and_presets(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -5686,5 +5687,145 @@ func _check_v21_living_floor_and_quant(main: SmaMain, failures: Array[String]) -
 	Game._save_quant_bots_store(store)
 	if not Game.link_quant_bot_to_fund(1,true) or not Game.link_quant_bot_to_fund(2,true) or Game.link_quant_bot_to_fund(3,true):
 		failures.append("two sleeve limit")
+	get_window().size = original
+	I18n.set_locale(locale)
+
+
+func _check_v22_institutional_desk_and_presets(main: SmaMain, failures: Array[String]) -> void:
+	const Fixture := preload("res://tests/institutional_fixture.gd")
+	Game.save_path = _test_dir.path_join("v22.json")
+	Game.selected_origin = "broker_clerk"
+	Game.new_game("v22")
+	await _walk_opening_dialogue(main)
+	Game.career.protagonist = SmaProtagonist.create_state("broker_clerk")
+	Game.career.presetId = "iron_fiduciary"
+	Game._apply_run_rules()
+	if not Game.save_game(false) or not Game.load_game() or Game.protagonist_origin()!="broker_clerk" \
+			or Game.exchange.state.presetMutators.drawdownTightenPct!=2.0 or not is_equal_approx(Game.exchange.fee_bps,0.96):
+		failures.append("v22 preset and origin round trip")
+	Game.selected_origin = "career_switcher"
+	Fixture.client(Game)
+	if Game.mandate.trust!=mini(100,SmaMandate.START_TRUST+5): failures.append("broker trust")
+	for tk in SmaEtfs.tickers():
+		if not Game.fund_quotes().has(tk): failures.append("missing ETF "+tk)
+	var personal: Array = Game.exchange.state.account.trades.duplicate(true)
+	var feedback := []
+	var listener := func(fill): feedback.append(fill.book)
+	Game.institutional_trade_filled.connect(listener)
+	main.navigate("trade",true)
+	Game.open_trade_for("APLA","mandate")
+	for i in 5: await get_tree().process_frame
+	var desk: SmaTradeScreen = main._screens.trade
+	var ticket := desk._institution
+	if not desk._book_buttons.mandate.visible or not ticket.visible or not ticket.meter.visible:
+		failures.append("mandate switch and meter")
+	var previous := ticket.preview.text
+	ticket.find_child("NAV10",true,false).pressed.emit()
+	if ticket.qty.value<=1 or ticket.preview.text==previous or ticket.submit.disabled:
+		failures.append("mandate NAV sizing "+ticket.preview.text)
+	ticket.submit.pressed.emit()
+	ticket.prefill(Game.exchange.quote("APLA").last*0.8,"limit_buy")
+	ticket.qty.value = 1
+	ticket.submit.pressed.emit()
+	if Game.mandate.pendingOrders.size()!=1: failures.append("mandate limit")
+	var payload := SmaSaveCodec.build_payload(Game,Game.SAVE_VERSION).duplicate(true)
+	var restored := Game._decode_save(payload)
+	if payload.version!=1 or restored.is_empty() or restored.mandate.pendingOrders.size()!=1:
+		failures.append("v1 client orders")
+	payload.career.erase("presetId")
+	payload.career.erase("protagonist")
+	payload.mandate.erase("pendingOrders")
+	payload.fund.erase("pendingOrders")
+	restored = Game._decode_save(payload)
+	if restored.is_empty() or restored.career.presetId!="standard" or restored.career.protagonist.originId!="career_switcher" \
+			or not restored.fund.pendingOrders.is_empty() or not restored.mandate.pendingOrders.is_empty():
+		failures.append("legacy v1 defaults")
+	main.navigate("fund",true)
+	for i in 4: await get_tree().process_frame
+	var page: SmaFundScreen = main._screens.fund
+	var jump := page.find_child("MandateChart_APLA",true,false) as Button
+	Game.active_trade_book = "personal"
+	Game.select_ticker("TECH")
+	if jump: jump.pressed.emit()
+	if main._current_screen!="trade" or Game.active_trade_book!="mandate" or Game.selected_ticker!="APLA":
+		failures.append("mandate chart jump")
+	Fixture.launch(Game)
+	Game.open_trade_for("TECH","fund")
+	for i in 4: await get_tree().process_frame
+	if not desk._book_buttons.fund.visible or not ticket.controls.short.visible: failures.append("fund switch")
+	ticket.size_order(10)
+	ticket.submit.pressed.emit()
+	if not Game.fund.account.positions.has("TECH"): failures.append("fund ETF "+ticket.preview.text)
+	ticket.qty.value = 1
+	for action in ["stop_sell","limit_buy"]:
+		ticket.prefill(Game.exchange.quote("TECH").last*0.75,action)
+		ticket.submit.pressed.emit()
+		if Game.fund.pendingOrders.size()!=1 or ticket.orders.get_child_count()<2:
+			failures.append("working "+action)
+			continue
+		restored = Game._decode_save(SmaSaveCodec.build_payload(Game,1))
+		if restored.is_empty() or restored.fund.pendingOrders.size()!=1:
+			failures.append("v1 fund orders")
+		ticket.orders.get_child(1).get_child(1).pressed.emit()
+		if not Game.fund.pendingOrders.is_empty(): failures.append("cancel "+action)
+	page._active_tab = "overview"
+	main.navigate("fund",true)
+	for i in 4: await get_tree().process_frame
+	jump = page.find_child("FundChart_TECH",true,false) as Button
+	Game.active_trade_book = "personal"
+	Game.select_ticker("APLA")
+	if jump: jump.pressed.emit()
+	if main._current_screen!="trade" or Game.active_trade_book!="fund" or Game.selected_ticker!="TECH":
+		failures.append("fund chart jump")
+	page._active_tab = "hedge"
+	main.navigate("fund",true)
+	for i in 4: await get_tree().process_frame
+	var hedge := page.find_child("CrisisExecute",true,false) as Button
+	if hedge and not hedge.disabled: hedge.pressed.emit()
+	if int(Game.fund.account.positions.get("MKT",{}).get("qty",0))>=0: failures.append("execute hedge")
+	var stop_order := {"ticker":"TECH","type":"stop","price":1.0,"side":"sell","qty":1}
+	var working := Game.submit_institutional_order("fund",stop_order)
+	if working.ok:
+		Game.fund.pendingOrders[0].price = 10000.0
+		Game._advance_steps(1)
+	if not working.ok or not Game.fund.pendingOrders.is_empty() or not Game.fund.account.trades.back().get("stopTriggered",false):
+		failures.append("intraday stop")
+	Game.institutional_trade_filled.disconnect(listener)
+	Game.active_trade_book = "personal"
+	if not feedback.has("mandate") or feedback.count("fund")<2 or Game.exchange.state.account.trades!=personal:
+		failures.append("book isolation and feedback")
+	var original := get_window().size
+	var locale := I18n.locale
+	for res in [Vector2i(1440,900),Vector2i(1280,720),Vector2i(390,720)]:
+		get_window().size = res
+		for language in ["zh_CN","en"]:
+			I18n.set_locale(language)
+			main.navigate("trade",true)
+			main._sync_compact_layout()
+			var active_desk: SmaTradeScreen = main._screens.trade
+			for book in ["mandate","fund","personal"]:
+				active_desk._switch_book(book)
+				for frame in 4: await get_tree().process_frame
+				for tab: Button in active_desk._book_buttons.values():
+					if not tab.is_visible_in_tree(): continue
+					var font := tab.get_theme_font("font")
+					var width := font.get_string_size(tab.text,HORIZONTAL_ALIGNMENT_LEFT,-1,tab.get_theme_font_size("font_size")).x
+					var padding := tab.get_theme_stylebox("pressed" if tab.button_pressed else "normal").get_minimum_size().x
+					if tab.size.x+0.5 < width+padding or tab.get_global_rect().end.x>main.size.x:
+						failures.append("book label clipped %s %s %s"%[tab.text,language,res])
+				var action := active_desk._submit_button if book=="personal" else active_desk._institution.submit
+				if not action.is_visible_in_tree() or action.get_global_rect().end.x>main.size.x+1:
+					failures.append("ticket bounds %s %s %s"%[book,language,res])
+				if res.x==390 and active_desk._body_scroll.size.y<200:
+					failures.append("compact ticket height %s %s %s"%[book,language,active_desk._body_scroll.size])
+			main.navigate("career",true)
+			main._show_start_overlay()
+			for i in 6: await get_tree().process_frame
+			for panel in [main._start_overlay,main._screens.career]:
+				for key in ["OriginTrait","RunRules"]:
+					var badge := panel.find_child(key,true,false) as Label
+					if not badge or badge.text.is_empty() or badge.get_global_rect().end.x>main.size.x+1 or badge.global_position.x< -1:
+						failures.append("run badge %s %s %s %s"%[panel.name,key,language,res])
+			main._start_overlay.hide()
 	get_window().size = original
 	I18n.set_locale(locale)
