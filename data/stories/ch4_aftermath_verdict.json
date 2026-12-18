@@ -87,7 +87,54 @@
       "text": {
         "zh_CN": "带上这两张纸去答辩。别背稿子，讲清楚每一笔是谁的钱。",
         "en": "Bring both sheets to the hearing. Leave the speech. Tell them whose money it was."
-      }
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "preset_id": "bootstrap"
+          },
+          "text": {
+            "zh_CN": "三万的存单和今天的回单，都带去答辩。让他们看看，你还认得第一笔钱的主人。",
+            "en": "Take the thirty-grand deposit and today's receipt to the hearing. Show them you remember the first saver."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "whipsaw"
+          },
+          "text": {
+            "zh_CN": "昨晚的价格来回翻了好几次。带上成交时间去答辩，说清你哪一次忍住了手。",
+            "en": "Prices swung all night. Take the timestamps to the hearing. Tell them when you stayed your hand."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "high_rates"
+          },
+          "text": {
+            "zh_CN": "拆借停了，我们撑到了天亮。带上两张纸去答辩，讲清楚每一夜的利息是谁在付。",
+            "en": "Funding froze. We made it to dawn. Bring both sheets and tell the panel who paid each night's interest."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "crisis_gauntlet"
+          },
+          "text": {
+            "zh_CN": "清算行倒了，名单上的名字都还在。带着这份名单去答辩，一个个念给他们听。",
+            "en": "The clearing bank is gone. Every name is still on the list. Read them to the panel."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "iron_fiduciary"
+          },
+          "text": {
+            "zh_CN": "契约上收紧的两个点，给我们多留了一晚。带上这两张纸，说清楚这一晚给了谁。",
+            "en": "Those two points in the covenant bought us a night. Take both sheets and tell the panel who needed that time."
+          }
+        }
+      ]
     },
     "end": {
       "type": "end"

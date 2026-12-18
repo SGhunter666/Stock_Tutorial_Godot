@@ -62,6 +62,8 @@ static func react_to_event(event: Dictionary, ctx: Dictionary) -> Dictionary:
 
 
 static func actor_dialogue(id: String, ctx: Dictionary) -> String:
+	var era := str(ctx.get("presetId","standard"))
+	var era_key := "floor.era.%s.%s" % [id, era]
 	var flags: Dictionary = ctx.get("flags",{})
 	var row: Dictionary = ctx.get("rivals",{}).get(id,{})
 	if ctx.get("celebrate",false):
@@ -72,15 +74,18 @@ static func actor_dialogue(id: String, ctx: Dictionary) -> String:
 		"gu_yan":
 			if ctx.get("margin",false): return "floor.line.margin"
 			if ctx.get("lead",false): return "floor.line.lead"
+			if era in ["whipsaw","bootstrap"]: return era_key
 			if flags.has("rival_stance"): return "floor.line.challenge"
 		"wang":
 			if ctx.get("panic",false): return "floor.line.panic"
 			if flags.get("client_trust")=="high": return "floor.line.trust"
 		"su_he":
 			if ctx.get("risk",false): return "floor.line.risk"
+			if era in ["iron_fiduciary","crisis_gauntlet"]: return era_key
 			if flags.get("risk_response") in ["cut","hedge"]: return "floor.line.hedge"
 		"zhou_heng":
 			if ctx.get("macroDay",false): return "floor.line.macro"
+			if era in ["high_rates","crisis_gauntlet"] and not ctx.get("storm",false): return era_key
 		"lao_chen":
 			if ctx.get("index",0)<=-1.2: return "floor.line.tea"
 		"chen_xi":
@@ -174,3 +179,45 @@ static func select_micro_skit(c: Dictionary, shown: Array, cue := "") -> Diction
 			beats.append({"id":SKITS[id][i],"key":"floor.skit.%s.%d"%[id,i]})
 		return {"id":id,"beats":beats}
 	return {}
+
+
+# Only one visitor can occupy the aisle. A local clock keeps walks independent
+# of simulation speed, order processing and the exchange's random stream.
+static func active_stroll(ctx: Dictionary, clock_sec: float) -> Dictionary:
+	if ctx.get("reducedMotion",false) or clock_sec < 0: return {}
+	var slot := int(clock_sec / 12.0) % 4
+	var id: String = ["lin_lan","gu_yan","wang","lao_chen"][slot]
+	if ctx.has("actors") and not ctx.actors.has(id): return {}
+	var hot: bool = ctx.get("rivals",{}).get("gu_yan",{}).get("todayPct",0) >= 2.0
+	if id == "gu_yan" and (ctx.get("margin",false) or not (hot or ctx.get("lead",false))): return {}
+	if id == "wang" and not (ctx.get("actors",{}).has(id) or ctx.get("client",false)): return {}
+	if id == "lao_chen" and absf(ctx.get("index",0)) < 1.2: return {}
+	var elapsed := fmod(clock_sec,12.0)
+	var panic: bool = id == "wang" and ctx.get("panic",false)
+	var duration := 2.5 if panic else 4.0
+	var hold := 3.5
+	if elapsed >= duration*2+hold: return {}
+	var progress := clampf(minf(elapsed,duration*2+hold-elapsed)/duration,0,1)
+	var visiting := progress >= 1.0
+	var pace := 0.0
+	if visiting and (id == "gu_yan" or panic):
+		pace = sin(TAU*(elapsed-duration)/hold*(3 if panic else 1))*7
+	return {"id":id, "progress":progress, "visiting":visiting, "pace":pace,
+		"walk_step":int(elapsed*5.0)%2 if not visiting or pace!=0 else 0,
+		"emote":["check","coin","sweat" if panic else "tea","tea"][slot]}
+
+
+static func overhead_tags(ctx: Dictionary, reaction := {}) -> Dictionary:
+	var tags := {}
+	for id in ["gu_yan","chen_xi","lao_chen"]:
+		var pct := float(ctx.get("rivals",{}).get(id,{}).get("todayPct",0))
+		if id=="gu_yan" and ctx.get("margin",false):
+			tags[id] = {"key":"call","value":"","color":"#ff8684"}
+		elif id=="chen_xi" and reaction.get("cue","")=="bot":
+			tags[id] = {"key":"bot","value":SmaFormat.compact(reaction.pnl),"color":"#74ecff"}
+		elif id=="lao_chen" and ctx.get("index",0)<=-1.2:
+			tags[id] = {"key":"tea","value":"","color":"#87f1b3"}
+		elif absf(pct)>=1.5:
+			var key := "alpha" if id=="chen_xi" else ("rally" if id=="gu_yan" and pct>0 else "move")
+			tags[id] = {"key":key,"value":SmaFormat.pct(pct,1),"color":"#75efff" if id=="chen_xi" else ("#ffda74" if pct>0 else "#ff9191")}
+	return tags

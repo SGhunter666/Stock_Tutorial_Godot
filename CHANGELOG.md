@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.3.0
+
+### 中文
+
+- 六种市场时代贯穿旧基金传闻、黑色星期五、毕业答辩与尾声。通关后可在结局罗盘查看时代勋章，在电影画廊的 8 部影片下方回看 7 位同事的支线 CG。旧档会按已完成的支线和生涯记录补发收藏。
+- 展开桌面交易室可看到林岚巡桌、顾言踱步、王先生来访和老陈茶歇。点击走动中的人物即可交谈。手机网格和减少动态效果模式保留固定座位。
+- 新增 7 张 320×180 角色插画、头顶盈亏气泡、量化体检与收盘战报评级印章、量化研究配乐和 5 枚音效。盈利交付专户和基金规模创新高时会庆祝。
+- 存档版本继续使用 1。标准市场沿用原有主线对白与交易规则。
+
+### English
+
+- Follow six market eras from the old fund rumour through Black Friday, graduation and the epilogue. Check the Endings tab for era medals and scroll past the eight films in Cinema to revisit seven colleagues’ illustrated scenes. Existing saves unlock collectibles from completed side stories and archived careers.
+- On the expanded desktop floor, click a colleague as they walk past your desk. Live tags show returns and margin calls. Mobile and reduced motion keep everyone seated.
+- Added seven 320×180 character illustrations, grade stamps for quant pre-flight and closing reports, a quant research track and five sound effects. The desk celebrates profitable mandates and new fund AUM records.
+- Save format 1 remains compatible. Standard retains the original main story dialogue and trading rules.
+
 ## v2.2.0
 
 ### 中文

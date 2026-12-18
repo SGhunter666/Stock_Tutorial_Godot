@@ -296,6 +296,11 @@ func _ready() -> void:
 	Game.toast_requested.connect(show_toast)
 	Game.headline_requested.connect(show_headline)
 	Game.sound_requested.connect(_play_sound)
+	Game.institutional_honor.connect(func(key: String):
+		if Game.is_fast_forwarding() or Game.settings.get("reducedMotion",false) or DisplayServer.get_name()=="headless": return
+		_play_sound("award_fanfare")
+		if _pixel_fx: _pixel_fx.spawn_honor(I18n.t(key))
+		if _office_banner: _office_banner._honor_left = 1.4)
 	Game.game_started.connect(_on_game_started)
 	Game.game_loaded.connect(_on_game_loaded)
 	Game.fast_forward_started.connect(_on_fast_forward_started)
@@ -2085,6 +2090,7 @@ func _clear_toasts() -> void:
 	set_process(false)
 	if _toast_panel != null:
 		_toast_panel.hide()
+		_reserve_toast_space(0.0)
 	if is_instance_valid(_toast_history):
 		_toast_history.hide()
 		_toast_history.queue_free()
@@ -2134,11 +2140,19 @@ func _process(delta: float) -> void:
 		_toast_panel.modulate.a = 1.0 - clampf((_toast_elapsed - hold) / fade, 0.0, 1.0)
 
 
+func _reserve_toast_space(height: float) -> void:
+	# Reward notifications can outlive a story and cover the next gallery or inspection action.
+	for id in ["story", "quant"]:
+		if _screens.has(id):
+			_screens[id].offset_bottom = -height
+
+
 func _layout_active_toast() -> void:
 	if _toast_panel == null:
 		return
 	_toast_panel.visible = not _active_toast.is_empty() and not Game.is_fast_forwarding()
 	if not _toast_panel.visible:
+		_reserve_toast_space(0.0)
 		return
 	var paragraph := TextParagraph.new()
 	paragraph.width = clampf(size.x - 48.0, 1.0, 580.0)
@@ -2152,6 +2166,7 @@ func _layout_active_toast() -> void:
 	_toast_panel.reset_size()
 	_toast_panel.position = Vector2(size.x * 0.5 - _toast_panel.size.x * 0.5,
 		size.y - maxf(76.0, _toast_panel.size.y + 18.0))
+	_reserve_toast_space(size.y - _toast_panel.position.y)
 	if _current_screen=="trade" and Game.active_trade_book!="personal" and size.x<MOBILE_WIDTH:
 		_toast_panel.position.y = 6
 

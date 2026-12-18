@@ -40,10 +40,15 @@ func _check_cinema_assets(characters: Dictionary) -> void:
 		eq(image.get_size(), Vector2i(320, 180), "cinema resolution " + file)
 		eq(image.get_format(), Image.FORMAT_RGB8, "RGB plate " + file)
 		var bytes := data.size()
-		check(bytes > 0 and bytes < 65536, "cinema file budget " + file)
+		check(bytes > 0 and bytes < 65000, "cinema file budget " + file)
 		total += bytes
-	eq(plates.size(), 11, "eleven unique backgrounds")
-	check(total < 700000, "total cinema PNG budget")
+	eq(plates.size(), 18, "eleven cinema and seven character plates")
+	check(total < 1200000, "total cinema PNG budget")
+	for spec in SmaDeskBonds.CHARACTERS:
+		var path := SmaProtagonist.character_cg(spec.id)
+		var story: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/stories/%s.json" % spec.storyId))
+		check(plates.has(path) and story.nodes.values().any(func(n): return n.get("cg","")==path), "linked CG "+spec.id)
+		plates[path] = true
 	check(not DirAccess.dir_exists_absolute(ProjectSettings.globalize_path("res://generated_images")),
 		"discard unprocessed originals")
 	for chapter in SmaPixelCgStage.CHAPTER_PLATES:

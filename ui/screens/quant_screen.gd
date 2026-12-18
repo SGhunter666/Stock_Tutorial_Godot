@@ -1038,6 +1038,8 @@ func _reveal_inspection() -> void:
 	await get_tree().process_frame
 	if is_inside_tree() and not _inspection.is_empty() and _rack:
 		_body.get_parent().set_deferred("scroll_vertical", 99999)
+		var seal := _body.find_child("InspectionSeal",true,false) as Control
+		if seal: SmaPixelFx.slam(seal,_inspection.grade)
 
 
 func _render_setup(bots: Array, max_slots: int) -> void:
@@ -1155,7 +1157,9 @@ func _render_setup(bots: Array, max_slots: int) -> void:
 		var details := SmaKit.vbox(4)
 		details.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var stamp := SmaKit.flow(6)
-		stamp.add_child(_grade_stamp(_inspection.grade))
+		var seal := _grade_stamp(_inspection.grade)
+		seal.name = "InspectionSeal"
+		stamp.add_child(seal)
 		stamp.add_child(SmaKit.caption(I18n.t("chip.risk" if _inspection.overfitRisk else "chip.clear")))
 		details.add_child(stamp)
 		var stats: Dictionary = _inspection.metrics

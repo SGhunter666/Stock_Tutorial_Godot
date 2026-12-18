@@ -28,7 +28,11 @@
         "zh_CN": "如今你已经能独当一面地管理委托专户、组建团队、直面同业竞争了。作为合伙人，你希望十年后大家提到「远望交易室」时，首先想起什么？",
         "en": "Now you're running client mandates, leading specialists, and competing head-to-head against peer funds. As a partner, what do you want Farview remembered for ten years from now?"
       },
-      "next": "choice"
+      "next": "choice",
+      "cg": "res://assets/cg/char_lin_lan.png",
+      "cgEffects": {
+        "particles": true
+      }
     },
     "choice": {
       "type": "choice",
@@ -48,7 +52,10 @@
           },
           "next": "flagship_reply",
           "effects": [
-            {"set_flag": "bond_linlan_path", "value": "flagship_titan"}
+            {
+              "set_flag": "bond_linlan_path",
+              "value": "flagship_titan"
+            }
           ]
         },
         {
@@ -58,7 +65,10 @@
           },
           "next": "boutique_reply",
           "effects": [
-            {"set_flag": "bond_linlan_path", "value": "boutique_steward"}
+            {
+              "set_flag": "bond_linlan_path",
+              "value": "boutique_steward"
+            }
           ]
         }
       ]
@@ -99,6 +109,8 @@
       },
       "next": "end"
     },
-    "end": {"type": "end"}
+    "end": {
+      "type": "end"
+    }
   }
 }

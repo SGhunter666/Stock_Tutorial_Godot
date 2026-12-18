@@ -28,7 +28,11 @@
         "zh_CN": "苏禾把我的回撤曲线打印出来贴在了白板最右边。我不想放弃动量风格，但我想活到下一个周期。你会怎么帮我改这套仓位模型？",
         "en": "Su He pinned my drawdown curve right across the far side of the whiteboard. I won't abandon momentum, yet I want to survive into the next cycle. How would you rebuild my sizing?"
       },
-      "next": "choice"
+      "next": "choice",
+      "cg": "res://assets/cg/char_gu_yan.png",
+      "cgEffects": {
+        "particles": true
+      }
     },
     "choice": {
       "type": "choice",
@@ -48,7 +52,10 @@
           },
           "next": "vol_reply",
           "effects": [
-            {"set_flag": "bond_gu_path", "value": "vol_scaled"}
+            {
+              "set_flag": "bond_gu_path",
+              "value": "vol_scaled"
+            }
           ]
         },
         {
@@ -58,7 +65,10 @@
           },
           "next": "duel_reply",
           "effects": [
-            {"set_flag": "bond_gu_path", "value": "sharpe_duel"}
+            {
+              "set_flag": "bond_gu_path",
+              "value": "sharpe_duel"
+            }
           ]
         }
       ]
@@ -99,6 +109,8 @@
       },
       "next": "end"
     },
-    "end": {"type": "end"}
+    "end": {
+      "type": "end"
+    }
   }
 }

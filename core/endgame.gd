@@ -15,6 +15,15 @@ const PRESET_IDS := [
 	"crisis_gauntlet", "high_rates", "iron_fiduciary",
 ]
 
+const ERA_MEDALS := {
+	"standard": {"id":"standard", "titleKey":"era.standard", "descKey":"start.presetDesc.standard", "colorHex":"#59e1bb"},
+	"bootstrap": {"id":"bootstrap", "titleKey":"era.bootstrap", "descKey":"start.presetDesc.bootstrap", "colorHex":"#ffc463"},
+	"whipsaw": {"id":"whipsaw", "titleKey":"era.whipsaw", "descKey":"start.presetDesc.whipsaw", "colorHex":"#fb9586"},
+	"high_rates": {"id":"high_rates", "titleKey":"era.high_rates", "descKey":"start.presetDesc.high_rates", "colorHex":"#8abaff"},
+	"crisis_gauntlet": {"id":"crisis_gauntlet", "titleKey":"era.crisis_gauntlet", "descKey":"start.presetDesc.crisis_gauntlet", "colorHex":"#e8a6fa"},
+	"iron_fiduciary": {"id":"iron_fiduciary", "titleKey":"era.iron_fiduciary", "descKey":"start.presetDesc.iron_fiduciary", "colorHex":"#e7d589"},
+}
+
 const ENDINGS := [
 	{
 		"id": "leverage_echo",
@@ -465,6 +474,9 @@ static func create_legacy() -> Dictionary:
 		"cycle": 0,
 		"unlockedEndings": [],
 		"unlockedCutscenes": [],
+		"unlockedCharacterCgs": [],
+		"unlockedEraMedals": [],
+		"eraMedals": {},
 		"totalTrophies": 0,
 		"bestReturnPct": 0.0,
 		"bestEquity": 0.0,
@@ -474,11 +486,44 @@ static func create_legacy() -> Dictionary:
 	}
 
 
+static func award_era(legacy: Dictionary, id: String) -> bool:
+	if not ERA_MEDALS.has(id) or id in legacy.unlockedEraMedals:
+		return false
+	legacy.unlockedEraMedals.append(id)
+	legacy.eraMedals[id] = true
+	return true
+
+
+static func restore_character_cgs(legacy: Dictionary, bonds: Variant) -> bool:
+	if not bonds is Dictionary or not bonds.get("completedStories") is Array:
+		return false
+	var changed := false
+	for spec in SmaDeskBonds.CHARACTERS:
+		if spec.storyId in bonds.completedStories and spec.id not in legacy.unlockedCharacterCgs:
+			legacy.unlockedCharacterCgs.append(spec.id)
+			changed = true
+	return changed
+
+
 static func normalize_legacy(raw: Variant) -> Dictionary:
 	var state := create_legacy()
 	if typeof(raw) != TYPE_DICTIONARY:
 		return state
 	var d: Dictionary = raw
+	if d.get("unlockedCharacterCgs") is Array:
+		for spec in SmaDeskBonds.CHARACTERS:
+			if spec.id in d.unlockedCharacterCgs:
+				state.unlockedCharacterCgs.append(spec.id)
+	restore_character_cgs(state, d.get("bonds"))
+	for id in ERA_MEDALS:
+		if (d.get("unlockedEraMedals") is Array and id in d.unlockedEraMedals) or (d.get("eraMedals") is Dictionary and d.eraMedals.get(id,false)):
+			award_era(state, id)
+	for key in ["runs", "hallOfFame"]:
+		if d.get(key) is Array:
+			for run in d[key]:
+				if run is Dictionary:
+					award_era(state, str(run.get("presetId","standard")))
+					restore_character_cgs(state, run.get("bonds"))
 	state["unlockedCutscenes"] = SmaProtagonist.films(d.get("unlockedCutscenes"))
 	for eid in (d.unlockedEndings if d.get("unlockedEndings") is Array else []):
 		if eid not in ending_ids():
@@ -573,6 +618,7 @@ static func record_run(legacy: Dictionary, snapshot: Dictionary) -> Dictionary:
 	var pid := String(snapshot.get("presetId", "standard"))
 	if not PRESET_IDS.has(pid):
 		pid = "standard"
+	award_era(norm, pid)
 	var entry := {
 		"playerName": String(snapshot.get("playerName", "Trader")).substr(0, 32),
 		"endingId": eid,

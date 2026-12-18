@@ -41,6 +41,8 @@ var _quest_list: VBoxContainer
 var _profile: VBoxContainer
 var _compass: VBoxContainer
 var _gallery: VBoxContainer
+var _album: VBoxContainer
+var _viewer: Control
 
 
 func set_mobile_layout(enabled: bool) -> void:
@@ -79,7 +81,9 @@ func _build() -> void:
 	_profile = SmaKit.vbox(8)
 	_compass = SmaKit.vbox(8)
 	_gallery = SmaKit.vbox(8)
-	for page in [_quest_list,_profile,_compass,_gallery]:
+	_album = SmaKit.vbox(8)
+	_album.name = "CharacterAlbum"
+	for page in [_quest_list,_profile,_compass,_gallery,_album]:
 		root.add_child(page)
 	var active_card := SmaKit.card(14)
 	_active_box = SmaKit.vbox(8)
@@ -167,7 +171,7 @@ func _build() -> void:
 	report_wrap.add_child(_report_box)
 	root.add_child(report_card)
 	_pages = {"quests":[_quest_list,objective_card],"chapters":[active_card,columns,notes_card],
-		"bonds":[_profile,bonds_card,char_card,rivals_card],"endings":[_compass,report_card],"gallery":[_gallery]}
+		"bonds":[_profile,bonds_card,char_card,rivals_card],"endings":[_compass,report_card],"gallery":[_gallery,_album]}
 	select_tab(current_tab)
 
 
@@ -627,7 +631,7 @@ func _meter(value:int,total:int) -> ProgressBar:
 
 
 func _render_log() -> void:
-	for page in [_quest_list,_profile,_compass,_gallery]:
+	for page in [_quest_list,_profile,_compass,_gallery,_album]:
 		SmaKit.clear_children(page)
 	var q:Dictionary = game.career.quests
 	if game.can_request_finale():
@@ -689,6 +693,18 @@ func _render_log() -> void:
 	label_box.add_child(SmaKit.wrapped(game.localize("{playerName} · {originTitle}"),16,SmaUiTheme.ACCENT))
 	label_box.add_child(SmaKit.wrapped(I18n.t("protagonist.origin.%s.desc"%game.protagonist_origin()),13))
 	label_box.add_child(SmaKit.wrapped(I18n.t("quests.note%d"%game.career.protagonist.noteStage),12,SmaUiTheme.GOLD))
+	_compass.add_child(SmaKit.label(I18n.t("era.title")+"   %d / 6" % game.legacy.unlockedEraMedals.size(), 16, SmaUiTheme.GOLD))
+	var strip := SmaKit.flow(6)
+	strip.name = "EraMedals"
+	_compass.add_child(strip)
+	for id in SmaEndgame.ERA_MEDALS:
+		var medal: Dictionary = SmaEndgame.ERA_MEDALS[id]
+		var earned: bool = id in game.legacy.unlockedEraMedals
+		var tint := Color(medal.colorHex)
+		if SmaUiTheme.mode == "light": tint = tint.darkened(0.52)
+		var badge := SmaKit.badge(("★ " if earned else "◇ ")+I18n.t(medal.titleKey),SmaUiTheme.PANEL_ALT,tint if earned else SmaUiTheme.MUTED)
+		badge.tooltip_text = I18n.t(medal.descKey) if earned else I18n.t("era.hint")+" · "+I18n.t("start.presetShort."+id)
+		strip.add_child(badge)
 	for key in ["fiduciaryTrust","alphaScale","quantDepth","discipline"]:
 		var score:int = q.endingReadiness.get(key,0)
 		_compass.add_child(SmaKit.label("%s   %d / 100"%[I18n.t("quests.%s"%key),score],13))
@@ -705,6 +721,9 @@ func _render_log() -> void:
 			box.add_child(SmaKit.button(I18n.t("cg.replay"),game.play_cutscene.bind(replay_id,"replay")))
 	for id in SmaProtagonist.FILMS:
 		_add_film_card(id, id in game.legacy.unlockedCutscenes or id in game.career.protagonist.cutscenesSeen)
+	_album.add_child(SmaKit.label(I18n.t("album.title")+"   %d / 7" % game.legacy.unlockedCharacterCgs.size(),16,SmaUiTheme.GOLD))
+	for id in CHARACTER_ORDER:
+		_character_card(id, id in game.legacy.unlockedCharacterCgs)
 
 
 func _add_film_card(id: String, unlocked: bool) -> void:
@@ -764,3 +783,70 @@ func _draw_film_frame(thumb: TextureRect) -> void:
 		thumb.draw_rect(Rect2(46, 28, 20, 14), Color("#8298bc"))
 		thumb.draw_rect(Rect2(55, 32, 2, 6), Color("#101b35"))
 	thumb.draw_rect(bounds.grow(-1), SmaUiTheme.BORDER, false, 2)
+
+
+func _character_card(id: String, unlocked: bool) -> void:
+	var card := SmaKit.card(8)
+	card.name = "Character_"+id
+	_album.add_child(card)
+	var row := SmaKit.hbox(8)
+	card.add_child(row)
+	var thumb := TextureRect.new()
+	thumb.name = "Thumbnail"
+	thumb.custom_minimum_size = Vector2(112,63)
+	thumb.size_flags_vertical = SIZE_SHRINK_CENTER
+	thumb.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	thumb.texture_filter = TEXTURE_FILTER_NEAREST
+	thumb.draw.connect(_draw_film_frame.bind(thumb))
+	row.add_child(thumb)
+	var info := SmaKit.vbox(4)
+	row.add_child(info)
+	var who := I18n.t("story.char."+id+".name")
+	info.add_child(SmaKit.wrapped(who,15,SmaUiTheme.GOLD))
+	if unlocked:
+		thumb.texture = load(SmaProtagonist.character_cg(id))
+		info.add_child(SmaKit.wrapped(I18n.t("album."+id),12))
+		var open := SmaKit.button(I18n.t("album.open"),_open_cg.bind(id))
+		open.name = "ViewCG"
+		info.add_child(open)
+	else:
+		info.add_child(SmaKit.wrapped(I18n.t("album.hint",{"who":who}),12,SmaUiTheme.MUTED))
+
+
+func _open_cg(id: String) -> void:
+	if is_instance_valid(_viewer) or id not in game.legacy.unlockedCharacterCgs: return
+	_viewer = Control.new()
+	_viewer.name = "CharacterViewer"
+	get_tree().get_first_node_in_group("main").add_child(_viewer)
+	_viewer.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var panel := SmaKit.modal_shell(_viewer,_close_cg,86,10)
+	var box := SmaKit.vbox(8)
+	panel.add_child(box)
+	box.add_child(SmaKit.label(I18n.t("story.char."+id+".name"),17,SmaUiTheme.GOLD))
+	var photo := TextureRect.new()
+	photo.name = "Plate"
+	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	photo.texture_filter = TEXTURE_FILTER_NEAREST
+	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	photo.texture = load(SmaProtagonist.character_cg(id))
+	box.add_child(photo)
+	var dialog := _viewer
+	var fit := func():
+		photo.custom_minimum_size = Vector2(16,9)*clampi(int(minf((dialog.size.x-52)/16,(dialog.size.y-192)/9)),10,80)
+	_viewer.resized.connect(fit)
+	fit.call()
+	box.add_child(SmaKit.wrapped(I18n.t("album."+id),14))
+	box.add_child(SmaKit.button(I18n.t("album.close"),_close_cg))
+
+
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(_viewer): return
+	if event.is_action_pressed("ui_cancel") or (event is InputEventMouseButton and event.pressed and event.button_index==MOUSE_BUTTON_LEFT):
+		get_viewport().set_input_as_handled()
+		_close_cg()
+
+
+func _close_cg() -> void:
+	if is_instance_valid(_viewer):
+		_viewer.queue_free()
+		_viewer = null

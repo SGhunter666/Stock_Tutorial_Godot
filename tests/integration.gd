@@ -1337,6 +1337,7 @@ func _ready() -> void:
 	await _check_v15_dialogs(main, failures)
 	await _check_v21_living_floor_and_quant(main, failures)
 	await _check_v22_institutional_desk_and_presets(main, failures)
+	await _check_v23_eras_cgs_and_floor(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -5829,3 +5830,108 @@ func _check_v22_institutional_desk_and_presets(main: SmaMain, failures: Array[St
 			main._start_overlay.hide()
 	get_window().size = original
 	I18n.set_locale(locale)
+
+
+func _check_v23_eras_cgs_and_floor(main: SmaMain, failures: Array[String]) -> void:
+	const Era := preload("res://tests/era_fixture.gd")
+	const Floor := preload("res://tests/living_floor_fixture.gd")
+	Game.save_path = _test_dir.path_join("v23.json")
+	Game.legacy_path = _test_dir.path_join("legacy23.json")
+	Game.legacy = SmaEndgame.create_legacy()
+	var original := get_window().size
+	var locale := I18n.locale
+	var reduced: bool = Game.settings.reducedMotion
+	var original_mode := get_window().content_scale_mode
+	var original_scale := get_window().content_scale_factor
+	Game.settings.reducedMotion = true
+	Game.new_game("v23")
+	await _walk_opening_dialogue(main)
+	for story in ["lin_lan_partner_talk","wang_tea_and_ledger"]:
+		if not Era.visit(story):
+			failures.append("missing CG node "+story)
+			return
+		for res in [Vector2i(1440,900),Vector2i(1280,720),Vector2i(390,720)]:
+			get_window().size = res
+			main._sync_compact_layout()
+			# Measure native PNG dimensions even when the root uses desktop stretch.
+			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+			get_window().content_scale_factor = 1.0
+			for lang in ["zh_CN","en"]:
+				I18n.set_locale(lang)
+				main._sync_compact_layout()
+				for frame in 7: await get_tree().process_frame
+				if main.size!=Vector2(res): failures.append("CG viewport "+str(main.size))
+				var dlg := main._dialogue
+				var limits := Rect2(Vector2.ZERO,main.size)
+				for item: Control in [dlg._cg,dlg._text,dlg._continue]:
+					if not item.is_visible_in_tree() or not limits.encloses(item.get_global_rect()):
+						failures.append("CG layout %s %s %s %s %s"%[story,res,lang,item.name,item.get_global_rect()])
+				if not dlg._cg.texture or dlg._cg.size.x*9!=dlg._cg.size.y*16 or dlg._cg.get_global_rect().intersects(dlg._text.get_global_rect()):
+					failures.append("CG aspect or overlap "+story)
+		await _walk_opening_dialogue(main)
+	Game.load_legacy()
+	for id in ["lin_lan","wang"]:
+		if id not in Game.legacy.unlockedCharacterCgs: failures.append("lost CG "+id)
+	var old := SmaSaveCodec.build_payload(Game,Game.SAVE_VERSION).duplicate(true)
+	old.career.bonds.completedStories.append("gu_comeback")
+	if old.version!=1 or Game._decode_save(old).is_empty(): failures.append("legacy v1 load")
+	else:
+		Game._apply_loaded_save(Game._decode_save(old))
+		Game.load_legacy()
+		if "gu_yan" not in Game.legacy.unlockedCharacterCgs: failures.append("old bond unlock")
+	main.navigate("story",true)
+	var page: SmaStoryScreen = main._screens.story
+	page.select_tab("gallery")
+	for frame in 4: await get_tree().process_frame
+	if page._gallery.get_child_count()!=8 or page._album.get_child_count()!=8:
+		failures.append("eight films plus album title and seven plates")
+	var open := page._album.find_child("Character_wang",true,false)
+	if open and open.find_child("ViewCG",true,false):
+		open.find_child("ViewCG",true,false).pressed.emit()
+		for frame in 4: await get_tree().process_frame
+		if not page._viewer or not page._viewer.find_child("Plate",true,false).texture: failures.append("CG viewer")
+		page._close_cg()
+	else: failures.append("CG gallery button")
+	page.select_tab("endings")
+	if page._compass.find_child("EraMedals",true,false).get_child_count()!=6: failures.append("era strip")
+	get_window().size = Vector2i(1440,900)
+	Game.settings.reducedMotion = false
+	Floor.configure(main)
+	for frame in 6: await get_tree().process_frame
+	var banner := main._office_banner
+	for i in 4:
+		for offset in [0.4,2.2,5.0,9.2]:
+			Era.floor_at(banner,i*12+offset)
+			var walker: String = banner._walk.get("id","")
+			if walker.is_empty(): failures.append("no walking actor "+str(i))
+			for hit in banner._actor_hits:
+				if banner._hit_test(hit.rect.get_center()).get("id","")!=hit.id:
+					failures.append("moving hit target "+hit.id)
+			var seen := []
+			for rect: Rect2 in banner._tag_rects.values():
+				if rect.position.y<26 or not Rect2(Vector2.ZERO,banner.size).encloses(rect): failures.append("overhead bounds")
+				for prev in seen:
+					if rect.intersects(prev): failures.append("overlapping tags")
+				seen.append(rect)
+			if seen.size()!=3: failures.append("missing tags "+str(seen.size()))
+	Game.settings.reducedMotion = true
+	Era.floor_at(banner,4.5)
+	if not banner._walk.is_empty(): failures.append("reduced motion")
+	get_window().size = Vector2i(390,720)
+	main._sync_compact_layout()
+	for frame in 6: await get_tree().process_frame
+	Game.settings.reducedMotion = false
+	Era.floor_at(banner,2.8)
+	if not banner._walk.is_empty() or banner._actor_positions.size()!=8:
+		failures.append("mobile trading floor must keep eight home seats")
+	for id in banner._actor_positions:
+		var p: Vector2i = banner._actor_positions[id]
+		if p.y not in [48,83] or banner._hit_test(Vector2(p.x*2+19,p.y*2-30)).get("id","")!=id:
+			failures.append("mobile seat displaced "+id)
+	Game.settings.reducedMotion = reduced
+	get_window().size = original
+	main._sync_compact_layout()
+	get_window().content_scale_mode = original_mode
+	get_window().content_scale_factor = original_scale
+	I18n.set_locale(locale)
+	print("V23 CGs, medals, floor and legacy checked")

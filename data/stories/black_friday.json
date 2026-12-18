@@ -86,7 +86,54 @@
         "zh_CN": "七年前我用杠杆把基金逼到了这一步。最后是我签的清盘令。保住了几百户人家最后的本金，没保住他们原来的日子。",
         "en": "Seven years ago my leverage brought us here. I signed the liquidation order. Hundreds of families kept what was left of their savings. They never got their old lives back."
       },
-      "next": "reply_lin_lan_anchor"
+      "next": "reply_lin_lan_anchor",
+      "text_by_flag": [
+        {
+          "condition": {
+            "preset_id": "bootstrap"
+          },
+          "text": {
+            "zh_CN": "你从三万起家，知道一张存单有多重。七年前我拿这样的存单加杠杆，最后亲手签了清盘令。",
+            "en": "You started with thirty grand. You know what one deposit means. Seven years ago I leveraged deposits like that and signed the liquidation myself."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "whipsaw"
+          },
+          "text": {
+            "zh_CN": "报价又翻了个方向。七年前我也等过下一次反弹，杠杆却先把我们拖垮了。清盘令是我签的。",
+            "en": "Quotes just reversed again. Seven years ago I waited for one more bounce. Leverage got there first. I signed the liquidation."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "high_rates"
+          },
+          "text": {
+            "zh_CN": "今天银行连隔夜的钱都不肯借。七年前我用短钱撑长仓，最后签清盘令的也是我。",
+            "en": "The bank will not lend overnight. Seven years ago I funded long positions with short money. I signed the liquidation."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "crisis_gauntlet"
+          },
+          "text": {
+            "zh_CN": "两家券商倒下，现在轮到清算行。七年前我用杠杆把全家的积蓄绑在一条清算线上。最后是我签的清盘令。",
+            "en": "Two brokers and now a clearing bank. Seven years ago my leverage tied entire families to one clearing line. I signed the liquidation."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "iron_fiduciary"
+          },
+          "text": {
+            "zh_CN": "契约上少掉的两个点，是我亲手划的。七年前我加杠杆，几百户人家替我承担后果。清盘令也是我签的。",
+            "en": "I struck those two points from the covenant myself. Seven years ago hundreds of families paid for my leverage. I signed the liquidation too."
+          }
+        }
+      ]
     },
     "choice": {
       "type": "choice",
@@ -230,7 +277,54 @@
         "zh_CN": "九点二十九分。大厅里只剩下纸张从打印机里一寸寸滑出的声音。",
         "en": "09:29. The only sound left is paper inching out of the printer."
       },
-      "next": "end"
+      "next": "end",
+      "text_by_flag": [
+        {
+          "condition": {
+            "preset_id": "bootstrap"
+          },
+          "text": {
+            "zh_CN": "九点二十九分。林岚把第一张三万的存单夹进回单里。我听见她说，四号席还在。",
+            "en": "09:29. Lin Lan clips the first thirty-thousand deposit to the receipts. I hear her whisper, “Desk 04 is still here.”"
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "whipsaw"
+          },
+          "text": {
+            "zh_CN": "九点二十九分。屏幕第三次变色。林岚按住回单，终于松了一口气。",
+            "en": "09:29. The screens change colour for the third time. Lin Lan holds down the receipts and finally exhales."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "high_rates"
+          },
+          "text": {
+            "zh_CN": "九点二十九分。隔夜拆借窗口关了。林岚看着手里的现金清单，点了点头。",
+            "en": "09:29. Overnight funding closes. Lin Lan studies the cash ledger and nods."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "crisis_gauntlet"
+          },
+          "text": {
+            "zh_CN": "九点二十九分。第三条清算线接通。林岚把听筒递过来，远望还在。",
+            "en": "09:29. The third clearing line connects. Lin Lan passes me the receiver. Farview is still here."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "iron_fiduciary"
+          },
+          "text": {
+            "zh_CN": "九点二十九分。林岚把盖好章的契约放回桌上。四号席的电话还通着。",
+            "en": "09:29. Lin Lan puts the stamped covenant back on the desk. The phone at Desk 04 still works."
+          }
+        }
+      ]
     },
     "end": {
       "type": "end"

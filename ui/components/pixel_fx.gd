@@ -75,10 +75,25 @@ func spawn_xp_gain(delta_xp: int) -> void:
 	spawn_burst(anchor, SmaUiTheme.GOLD, 8)
 
 
+static func slam(stamp: Control, grade: String) -> void:
+	if DisplayServer.get_name()=="headless" or Game.settings.get("reducedMotion",false): return
+	# Wait until the container has measured the seal and positioned the scroll.
+	await stamp.get_tree().process_frame
+	if not is_instance_valid(stamp) or not stamp.is_visible_in_tree(): return
+	stamp.pivot_offset = stamp.size/2
+	stamp.scale = Vector2.ONE*1.45
+	var tween := stamp.create_tween()
+	tween.tween_property(stamp,"scale",Vector2.ONE,0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	Game.sound_requested.emit({"S":"stamp_s","A":"stamp_a"}.get(grade,"stamp_warn"))
+	var main := stamp.get_tree().get_first_node_in_group("main")
+	if grade in ["S","A"] and main and main._pixel_fx:
+		main._pixel_fx.spawn_burst(stamp.get_global_rect().get_center()-main._pixel_fx.global_position,SmaUiTheme.GOLD,16,true)
+
+
 func spawn_honor(title_text: String) -> void:
 	if not SmaUiTheme.is_pixel() or DisplayServer.get_name() == "headless" or _is_reduced():
 		return
-	var anchor := Vector2(maxf(340.0, size.x * 0.50), maxf(240.0, size.y - 132.0))
+	var anchor := Vector2(size.x * 0.50, maxf(240.0, size.y - 132.0))
 	_add_popup(anchor, "★ " + title_text, SmaUiTheme.GOLD, SmaPixelArt.icon("challenges"), 2.1)
 	spawn_burst(anchor, SmaUiTheme.GOLD, 14)
 

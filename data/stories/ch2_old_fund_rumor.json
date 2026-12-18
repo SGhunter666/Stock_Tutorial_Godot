@@ -28,7 +28,54 @@
       "text": {
         "zh_CN": "七年前那只基金，清盘书上就是她的名字。你以为她为什么从不碰庆功酒？",
         "en": "Her signature was on the liquidation seven years ago. Why do you think she never drinks to a win?"
-      }
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "preset_id": "bootstrap"
+          },
+          "text": {
+            "zh_CN": "你那三万是全家凑的吧？七年前她把好几百户这样的积蓄押了三遍。清盘书上有她的签名。",
+            "en": "Your family pooled thirty grand. Seven years ago she leveraged hundreds of nest eggs like yours three times over. She signed the liquidation order."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "whipsaw"
+          },
+          "text": {
+            "zh_CN": "听说七年前也是一句传闻，早上抢着买，下午连卖单都排不上。清盘书上签的是林岚。",
+            "en": "They say one rumour did it seven years ago. Buyers at dawn, a jammed exit by noon. Lin Lan signed the liquidation."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "high_rates"
+          },
+          "text": {
+            "zh_CN": "七年前那只基金，借的钱一夜之间续不上了。加息加到今天，我算是懂她签清盘书时手为什么抖了。",
+            "en": "That old fund lost its credit overnight. After all these hikes I can see why her hand shook as she signed."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "crisis_gauntlet"
+          },
+          "text": {
+            "zh_CN": "又倒了两家券商。七年前她也等过一笔永远到不了的清算款。后来签清盘书的就是她。",
+            "en": "Two brokers gone. Seven years ago she waited for a settlement that never came. Then she signed the liquidation order."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "iron_fiduciary"
+          },
+          "text": {
+            "zh_CN": "你翻过新契约的最后一页吗？跟七年前清盘书上是同一个签名。林岚。",
+            "en": "Look at the last page of our new covenant. Same signature as the liquidation order seven years ago. Lin Lan."
+          }
+        }
+      ]
     },
     "2": {
       "type": "line",

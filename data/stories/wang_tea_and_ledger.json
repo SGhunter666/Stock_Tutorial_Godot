@@ -41,6 +41,10 @@
       "text": {
         "zh_CN": "教了四十年书，我认得肯把错题摊开讲的孩子。你和那些只催我买高收益产品的人不一样。",
         "en": "Forty years of teaching taught me to spot a student willing to show their mistakes. All the others wanted to sell me high returns."
+      },
+      "cg": "res://assets/cg/char_wang.png",
+      "cgEffects": {
+        "steam": true
       }
     },
     "3": {

@@ -285,6 +285,8 @@ func current_view() -> Dictionary:
 		"type": node_type,
 		"choices": choices,
 		"background": String(node.get("background", "")),
+		"cg": String(node.get("cg","")),
+		"cgEffects": node.get("cgEffects",{}),
 		"portrait": portrait,
 		"portraitColor": portrait_color,
 		"character": character_id,

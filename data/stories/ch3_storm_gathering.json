@@ -16,7 +16,54 @@
       "text": {
         "zh_CN": "长短利率倒挂，信用利差还在张开。白板上这两个圈，明早别擦。",
         "en": "The yield curve has inverted and credit spreads keep widening. Leave those two circles on the board tomorrow."
-      }
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "preset_id": "bootstrap"
+          },
+          "text": {
+            "zh_CN": "还记得三万本金时留的那笔活钱吗？利差在张开。明早，大户也得学你当年的算法。",
+            "en": "Remember the cash you set aside from that first thirty grand? Spreads are widening. Tomorrow even the big desks will need your arithmetic."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "whipsaw"
+          },
+          "text": {
+            "zh_CN": "白板上这条线，午后拐了三次弯。只有信用利差一直在涨。盯住那条没回头的。",
+            "en": "Three reversals since lunch. Only credit spreads kept climbing. Watch the line that never turned back."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "high_rates"
+          },
+          "text": {
+            "zh_CN": "长短利率倒挂了。明早那批短债到期，再借一天的钱够吃掉一个月的利润。",
+            "en": "The curve has inverted. When those bills mature tomorrow, one day of funding could eat a month of profit."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "crisis_gauntlet"
+          },
+          "text": {
+            "zh_CN": "两家券商的名字已经擦掉了。第三家的清算电话没人接。明早开盘前再拨一次。",
+            "en": "I erased two brokers from the board. The third clearing desk has gone quiet. Call once more before the bell."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "iron_fiduciary"
+          },
+          "text": {
+            "zh_CN": "信用利差还在张开。把契约收紧的那两个点画在白板上。越过那条线，我们就得给每一户打电话。",
+            "en": "Spreads keep widening. Mark the two points we gave up in the covenant. Cross that line and we owe every household a call."
+          }
+        }
+      ]
     },
     "1": {
       "type": "line",

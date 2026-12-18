@@ -23,7 +23,12 @@ func setup(r: Dictionary) -> void:
 	var head := SmaKit.flow(8)
 	head.add_child(SmaKit.label(I18n.t("report.title", {"day":int(r.get("closedDay",0))+1}), 17, SmaUiTheme.GOLD))
 	head.add_child(SmaKit.label(I18n.t("report."+grade), 14, SmaKit.value_color(pct)))
+	var letter: String = {"big":"S","up":"A","flat":"B","down":"C"}[grade]
+	var seal := SmaKit.badge(" "+letter+" ",Color({"S":"#ffdb78","A":"#70e1bb","B":"#95bcff","C":"#ff967d"}[letter]),Color("#13172a"))
+	seal.name = "DailySeal"
+	head.add_child(seal)
 	body.add_child(head)
+	SmaPixelFx.slam(seal,letter)
 	var metrics := GridContainer.new()
 	metrics.name = "CloseMetrics"
 	metrics.columns = 1 if mobile else 2

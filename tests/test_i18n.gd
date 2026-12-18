@@ -18,7 +18,7 @@ func _has_unsafe_glyph(value: Variant) -> bool:
 	if value is String:
 		for index in value.length():
 			var code: int = value.unicode_at(index)
-			if code > 0xFFFF or code == 0xFE0F or code == 0x26A0:
+			if code > 0xFFFF or code == 0xFE0F or code == 0x26A0 or code == 0x26A1:
 				return true
 	elif value is Dictionary or value is Array:
 		var children: Array = value.values() if value is Dictionary else value

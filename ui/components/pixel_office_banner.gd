@@ -117,6 +117,7 @@ const PROTAGONIST_SPRITE := [
 const PIPS := {
 	"story_bang":["..#..","..#..","..#..",".....","..#.."],
 	"skill_bolt":["..##.",".##..","#####","..##.",".##.."],
+	"check":["....#","...##","#.##.",".##..","..#.."],
 	"warning":["..#..",".###.",".#.#.","##.##","#####"],
 	"shield":["#####","#.#.#","#...#",".#.#.","..#.."],
 	"coin":[".###.","##..#","##..#","##..#",".###."],
@@ -140,6 +141,12 @@ var _hover_id := ""
 var _hover_rect := Rect2()
 var _popup := ""
 var _actor_positions := {}
+var _honor_left := 0.0
+var _walk_clock := 0.0
+var _walk := {}
+var _tags := {}
+var _tag_rects := {}
+const AISLE_HEIGHT := 64
 var _rack_rect := Rect2()
 
 
@@ -229,8 +236,14 @@ func _process(delta: float) -> void:
 			queue_redraw()
 	if _reduced_motion():
 		return
+	if _honor_left>0:
+		_honor_left = maxf(0,_honor_left-delta)
+		queue_redraw()
 	if _reaction_count == 0:
 		_intel_elapsed += delta
+	if not compact_mode and size.x >= 840:
+		_walk_clock += delta
+		queue_redraw()
 	_anim_accum += delta
 	_tape_scroll += delta * 38.0
 	if _anim_accum >= 0.16:
@@ -1419,7 +1432,9 @@ func _layout_seats() -> void:
 	_rack_rect=Rect2()
 	var mobile := size.x < 840
 	var hires:Dictionary = _floor.get("staff",{})
-	var base := 174 if mobile else int(FULL_HEIGHT)
+	var base := 174 if mobile else int(FULL_HEIGHT)+AISLE_HEIGHT
+	_walk.clear()
+	_tag_rects.clear()
 	custom_minimum_size.y=COMPACT_HEIGHT if compact_mode else base+(50 if not hires.is_empty() else 0)
 	if compact_mode:
 		_actor_hits.append({"zone":"actor","id":"protagonist","rect":Rect2(0,0,46,42)})
@@ -1463,9 +1478,24 @@ func _layout_seats() -> void:
 			ids.resize(seats.size())
 		for i in ids.size():
 			_actor_positions[ids[i]]=Vector2i(seats[i],52)
+		if not _reduced_motion():
+			_walk = SmaFloorDirector.active_stroll(_floor,_walk_clock)
+			if not _walk.is_empty() and not _actor_positions.has(_walk.id): _walk.clear()
+			if not _walk.is_empty():
+				var home: Vector2i = _actor_positions[_walk.id]
+				var dest := _win_x_grid()-23
+				if _walk.id=="wang": dest=32
+				if _walk.id=="lao_chen": dest=_win_x_grid()+5
+				var t: float = _walk.progress
+				# Clear the seat row vertically before moving along the boards.
+				var dx := lerpf(home.x,dest,smoothstep(0.2,1.0,t))+float(_walk.pace)
+				_actor_positions[_walk.id] = Vector2i(clampi(roundi(dx),4,right-20),52+roundi(36*smoothstep(0,0.2,t)))
+	_tags = SmaFloorDirector.overhead_tags(_floor,_reaction)
 	for id in _actor_positions:
 		var pos:Vector2i = _actor_positions[id]
 		_actor_hits.append({"zone":"actor","id":id,"rect":Rect2(pos.x*2,(pos.y-34)*2,38,68)})
+		if id == _hover_id and _hover_zone=="actor": _hover_rect = _actor_hits.back().rect
+	_layout_tags()
 	if _rack_rect.has_area(): _actor_hits.append({"zone":"quant_rack","id":"rack","rect":_rack_rect})
 	var j:=0
 	for role in hires:
@@ -1490,7 +1520,58 @@ func _draw_phone_room() -> void:
 	_draw_hover()
 
 
+func _layout_tags() -> void:
+	var font := SmaUiTheme.pixel_font_10()
+	if not font: return
+	var right := size.x-2 if size.x<840 else _mentor_bubble_rect().position.x-4
+	for id in _tags:
+		if not _actor_positions.has(id): continue
+		var tag: Dictionary = _tags[id]
+		tag.text = I18n.t("floor.tag."+tag.key,{"n":tag.value})
+		var w := ceilf(font.get_string_size(tag.text,HORIZONTAL_ALIGNMENT_LEFT,-1,10).x)+8
+		var p: Vector2i = _actor_positions[id]
+		var r := Rect2(clampf(p.x*2+19-w/2,2,right-w),p.y*2-68,w,16)
+		for other: Rect2 in _tag_rects.values():
+			if r.intersects(other): r.position.x = other.end.x+2
+		if r.end.x<=right and r.position.y>=26: _tag_rects[id]=r
+
+
+func _draw_aisle() -> void:
+	var w := int(size.x/2)
+	_px(0,59,w,32,INK)
+	for j in 5:
+		_px(1,59+6*j,w-2,5,Color("#a36b48") if j%2 else Color("#875237"))
+		for x in range(8+j%2*24,w-1,48): _px(x,59+6*j,1,5,Color("#593824"))
+	_px(6,67,w-12,15,Color("#29324c"))
+	for y in [68,80]: _px(7,y,w-14,1,Color("#c6975e"))
+	for x in range(12,w-12,18):
+		_px(x,74,4,1,Color("#52516a"))
+		_px(x+1,73,2,3,Color("#52516a"))
+
+
+func _draw_tags() -> void:
+	for id in _tag_rects:
+		var r: Rect2 = _tag_rects[id]
+		var tag: Dictionary = _tags[id]
+		var ink := Color(tag.color)
+		draw_rect(r,INK)
+		draw_rect(r,ink,false)
+		draw_string(SmaUiTheme.pixel_font_10(),r.position+Vector2(0,11),tag.text,HORIZONTAL_ALIGNMENT_CENTER,r.size.x,10,ink)
+		var p: Vector2i = _actor_positions[id]
+		if tag.key in ["call","tea"]:
+			for j in 3:
+				var t := (j*4+_frame)%12
+				_px(p.x+16+(t%3),p.y-15-t,3 if tag.key=="call" else 1,2,Color("#373442") if tag.key=="call" else Color("#fff2cc"))
+	if size.x>=1080:
+		var speech := _speech(_is_alert_state())
+		if speech.get("skit",false) and _actor_positions.has(speech.char):
+			var p: Vector2i = _actor_positions[speech.char]
+			var col := Color("#ffe58b") if _frame%4<2 else Color.WHITE
+			draw_rect(Rect2(p.x*2,(p.y-24)*2,38,46),col,false,2)
+
+
 func _draw_cast() -> void:
+	if size.x>=840: _draw_aisle()
 	for id in _actor_positions:
 		var p:Vector2i = _actor_positions[id]
 		_draw_person(id,p.x,p.y)
@@ -1515,6 +1596,7 @@ func _draw_cast() -> void:
 		if ready: _pip(x+9,y,"skill_bolt")
 		if r.size.x>=90:
 			draw_string(SmaUiTheme.pixel_font_10(),r.position+Vector2(43,26),_fit_text(I18n.t("fund.role.%s.name"%hit.id),r.size.x-45,SmaUiTheme.pixel_font_10(),10),HORIZONTAL_ALIGNMENT_LEFT,r.size.x-45,10,Color.WHITE)
+	_draw_tags()
 	if _age<2.2 and not _actor_hits.is_empty():
 		var anchor:Rect2=_actor_hits[0].rect
 		if _reaction.poses.has("quant_rack") and _rack_rect.has_area(): anchor=_rack_rect
@@ -1553,7 +1635,11 @@ func _draw_person(id:String,x:int,floor_y:int) -> void:
 	var bright:bool=row.pose in ["cheer","celebrate","brag"]
 	var down:bool=row.pose in ["slump","sweat","tilt"]
 	var jump:=int(bright and _frame%6<3)
+	if _honor_left>0 and not _reduced_motion(): jump=roundi(2*absf(sin(_honor_left*8)))
+	var walking: bool = id==_walk.get("id","")
+	var stride := int(_walk.walk_step) if walking else 0
 	var y:=floor_y-23-jump+(5 if row.pose=="slump" else int(down))
+	if walking and _walk.visiting and _frame%8==0: y+=1
 	var face:=Color("#ffcfaa")
 	var tie:=Color(pal[3])
 	var shirt:=Color(pal[2])
@@ -1569,18 +1655,33 @@ func _draw_person(id:String,x:int,floor_y:int) -> void:
 		_px(eye,y+8,2,1 if down or _frame==15 else 2+int(bright),INK)
 		if bright: _px(eye,y+8,1,1,Color.WHITE)
 		var hand:=y+17-int(row.pose=="typing" and (_frame+i)%2==0)
-		if bright:
+		if walking: hand-=2*((stride+i)%2)
+		elif bright:
 			hand=y+9
 			_px(x+1+i*16,hand+1,2,6,shirt)
 		_px(x+1+i*15,hand,3,3,face)
 	_px(x+9,y+11,3,1,Color("#a05448"))
-	if id=="lao_chen":
+	if id=="lao_chen" or (walking and id=="wang" and not _floor.panic):
 		_px(x+1,y+15,5,4,Color.WHITE)
 		_px(x+2,y+14-(_frame%3),1,2,Color("#cee8e0"))
 	elif id in ["su_he","lin_lan","wang"]:
 		_px(x,y+14,7,7,INK)
 		_px(x+1,y+15,5,5,Color("#c67c38") if id=="wang" else (Color("#f25a4c") if row.pose=="alert" else tie))
 		_px(x+2,y+16,3,1,Color.WHITE)
+	if walking:
+		# Keep the coin visible even when the performance tag replaces Gu's emote.
+		if _walk.emote == "coin":
+			var coin_y := y+10+stride
+			_draw_sprite(x+14,coin_y,PIPS.coin,{"#":Color("#ffda64")})
+			if _frame%4<2:
+				_px(x+15,coin_y,3,1,Color.WHITE)
+				_px(x+16,coin_y-1,1,3,Color.WHITE)
+		for i in 2:
+			var foot := x+4+i*7+(stride if i else -stride)
+			_px(foot,floor_y-5,4,4,Color("#273451"))
+			_px(foot-1,floor_y-2-((stride+i)%2),5,2,INK)
+		if not _tag_rects.has(id): _pip(x+5,floor_y-34,_walk.emote)
+		return
 	_px(x,floor_y-4,19,4,INK)
 	_px(x+1,floor_y-3,17,1,Color("#ca8455"))
 	_px(x+2,floor_y-2,14,1,Color("#ff4545") if row.pose=="slump" and _frame%4<2 else tie)
@@ -1589,6 +1690,7 @@ func _draw_person(id:String,x:int,floor_y:int) -> void:
 			_px(x+i*13,floor_y-10,6,6,INK)
 			_px(x+1+i*13,floor_y-9,4,4,Color("#ac2935") if row.pose=="slump" and _frame%4<2 else Color("#1f4d65"))
 			_px(x+2+i*13,floor_y-8,2,1,tie)
+	if _tag_rects.has(id): return
 	var badge:String=row.badge
 	if row.emote!="none": _pip(x,floor_y-34,row.emote)
 	if badge!="none": _pip(x+10,floor_y-34,badge)

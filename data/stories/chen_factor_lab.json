@@ -28,7 +28,11 @@
         "zh_CN": "市场主线每 12 个交易日就会轮动一次。如果这条曲线只是恰好记住了一段历史噪音，上线实盘的代价会很大。你会优先加哪道检验？",
         "en": "Sector theme waves rotate every 12 sessions. If this curve simply memorized past noise, live trading will punish it fast. Which validation gate would you prioritize?"
       },
-      "next": "choice"
+      "next": "choice",
+      "cg": "res://assets/cg/char_chen_xi.png",
+      "cgEffects": {
+        "serverLeds": true
+      }
     },
     "choice": {
       "type": "choice",
@@ -48,7 +52,10 @@
           },
           "next": "oos_reply",
           "effects": [
-            {"set_flag": "bond_chen_path", "value": "oos_friction"}
+            {
+              "set_flag": "bond_chen_path",
+              "value": "oos_friction"
+            }
           ]
         },
         {
@@ -58,7 +65,10 @@
           },
           "next": "regime_reply",
           "effects": [
-            {"set_flag": "bond_chen_path", "value": "regime_slice"}
+            {
+              "set_flag": "bond_chen_path",
+              "value": "regime_slice"
+            }
           ]
         }
       ]
@@ -99,6 +109,8 @@
       },
       "next": "end"
     },
-    "end": {"type": "end"}
+    "end": {
+      "type": "end"
+    }
   }
 }

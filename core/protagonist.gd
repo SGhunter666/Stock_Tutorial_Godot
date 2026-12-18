@@ -7,6 +7,10 @@ const FILMS := ["opening_prologue", "black_friday_storm", "ending_iron_guardian"
 	"ending_crisis_survivor", "ending_leverage_echo"]
 
 
+static func character_cg(id: String) -> String:
+	return "res://assets/cg/char_%s.png" % id
+
+
 static func origin_ids() -> Array:
 	return ORIGINS.duplicate()
 

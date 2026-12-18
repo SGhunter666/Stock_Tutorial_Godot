@@ -41,6 +41,10 @@
       "text": {
         "zh_CN": "人最兴奋的时候，我忙着给人打电话，没空画。你看，笔停了，利息可没停。",
         "en": "When everyone got excited, I was too busy calling people to draw. My pencil stopped. Interest didn’t."
+      },
+      "cg": "res://assets/cg/char_zhou_heng.png",
+      "cgEffects": {
+        "rain": true
       }
     },
     "3": {

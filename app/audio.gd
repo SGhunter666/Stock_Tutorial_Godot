@@ -21,6 +21,7 @@ const TALK_VOICES := {
 	"default": {"freq": 460.0, "wave": "tri", "duration": 0.028, "volume": 0.062},
 }
 const SFX_KEYS := [
+	"stamp_s","stamp_a","stamp_warn","rival_crash","cg_reveal",
 	"cg_alarm","cg_stamp","cg_train","cg_elevator","cg_thunder","cg_bell_ring",
 	"peak_profit", "stop_shield",
 	"talk_protagonist", "talk_lin_lan", "talk_gu_yan", "talk_su_he", "talk_zhou_heng",
@@ -41,6 +42,17 @@ const SFX_KEYS := [
 # the bass and lead grids are expressed in eighth notes.
 const PHRASE_ORDER := [0, 1, 0, 2]
 const SCORES := {
+	"pixel_quant": {
+		"barSeconds":2.4,"harmony":"keys","lead":"fm","pad":0.013,"bassLevel":0.028,
+		"chords":[[42,49,57,64],[45,52,59,61],[40,47,54,62],[38,45,54,61],
+			[47,54,62,69],[49,56,59,64],[43,50,59,66],[37,44,53,59]],
+		"phrases":[[0,1,2,3],[4,5,3,6],[0,4,6,7]],
+		"bass":[[0,0,1.5],[3.5,1,0.5],[4,0,1.5],[6,1,0.6]],
+		"motifs":[[[0,1,0.6,12],[1,2,0.6,12],[2,3,0.8,12],[3,2,0.5,12],[5,1,0.6,12],[6,2,0.7,12]],
+			[[0.5,2,0.6,12],[2,3,0.9,12],[3,1,0.6,12],[4,2,0.6,12],[6,3,1.2,12]],
+			[[0,3,1.2,12],[2,2,0.8,12],[3,1,0.5,12],[4.5,2,0.8,12],[6,1,1.1,12]]],
+		"kick":[[0,0.022],[4,0.017]],"hat":[[1,0.006],[3.5,0.008],[5,0.006],[7,0.008]],
+	},
 	"pixel_prologue": {
 		"barSeconds": 3.15, "harmony":"keys", "lead":"fm", "pad":0.017, "bassLevel":0.032,
 		"chords":[[45,52,60,64],[41,48,57,64],[48,55,59,64],[43,50,59,62],
@@ -133,6 +145,7 @@ static func resolve_mood(is_pixel: bool, started: bool, paused: bool,
 		return "ambient"
 	if crisis:
 		return "pixel_crisis"
+	if started and screen=="quant": return "pixel_quant"
 	if not started or paused or screen in ["academy", "story", "glossary", "settings", "replay"]:
 		return "pixel_calm"
 	return "pixel_session"
@@ -216,6 +229,22 @@ func _thunder() -> AudioStreamWAV:
 
 
 func _build_streams() -> void:
+	var stamps := {"stamp_s":[659,988,1319,1661],"stamp_a":[523,784],"stamp_warn":[147,98],"cg_reveal":[330,494,659,784,988,1319]}
+	for id in stamps:
+		var notes := []
+		if id!="cg_reveal":
+			notes.append({"freq":82,"start":0.0,"duration":0.13,"wave":"fm","volume":0.18})
+			notes.append({"freq":175,"start":0.0,"duration":0.045,"wave":"pulse","volume":0.07})
+		for i in stamps[id].size():
+			notes.append({"freq":stamps[id][i],"start":0.025+i*0.066,"duration":0.34 if id=="cg_reveal" else 0.18,
+				"wave":"keys" if id=="cg_reveal" else "tri","volume":0.061})
+		_streams[id] = _chip_sequence(notes)
+	var slide := PackedFloat32Array()
+	slide.resize(int(SAMPLE_RATE*0.65))
+	for i in slide.size():
+		var t := float(i)/slide.size()
+		slide[i] = _osc(0.65*(760*t-358*t*t),"fm")*0.15*minf(1,t*120)*(1-t*t)
+	_streams["rival_crash"] = _pack_buffer(slide,false)
 	_streams["cg_thunder"] = _thunder()
 	_streams["cg_alarm"] = _chip_sequence([
 		{"freq":830,"start":0,"duration":0.08,"wave":"tri","volume":0.1},

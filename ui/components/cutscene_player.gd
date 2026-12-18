@@ -209,6 +209,8 @@ func show_credits() -> void:
 	var seal := credit_line(box, "%s  /  %s" % [ending.tier, heading], 21, Color("#ffdb8e"))
 	if ending.trueSeal:
 		credit_line(box,I18n.t("ending.trueSeal"),15,Color("#ffd168"))
+	var medal: Dictionary = SmaEndgame.ERA_MEDALS[Game.current_preset_id()]
+	credit_line(box, "★  "+I18n.t(medal.titleKey)+"  ·  "+I18n.t("start.presetShort."+medal.id),14,Color(medal.colorHex)).name = "EraBadge"
 	var route := "graduation" if Game.narrative.seen.has("graduation") else "graduation_unfunded"
 	var identity := I18n.t("credits.origin", {
 		"name": Game.display_player_name(),

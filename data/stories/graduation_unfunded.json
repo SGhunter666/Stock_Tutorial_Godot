@@ -163,7 +163,54 @@
         "zh_CN": "答辩委员会一致通过。祝贺你，交易员。愿你记住：先活下来，再谈收益。",
         "en": "The committee affirms with unanimous consent. Congratulations, trader. Remember: survive first, then talk returns."
       },
-      "next": "end"
+      "next": "end",
+      "text_by_flag": [
+        {
+          "condition": {
+            "preset_id": "bootstrap"
+          },
+          "text": {
+            "zh_CN": "三万元的入席凭证，我替你留着。答辩通过了，交易员。今天可以拿给家里看了。",
+            "en": "I kept the receipt for your first thirty thousand. You passed, trader. Take it home tonight."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "whipsaw"
+          },
+          "text": {
+            "zh_CN": "从追着每一次反转跑，到敢让报价从眼前走过。答辩通过了，交易员。",
+            "en": "You once chased every reversal. Now you can let a quote go by. You passed, trader."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "high_rates"
+          },
+          "text": {
+            "zh_CN": "在借钱最贵的几年，你把每一天的成本都写清了。答辩通过了，交易员。",
+            "en": "Through years of dear money you accounted for every day's cost. You passed, trader."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "crisis_gauntlet"
+          },
+          "text": {
+            "zh_CN": "从第一家券商倒闭到今天，四号席从没空过。答辩通过了，交易员。",
+            "en": "From the first broker failure to today, Desk 04 never stood empty. You passed, trader."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "iron_fiduciary"
+          },
+          "text": {
+            "zh_CN": "七年前的清盘书和今天的契约，终于可以一起归档了。答辩通过了，交易员。",
+            "en": "We can finally file the old liquidation order beside today's covenant. You passed, trader."
+          }
+        }
+      ]
     },
     "end": {
       "type": "end"

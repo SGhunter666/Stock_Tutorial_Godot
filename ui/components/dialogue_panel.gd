@@ -16,6 +16,9 @@ var _continue: Button
 var _backlog_btn: Button
 var _backlog_panel: PanelContainer
 var _backlog_box: VBoxContainer
+var _cg := TextureRect.new()
+var _effects := {}
+var _elapsed := 0.0
 var _portrait: TextureRect
 var _portrait_anim: SmaPortraitAnimator
 var _portrait_frame: PanelContainer
@@ -75,6 +78,17 @@ func _build() -> void:
 	_mood_bar.custom_minimum_size.y = 4 if SmaUiTheme.is_pixel() else 3
 	_mood_bar.color = SmaUiTheme.ACCENT_DARK
 	root.add_child(_mood_bar)
+	_cg.name = "ClimaxCG"
+	_cg.texture_filter = TEXTURE_FILTER_NEAREST
+	_cg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_cg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_cg.size_flags_horizontal = SIZE_SHRINK_CENTER
+	_cg.mouse_filter = MOUSE_FILTER_IGNORE
+	_cg.draw.connect(_draw_cg_frame)
+	_cg.hide()
+	root.add_child(_cg)
+	set_process(false)
+	resized.connect(_fit_cg)
 	var head := BoxContainer.new()
 	head.add_theme_constant_override("separation", 8)
 	_head = head
@@ -160,6 +174,7 @@ func _build() -> void:
 func set_mobile_layout(enabled: bool, viewport_width: float) -> void:
 	_panel.custom_minimum_size.x = clampf(viewport_width - 40.0, 215.0, 560.0) \
 		if enabled else (900 if SmaUiTheme.is_pixel() else 820)
+	_fit_cg()
 	if _mobile == enabled:
 		return
 	_mobile = enabled
@@ -228,6 +243,8 @@ func refresh() -> void:
 		return
 	if game.is_cutscene_active() or not game.narrative.is_active():
 		visible = false
+		_cg.hide()
+		set_process(false)
 		_scene_story_id = ""
 		_last_node_id = ""
 		_scene_log.clear()
@@ -304,6 +321,7 @@ func refresh() -> void:
 			_portrait_frame.visible = false
 	else:
 		_portrait_frame.visible = false
+	_show_plate(view)
 	SmaKit.clear_children(_choices)
 	var node_type := String(view.get("type", "line"))
 	var has_choices := node_type == "choice"
@@ -428,3 +446,60 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _continue.visible:
 				_advance()
 				get_viewport().set_input_as_handled()
+
+
+func _fit_cg() -> void:
+	var width := _panel.custom_minimum_size.x-52
+	var units := clampi(int(minf(width/16.0,(size.y-320)/9.0)), 9, 48)
+	if size.y<=760: units = mini(units,36)
+	_cg.custom_minimum_size = Vector2(16,9)*units
+
+
+func _show_plate(view: Dictionary) -> void:
+	var path: String = view.cg
+	if path.is_empty() or not ResourceLoader.exists(path):
+		_cg.hide()
+		set_process(false)
+		return
+	var reveal := not _cg.visible or _cg.texture == null or _cg.texture.resource_path!=path
+	_portrait_frame.hide()
+	_cg.texture = load(path)
+	_cg.show()
+	_fit_cg()
+	_effects = view.cgEffects
+	var animate: bool = not game.settings.get("reducedMotion",false) and DisplayServer.get_name()!="headless"
+	set_process(animate)
+	if not animate: _cg.modulate.a = 1.0
+	if reveal and animate:
+		_elapsed = 0.0
+		_cg.modulate.a = 0.0
+		if is_instance_valid(_audio): _audio.play("cg_reveal")
+
+
+func _process(delta: float) -> void:
+	_elapsed += delta
+	_cg.modulate.a = minf(1.0,_elapsed*4.0)
+	_cg.queue_redraw()
+
+
+func _draw_cg_frame() -> void:
+	_cg.draw_rect(Rect2(Vector2.ZERO,_cg.size).grow(2),SmaUiTheme.GOLD,false,2)
+	if not is_processing(): return
+	var scale_px := _cg.size.x/320.0
+	for i in 10:
+		var t := fmod(_elapsed*0.55+i*0.37,1.0)
+		var p := Vector2(10+i*31,80-t*69)
+		var color := Color(1,0.88,0.54,0.42*sin(t*PI))
+		var dims := Vector2.ONE
+		if _effects.has("rain"):
+			p = Vector2(6+i*7,t*72)
+			dims.y = 4
+			color = Color(0.7,0.86,1,0.42)
+		elif _effects.has("steam"):
+			var cup := 247 if _current_char_id=="lao_chen" else 193
+			p = Vector2(cup+sin(t*7+i%2)*3,151-t*24)
+			color = Color(1,1,0.95,0.48*(1-t))
+		elif _effects.has("serverLeds"):
+			p = Vector2(150+i%2*6,12+i*5)
+			color = Color(0.45,1,0.87,0.75 if t<0.25 else 0.0)
+		_cg.draw_rect(Rect2((p*scale_px).round(),(dims*scale_px).ceil()),color)

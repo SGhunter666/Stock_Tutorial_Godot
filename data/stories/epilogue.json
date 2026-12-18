@@ -478,7 +478,54 @@
         "zh_CN": "办公室的灯光熄灭了。空荡荡的房间里只有一台电脑的微光，上面复盘着每一次侥幸、每一次过度杠杆与每一次自欺。苏禾给你倒了一杯温水：“这份档案不是判决书。只要你还愿意复盘，学费就没白交。”你在日志本上写下最后一句话：“市场永远是对的。”",
         "en": "Office lights are switched off. In the quiet room, a single monitor glows with a post-mortem of every close call, every overleveraged tick, every self-deception. Su He hands you a warm glass of water: 'This file is not a verdict. As long as you are willing to review it, the tuition wasn't wasted.' You pen the final log entry: 'The market is always right.'"
       },
-      "next": "final_creed"
+      "next": "final_creed",
+      "text_by_flag": [
+        {
+          "condition": {
+            "preset_id": "bootstrap"
+          },
+          "text": {
+            "zh_CN": "远望档案室收到了两张纸。最上面是毕业证，底下那张三万元的存单已经磨白了边。",
+            "en": "The archive receives two sheets. Under the diploma lies a thirty-thousand deposit slip, worn white at the edges."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "whipsaw"
+          },
+          "text": {
+            "zh_CN": "那张反复折返的行情图背后，多了一行小字。今天有三次机会，我只做了一次。",
+            "en": "On the back of a whipsaw chart someone added a line. Three chances today. I took one."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "high_rates"
+          },
+          "text": {
+            "zh_CN": "加息年代最后一张利息单归档了。四号席的台灯亮到天明，照着一张无债的账页。",
+            "en": "The last interest bill of the rate hikes is filed. Dawn finds the lamp at Desk 04 shining on a debt-free page."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "crisis_gauntlet"
+          },
+          "text": {
+            "zh_CN": "接连倒下的券商都换了招牌。远望的电话簿里，那些手写的备用号码还在。",
+            "en": "The failed brokers have new signs. Farview's directory still carries every backup number in pencil."
+          }
+        },
+        {
+          "condition": {
+            "preset_id": "iron_fiduciary"
+          },
+          "text": {
+            "zh_CN": "新契约装订成册。最后一页留着两个空格，纪念那两个替客户争来时间的百分点。",
+            "en": "The covenant is bound. Two spaces remain on the last page for the two points that bought time for clients."
+          }
+        }
+      ]
     },
     "final_creed": {
       "type": "line",

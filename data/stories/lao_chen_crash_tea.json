@@ -28,7 +28,11 @@
         "zh_CN": "不过价值投资最怕的也不是跌，而是掉进「看起来便宜、实则基本面塌方」的价值陷阱。假设一只高股息蓝筹连续回调 15%，你怎么下第一手？",
         "en": "Still, the real threat in value investing isn't volatility—it's value traps that look cheap while cash flows erode. If a high-dividend blue chip drops 15%, what's your first move?"
       },
-      "next": "choice"
+      "next": "choice",
+      "cg": "res://assets/cg/char_lao_chen.png",
+      "cgEffects": {
+        "steam": true
+      }
     },
     "choice": {
       "type": "choice",
@@ -48,7 +52,10 @@
           },
           "next": "tranche_reply",
           "effects": [
-            {"set_flag": "bond_laochen_path", "value": "tranche_coverage"}
+            {
+              "set_flag": "bond_laochen_path",
+              "value": "tranche_coverage"
+            }
           ]
         },
         {
@@ -58,7 +65,10 @@
           },
           "next": "cash_reply",
           "effects": [
-            {"set_flag": "bond_laochen_path", "value": "margin_of_safety"}
+            {
+              "set_flag": "bond_laochen_path",
+              "value": "margin_of_safety"
+            }
           ]
         }
       ]
@@ -99,6 +109,8 @@
       },
       "next": "end"
     },
-    "end": {"type": "end"}
+    "end": {
+      "type": "end"
+    }
   }
 }

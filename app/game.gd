@@ -44,6 +44,7 @@ signal academy_changed
 signal layout_changed
 signal theme_changed
 signal achievement_unlocked(achievement_ids: Array)
+signal institutional_honor(key: String)
 signal margin_call_triggered
 signal career_promoted(rank: int)
 signal challenge_finished(status: String, challenge_id: String)
@@ -437,7 +438,8 @@ func _on_story_finished(story_id: String) -> void:
 			legacy.unlockedCutscenes.append(film)
 		if eid not in legacy.unlockedEndings:
 			legacy.unlockedEndings.append(eid)
-			_save_legacy()
+		SmaEndgame.award_era(legacy, current_preset_id())
+		_save_legacy()
 		play_cutscene(film,"credits")
 		save_game(false)
 	if not sandbox_mode and not daily_sprint_active:
@@ -481,7 +483,20 @@ func _on_story_finished(story_id: String) -> void:
 
 
 func _on_story_view_changed() -> void:
+	_unlock_current_cg()
 	story_changed.emit()
+
+
+func _unlock_current_cg() -> void:
+	if sandbox_mode or daily_sprint_active or not narrative.is_active():
+		return
+	var path: String = narrative.current_node().get("cg","")
+	if path.is_empty(): return
+	for spec in SmaDeskBonds.CHARACTERS:
+		if narrative.active_id == spec.storyId and path == SmaProtagonist.character_cg(spec.id) and spec.id not in legacy.unlockedCharacterCgs:
+			legacy.unlockedCharacterCgs.append(spec.id)
+			_save_legacy()
+			return
 
 
 func restart() -> void:
@@ -894,6 +909,7 @@ func _record_rival_activity(day: int) -> void:
 	narrative.set_flag(String(activity["flag"]), day)
 	if activity["kind"] == "margin":
 		narrative.set_flag("rival_margin_call", day)
+		if not settings.get("reducedMotion",false): sound_requested.emit("rival_crash")
 		SmaNews.publish_desk_update(exchange.state, "rivalMargin", float(gu["returnPct"]))
 		SmaAcademy.record_milestone(academy, "rivalMarginWitness")
 		toast_requested.emit(I18n.t("desk.intel.rivalMargin"))
@@ -1232,6 +1248,7 @@ func _advance_mandate() -> void:
 		if mandate.get("maxDrawdownPct",0)<5:
 			career.quests.facts.lowRiskDelivery = true
 		_mark_jump_event("mandateComplete")
+		if res.get("returnPct",0)>0: institutional_honor.emit("honor.client")
 		if mandate.get("clientId") == SmaMandate.CLIENT_ID and mandate["attempts"] == 1:
 			SmaAcademy.record_milestone(academy, "wangSafe")
 			_sync_achievements()
@@ -3702,7 +3719,10 @@ func _advance_fund() -> void:
 	var previous_fee_day := int(fund.get("lastFeeDay", 0))
 	var previous_risk_days := int(fund.get("riskBreachDays", 0))
 	var had_bear_redemptions := SmaStoryService.has_pending_bear_redemption(fund)
+	var old_peak := float(fund.get("peakAum",fund.initialAum))
 	var result := SmaFund.advance_day(fund, exchange, day)
+	if fund.status=="active" and fund.peakAum>old_peak:
+		institutional_honor.emit("honor.aum")
 	SmaFund.settle_peer_window(fund, day, exchange.state)
 	if int(fund.get("lastFeeDay", 0)) > previous_fee_day:
 		_mark_jump_event("fundMonth")
@@ -5189,6 +5209,9 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	scenario_drill_active = false
 	history = loaded["history"]
 	narrative = loaded["narrative"]
+	if SmaEndgame.restore_character_cgs(legacy, career.get("bonds")):
+		_save_legacy()
+	_unlock_current_cg()
 	narrative.set_flag("originId", protagonist_origin())
 	narrative.set_flag("presetId", current_preset_id())
 	film_id = ""

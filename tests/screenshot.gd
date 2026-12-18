@@ -21,7 +21,7 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	if verification in ["v21","v22"]:
+	if verification in ["v21","v22","v23"]:
 		await _verify_v20(0, verification)
 		print(verification.to_upper()+" MATRIX OK")
 		get_tree().quit()
@@ -3485,6 +3485,9 @@ func _verify_v20(wp:int, cinema_mode := "") -> void:
 				Game.set_theme(mode)
 				await _settle(4)
 				var prefix := "%d_%s_%s_"%[res.x,lang,mode]
+				if cinema_mode == "v23":
+					await _v23_frames(window,prefix)
+					continue
 				if cinema_mode == "v22":
 					await _v22_frames(window,prefix)
 					continue
@@ -3793,3 +3796,80 @@ func _v22_frames(window: Window,prefix: String) -> void:
 	main._clear_toasts()
 	await _settle(4)
 	await _shot(prefix+"fund_hedge_sim_v22",window)
+
+
+func _v23_frames(window: Window,prefix: String) -> void:
+	const Era := preload("res://tests/era_fixture.gd")
+	const Floor := preload("res://tests/living_floor_fixture.gd")
+	Game.legacy = SmaEndgame.create_legacy()
+	Game.new_game("v23",60000.0,false,"iron_fiduciary")
+	_dismiss_story()
+	Floor.configure(main)
+	await _settle(6)
+	var banner: SmaPixelOfficeBanner = main._office_banner
+	banner.set_process(false)
+	Game.settings.reducedMotion = false
+	Era.floor_at(banner,2.8)
+	banner._skit = SmaFloorDirector.select_micro_skit(banner._floor,[],"lead")
+	banner._beat = 1
+	main._clear_toasts()
+	await _settle(5)
+	await _shot(prefix+"floor_walking_bubbles_v23",window)
+	if window.size.x>=840:
+		Era.floor_at(banner,16.8)
+		await _settle(4)
+		await _shot(prefix+"floor_gu_visit_v23",window)
+	Era.floor_at(banner,29,true)
+	banner._skit = SmaFloorDirector.select_micro_skit(banner._floor,[],"margin")
+	await _settle(4)
+	await _shot(prefix+"floor_margin_v23",window)
+	Game.settings.reducedMotion = true
+	banner.set_process(true)
+	Game.set_pixel_office_mode("auto")
+	for id in ["lin_lan","wang"]:
+		if not Era.visit(SmaDeskBonds.character_def(id).storyId): push_error("CG missing "+id)
+		main._clear_toasts()
+		await _settle(6)
+		await _shot(prefix+"dialogue_char_cg_"+id+"_v23",window)
+		_dismiss_story()
+	main._clear_toasts()
+	Game.legacy.unlockedCutscenes = SmaProtagonist.FILMS.duplicate()
+	Game.legacy.unlockedCharacterCgs = SmaStoryScreen.CHARACTER_ORDER.slice(0,6)
+	for id in ["standard","iron_fiduciary","high_rates"]: SmaEndgame.award_era(Game.legacy,id)
+	main.navigate("story",true)
+	var page: SmaStoryScreen = main._screens.story
+	page.select_tab("gallery")
+	await _settle(6)
+	var scroll := page.get_child(0) as ScrollContainer
+	await _shot(prefix+"gallery_films_v23",window)
+	scroll.scroll_vertical = maxi(0,int(page._album.position.y)-120)
+	await _settle(5)
+	await _shot(prefix+"gallery_char_cgs_v23",window)
+	scroll.scroll_vertical = 99999
+	await _settle(5)
+	await _shot(prefix+"gallery_tail_v23",window)
+	page._open_cg("chen_xi")
+	await _settle(5)
+	await _shot(prefix+"viewer_v23",window)
+	page._close_cg()
+	page.select_tab("endings")
+	await _settle(6)
+	await _shot(prefix+"endings_era_medals_v23",window)
+	main.navigate("quant",true)
+	await _settle(5)
+	var lab := main._screens.quant as SmaQuantScreen
+	Floor.inspect(lab)
+	await _settle(7)
+	await _shot(prefix+"inspection_seal_v23",window)
+	main.navigate("dashboard",true)
+	main.open_close_recap()
+	await _settle(6)
+	await _shot(prefix+"close_seal_v23",window)
+	main.get_node("CloseRecapDialog").dismiss()
+	Game.play_cutscene("ending_iron_guardian","credits")
+	await _settle(4)
+	main.get_node("CutscenePlayer").skip()
+	await _settle(6)
+	await _shot(prefix+"era_credits_v23",window)
+	Game.skip_cutscene()
+	await _settle(3)

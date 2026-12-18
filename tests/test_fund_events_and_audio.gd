@@ -141,6 +141,7 @@ func run() -> void:
 	describe("procedural-audio-option-b-catalog")
 	var keys: Array = AudioScript.SFX_KEYS
 	for expected_key in [
+		"stamp_s","stamp_a","stamp_warn","rival_crash","cg_reveal",
 		"market_open_bell", "day_close",
 		"headline_crisis", "headline_bull", "headline_wave", "headline_milestone",
 		"prestige_buy", "mandate_sign", "mandate_payout", "fund_event_open", "fund_event_win",
@@ -163,7 +164,7 @@ func run() -> void:
 	for layer in ["harmony", "bass", "melody", "hat", "kick"]:
 		check(trading[layer] != calm[layer] and trading[layer] != crisis[layer] and calm[layer] != crisis[layer],
 			"each mood has its own %s" % layer)
-	for mood in ["pixel_session", "pixel_calm", "pixel_crisis","pixel_prologue","pixel_finale"]:
+	for mood in ["pixel_session", "pixel_calm", "pixel_crisis","pixel_prologue","pixel_finale","pixel_quant"]:
 		var first := AudioScript.music_bar(mood, 0)
 		eq(AudioScript.music_bar(mood, 8), first, "%s returns to its opening motif" % mood)
 		check(AudioScript.music_bar(mood, 12)["melody"] != first["melody"], "%s has a distinct final phrase" % mood)
@@ -189,7 +190,7 @@ func run() -> void:
 
 func _check_talk_catalog() -> void:
 	describe("dialogue synthesis and release")
-	eq(ProjectSettings.get_setting("application/config/version"), "v2.2.0", "release version")
+	eq(ProjectSettings.get_setting("application/config/version"), "v2.3.0", "release version")
 	var service := AudioScript.new()
 	service._build_streams()
 	var registered := AudioScript.SFX_KEYS.duplicate()

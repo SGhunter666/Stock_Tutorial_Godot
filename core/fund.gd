@@ -184,7 +184,7 @@ static func create_state() -> Dictionary:
 	return {
 		"pendingOrders": [], "nextOrderId": 1,
 		"status": "none", "name": "", "strategy": "longOnly",
-		"riskProfile": "balanced", "initialAum": 0.0, "createdDay": null,
+		"riskProfile": "balanced", "initialAum": 0.0, "peakAum": 0.0, "createdDay": null,
 		"account": null, "units": 0.0, "highWaterMark": 1.0, "peakNav": 1.0,
 		"benchmarkId": "index", "benchmarkStart": 0.0, "hurdleRate": 0.0,
 		"taxProfileId": "none", "managementRate": 0.02, "performanceRate": 0.2,
@@ -251,6 +251,12 @@ static func normalize_state(saved: Variant, day: int = 0, seed: String = "academ
 	state["units"] = maxf(0.0001, float(state["units"]))
 	state["highWaterMark"] = maxf(0.0001, float(state["highWaterMark"]))
 	state["peakNav"] = maxf(0.0001, float(state["peakNav"]))
+	var previous: Variant = state.get("peakAum")
+	state.peakAum = maxf(state.initialAum,previous if typeof(previous) in [TYPE_FLOAT,TYPE_INT] and is_finite(previous) else 0.0)
+	if state.get("history") is Array:
+		for row in state.history:
+			if row is Dictionary and typeof(row.get("aum")) in [TYPE_FLOAT,TYPE_INT]:
+				state.peakAum = maxf(state.peakAum,row.aum)
 	state["seed"] = seed
 	state["quantPlan"] = _normalize_plan(state.get("quantPlan", {}))
 	for key in ["clients", "candidates", "employees", "insights", "history", "events"]:
@@ -473,6 +479,7 @@ static func setup(name: String, strategy_id: String, risk_id: String, aum: float
 	state["strategy"] = strategy_id
 	state["riskProfile"] = risk_id
 	state["initialAum"] = aum
+	state["peakAum"] = aum
 	state["createdDay"] = day
 	state["account"] = _account(aum)
 	state["units"] = units
@@ -1837,6 +1844,7 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 		_close(fund, day, "redeemed", events)
 	if int(fund["unpaidSalaryDays"]) >= MAX_UNPAID_DAYS and String(fund["status"]) == "active":
 		_close(fund, day, "payroll", events)
+	fund.peakAum = maxf(fund.get("peakAum",fund.initialAum),_round2(nav_now))
 	var snapshot := {"day": day, "nav": _round2(nav_now),
 		"navPerUnit": _round2(nav_per_unit), "cashRatio": cash_ratio / 100.0,
 		"drawdownPct": _round2(drawdown), "aum": _round2(nav_now)}

@@ -20,6 +20,8 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 
 ## Highlights
 
+**v2.3.0** Follow six market eras from the old fund rumour through Black Friday, graduation and the epilogue. Check the Endings tab for era medals and scroll past the eight films in Cinema to revisit seven colleagues’ illustrated scenes. Existing saves unlock collectibles from completed side stories and archived careers.
+
 **v2.2.0** brings personal, mandate and fund orders to one chart. Choose a book above the quote or open a chart from a holding. Size orders by NAV, preview client limits or fund execution costs, and cancel working orders. The fund's hedge tab estimates how an MKT short changes losses in a 10% or 20% market decline.
 
 Combine three origins with six career presets. Career switchers recover composure faster, graduates use research and macro skills more often, and brokerage clerks pay lower commissions. Check the active rules on the Career page or read the [changelog](CHANGELOG.md).
