@@ -1,34 +1,34 @@
 {
   "id": "lao_chen_crash_tea",
   "title": {
-    "zh_CN": "老陈支线：熊市茶室抄底课",
-    "en": "Lao Chen Side Story: Tea & Bear-Market Discipline"
+    "zh_CN": "老陈支线：雨里第二道茶",
+    "en": "Lao Chen: A Second Pour"
   },
   "start": "intro",
   "nodes": {
     "intro": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 高股息价值派",
-        "en": "Lao Chen · Dividend Value Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "坐，先喝口热普洱。年轻人总爱在屏幕一片红的时候盯着 1 分钟 K 线心跳加速——其实好公司的自由现金流，可不会因为一小时的恐慌就蒸发。",
-        "en": "Sit down and pour a cup of hot pu-erh. Younger traders love staring at 1-minute candles while the tape bleeds—yet a sturdy firm's free cash flow doesn't vanish in one panicked hour."
+        "zh_CN": "雨还得下一阵。往里坐坐，这家茶馆的窗缝漏水。",
+        "en": "It’ll rain a while yet. Slide over. This old teahouse leaks round the windows."
       },
-      "next": "lesson"
+      "next": "palm"
     },
     "lesson": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 高股息价值派",
-        "en": "Lao Chen · Dividend Value Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "不过价值投资最怕的也不是跌，而是掉进「看起来便宜、实则基本面塌方」的价值陷阱。假设一只高股息蓝筹连续回调 15%，你怎么下第一手？",
-        "en": "Still, the real threat in value investing isn't volatility—it's value traps that look cheap while cash flows erode. If a high-dividend blue chip drops 15%, what's your first move?"
+        "zh_CN": "小行情机借我压书。来，青花杯里这道茶正好。你说这家跌了一成半，怎么知道捡到的是便宜货？",
+        "en": "Let me weigh down my notes with that ticker. Have some tea. This stock’s down fifteen percent. How do you know it’s cheap?"
       },
-      "next": "choice",
+      "next": "trap",
       "cg": "res://assets/cg/char_lao_chen.png",
       "cgEffects": {
         "steam": true
@@ -37,18 +37,18 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "老陈 · 高股息价值派",
-        "en": "Lao Chen · Dividend Value Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "回答老陈的逆向建仓原则：",
-        "en": "Your contrarian entry rule:"
+        "zh_CN": "万一这份股息是借钱发的呢？你还买不买？",
+        "en": "What if they borrowed to pay it? Would you still buy?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "先核查季报营收与股息覆盖率，确认护城河未损再分三批慢买。",
-            "en": "Verify quarterly revenue and payout coverage first, then scale in across three tranches."
+            "zh_CN": "我先查现金能不能覆盖分红。够了，再分三批买。",
+            "en": "I'll check dividend cover first. If cash holds up, I'll buy in thirds."
           },
           "next": "tranche_reply",
           "effects": [
@@ -60,8 +60,8 @@
         },
         {
           "text": {
-            "zh_CN": "留足现金缓冲，等恐慌抛压缩量企稳后再以安全边际介入。",
-            "en": "Protect cash reserves first and wait for forced liquidation volume to dry up."
+            "zh_CN": "我先留着钱。等保守估值也有余地再买。",
+            "en": "I'll keep the cash until even my low estimate leaves room."
           },
           "next": "cash_reply",
           "effects": [
@@ -76,41 +76,68 @@
     "tranche_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 高股息价值派",
-        "en": "Lao Chen · Dividend Value Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "分三批、先看覆盖率——稳当。王先生这类保守客户把养老金交给你，图的正是这份不慌不忙。",
-        "en": "Three tranches after verifying coverage—solid. Retirees like Mr. Wang entrust their savings to you for that exact steadiness."
+        "zh_CN": "第二批下手以前，记得回来把下一季也算进去。",
+        "en": "Before the second batch, add next quarter’s figures to the page."
       },
       "next": "outro"
     },
     "cash_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 高股息价值派",
-        "en": "Lao Chen · Dividend Value Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "哈哈，现金就是熊市里最值钱的看涨期权。不急着接第一把飞刀的人，往往能买到最舒服的筹码。",
-        "en": "Haha, cash is the finest call option in a bear market. Those who skip the first falling knife almost always get the cleanest fill."
+        "zh_CN": "那就在旁边写个你肯付的价。别等到满街都说好才改口。",
+        "en": "Write down what you'd pay now, before the crowd warms to it."
       },
       "next": "outro"
     },
     "outro": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 高股息价值派",
-        "en": "Lao Chen · Dividend Value Veteran"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "茶壶随时温着。等你管起机构大盘子，记得替客户守好那碗安稳饭。",
-        "en": "The kettle stays warm. When you're running institutional capital, remember to guard your clients' peace of mind."
+        "zh_CN": "借我支笔吧。这回手干了。",
+        "en": "Lend me a pen? My hands are dry now."
       },
-      "next": "end"
+      "next": "end",
+      "character": "protagonist"
     },
     "end": {
       "type": "end"
+    },
+    "palm": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "一分钟一根红线。你看，我的手心把菜单都打湿了。",
+        "en": "Another red bar every minute. Look, my palms have soaked the menu."
+      },
+      "next": "lesson"
+    },
+    "trap": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "茶汤是金的，旁边那行报价还在红。我翻到您写着“股息”的那一页，底下怎么打了个问号？",
+        "en": "Golden tea, red quotes. Why the question mark beside the dividend in your notebook?"
+      },
+      "next": "choice"
     }
   }
 }

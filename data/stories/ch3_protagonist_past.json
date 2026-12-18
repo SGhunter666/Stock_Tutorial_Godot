@@ -8,7 +8,7 @@
   "nodes": {
     "0": {
       "type": "line",
-      "next": "1",
+      "next": "seal",
       "speaker": {
         "zh_CN": "林岚",
         "en": "Lin Lan"
@@ -20,7 +20,7 @@
     },
     "1": {
       "type": "line",
-      "next": "2",
+      "next": "phone",
       "speaker": {
         "zh_CN": "{playerName}",
         "en": "{playerName}"
@@ -55,31 +55,81 @@
     },
     "2": {
       "type": "line",
-      "next": "3",
+      "next": "seat",
       "speaker": {
         "zh_CN": "林岚",
         "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "我当年输的不是方向，而是杠杆与傲慢。那枚章，我盖到手都抬不起来。",
-        "en": "I had the direction right. Leverage and pride did the damage. By the last stamp I could barely lift my arm."
+        "zh_CN": "那天我一张接一张地盖。每一张都知道是谁的钱。轮到你家，我的手已经抬不起来了。",
+        "en": "I stamped one slip after another. I knew whose money was on each one. By the time I reached yours I could barely lift my hand."
       }
     },
     "3": {
       "type": "line",
-      "next": "end",
+      "next": "pact",
       "speaker": {
         "zh_CN": "{playerName}",
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "下次您盖章的时候，能让我坐在旁边吗？",
-        "en": "Next time you sign, may I sit beside you?"
+        "zh_CN": "下次铃响，咱们谁离得近，谁先接。好吗？",
+        "en": "Next time, whoever’s closer picks up. Deal?"
       },
       "character": "protagonist"
     },
     "end": {
       "type": "end"
+    },
+    "seal": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "七年前，清盘的最后一天。印泥用干了，我往里滴了两滴水。看，右下角晕开了。",
+        "en": "The last day of the liquidation, seven years ago. The ink pad dried out. I added two drops of water. See that smudge?"
+      },
+      "next": "1"
+    },
+    "phone": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "我爸拿着这张纸拨了十七声。我在旁边数着，怕他先挂。",
+        "en": "Dad let it ring seventeen times with this slip in his hand. I counted beside him, afraid he’d hang up."
+      },
+      "next": "2"
+    },
+    "seat": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "我拼命考进四号席，就想坐到电话这头。哪怕只能告诉人家还要等多久。",
+        "en": "I fought for Desk 04 to sit at this end of the phone. Even if all I can say is how much longer it’ll take."
+      },
+      "next": "3"
+    },
+    "pact": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "远望交易大厅",
+        "en": "Farview Trading Floor"
+      },
+      "text": {
+        "zh_CN": "林岚没有作声。她把电话挪到两张桌子中间，理直了那根打结的线。",
+        "en": "Lin says nothing. She moves the phone between the desks and quietly untangles the cord."
+      },
+      "next": "end"
     }
   }
 }

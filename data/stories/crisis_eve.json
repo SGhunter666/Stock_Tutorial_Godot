@@ -21,42 +21,42 @@
     "gu_yan_brush": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "每次牛市见顶前都有人在喊崩盘。盘面资金还在买入，这时候用股指期货做套保，每月展期基差和资金占用成本大约 0.3%–0.5%，年化拖累接近 2%。如果市场没崩，这笔对冲费用就是白花，你的排名会被对手超过。",
-        "en": "Someone always calls a crash at every bull-market top. The tape is still printing buys. Hedging with index futures costs about 0.3–0.5% a month in roll basis and capital charges—roughly 2% a year. If the market doesn't crash, that's money burned, and rivals will pass your fund in the rankings."
+        "zh_CN": "每次给组合上保险，账上就少一截。这个月的展期费你们算过没有？",
+        "en": "Insurance leaves a dent in the book every time. Have you seen this month’s roll cost?"
       },
       "next": "lin_lan_define"
     },
     "lin_lan_define": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "对冲不是为了证明你能预知未来。它的价值在于：当危机真正爆发时，你手里还有筹码，能从容做出选择。暴风雨前的保险往往最贵，但也最救命。远望一期的防线，你打算怎么划？",
-        "en": "Hedging isn't about predicting the future. Its value is that when the crisis hits, you still have chips and can choose calmly. Insurance before a storm is expensive, but it can save you. How do you draw Farview Fund's line of defense?"
+        "zh_CN": "算过。我们也算过，真要卖不出去，手上还能撑几天。",
+        "en": "We have. We also counted the days we could last if nobody would buy."
       },
       "next": "choice"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "面对系统性宏观异动，制定对冲比率：",
-        "en": "Establish index futures hedging ratio against systemic macro signals:"
+        "zh_CN": "今晚，指数这边你想保多少？",
+        "en": "How much index exposure do you want covered tonight?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "制定 100% 股指期货套保方案，接受基差与资金占用成本。",
-            "en": "Design a 100% index-futures hedge, accepting basis and capital costs."
+            "zh_CN": "我打算全额对冲，成本我认。",
+            "en": "I’ll plan a full hedge and pay the cost."
           },
           "next": "full_reply",
           "effects": [
@@ -74,8 +74,8 @@
         },
         {
           "text": {
-            "zh_CN": "制定 50% 股指期货对冲方案，保留一半敞口。",
-            "en": "Design a 50% index-futures hedge; keep half the exposure."
+            "zh_CN": "我先对冲一半，留一半敞口。",
+            "en": "I'll hedge half and leave half open."
           },
           "next": "partial_reply",
           "effects": [
@@ -93,8 +93,8 @@
         },
         {
           "text": {
-            "zh_CN": "不对冲任何敞口，坚信牛市动能，追求最大净值爆发力。",
-            "en": "Zero hedging; bet fully on prevailing momentum for peak return."
+            "zh_CN": "我不对冲，风险留在账上。",
+            "en": "No hedge. I'll carry the risk."
           },
           "next": "none_reply",
           "effects": [
@@ -115,8 +115,8 @@
     "full_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
         "zh_CN": "净值可能走得慢一些，但真到风暴来时，这艘船不会因为一次巨浪就散架。你选择为委托人留下最实在的一层保护。",
@@ -127,8 +127,8 @@
     "partial_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
         "zh_CN": "经典的机构妥协艺术。在不确定性的迷雾中，不把筹码押在任何一个极端。你选择为组合保留反弹的生机，也留出防守的余地。",
@@ -139,8 +139,8 @@
     "none_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
         "zh_CN": "痛快！这才是真正交易员的气魄！把油门踩到底，那些懦夫瞻前顾后的成本，都将变成你登顶领奖台的踏脚石！",
@@ -166,8 +166,8 @@
             "value": "full"
           },
           "text": {
-            "zh_CN": "方案已定：100% 股指期货空头。去期货交易台按方案建立对冲，核对保证金占用，然后执行。风暴前夜的空气总是令人窒息，但明天开盘后，一切狂妄与审慎都会见分晓。",
-            "en": "Plan set: 100% short index futures. Go to the futures desk, establish the hedge, verify collateral usage, and execute. The air on the eve of a hurricane is always stifling, but tomorrow every swagger and every prudence will meet its reckoning."
+            "zh_CN": "我在计划书上写下全额套保。签字前，还得核对保证金。",
+            "en": "I write down a full hedge. I still need to check margin before signing."
           }
         },
         {
@@ -176,8 +176,8 @@
             "value": "partial"
           },
           "text": {
-            "zh_CN": "方案已定：50% 股指期货空头。去期货交易台按比例建立对冲，保留一半敞口，核对保证金。风暴前夜的空气总是令人窒息，但明天开盘后，一切狂妄与审慎都会见分晓。",
-            "en": "Plan set: 50% short index futures. Go to the futures desk, establish the partial hedge, keep half the exposure, and verify collateral. The air on the eve of a hurricane is always stifling, but tomorrow every swagger and every prudence will meet its reckoning."
+            "zh_CN": "我把敞口分成两半，在一半旁边标上对冲成本。",
+            "en": "I split the exposure in two and write the hedge cost beside one half."
           }
         },
         {
@@ -186,8 +186,8 @@
             "value": "none"
           },
           "text": {
-            "zh_CN": "你选择不做空头对冲。去期货交易台确认你的净敞口与保证金缓冲。风暴前夜的空气总是令人窒息，但明天开盘后，一切狂妄与审慎都会见分晓。",
-            "en": "You chose no short hedge. Go to the futures desk and confirm your net exposure and collateral buffer. The air on the eve of a hurricane is always stifling, but tomorrow every swagger and every prudence will meet its reckoning."
+            "zh_CN": "对冲那栏我留了白，在旁边签下自己的名字。",
+            "en": "I leave the hedge column empty and sign my name beside it."
           }
         }
       ],

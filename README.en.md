@@ -20,6 +20,8 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 
 ## Highlights
 
+**v2.4.0** Rewrote all 7 character side stories to align with their pixel CGs with full two-way Lu Yuan dialogue; fixed relative-equity trigger thresholds for lean presets; purged fourth-wall leaks, unified speaker plates across all 37 scripts, expanded core climaxes, and wired every story choice flag into late-game and floor payoffs.
+
 **v2.3.0** Follow six market eras from the old fund rumour through Black Friday, graduation and the epilogue. Check the Endings tab for era medals and scroll past the eight films in Cinema to revisit seven colleagues’ illustrated scenes. Existing saves unlock collectibles from completed side stories and archived careers.
 
 **v2.2.0** brings personal, mandate and fund orders to one chart. Choose a book above the quote or open a chart from a holding. Size orders by NAV, preview client limits or fund execution costs, and cancel working orders. The fund's hedge tab estimates how an MKT short changes losses in a 10% or 20% market decline.

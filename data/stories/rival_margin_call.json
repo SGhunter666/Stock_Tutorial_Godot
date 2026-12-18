@@ -13,8 +13,8 @@
         "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "……我还在等它弹一下。就一下。强平那两个字出来的时候，我还按着买入键。",
-        "en": "I was waiting for one bounce. Just one. My finger was still on Buy when the liquidation notice came up."
+        "zh_CN": "我还在等它弹一下。强平那两个字出来的时候，我还按着买入键。",
+        "en": "I was waiting for one little bounce. My finger was still on Buy when the liquidation notice came up."
       },
       "next": "su"
     },
@@ -25,10 +25,10 @@
         "en": "Su He"
       },
       "text": {
-        "zh_CN": "{playerName}，帮我把电源线挪开。他的咖啡洒了。顾言，松手，已经平完了。",
-        "en": "Move the cable, {playerName}. His coffee’s everywhere. Gu, let go. They’ve closed it all."
+        "zh_CN": "顾言，松手。仓位已经平了。{playerName}，先挪开插线板，别让咖啡流过去。",
+        "en": "Gu, let go. The positions are closed. {playerName}, move the power strip away from that coffee."
       },
-      "next": "mercy"
+      "next": "paper"
     },
     "end": {
       "type": "end"
@@ -40,15 +40,15 @@
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "纸巾盒就在我手边。",
-        "en": "The tissue box is within reach."
+        "zh_CN": "他按了两个号码，停下来望着我。",
+        "en": "He dials two digits and looks at me."
       },
       "character": "protagonist",
       "choices": [
         {
           "text": {
-            "zh_CN": "递给他纸巾，坐下来一起算。",
-            "en": "Pass him a tissue and sit down beside him."
+            "zh_CN": "我陪你坐一会儿，一起算。",
+            "en": "I’ll stay. We can do the sums together."
           },
           "effects": [
             {
@@ -60,8 +60,8 @@
         },
         {
           "text": {
-            "zh_CN": "默默离开。",
-            "en": "Leave quietly."
+            "zh_CN": "我出去等。你慢慢说。",
+            "en": "I’ll give you some privacy."
           },
           "effects": [
             {
@@ -73,8 +73,8 @@
         },
         {
           "text": {
-            "zh_CN": "问他书呆子活过几天了。",
-            "en": "Ask how long the bookworm lasted."
+            "zh_CN": "还记得你说书呆子活不过三天吗？",
+            "en": "Remember giving this bookworm three days?"
           },
           "effects": [
             {
@@ -85,6 +85,56 @@
           "next": "end"
         }
       ]
+    },
+    "paper": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "我把纸巾递到他手边。咖啡沿着回单往下淌，最后只剩一枚红章看得清。",
+        "en": "I slide him a tissue. Coffee runs down the slip until the red stamp is all I can read."
+      },
+      "next": "echo"
+    },
+    "echo": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "我家也有一张这样的单子。我爸把它晾在窗台上，整整一夜没睡。",
+        "en": "We have a slip like that at home. Dad laid it on the sill to dry and stayed up all night."
+      },
+      "next": "voice"
+    },
+    "voice": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
+      },
+      "text": {
+        "zh_CN": "我妈还等着我打电话。早上我跟她说，今晚带她去看房。",
+        "en": "Mum’s waiting for my call. This morning I said we’d go look at a flat tonight."
+      },
+      "next": "quiet"
+    },
+    "quiet": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾",
+        "en": "Su He"
+      },
+      "text": {
+        "zh_CN": "回单我重新打。电话你慢慢说，这里没人催你。",
+        "en": "I'll print another copy. Take your time with the call. Nobody here will rush you."
+      },
+      "next": "mercy"
     }
   }
 }

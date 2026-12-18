@@ -131,7 +131,7 @@
             "trade_count_gte": 2
           },
           {
-            "equity_lte": 96500.0
+            "equity_pct_lte": 0.965
           }
         ]
       }
@@ -142,20 +142,8 @@
       "story": "bailout_rescue",
       "once": true,
       "condition": {
-        "all": [
-          {
-            "day_gte": 2
-          },
-          {
-            "equity_lte": 58000.0
-          },
-          {
-            "not": {
-              "flag": "operating_career",
-              "value": true
-            }
-          }
-        ]
+        "equity_pct_lte": 0.58,
+        "day_gte": 2
       }
     },
     {
@@ -164,17 +152,7 @@
       "story": "bailout_rescue",
       "once": true,
       "condition": {
-        "all": [
-          {
-            "equity_lte": 58000.0
-          },
-          {
-            "not": {
-              "flag": "operating_career",
-              "value": true
-            }
-          }
-        ]
+        "equity_pct_lte": 0.58
       }
     },
     {
@@ -325,7 +303,8 @@
           {
             "day_gte": 1
           }
-        ]
+        ],
+        "rival_call_today": false
       }
     },
     {
@@ -334,7 +313,8 @@
       "story": "leverage_night",
       "once": true,
       "condition": {
-        "unit_complete": "u18"
+        "unit_complete": "u18",
+        "rival_call_today": false
       }
     },
     {
@@ -358,16 +338,18 @@
             ]
           },
           {
-            "all": [
+            "day_gte": 12,
+            "any": [
               {
-                "day_gte": 8
+                "story_seen": "rival_margin_call"
               },
               {
                 "rival_gu_margin_called": true
               }
             ]
           }
-        ]
+        ],
+        "rival_call_today": false
       }
     },
     {

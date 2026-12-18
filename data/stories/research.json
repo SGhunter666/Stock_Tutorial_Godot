@@ -21,54 +21,54 @@
     "gu_yan_mock": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "还在算一年前的折旧与负债率？K 线上资金进出的痕迹清清楚楚，成交量突破就是买入信号。写几十页估值报告，不过是给客户看的安慰剂。",
-        "en": "Still calculating depreciation and leverage ratios from last year? Capital flow leaves unmistakable footprints on the tape. Volume breakouts mean buy. Dozens of pages of valuation work are just placebos for clients."
+        "zh_CN": "等你们把应收账款算完，买盘早把股价抬上天了。",
+        "en": "By the time you two finish counting receivables, the buyers will have run away with it."
       },
       "next": "chen_xi_reply"
     },
     "chen_xi_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "陈曦 · 量化研究员",
-        "en": "Chen Xi · Quantitative Researcher"
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
       },
       "text": {
-        "zh_CN": "图表只反映过去的撮合结果。把历史走势拟合成优美的曲线，在统计学上叫过拟合（Overfitting）。一旦样本外的宏观或行业逻辑突变，动量模型第一个崩塌。",
-        "en": "Charts merely plot historical execution prints. Curve-fitting past action into neat shapes is what statisticians call overfitting. The moment out-of-sample regimes shift, momentum is the first to unravel."
+        "zh_CN": "我只想知道，谁能在月底以前把钱付了。工资可得照发。",
+        "en": "I just want to know who’s paying by month end. Payroll won’t wait."
       },
       "next": "lin_lan_frame"
     },
     "lin_lan_frame": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "财报是过去，价格是预期。职业分析师的任务，是评估市场预期与企业内在价值之间的偏差。你的第一份研报，核心分析框架是什么？",
-        "en": "Financials are the past; prices are expectations. A professional analyst's job is to judge the gap between market expectations and intrinsic value. What's the core framework for your first report?"
+        "zh_CN": "你俩各有一页纸。四号席，你的第一页写什么？",
+        "en": "A page each, then. Desk 04, what goes on yours?"
       },
       "next": "choice"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "确立研报核心分析框架：",
-        "en": "Select the core analysis framework for your report:"
+        "zh_CN": "我把标题划掉，先写一句能查证的话。",
+        "en": "I cross out the headline and start with a claim we can check."
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "基于现金流折现（DCF）与同行倍数，估算安全边际区间。",
-            "en": "Estimate margin of safety via Discounted Cash Flow (DCF) and peer multiples."
+            "zh_CN": "我先算现金流，再对照同行估个价。",
+            "en": "I'll value the cash flows and check against peers."
           },
           "next": "val_reply",
           "effects": [
@@ -86,8 +86,8 @@
         },
         {
           "text": {
-            "zh_CN": "基于趋势动量、成交量分布与阻力位，顺应价格趋势。",
-            "en": "Map trend momentum, volume profile, and path of least resistance."
+            "zh_CN": "我跟着量价走，先写清哪儿算看错。",
+            "en": "I'll follow price and volume and mark my exit."
           },
           "next": "trend_reply",
           "effects": [
@@ -103,29 +103,30 @@
             }
           ]
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "val_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "扎实的根基。永远不要给出一个绝对精确的目标价，市场不相信算命。给出悲观、中性、乐观的三档情景，算出你的安全边际有多厚。",
-        "en": "Solid ground. Never offer an overly precise price target; markets don't buy fortune-telling. Provide bear, base, and bull scenarios, and compute how thick your margin of safety truly is."
+        "zh_CN": "把那个大客户晚付三个月的情况也算进去。差多少？",
+        "en": "Now give their biggest customer three extra months to pay. What changes?"
       },
       "next": "wrap"
     },
     "trend_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "陈曦 · 量化研究员",
-        "en": "Chen Xi · Quantitative Researcher"
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
       },
       "text": {
-        "zh_CN": "顺势而为效率最高，但必须配套严格的失效条件。在研报里明确写下：跌破哪个关键点位你就必须认错清仓，不留余地。",
-        "en": "Trading along momentum is capital efficient, but demands strict invalidation criteria. State explicitly in your report: at what key level are you undeniably wrong and forced to liquidate."
+        "zh_CN": "成交量一缩，你还愿意追吗？我把那几天的数据找给你。",
+        "en": "Still buying if volume dries up? I'll pull those dates."
       },
       "next": "wrap"
     },

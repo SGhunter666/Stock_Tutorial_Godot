@@ -9,12 +9,12 @@
     "hall": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "答辩大厅很安静。大屏幕上回放着你在远望的完整记录：第一笔成交、第一笔股息、利率冲击、做空、期权与杠杆，直到 32 个单元全部结业。你目前没有在管理的基金，但每一笔自己的交易，你都走完了。",
-        "en": "The defense hall is quiet. The screen replays your complete record at Farview: first fill, first dividend, rate shocks, shorting, options, leverage, all the way through 32 units. You are not managing a fund right now, but you saw every one of your own trades through."
+        "zh_CN": "桌上这叠是四号席自己的成交单。从第一笔到今天，盈亏一页也没少。",
+        "en": "These are your own trades at Desk 04. Every gain and loss since your first fill is here."
       },
       "next": "lin_lan_truth",
       "text_by_flag": [
@@ -24,8 +24,8 @@
             "value": true
           },
           "text": {
-            "zh_CN": "答辩大厅很安静。大屏幕上回放着你在远望的完整记录：第一笔成交、第一笔股息、利率冲击、做空、期权与杠杆，直到 32 个单元全部结业。你曾经管理过一只基金，但它已经结束；现在，你重新回到自己的账户前。",
-            "en": "The defense hall is quiet. The screen replays your complete record at Farview: first fill, first dividend, the rate shock, shorts, options and leverage, all the way through 32 units. You once ran a fund, but it is closed now; today you stand before your own account again."
+            "zh_CN": "那只基金已经封账。你回到自己的席位以后，这一叠单子，都是你自己签的。",
+            "en": "The fund’s books are closed. Every slip since you returned to your own desk carries your signature."
           }
         }
       ]
@@ -52,7 +52,7 @@
         "zh_CN": "没人替你担保，你也没拿别人的钱赌。四号席，你毕业了。",
         "en": "You had no guarantor. You never gambled with anyone else’s savings. You earned that seat."
       },
-      "next": "lin_lan_verdict"
+      "next": "earnings_record"
     },
     "lin_lan_verdict": {
       "type": "line",
@@ -71,8 +71,8 @@
             "unit_complete": "u32"
           },
           "text": {
-            "zh_CN": "三十二个单元，三十二份作业。你每次都在页边写下可能犯的错。今天，最后一道题留给你自己。",
-            "en": "Thirty-two units, thirty-two assignments. You wrote what could go wrong in every margin. You set the last question."
+            "zh_CN": "你交来的每份作业，页边都写着自己可能犯的错。今天最后一页，留给你自己。",
+            "en": "In the margin of every assignment you wrote what could go wrong. The last page is yours."
           }
         }
       ]
@@ -132,8 +132,8 @@
     "mentor_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
         "zh_CN": "愿意把自己踩过的坑讲给别人听，比独自赚钱更难。远望的讲台，从今天起有你一个位置。",
@@ -144,8 +144,8 @@
     "trader_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 同届学员",
-        "en": "Gu Yan · Fellow Trainee"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
         "zh_CN": "现在没有基金，没有客户，只有你自己的账户。那就用结果说话。",
@@ -156,8 +156,8 @@
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
         "zh_CN": "答辩委员会一致通过。祝贺你，交易员。愿你记住：先活下来，再谈收益。",
@@ -214,6 +214,190 @@
     },
     "end": {
       "type": "end"
+    },
+    "earnings_record": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "那次财报大涨，股价却跌了。你把下季指引抄在涨幅旁边。这页我一直留着。",
+        "en": "Earnings jumped and the stock fell. You wrote next quarter’s guidance beside the run-up. I kept that page."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "earnings_mindset",
+            "value": "expectations"
+          },
+          {
+            "flag": "earnings_mindset",
+            "value": "iv_respect"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "earnings_mindset",
+            "value": "iv_respect"
+          },
+          "text": {
+            "zh_CN": "你在财报前圈出了隐含波动率。后来方向猜对也亏钱的那张合约，成了我们桌上的提醒。",
+            "en": "You circled implied volatility before earnings. That call lost money despite a rise. We kept the slip."
+          }
+        },
+        {
+          "condition": {
+            "flag": "earnings_mindset",
+            "value": "expectations"
+          },
+          "text": {
+            "zh_CN": "那次财报大涨，股价却跌了。你把下季指引抄在涨幅旁边。这页我一直留着。",
+            "en": "Earnings jumped and the stock fell. You wrote next quarter’s guidance beside the run-up. I kept that page."
+          }
+        }
+      ],
+      "next": "coffee_record"
+    },
+    "coffee_record": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾",
+        "en": "Su He"
+      },
+      "text": {
+        "zh_CN": "你亏得最狠那晚，我只记得两件事。咖啡没喝完，第二天的单子小了一半。",
+        "en": "Two things about that night after your losses. The coffee went cold. Your next order was half the size."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "tilt_response",
+            "value": "halve"
+          },
+          {
+            "flag": "tilt_response",
+            "value": "stabilize"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "tilt_response",
+            "value": "stabilize"
+          },
+          "text": {
+            "zh_CN": "你把追涨的单子换成宽基那天，我终于能放心把咖啡交到你手里了。",
+            "en": "When you switched back to a broad fund, I could finally hand you coffee without worrying about the next trade."
+          }
+        },
+        {
+          "condition": {
+            "flag": "tilt_response",
+            "value": "halve"
+          },
+          "text": {
+            "zh_CN": "你亏得最狠那晚，我只记得两件事。咖啡没喝完，第二天的单子小了一半。",
+            "en": "Two things about that night after your losses. The coffee went cold. Your next order was half the size."
+          }
+        }
+      ],
+      "next": "cycle_record"
+    },
+    "vision_record": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "港灯下你说过，旗舰也得回每一通电话。今天这份回电簿，我收下了。",
+        "en": "By the harbour window you said even a flagship must call everyone back. I accept this call log."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "bond_linlan_path",
+            "value": "flagship_titan"
+          },
+          {
+            "flag": "bond_linlan_path",
+            "value": "boutique_steward"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "bond_linlan_path",
+            "value": "boutique_steward"
+          },
+          "text": {
+            "zh_CN": "港灯下你说，宁愿少接几户。今天你记得每一户的用款日，我听见了。",
+            "en": "By the harbour window you chose a smaller firm. Today I heard you name every family’s payment date."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_linlan_path",
+            "value": "flagship_titan"
+          },
+          "text": {
+            "zh_CN": "港灯下你说过，旗舰也得回每一通电话。今天这份回电簿，我收下了。",
+            "en": "By the harbour window you said even a flagship must call everyone back. I accept this call log."
+          }
+        }
+      ],
+      "next": "lin_lan_verdict"
+    },
+    "cycle_record": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
+      },
+      "text": {
+        "zh_CN": "从 1987 翻到 2008，你在我的手稿上添了一栏，逆风时够用几天的现金。",
+        "en": "From 1987 to 2008, you added a column to my notes. Days of cash in a headwind."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "zhou_lesson",
+            "value": "buffer"
+          },
+          {
+            "flag": "zhou_lesson",
+            "value": "cycle"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "zhou_lesson",
+            "value": "cycle"
+          },
+          "text": {
+            "zh_CN": "我那本手稿从 1987 画到 2008，你标的换仓日期，一次比一次从容。",
+            "en": "On my charts from 1987 to 2008, you spaced out each rotation a little more."
+          }
+        },
+        {
+          "condition": {
+            "flag": "zhou_lesson",
+            "value": "buffer"
+          },
+          "text": {
+            "zh_CN": "从 1987 翻到 2008，你在我的手稿上添了一栏，逆风时够用几天的现金。",
+            "en": "From 1987 to 2008, you added a column to my notes. Days of cash in a headwind."
+          }
+        }
+      ],
+      "next": "vision_record"
     }
   }
 }

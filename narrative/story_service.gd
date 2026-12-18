@@ -309,6 +309,10 @@ func _available_choices(node: Dictionary) -> Array:
 
 
 func handle_event(event_name: String, payload: Dictionary = {}) -> void:
+	if event_name == "rival_margin_called":
+		flags["rival_margin_call"] = int(_host_number("get_day"))
+		# A margin alert may have queued the debrief before the close arrived.
+		queue.erase("leverage_night")
 	for trigger in triggers:
 		if String(trigger.get("event", "")) != event_name:
 			continue
@@ -367,6 +371,19 @@ func evaluate(condition: Variant) -> bool:
 		return false
 	if data.has("equity_lte") and _host_number("get_equity") > float(data["equity_lte"]):
 		return false
+	if data.has("equity_pct_lte"):
+		var base := _host_number("get_initial_cash") if host != null and host.has_method("get_initial_cash") else 100000.0
+		# Compare in cents so 100000 * 0.58 includes exactly $58,000.
+		if _host_number("get_equity") > snappedf(base * float(data.equity_pct_lte), 0.01):
+			return false
+	if data.has("mandate_completed"):
+		var completed := host != null and host.has_method("has_completed_mandate") and bool(host.has_completed_mandate())
+		if completed != bool(data.mandate_completed):
+			return false
+	if data.has("rival_call_today"):
+		var today := int(flags.get("rival_margin_call", -1)) == int(_host_number("get_day"))
+		if today != bool(data.rival_call_today):
+			return false
 	if data.has("day_gte") and _host_number("get_day") < float(data["day_gte"]):
 		return false
 	if data.has("trade_count_gte") and _host_number("get_trade_count") < float(data["trade_count_gte"]):
@@ -518,6 +535,16 @@ func _resolve(value: Variant) -> String:
 
 func _goto(next_id: String) -> void:
 	var nodes: Dictionary = active_story.get("nodes", {})
+	# Optional memories have no default dialogue. Skip them without adding
+	# empty pages to the backlog or changing the saved IDs of existing nodes.
+	var remaining := nodes.size()
+	while nodes.has(next_id) and not evaluate(nodes[next_id].get("show_if")):
+		remaining -= 1
+		if remaining <= 0:
+			push_error("Story condition loop in " + active_id)
+			_finish()
+			return
+		next_id = str(nodes[next_id].get("next", ""))
 	if next_id.is_empty() or not nodes.has(next_id):
 		_finish()
 		return

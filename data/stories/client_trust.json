@@ -13,10 +13,32 @@
         "en": "Mr. Wang"
       },
       "text": {
-        "zh_CN": "{playerName}，这是我和老伴一笔一笔存的。你替我在这页写一个数，最坏的时候还能剩多少？",
-        "en": "We saved this one deposit at a time, {playerName}. Write one figure here for us. How much could be left at worst?"
+        "zh_CN": "{playerName}，还认得这本存折吗？我和老伴想买你的基金。先替我写个数，最坏还能剩多少？",
+        "en": "Recognise this passbook, {playerName}? We’re thinking of investing in your fund. Write one number for me. How much could be left on a bad day?"
       },
-      "next": "gu_yan_pitch"
+      "next": "gu_yan_pitch",
+      "text_by_flag": [
+        {
+          "condition": {
+            "mandate_completed": true
+          },
+          "text": {
+            "zh_CN": "上次那五万你替我们守得稳当。这回我和老伴商量好了，把剩下的养老钱也放进你的基金。还是老规矩，最坏还能剩多少？",
+            "en": "You looked after our first $50,000. We’d like to put the rest of our pension in your fund. Same question as last time. How much could we have left?"
+          }
+        },
+        {
+          "condition": {
+            "not": {
+              "story_seen": "ch1_wang_enters"
+            }
+          },
+          "text": {
+            "zh_CN": "{playerName}，我姓王，刚退休。想把养老钱交给你。帮我算算，最坏还能剩多少？",
+            "en": "I’m Mr. Wang, a retired teacher. Before I entrust my pension to you, {playerName}, how much could I have left in the worst case?"
+          }
+        }
+      ]
     },
     "gu_yan_pitch": {
       "type": "line",
@@ -49,11 +71,22 @@
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "存折的纸边都磨起了毛。我摸到了自己笔记本里的折痕。那年也有人替我们算过明年的钱。",
-        "en": "The passbook is frayed. My thumb finds the fold in my notebook. Someone once spent next year’s money for us too."
+        "zh_CN": "我摸到本子里的折痕。那年也有人替我们算过明年的钱。",
+        "en": "I feel the crease in my notebook. Someone once spent next year’s money for us too."
       },
       "next": "choice",
-      "character": "protagonist"
+      "character": "protagonist",
+      "text_by_flag": [
+        {
+          "condition": {
+            "mandate_completed": true
+          },
+          "text": {
+            "zh_CN": "他翻到上次专户结清的那一页。我当时写下的数字旁边，师母用铅笔画了个小勾。",
+            "en": "He opens the page where we settled his first mandate. His wife pencilled a little tick beside my figures."
+          }
+        }
+      ]
     },
     "choice": {
       "type": "choice",
@@ -62,14 +95,14 @@
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "王先生把笔递给我。认购书上，金额还空着。",
-        "en": "Mr. Wang hands me his pen. The amount on the subscription form is still blank."
+        "zh_CN": "王老师把笔递给了我。",
+        "en": "Mr. Wang hands me the pen."
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "据实说明极端情景（回撤可能达到 20%，极端情况下更高），降低客户预期，坚守诚实底线。",
-            "en": "Disclose the extreme scenario honestly (drawdowns could reach 20%, and more in a tail event); temper expectations and uphold fiduciary duty."
+            "zh_CN": "我得说清楚，可能亏两成，甚至更多。",
+            "en": "You could lose twenty percent, even more."
           },
           "next": "high_trust_reply",
           "effects": [
@@ -95,8 +128,8 @@
         },
         {
           "text": {
-            "zh_CN": "着重强调过往卓越回报与风控模型，弱化极端风险，以促成最大规模认购。",
-            "en": "Emphasize stellar historical gains and downplay tails to secure maximum AUM subscription."
+            "zh_CN": "您看去年的回报。有我盯着，不会亏。",
+            "en": "Look at last year. With me here, you won’t lose."
           },
           "next": "low_trust_reply",
           "effects": [
@@ -126,24 +159,24 @@
     "high_trust_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "王先生 · 退休教师",
-        "en": "Mr. Wang · Retired Teacher"
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
       },
       "text": {
-        "zh_CN": "谢谢你……你是第一个愿意看着我的眼睛，跟我讲最坏会亏多少的人。知道最坏可能亏两成甚至更多，我心里就有数了。我信你，请替我们看好这笔钱。",
-        "en": "Thank you. You're the first manager willing to look me in the eye and tell me how much I could lose. Knowing the worst could be 20% or more gives me peace of mind. I trust you. Please guard our nest egg."
+        "zh_CN": "两成，甚至更多。好，我拿这个数回去和她算。认购书给我吧。",
+        "en": "Twenty percent, maybe more. That’s a number we can plan around. May I have the form?"
       },
       "next": "wrap"
     },
     "low_trust_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "王先生满怀发财的憧憬签了字。但你记住：当你说出第一句好听的虚饰之词时，一旦风暴降临，你将失去所有退路。",
-        "en": "Mr. Wang signed with dreams of quick wealth. But remember: the first smooth reassurance you give him will leave you no honorable way out when the storm comes."
+        "zh_CN": "你说“不会亏”的时候，他把那三个字抄在了存折上。你看见了吗？",
+        "en": "Did you see him write “you won’t lose” in his passbook?"
       },
       "next": "wrap"
     },

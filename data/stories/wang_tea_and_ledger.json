@@ -14,8 +14,8 @@
         "en": "Mr. Wang"
       },
       "text": {
-        "zh_CN": "我老伴自己炒的。你泡的时候少放一点，第二道才香。",
-        "en": "My wife roasted this herself. A pinch will do. The second cup smells best."
+        "zh_CN": "我老伴炒的桂花茶，第二道才香。把公文包挪一挪，别挡着你那杯。",
+        "en": "My wife made this osmanthus tea. The second pour is best. Move my briefcase so you can reach your cup."
       }
     },
     "1": {
@@ -26,21 +26,21 @@
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "铁罐底下贴着一张小纸条，上面是四号席的号码。",
-        "en": "A scrap of paper on the tin bears the number for Desk 04."
+        "zh_CN": "王老师，接待室光线好。您看，最后那笔养老金，在这儿。",
+        "en": "The light’s better here in reception, Mr. Wang. See that last pension payment? Right there."
       },
       "character": "protagonist"
     },
     "2": {
       "type": "line",
-      "next": "3",
+      "next": "home",
       "speaker": {
         "zh_CN": "王先生",
         "en": "Mr. Wang"
       },
       "text": {
-        "zh_CN": "教了四十年书，我认得肯把错题摊开讲的孩子。你和那些只催我买高收益产品的人不一样。",
-        "en": "Forty years of teaching taught me to spot a student willing to show their mistakes. All the others wanted to sell me high returns."
+        "zh_CN": "对上了。我教了四十年书，最喜欢肯把错题摊开讲的孩子。今天这张纸，我能带回家讲给她听了。",
+        "en": "It balances. In forty years of teaching I liked the kids who showed their mistakes. Now I can explain this sheet to my wife."
       },
       "cg": "res://assets/cg/char_wang.png",
       "cgEffects": {
@@ -55,13 +55,89 @@
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "茶香钻进纸页。我第一次翻开那张旧账单，没有再去算少了多少钱。",
-        "en": "Tea scents the pages. For once I unfold our statement without adding up what went missing."
+        "zh_CN": "您慢慢喝。我把这句话写在四号席的电话旁。",
+        "en": "Take your time. I’ll keep that promise beside the phone at Desk 04."
       },
       "character": "protagonist"
     },
     "end": {
       "type": "end"
+    },
+    "home": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "要不下回我来讲？您就专心泡茶。",
+        "en": "May I explain it next time? You can concentrate on making tea."
+      },
+      "next": "choice"
+    },
+    "choice": {
+      "type": "choice",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "那咱们说好了。她要是问你，往后怎么照看这笔钱呢？",
+        "en": "It’s a deal. What will you tell her when she asks how you’ll look after us?"
+      },
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "我每月摊开账本，亏的那一笔也讲。",
+            "en": "I’ll open the books every month, losses included."
+          },
+          "effects": [
+            {
+              "set_flag": "wang_bond_vow",
+              "value": "open_books"
+            }
+          ],
+          "next": "ledger"
+        },
+        {
+          "text": {
+            "zh_CN": "我先留够每月的生活费，再想收益。",
+            "en": "I’ll set aside living expenses before chasing returns."
+          },
+          "effects": [
+            {
+              "set_flag": "wang_bond_vow",
+              "value": "steady_hand"
+            }
+          ],
+          "next": "steady"
+        }
+      ]
+    },
+    "ledger": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "那我给她留支红笔。她批作业比我严。",
+        "en": "I'll save her a red pen. She marks harder than I do."
+      },
+      "next": "3"
+    },
+    "steady": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "每月十五号。她总说，菜钱可不能等行情。",
+        "en": "The fifteenth of each month. She says groceries can't wait for a rally."
+      },
+      "next": "3"
     }
   }
 }

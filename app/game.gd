@@ -4735,6 +4735,19 @@ func get_cash() -> float:
 	return float(exchange.state["account"]["cash"]) if exchange != null else 0.0
 
 
+func get_initial_cash() -> float:
+	if exchange == null:
+		return START_CASH
+	return float(exchange.state["account"].get("initialCash", START_CASH))
+
+
+func has_completed_mandate() -> bool:
+	# The first client can already have rolled off the current mandate.
+	return int(career.get("mandatesCompleted", 0)) > 0 \
+		or String(mandate.get("status", "")) in ["completed", "graduated"] \
+		or SmaMandate.CLIENT_ID in completed_mandate_clients()
+
+
 func get_equity() -> float:
 	return exchange.equity() if exchange != null else 0.0
 
@@ -4766,8 +4779,10 @@ func get_day() -> int:
 
 func localize(value: Variant) -> String:
 	var text := I18n.resolve(value)
-	if exchange != null and text.contains("{initialCash}"):
-		text = text.replace("{initialCash}", SmaFormat.money(float(exchange.state["account"]["initialCash"])))
+	if text.contains("{initialCash}"):
+		text = text.replace("{initialCash}", SmaFormat.money(get_initial_cash()))
+	if text.contains("{bailoutLine}"):
+		text = text.replace("{bailoutLine}", SmaFormat.money(get_initial_cash() * 0.58))
 	if text.contains("{crisisReturn}") and SmaBlackFriday.is_complete(black_friday):
 		var snap := SmaBlackFriday.snapshot(black_friday.attempts[0])
 		text = text.replace("{crisisReturn}",SmaFormat.pct(float(snap.navReturnPct),2))

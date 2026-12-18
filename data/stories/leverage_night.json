@@ -13,63 +13,85 @@
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "屏幕照得窗玻璃通红。电话里有人念我的名字：“{playerName}，追加保证金。”",
-        "en": "The window glows red. A voice on the phone reads my name. “{playerName}. Margin call.”"
+        "zh_CN": "末班电车还没来。我的电话响了。对方问，四号席要不要留一笔隔夜额度。",
+        "en": "The last tram is still a few minutes out. A broker calls to ask if Desk 04 needs an overnight line."
       },
       "next": "gu_yan_panic",
-      "character": "protagonist"
+      "character": "protagonist",
+      "text_by_flag": [
+        {
+          "condition": {
+            "story_seen": "rival_margin_call"
+          },
+          "text": {
+            "zh_CN": "顾言把强平那天的通话记录摊在我的桌上。电话又响了。这回，券商找的是四号席。",
+            "en": "Gu spreads the call log from his liquidation across my desk. The phone rings. This time the broker wants Desk 04."
+          }
+        }
+      ]
     },
     "gu_yan_panic": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "别平仓！这是洗盘！只要明天早盘一开盘，资金一定会回流反弹的！我现在就向学院申请借调备用流动性把保证金补上！只要熬过今晚，我一定能翻本！",
-        "en": "Don't liquidate! This is a deliberate shakeout! The moment the morning bell rings, capital will rotate back in! I'm requesting emergency academy liquidity right now to wire collateral! If I just survive tonight, I will make it all back!"
+        "zh_CN": "要是差一笔保证金，我就找老关系拆隔夜过桥资金。多熬一晚，说不定就翻回来了。",
+        "en": "If I came up short, I'd call an outside broker for overnight bridge margin. One more night might turn it around."
       },
-      "next": "lin_lan_past"
+      "next": "lin_lan_past",
+      "text_by_flag": [
+        {
+          "condition": {
+            "story_seen": "rival_margin_call"
+          },
+          "text": {
+            "zh_CN": "这行号码，我那晚拨了六次。想找老关系拆隔夜过桥资金。第六次接通的时候，仓位已经没了。",
+            "en": "I called an outside broker six times for overnight bridge margin. By the time he picked up, my positions were gone."
+          }
+        }
+      ]
     },
     "lin_lan_past": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "七年前，‘远望旧基金’出事的那天夜里，走廊上的红灯和警报声也是这样。所有人都以为我是看错了周期……其实只要再给我三天，市场就会迎来一轮强劲反弹。",
-        "en": "Seven years ago, the night the old Farview Fund collapsed, the red lights and alarms looked the same. Everyone thought I had misread the cycle... in fact, three more days would have brought a strong rebound."
+        "zh_CN": "七年前我也打过这通电话。三天后价格真回来了。",
+        "en": "I made that call seven years ago. Three days later, prices came right back."
       },
       "next": "lin_lan_lesson"
     },
     "lin_lan_lesson": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "但我没能撑过那三天。因为我太自信，把每一分钱都加上了三倍杠杆。杠杆最危险的地方，不是放大亏损，而是剥夺了你在黎明前等待的时间。你想象一下：如果你的账户也收到保证金提醒，你打算怎么做？",
-        "en": "But I didn't last those three days. I was too confident and leveraged every dollar three times over. The real danger of leverage isn't bigger losses; it's that it takes away the time you need to wait for dawn. Imagine your own account just got a margin call. What do you do?"
+        "zh_CN": "我们的仓位只撑了两个钟头。要是明早轮到四号席补保证金呢？",
+        "en": "Our positions lasted two hours. What if Desk 04 has to post margin tomorrow morning?"
       },
       "next": "choice"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "面对保证金警戒线的处置方案：",
-        "en": "Action plan facing margin maintenance alert:"
+        "zh_CN": "我抽出一张便签，写给明早的自己。",
+        "en": "I leave myself a note for the morning."
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "计划主动斩仓高风险敞口，降低财务杠杆，退出危险区。",
-            "en": "Plan to cut vulnerable risk assets and reduce leverage before leaving the danger zone."
+            "zh_CN": "我先减掉风险最大的仓位。",
+            "en": "I'll cut the riskiest positions first."
           },
           "next": "reduce_reply",
           "effects": [
@@ -87,8 +109,8 @@
         },
         {
           "text": {
-            "zh_CN": "计划追加防守备用金维持现有仓位，赌行情在次日迅速修复。",
-            "en": "Plan to add reserve collateral to defend positions; bet on a morning bounce."
+            "zh_CN": "我补一次保证金，等明早的报价。",
+            "en": "I'll post margin once and wait for the open."
           },
           "next": "add_reply",
           "effects": [
@@ -106,8 +128,8 @@
         },
         {
           "text": {
-            "zh_CN": "不补不减，相信波动率自然收敛，硬扛过强平线考验。",
-            "en": "Neither wire nor sell; let volatility resolve and test the margin line."
+            "zh_CN": "我不动，赌它自己缓过来。",
+            "en": "I'll sit tight and hope it settles."
           },
           "next": "hold_reply",
           "effects": [
@@ -123,41 +145,42 @@
             }
           ]
         }
-      ]
+      ],
+      "character": "protagonist"
     },
     "reduce_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "极其果断。虽然承认了账面亏损，但你选择先拿回主动权。市场永远不会给你体面退出的机会，除非你主动把刹车踩到底。",
-        "en": "Decisive. You accept the mark-to-market loss, but you choose to take back control first. The market never gives you a graceful exit unless you hit the brake yourself."
+        "zh_CN": "先挑还有人接的单子。等到强平，卖哪一笔就由不得你了。",
+        "en": "Start with what still has a bid. Once the broker steps in, you lose that choice."
       },
       "next": "wrap"
     },
     "add_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "你可以补一次保证金，但你不能保证每次都有救命钱。永远警惕：不要用无辜的好钱，去拯救一笔已经证明失败的坏交易。",
-        "en": "You can wire collateral once, but you won't always have a lifeline. Beware the fatal sin: never throw good money after a structurally broken trade."
+        "zh_CN": "补完这一笔，明天再跌呢？把第二个数也写上。",
+        "en": "And if it falls again tomorrow? Write down the second number too."
       },
       "next": "wrap"
     },
     "hold_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "靠侥幸撑过去，通常是清盘的前奏。把命运交给自动强平，在职业交易大厅里，这等于把主动权交出去。",
-        "en": "Counting on luck is usually the prelude to liquidation. Leaving your fate to automatic forced selling is simply giving up control."
+        "zh_CN": "你可以等。券商那边的倒计时不会停。",
+        "en": "You can wait. The broker's clock won't."
       },
       "next": "wrap"
     },

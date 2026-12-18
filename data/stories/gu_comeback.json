@@ -1,34 +1,56 @@
 {
   "id": "gu_comeback",
   "title": {
-    "zh_CN": "顾言支线：爆仓之后的复盘夜",
-    "en": "Gu Yan Side Story: The Night After the Call"
+    "zh_CN": "顾言支线：天台上的冰咖啡",
+    "en": "Gu Yan: Cold Coffee on the Rooftop"
   },
   "start": "intro",
   "nodes": {
     "intro": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "收盘快两小时了，整个楼层就剩我们两张屏幕还亮着。以前我觉得止损是胆小鬼写的条款——直到杠杆把我最看好的一波主线打穿。",
-        "en": "Two hours after the close and ours are the only screens still lit. I used to think stop-losses were written for cowards—until leverage forced me out of my highest-conviction wave."
+        "zh_CN": "天台风大，领带差点吹下去。喏，冰咖啡，接稳了。",
+        "en": "The wind nearly took my tie off the roof. Catch. I got you an iced coffee."
       },
-      "next": "confess"
+      "next": "catch",
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "rival_stance",
+            "value": "selective"
+          },
+          "text": {
+            "zh_CN": "上天台喘口气。你说只跟龙头，绝不借满。那天我只听进了前半句。给，冰咖啡。",
+            "en": "Good to get some air up here. You said follow the leaders but never max out. I only heard the first half. Iced coffee?"
+          }
+        },
+        {
+          "condition": {
+            "flag": "rival_stance",
+            "value": "steady"
+          },
+          "text": {
+            "zh_CN": "天台风大，领带收起来了。你说过不追榜，倒是我追到连杯咖啡都没喝完。接着，冰的。",
+            "en": "Too windy up here for a tie. You said you’d ignore the rankings. I chased them and never finished my coffee. Catch."
+          }
+        }
+      ]
     },
     "confess": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "苏禾把我的回撤曲线打印出来贴在了白板最右边。我不想放弃动量风格，但我想活到下一个周期。你会怎么帮我改这套仓位模型？",
-        "en": "Su He pinned my drawdown curve right across the far side of the whiteboard. I won't abandon momentum, yet I want to survive into the next cycle. How would you rebuild my sizing?"
+        "zh_CN": "杠杆加满，连赢那几天，我每晚都来这儿。楼下人家一户户亮灯，我就盼着天别亮。",
+        "en": "I came up here every night of that winning streak, leveraged to the hilt. I’d watch the windows light up and hope morning never came."
       },
-      "next": "choice",
+      "next": "share",
       "cg": "res://assets/cg/char_gu_yan.png",
       "cgEffects": {
         "particles": true
@@ -37,18 +59,18 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "给顾言的东山再起方案：",
-        "en": "Your comeback blueprint for Gu Yan:"
+        "zh_CN": "我还想做动量。下次手痒，你拿什么拦我？",
+        "en": "I still want to trade momentum. How do we keep me from going overboard?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "把单笔最大风险锁死在净值的 1.5%，按波动率动态缩杠杆。",
-            "en": "Cap single-trade risk at 1.5% of equity and scale leverage down when volatility spikes."
+            "zh_CN": "我陪你按波动缩仓，每笔最多冒 1.5% 的险。",
+            "en": "We’ll size by volatility and cap risk at 1.5% per trade."
           },
           "next": "vol_reply",
           "effects": [
@@ -60,8 +82,8 @@
         },
         {
           "text": {
-            "zh_CN": "保留进攻锋芒，但约定未来十个交易日无杠杆正面较量夏普率。",
-            "en": "Keep the aggression, and challenge him to a 10-session unlevered Sharpe duel."
+            "zh_CN": "跟我比十天夏普率。谁都不许借钱。",
+            "en": "Ten days. Best Sharpe wins. Neither of us borrows."
           },
           "next": "duel_reply",
           "effects": [
@@ -76,41 +98,68 @@
     "vol_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "按波动率缩杠杆……说实话，听起来像陈曦会写进代码的东西。行，我把新模板存进席位了。下次主线浪潮来的时候，咱们看看谁跑得更稳。",
-        "en": "Volatility-scaled sizing... honestly sounds like something Chen Xi would code. Deal—I'll load the cap into my desk ticket. Let's see who compounds cleaner on the next wave."
+        "zh_CN": "行。明早先算能亏多少，再碰买入键。",
+        "en": "Deal. I’ll work out what I can lose before I touch the buy key."
       },
       "next": "outro"
     },
     "duel_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "哈，不加杠杆比夏普率？你比苏禾还狠——但我就吃这一套。一言为定，赢的人请全交易室喝手冲。",
-        "en": "Ha, an unlevered Sharpe duel? Tougher than Su He—and right up my alley. You're on. Winner buys pour-over for the whole floor."
+        "zh_CN": "一言为定。输的人把欠的咖啡补齐。",
+        "en": "Deal. Loser buys the rest of that round."
       },
       "next": "outro"
     },
     "outro": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "谢了，搭档。真跌到谷底时，肯陪着逐笔翻交割单的人没几个。",
-        "en": "Thanks, partner. When you hit a trough, almost nobody stays late to walk through the fill tape with you."
+        "zh_CN": "碰个杯吧。明天早上，我给你留门。",
+        "en": "Cheers, then. I'll hold the door for you tomorrow."
       },
-      "next": "end"
+      "next": "end",
+      "character": "protagonist"
     },
     "end": {
       "type": "end"
+    },
+    "catch": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "夕阳把楼群染得通红。我接住罐子。你还欠整层楼一轮呢。",
+        "en": "The towers are red in the last light. I catch the can. You still owe the whole floor a round."
+      },
+      "next": "confess"
+    },
+    "share": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "我也怕过开盘。昨晚看你那张单子，我先算了算自己能扛几天。",
+        "en": "I’ve dreaded the open too. Looking at your trades last night, I counted how many days I'd have lasted."
+      },
+      "next": "choice"
     }
   }
 }

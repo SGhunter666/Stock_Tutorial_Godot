@@ -1,34 +1,34 @@
 {
   "id": "lin_lan_partner_talk",
   "title": {
-    "zh_CN": "林岚支线：合伙人天台夜谈",
-    "en": "Lin Lan Side Story: Rooftop Partner Talk"
+    "zh_CN": "林岚支线：港灯下的旧账本",
+    "en": "Lin Lan: Ledger by the Harbor Window"
   },
   "start": "intro",
   "nodes": {
     "intro": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "从这里能看见整条金融街的夜景。还记得你第一天坐进见习工位、对着 APLA 的盘口犹豫该买多少股的时候吗？",
-        "en": "You can see the whole financial district skyline from up here. Remember your first morning at the trainee terminal, weighing how many shares of APLA to buy?"
+        "zh_CN": "四号席这盏绿罩台灯还亮着。靠窗坐吧，从这儿能看见港口最后一班船。",
+        "en": "The green lamp at Desk 04 still works. Sit by the window. You can see the last ferry leave."
       },
-      "next": "vision"
+      "next": "binding"
     },
     "vision": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "如今你已经能独当一面地管理委托专户、组建团队、直面同业竞争了。作为合伙人，你希望十年后大家提到「远望交易室」时，首先想起什么？",
-        "en": "Now you're running client mandates, leading specialists, and competing head-to-head against peer funds. As a partner, what do you want Farview remembered for ten years from now?"
+        "zh_CN": "拿着。七年前，港灯一盏盏灭了，我还在这儿算，卖掉最后一笔，够几户人家取钱。",
+        "en": "Here. Seven years ago I sat here as the harbour lights went out, counting how many families we could pay with one last sale."
       },
-      "next": "choice",
+      "next": "names",
       "cg": "res://assets/cg/char_lin_lan.png",
       "cgEffects": {
         "particles": true
@@ -37,18 +37,18 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "确立远望的长期愿景：",
-        "en": "Define Farview's long-term vision:"
+        "zh_CN": "十年后，咱们合伙管的远望，会是什么样子？",
+        "en": "Ten years from now, what kind of firm do you want us to run together?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "成为穿越牛熊、年年登上金牛颁奖台的旗舰资管传奇。",
-            "en": "Become an all-weather flagship institution dominating the annual awards podium."
+            "zh_CN": "我想把远望做成旗舰。再多客户，也得有人回电话。",
+            "en": "A flagship firm where every client gets a call back."
           },
           "next": "flagship_reply",
           "effects": [
@@ -60,8 +60,8 @@
         },
         {
           "text": {
-            "zh_CN": "做一家规模克制、口碑如铁、客户敢托付一辈子的精品受托人。",
-            "en": "Stay a disciplined, high-trust boutique steward worthy of lifelong client capital."
+            "zh_CN": "我宁愿少接几户，记住每一家要用钱的日子。",
+            "en": "A small firm. I want to know when each family needs the money."
           },
           "next": "boutique_reply",
           "effects": [
@@ -76,41 +76,80 @@
     "flagship_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "很有魄力。那就去把天际云端大厅建起来，用一座座赛季奖杯和真实净值曲线说话——我会把机构人脉向你全面开放。",
-        "en": "Ambitious—I like it. Build that skyline floor and let seasonal trophies and clean net returns speak. I'll open my institutional allocator network to you."
+        "zh_CN": "那每添一排工位，就先添一排能接电话的人。",
+        "en": "Then every new row of desks needs a row of people to answer those phones."
       },
       "next": "outro"
     },
     "boutique_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "华尔街最不缺膨胀的巨人，最稀缺的是懂得主动封盘、把受托责任放在管理费之前的掌门人。你已经真正毕业了。",
-        "en": "Wall Street overflows with bloated giants; what's rare is a manager willing to protect capacity and put fiduciary duty ahead of fee volume. You've truly graduated."
+        "zh_CN": "那就劳你在第一行写下，什么时候该谢绝新钱。",
+        "en": "Then write our first rule. When do we turn new money away?"
       },
       "next": "outro"
     },
     "outro": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "明天九点半开盘钟声还会照常响起。继续往前走吧，远望的合伙人。",
-        "en": "The 9:30 bell still rings tomorrow morning. Lead the floor well, partner."
+        "zh_CN": "笔借我一下。咱们从那半页空白开始。",
+        "en": "May I borrow your pen? Let’s start with that half page."
       },
-      "next": "end"
+      "next": "end",
+      "character": "protagonist"
     },
     "end": {
       "type": "end"
+    },
+    "binding": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "您一直把这本皮账本锁在抽屉里。今天怎么舍得拿出来了？",
+        "en": "You always kept that leather ledger locked away. Why bring it out tonight?"
+      },
+      "next": "vision"
+    },
+    "names": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "每个名字旁边都有个小圈。这一页，怎么空了半页？",
+        "en": "There’s a circle beside each name. Why do they stop halfway down this page?"
+      },
+      "next": "cost"
+    },
+    "cost": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "打通过电话，我就画个圈。那一晚，笔停在这儿了。",
+        "en": "I drew one every time I got through to someone. That night my pen stopped right there."
+      },
+      "next": "choice"
     }
   }
 }

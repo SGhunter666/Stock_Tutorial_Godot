@@ -9,54 +9,54 @@
     "late_lamp": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "（交易大厅的顶灯已经熄了一大半，林岚拉过一把椅子坐在你的工位旁）别盯着那条深水区净值曲线发呆了。十年前我第一次独立管盘时，也曾在流动性枯竭的夜里看着净值跌去四成。",
-        "en": "(Half the ceiling lights on the floor are already dark; Lin Lan pulls a chair beside your desk) Stop staring at that underwater equity curve. Ten years ago on my first solo book, I watched 40% evaporate in a single liquidity freeze too."
+        "zh_CN": "你又把灯关了。我第一次亏掉四成本金，也怕别人看见我还坐在这儿。",
+        "en": "You turned the light off again. The first time I lost forty percent I didn't want anyone to see me still sitting here either."
       },
       "next": "su_he_audit"
     },
     "su_he_audit": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "你的账户净值已经跌破远望二级风控红线（$58,000）。高倍融资、逆势扛单或是遭遇逼空，只要经历过一次刻骨铭心的痛，比背诵一百遍教科书都管用。学院不想让你因为一次重创就删档从零开始——我们启动了《远望风控重组保护机制》。",
-        "en": "Your account equity has breached Farview's Tier-2 risk floor ($58,000). Over-leveraging, fighting the tape, or getting caught in a short squeeze teaches more in one scar than a hundred textbooks. You shouldn't have to wipe your save over one blow-up — we're activating the Farview Risk Restructuring Protocol."
+        "zh_CN": "你的起点是 {initialCash}。剩下五成八，重组线就是 {bailoutLine}。四号席碰线了，按远望的席位风险重组协议办。",
+        "en": "You started with {initialCash}. At 58%, the line is {bailoutLine}. Desk 04 has reached it. Farview’s Desk Risk Restructuring Protocol applies."
       },
       "next": "lao_chen_nod"
     },
     "lao_chen_nod": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 交易大厅前辈",
-        "en": "Lao Chen · Floor Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "华尔街活下来的老家伙，谁身上没两道疤？摔倒不可怕，带着教训爬起来把本金一点点挣回来，那才叫真本事。",
-        "en": "Show me an old-timer on Wall Street without a scar or two. Getting knocked down isn't fatal — getting back up with strict stops and grinding your book back is what makes a trader."
+        "zh_CN": "先写下哪笔钱还得还。等你再攒到 {initialCash}，回来翻翻这一页。",
+        "en": "Start with what you owe. When you get back to {initialCash}, read this page again."
       },
-      "next": "choice"
+      "next": "review"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "面对账户重创后的《远望风控重组方案》，你的决定是：",
-        "en": "Facing the Farview Risk Restructuring offer after a severe drawdown, what do you choose?"
+        "zh_CN": "这两份协议，你愿意签哪一份？",
+        "en": "Which agreement can you live with?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "签署风控军令状，接受远望重组备用金注资（+$35,000 实盘现金），重整旗鼓！",
-            "en": "Sign the risk covenant & accept Farview's restructuring injection (+$35,000 cash) to rebuild!"
+            "zh_CN": "我签重组协议，接受 $35,000 备用金。",
+            "en": "I'll sign for $35,000 in recovery capital."
           },
           "next": "restructure_reply",
           "effects": [
@@ -78,8 +78,8 @@
         },
         {
           "text": {
-            "zh_CN": "婉拒大额输血，仅领 $5,000 应急保证金缓冲，凭剩余本金极限翻盘！",
-            "en": "Decline full bailout; take only a $5,000 margin buffer and claw back the hard way!"
+            "zh_CN": "我只要 $5,000 应急，其余的自己挣。",
+            "en": "Just $5,000 for margin. I'll earn the rest."
           },
           "next": "grit_reply",
           "effects": [
@@ -104,29 +104,97 @@
     "restructure_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "重整资金已经划入你的现金账户。记住今晚签下的规矩：建仓先设止损，单票绝不赌身家。去把失去的阵地一寸一寸赢回来吧。",
-        "en": "Restructuring funds have hit your cash balance. Remember the covenant you signed tonight: set stops before entry, and never bet the farm on a single ticker. Now go earn your ground back."
+        "zh_CN": "钱到了。把第一笔单子的止损价写在签名下面。",
+        "en": "The funds cleared. Write your first stop price below your signature."
       },
       "next": "end"
     },
     "grit_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "有骨气。既然选了最难的绝地反击路，就更要珍惜手里的每一颗子弹。等你重新站回 $100,000 水位线的那天，整座远望大厅都会为你鼓掌。",
-        "en": "Spoken with backbone. Walking the steepest comeback road means every bullet counts. The day you climb back above the $100,000 watermark, the entire Farview floor will applaud."
+        "zh_CN": "缓冲金到了。别急着把 {initialCash} 一晚上挣回来。",
+        "en": "The buffer is in. You don't have to get back to {initialCash} tonight."
       },
       "next": "end"
     },
     "end": {
       "type": "end"
+    },
+    "review": {
+      "type": "choice",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "重组的资金得按审核结果来。今晚我想听你说，明天准备怎么过？",
+        "en": "Capital depends on the desk review. What I want to know tonight is how you’ll face tomorrow."
+      },
+      "show_if": {
+        "flag": "operating_career",
+        "value": true
+      },
+      "next": "choice",
+      "choices": [
+        {
+          "text": {
+            "zh_CN": "我把计划交给苏禾，一笔笔重排。",
+            "en": "I’ll rebuild the book with Su He."
+          },
+          "effects": [
+            {
+              "set_flag": "bailout_choice",
+              "value": "restructure"
+            }
+          ],
+          "next": "review_plan"
+        },
+        {
+          "text": {
+            "zh_CN": "我先认下这笔亏损，从小单做起。",
+            "en": "I’ll own the loss and start small."
+          },
+          "effects": [
+            {
+              "set_flag": "bailout_choice",
+              "value": "grit"
+            }
+          ],
+          "next": "review_grit"
+        }
+      ]
+    },
+    "review_plan": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾",
+        "en": "Su He"
+      },
+      "text": {
+        "zh_CN": "好。把每笔风险写在审核单背面，早上我来跟你对。",
+        "en": "Good. List each risk on the back of the review form. We’ll check it together tomorrow."
+      },
+      "next": "end"
+    },
+    "review_grit": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
+      },
+      "text": {
+        "zh_CN": "那就从最小的一笔开始。别把下一笔当成翻本的机会。",
+        "en": "Start small, then. The next trade doesn't have to make you whole."
+      },
+      "next": "end"
     }
   }
 }

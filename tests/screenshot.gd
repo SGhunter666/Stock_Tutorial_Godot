@@ -21,7 +21,7 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	if verification in ["v21","v22","v23"]:
+	if verification in ["v21","v22","v23","v24"]:
 		await _verify_v20(0, verification)
 		print(verification.to_upper()+" MATRIX OK")
 		get_tree().quit()
@@ -3485,6 +3485,9 @@ func _verify_v20(wp:int, cinema_mode := "") -> void:
 				Game.set_theme(mode)
 				await _settle(4)
 				var prefix := "%d_%s_%s_"%[res.x,lang,mode]
+				if cinema_mode == "v24":
+					await _v24_frames(window,prefix)
+					continue
 				if cinema_mode == "v23":
 					await _v23_frames(window,prefix)
 					continue
@@ -3873,3 +3876,19 @@ func _v23_frames(window: Window,prefix: String) -> void:
 	await _shot(prefix+"era_credits_v23",window)
 	Game.skip_cutscene()
 	await _settle(3)
+
+
+func _v24_frames(window: Window, prefix: String) -> void:
+	const Craft := preload("res://tests/narrative_fixture_v24.gd")
+	Game.new_game("v24")
+	_dismiss_story()
+	Craft.prepare()
+	for id in Craft.STOPS:
+		for stop in Craft.STOPS[id]:
+			if not Craft.visit(id, stop):
+				push_error("Missing dialogue %s/%s" % [id,stop])
+				continue
+			main._clear_toasts()
+			await _settle(5)
+			await _shot(prefix + id + "_" + stop + "_v24", window)
+	_dismiss_story()

@@ -79,7 +79,7 @@
     },
     "2": {
       "type": "line",
-      "next": "3",
+      "next": "pause",
       "speaker": {
         "zh_CN": "{playerName}",
         "en": "{playerName}"
@@ -104,6 +104,18 @@
     },
     "end": {
       "type": "end"
+    },
+    "pause": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "苏禾",
+        "en": "Su He"
+      },
+      "text": {
+        "zh_CN": "把备用电池也拿来。刚才试过，走廊那部电话已经没声了。",
+        "en": "Bring the spare batteries. I just tried the phone in the hall. It’s dead."
+      },
+      "next": "3"
     }
   }
 }

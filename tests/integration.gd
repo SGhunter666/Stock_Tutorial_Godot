@@ -1338,6 +1338,7 @@ func _ready() -> void:
 	await _check_v21_living_floor_and_quant(main, failures)
 	await _check_v22_institutional_desk_and_presets(main, failures)
 	await _check_v23_eras_cgs_and_floor(main, failures)
+	await _check_v24_dialogue(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -3200,7 +3201,7 @@ func _check_license_studio_integration(main: SmaMain, failures: Array[String]) -
 
 
 func _walk_opening_dialogue(main: SmaMain) -> void:
-	for index in 24:
+	for index in 64:
 		if not Game.is_story_paused():
 			return
 		if Game.narrative.current_view().get("type") == "choice":
@@ -5935,3 +5936,77 @@ func _check_v23_eras_cgs_and_floor(main: SmaMain, failures: Array[String]) -> vo
 	get_window().content_scale_factor = original_scale
 	I18n.set_locale(locale)
 	print("V23 CGs, medals, floor and legacy checked")
+
+
+func _check_v24_dialogue(main: SmaMain, failures: Array[String]) -> void:
+	const Craft := preload("res://tests/narrative_fixture_v24.gd")
+	var window := get_window()
+	var size_before := window.size
+	var scale_mode := window.content_scale_mode
+	var factor := window.content_scale_factor
+	var locale := I18n.locale
+	var theme: String = Game.settings.theme
+	var reduced: bool = Game.settings.reducedMotion
+	Game.save_path = _test_dir.path_join("v24.json")
+	Game.settings.reducedMotion = true
+	Game.new_game("v24")
+	await _walk_opening_dialogue(main)
+	Craft.prepare()
+	var count := 0
+	for res in [Vector2i(1440,900), Vector2i(1280,720), Vector2i(390,720)]:
+		window.size = res
+		main._sync_compact_layout()
+		window.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+		window.content_scale_factor = 1.0
+		for lang in ["zh_CN", "en"]:
+			I18n.set_locale(lang)
+			for mode in ["dark", "light"]:
+				Game.set_theme(mode)
+				main._sync_compact_layout()
+				for id in Craft.STOPS:
+					for stop in Craft.STOPS[id]:
+						var where := "%s %s %s %s %s" % [res, lang, mode, id, stop]
+						if not Craft.visit(id, stop):
+							failures.append("Unreachable " + where)
+							continue
+						for frame in 5:
+							await get_tree().process_frame
+						var dlg := main._dialogue
+						var limits := Rect2(Vector2.ZERO, Vector2(res))
+						var view := Game.narrative.current_view()
+						if main.size != limits.size or dlg._text.text != view.text or view.text.is_empty():
+							failures.append("Dialogue mismatch " + where)
+						if id == "client_trust" and view.text != Game.localize(Game.narrative.current_node().text_by_flag[0].text):
+							failures.append("Missing returning client " + where)
+						if id in ["black_friday","epilogue"] and view.text == Game.localize(Game.narrative.current_node().text):
+							failures.append("Missing callback " + where)
+						var controls := [dlg._title, dlg._speaker, dlg._text]
+						if view.type == "choice":
+							controls.append_array(dlg._choices.get_children())
+						else:
+							controls.append(dlg._continue)
+						if view.cg != "":
+							controls.append(dlg._cg)
+							if not dlg._cg.texture or dlg._cg.texture.resource_path != view.cg:
+								failures.append("Plate mismatch " + where)
+						var occupied: Array[Rect2] = []
+						for item: Control in controls:
+							var rect := item.get_global_rect()
+							if not item.is_visible_in_tree() or not limits.encloses(rect) or not rect.has_area():
+								failures.append("Clipped %s %s %s" % [where, item.name, rect])
+							for prior in occupied:
+								if prior.intersects(rect):
+									failures.append("Overlap %s %s %s" % [where, prior, rect])
+							occupied.append(rect)
+						if dlg._text.get_visible_line_count() < dlg._text.get_line_count():
+							failures.append("Truncated body " + where)
+						count += 1
+				Craft._seek("")
+	Game.settings.reducedMotion = reduced
+	window.size = size_before
+	main._sync_compact_layout()
+	window.content_scale_mode = scale_mode
+	window.content_scale_factor = factor
+	I18n.set_locale(locale)
+	Game.set_theme(theme)
+	print("V24 dialogue layouts checked ", count)

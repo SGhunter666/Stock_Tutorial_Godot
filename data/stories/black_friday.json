@@ -9,8 +9,8 @@
     "catastrophe": {
       "type": "line",
       "speaker": {
-        "zh_CN": "远望交易大厅 · 暴雨夜",
-        "en": "Farview Trading Floor · Storm Night"
+        "zh_CN": "远望交易大厅",
+        "en": "Farview Trading Floor"
       },
       "text": {
         "zh_CN": "凌晨四点十七分，海外清算行倒下。雨点打在玻璃上。最后一家肯接单的银行撤了报价，整层电话同时响起。",
@@ -28,7 +28,29 @@
         "zh_CN": "我的权限卡放这儿了。那天我还以为，最差也能按屏幕上的价卖掉。",
         "en": "Here’s my access card. I thought the worst that could happen was selling at the price on the screen."
       },
-      "next": "mr_wang_call"
+      "next": "mr_wang_call",
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "bond_gu_path",
+            "value": "sharpe_duel"
+          },
+          "text": {
+            "zh_CN": "好在天台上跟你赌了十天不借钱。今天没接到追保，倒能腾出手帮你。",
+            "en": "That ten-day rooftop bet got me off borrowed money. No margin call today. Pass me a phone."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_gu_path",
+            "value": "vol_scaled"
+          },
+          "text": {
+            "zh_CN": "天台上你定的那条线救了我。波动翻倍，仓位减半。这次我还能接电话。",
+            "en": "That rooftop rule saved me. Volatility doubled, I halved my size. This time I can stay on the phones."
+          }
+        }
+      ]
     },
     "mr_wang_call": {
       "type": "line",
@@ -40,7 +62,7 @@
         "zh_CN": "{playerName}，我和老伴都没睡。天亮前，能不能告诉我们还剩多少？",
         "en": "Neither of us has slept, {playerName}. Can you tell us what’s left before dawn?"
       },
-      "next": "su_he_run",
+      "next": "letter",
       "text_by_flag": [
         {
           "condition": {
@@ -74,7 +96,29 @@
         "zh_CN": "{fundName}的赎回已经到三成。现金不够。再等一分钟，连现在这个折价都拿不到。",
         "en": "Redemptions at {fundName} have hit 30%. Cash won’t cover it. In a minute even this bid could be gone."
       },
-      "next": "lin_lan_anchor"
+      "next": "tea_book",
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "bond_suhe_path",
+            "value": "lp_transparency"
+          },
+          "text": {
+            "zh_CN": "还没碰到半条红线，我就按约定打了电话。现在赎回到三成，客户都在线上等你。",
+            "en": "We called before we hit half the limit, just as you promised. Thirty percent want out. They’re waiting on the line."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_suhe_path",
+            "value": "cash_buffer"
+          },
+          "text": {
+            "zh_CN": "按你签的守则，那笔现金谁也没动。够付第一批。可赎回已经到三成，第二批怎么办？",
+            "en": "Nobody touched the reserve you signed for. It covers the first batch. Redemptions are at thirty percent. What about the next one?"
+          }
+        }
+      ]
     },
     "lin_lan_anchor": {
       "type": "line",
@@ -148,8 +192,8 @@
       "choices": [
         {
           "text": {
-            "zh_CN": "【优先兑付】不惜代价变现流动性，全额承兑王先生与客户的赎回，认亏保客户。",
-            "en": "[Protect Clients] Liquidate assets unconditionally; honor Mr. Wang's redemptions in full to preserve client trust."
+            "zh_CN": "我现在卖，折价也要兑付。",
+            "en": "Sell now. Pay them even at a discount."
           },
           "next": "protect_reply",
           "effects": [
@@ -167,8 +211,8 @@
         },
         {
           "text": {
-            "zh_CN": "【满仓反击】拒绝在低位割肉，动用全部备用金在恐慌里满仓抄底博弈 V 型反转。",
-            "en": "[Attack Reversal] Refuse to sell the bottom; deploy all reserve capital in the panic to gamble on a V-shaped snapback."
+            "zh_CN": "我拿备用金加仓，赌一次反弹。",
+            "en": "I'll buy with our reserves and bet on a rebound."
           },
           "next": "attack_reply",
           "effects": [
@@ -186,8 +230,8 @@
         },
         {
           "text": {
-            "zh_CN": "【暂停赎回】启动紧急防守门槛（Gate），冻结客户赎回，等待流动性与理智恢复。",
-            "en": "[Gate Fund] Trigger emergency redemption gates; freeze withdrawals until market liquidity normalizes."
+            "zh_CN": "我签暂停赎回，逐户说明期限。",
+            "en": "I'll suspend redemptions and call each family."
           },
           "next": "gate_reply",
           "effects": [
@@ -341,6 +385,144 @@
         "en": "My family waited by the phone until dawn. Nobody answered. I smooth out the old statement and take the call. I’m here, Mr. Wang."
       },
       "character": "protagonist"
+    },
+    "tea_book": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
+      },
+      "text": {
+        "zh_CN": "记得茶馆里你把买单分了三份？最后那份还没动，我把现金数报给苏禾了。",
+        "en": "Remember splitting that order in three over tea? The last third is still cash. I’ve told Su He."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "bond_laochen_path",
+            "value": "tranche_coverage"
+          },
+          {
+            "flag": "bond_laochen_path",
+            "value": "margin_of_safety"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "bond_laochen_path",
+            "value": "margin_of_safety"
+          },
+          "text": {
+            "zh_CN": "茶馆里你说，便宜也得留余地。今天这点余地，够我再等一轮报价。",
+            "en": "Over tea you wanted room below fair value. That room buys me one more round of bids."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_laochen_path",
+            "value": "tranche_coverage"
+          },
+          "text": {
+            "zh_CN": "记得茶馆里你把买单分了三份？最后那份还没动，我把现金数报给苏禾了。",
+            "en": "Remember splitting that order in three over tea? The last third is still cash. I’ve told Su He."
+          }
+        }
+      ],
+      "next": "lin_lan_anchor"
+    },
+    "letter": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "周老师也在我家。他手里拿着你当时寄的月报，想跟我一起听。",
+        "en": "Mr. Zhou’s here with the report you sent when he joined. He wants to listen too."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "wang_followup",
+            "value": "referred"
+          },
+          {
+            "flag": "wang_followup",
+            "value": "disclosed"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "wang_followup",
+            "value": "disclosed"
+          },
+          "text": {
+            "zh_CN": "我把你回信里的现金数圈出来了。现在还剩多少？",
+            "en": "I circled the cash figure in your letter. How much is still there?"
+          }
+        },
+        {
+          "condition": {
+            "flag": "wang_followup",
+            "value": "referred"
+          },
+          "text": {
+            "zh_CN": "周老师也在我家。他手里拿着你当时寄的月报，想跟我一起听。",
+            "en": "Mr. Zhou’s here with the report you sent when he joined. He wants to listen too."
+          }
+        }
+      ],
+      "next": "promise"
+    },
+    "promise": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "那天喝茶你说亏的也讲。现在讲吧，我听着。",
+        "en": "Over tea you promised to explain the losses too. I’m listening."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "wang_bond_vow",
+            "value": "open_books"
+          },
+          {
+            "flag": "wang_bond_vow",
+            "value": "steady_hand"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "wang_bond_vow",
+            "value": "steady_hand"
+          },
+          "text": {
+            "zh_CN": "说好先留生活费。十五号那笔，还能按时到吗？",
+            "en": "You promised to set aside our expenses. Will the payment on the fifteenth arrive?"
+          }
+        },
+        {
+          "condition": {
+            "flag": "wang_bond_vow",
+            "value": "open_books"
+          },
+          "text": {
+            "zh_CN": "那天喝茶你说亏的也讲。现在讲吧，我听着。",
+            "en": "Over tea you promised to explain the losses too. I’m listening."
+          }
+        }
+      ],
+      "next": "su_he_run"
     }
   }
 }

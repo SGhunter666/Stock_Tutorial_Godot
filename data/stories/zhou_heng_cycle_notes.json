@@ -14,8 +14,8 @@
         "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "别碰那杯茶。底下这本比你在这儿的年头长得多。",
-        "en": "Careful with the tea. That book underneath is older than your career."
+        "zh_CN": "绿台灯往这边挪一点。墙上三个钟，只有伦敦那个还准。",
+        "en": "Move the green lamp this way. Of those three clocks, only London still keeps time."
       }
     },
     "1": {
@@ -26,21 +26,21 @@
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "三十多年的手绘利率和物价曲线。1987，1997，2008。每一页都在最高处断了笔。",
-        "en": "Over thirty years of rates and prices in pencil. 1987, 1997, 2008. Each line stops at its peak."
+        "zh_CN": "1987，1997，2008。您贴的旧报纸都黄了。怎么每次利率快到顶，曲线就断了？",
+        "en": "1987, 1997, 2008. The clippings are yellow. Why does your pen stop just before rates peak?"
       },
       "character": "protagonist"
     },
     "2": {
       "type": "line",
-      "next": "3",
+      "next": "rain",
       "speaker": {
         "zh_CN": "周衡",
         "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "人最兴奋的时候，我忙着给人打电话，没空画。你看，笔停了，利息可没停。",
-        "en": "When everyone got excited, I was too busy calling people to draw. My pencil stopped. Interest didn’t."
+        "zh_CN": "那几天电话没停过。忙着给借了钱的人回话。你看，我的笔停了，利息可没停。",
+        "en": "I was on the phone to people who’d borrowed. My pen stopped. The interest kept running."
       },
       "cg": "res://assets/cg/char_zhou_heng.png",
       "cgEffects": {
@@ -54,15 +54,15 @@
         "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "这次，轮到我在空白处写下打算。",
-        "en": "This time the blank space is mine."
+        "zh_CN": "我摊平手稿，给下一轮留出半页。",
+        "en": "I smooth the page and leave half of it for the next cycle."
       },
       "character": "protagonist",
       "choices": [
         {
           "text": {
-            "zh_CN": "先给逆风留一笔现金。",
-            "en": "Keep cash for a headwind."
+            "zh_CN": "我先给逆风留一笔现金。",
+            "en": "I’ll set cash aside for a bad turn."
           },
           "effects": [
             {
@@ -74,8 +74,8 @@
         },
         {
           "text": {
-            "zh_CN": "按周期分批换仓。",
-            "en": "Rotate gradually with the cycle."
+            "zh_CN": "我会跟着周期分批换仓。",
+            "en": "I’ll rotate in stages as the cycle turns."
           },
           "effects": [
             {
@@ -95,12 +95,37 @@
         "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "这本归你。下回先看借钱的成本，再看赚钱的故事。",
-        "en": "Keep it. Next time check the cost of borrowing before you listen to the pitch."
+        "zh_CN": "这本归你。下回先看借钱的成本，再听赚钱的故事。",
+        "en": "Keep it. Check the cost of borrowing before you listen to the pitch."
       }
     },
     "end": {
       "type": "end"
+    },
+    "rain": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "雨声太大，我没听清。您刚才说，那些人里也有您？",
+        "en": "I missed that in the rain. Did you say you were one of them?"
+      },
+      "next": "yes"
+    },
+    "yes": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
+      },
+      "text": {
+        "zh_CN": "嗯。那张剪报遮住的就是我的借条。要是轮到你呢？",
+        "en": "Yes. My IOU is under that clipping. What would you do?"
+      },
+      "next": "3"
     }
   }
 }

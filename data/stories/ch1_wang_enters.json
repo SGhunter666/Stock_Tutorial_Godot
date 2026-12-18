@@ -33,7 +33,7 @@
     },
     "2": {
       "type": "line",
-      "next": "3",
+      "next": "pause",
       "speaker": {
         "zh_CN": "王先生",
         "en": "Mr. Wang"
@@ -58,6 +58,18 @@
     },
     "end": {
       "type": "end"
+    },
+    "pause": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "这页上有个油点子。存完第一笔，我们俩分了一碗面。",
+        "en": "See that grease spot? We shared a bowl of noodles after the first deposit."
+      },
+      "next": "3"
     }
   }
 }

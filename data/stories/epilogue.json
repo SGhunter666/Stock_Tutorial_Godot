@@ -52,42 +52,12 @@
       "text_blocks_by_flag": [
         {
           "condition": {
-            "flag": "ethics",
-            "value": "report"
-          },
-          "text": {
-            "zh_CN": "档案里留着一份没有署名的风险预警。你当时选择绕开陷阱，而不是证明自己是对的。",
-            "en": "The file holds an unsigned risk warning. You chose to walk around the trap instead of proving yourself right."
-          }
-        },
-        {
-          "condition": {
-            "flag": "leverage",
-            "value": "reduce"
-          },
-          "text": {
-            "zh_CN": "保证金警报响起的那晚，你选择先减仓。你放弃了一部分反弹，也拿回了主动权。",
-            "en": "The night the margin alarm rang, you cut exposure first. You gave up part of the rebound and took back control."
-          }
-        },
-        {
-          "condition": {
             "flag": "risk_response",
             "value": "cut"
           },
           "text": {
             "zh_CN": "利率冲击来临时，你选择先把仓位换成现金。那份克制后来救了你一次。",
             "en": "When rates shocked the market, you chose to move to cash first. That restraint saved you once."
-          }
-        },
-        {
-          "condition": {
-            "flag": "hedge",
-            "value": "full"
-          },
-          "text": {
-            "zh_CN": "危机前夜，你选择为组合买保险。它拖慢了净值，也让你在最坏的时刻还有选择。",
-            "en": "On the eve of the crisis, you chose to insure the portfolio. It slowed the NAV and kept your options open at the worst moment."
           }
         },
         {
@@ -102,102 +72,12 @@
         },
         {
           "condition": {
-            "flag": "diversify",
-            "value": "etf"
-          },
-          "text": {
-            "zh_CN": "你选择把 ETF 放进底仓。它没有让你一夜暴富，但让你在单票暴雷时还能睡着。",
-            "en": "You chose ETFs for the core. They didn't make you rich overnight, but they let you sleep when a single stock blew up."
-          }
-        },
-        {
-          "condition": {
             "flag": "income_style",
             "value": "reinvest"
           },
           "text": {
             "zh_CN": "你选择让那笔股息继续滚动。复利的故事通常很安静。",
             "en": "You chose to let the dividend compound. Compounding is usually a quiet story."
-          }
-        },
-        {
-          "condition": {
-            "flag": "research",
-            "value": "valuation"
-          },
-          "text": {
-            "zh_CN": "你选择从现金流开始看公司。你更愿意相信数字，而不是故事。",
-            "en": "You chose to start with cash flow. You preferred numbers to narratives."
-          }
-        },
-        {
-          "condition": {
-            "flag": "mission_day1",
-            "value": "accepted"
-          },
-          "text": {
-            "zh_CN": "第一天收盘时，你真的去核对了权益和现金。纪律从那一天开始。",
-            "en": "At the first close, you actually checked equity and cash. Discipline started that day."
-          }
-        },
-        {
-          "condition": {
-            "flag": "discipline",
-            "value": true
-          },
-          "text": {
-            "zh_CN": "你开始要求自己写下每一笔交易的理由。市场没有因此变简单，但你不再只靠记忆交易。",
-            "en": "You began writing down why you made every trade. The market did not get easier, but you stopped trading from memory alone."
-          }
-        },
-        {
-          "condition": {
-            "flag": "path",
-            "value": "momentum"
-          },
-          "text": {
-            "zh_CN": "你从价格和成交量开始。你学会的不是预测趋势，而是在趋势失效时及时退出。",
-            "en": "You started with price and volume. What you learned wasn't to predict trends, but to leave when a trend breaks."
-          }
-        },
-        {
-          "condition": {
-            "flag": "path",
-            "value": "value"
-          },
-          "text": {
-            "zh_CN": "你从财报和估值开始。这个选择没有让你跑得最快，但让你走得更远。",
-            "en": "You started with filings and valuation. It didn't make you the fastest, but it took you further."
-          }
-        },
-        {
-          "condition": {
-            "flag": "ethics",
-            "value": "short"
-          },
-          "text": {
-            "zh_CN": "你做空了那家可疑公司。你赢了这一局，也知道做空的尾部风险永远不会归零。",
-            "en": "You shorted the suspicious company. You won this round, and you know the tail risk of a short never goes to zero."
-          }
-        },
-        {
-          "condition": {
-            "flag": "leverage",
-            "value": "add"
-          },
-          "text": {
-            "zh_CN": "保证金警报响起时，你选择补钱硬撑。你买到了时间，也把风险留在了桌上。",
-            "en": "When the margin alarm rang, you chose to wire more money. You bought time, and kept the risk on the table."
-          }
-        },
-        {
-          "condition": {
-            "flag": "leverage",
-            "value": "hold"
-          },
-          "text": {
-            "zh_CN": "保证金警报响起时，你选择不补不减。市场后来放过了你，但你知道那不是因为你做对了。",
-            "en": "When the margin alarm rang, you chose neither to add nor to cut. The market let you go, but you know it was not because you were right."
           }
         },
         {
@@ -222,26 +102,6 @@
         },
         {
           "condition": {
-            "flag": "hedge",
-            "value": "partial"
-          },
-          "text": {
-            "zh_CN": "危机前夜，你选择只对冲一半。你没有全躲开，也没有全暴露。",
-            "en": "On the eve of the crisis, you chose to hedge only half. You did not dodge everything, and you were not fully exposed."
-          }
-        },
-        {
-          "condition": {
-            "flag": "hedge",
-            "value": "none"
-          },
-          "text": {
-            "zh_CN": "危机前夜，你选择不对冲。你赌市场不会崩，后来你知道了代价。",
-            "en": "On the eve of the crisis, you chose no hedge. You bet the market would not break, and later learned the price."
-          }
-        },
-        {
-          "condition": {
             "flag": "option_style",
             "value": "speculate"
           },
@@ -252,46 +112,16 @@
         },
         {
           "condition": {
-            "flag": "diversify",
-            "value": "single"
-          },
-          "text": {
-            "zh_CN": "你把筹码集中在少数公司上。你赌对了故事，也承担了故事破灭的风险。",
-            "en": "You concentrated on a few companies. You bet on their stories, and carried the risk of those stories breaking."
-          }
-        },
-        {
-          "condition": {
             "flag": "income_style",
             "value": "cash"
           },
           "text": {
-            "zh_CN": "你把股息花掉了。市场没有评判你，但复利少了一次机会。",
-            "en": "You spent the dividend. The market did not judge you, but compounding lost one turn."
-          }
-        },
-        {
-          "condition": {
-            "flag": "research",
-            "value": "trend"
-          },
-          "text": {
-            "zh_CN": "你从价格和趋势开始。你学会的不是预测，而是尊重市场的速度。",
-            "en": "You started with price and trend. What you learned was not prediction, but respect for the market's speed."
-          }
-        },
-        {
-          "condition": {
-            "flag": "mission_day1",
-            "value": "declined"
-          },
-          "text": {
-            "zh_CN": "第一天你没有去核对权益和现金。后来你补上了，但纪律晚了一步。",
-            "en": "On day one, you did not check equity and cash. You caught up later, but discipline arrived one step late."
+            "zh_CN": "那笔股息你留作现金，给自己多留了一次选择。",
+            "en": "You kept the dividend in cash and left yourself another choice."
           }
         }
       ],
-      "next": "verdict_gate"
+      "next": "first_pages"
     },
     "verdict_gate": {
       "type": "choice",
@@ -475,8 +305,8 @@
         "en": "Farview Archives"
       },
       "text": {
-        "zh_CN": "办公室的灯光熄灭了。空荡荡的房间里只有一台电脑的微光，上面复盘着每一次侥幸、每一次过度杠杆与每一次自欺。苏禾给你倒了一杯温水：“这份档案不是判决书。只要你还愿意复盘，学费就没白交。”你在日志本上写下最后一句话：“市场永远是对的。”",
-        "en": "Office lights are switched off. In the quiet room, a single monitor glows with a post-mortem of every close call, every overleveraged tick, every self-deception. Su He hands you a warm glass of water: 'This file is not a verdict. As long as you are willing to review it, the tuition wasn't wasted.' You pen the final log entry: 'The market is always right.'"
+        "zh_CN": "苏禾留下了一杯温水，压着一张字条。“明早一起把账对完。”",
+        "en": "Su He leaves a glass of warm water on a note. “Let’s finish checking the book tomorrow.”"
       },
       "next": "final_creed",
       "text_by_flag": [
@@ -612,6 +442,26 @@
       "text_by_flag": [
         {
           "condition": {
+            "flag": "bond_laochen_path",
+            "value": "margin_of_safety"
+          },
+          "text": {
+            "zh_CN": "你等的安全边际终于到了。茶还烫，咱们再算一遍。",
+            "en": "Your margin of safety is finally there. Tea’s still hot. Let’s run the numbers again."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_laochen_path",
+            "value": "tranche_coverage"
+          },
+          "text": {
+            "zh_CN": "查完股息覆盖率才分三批买。你这笔记，我拿去垫茶壶可舍不得了。",
+            "en": "Check dividend cover, then buy in thirds. Those notes are too good to put under the teapot."
+          }
+        },
+        {
+          "condition": {
             "bond_rank_gte": 2,
             "character": "lao_chen"
           },
@@ -634,6 +484,26 @@
         "en": "Tomorrow’s data can wait."
       },
       "text_by_flag": [
+        {
+          "condition": {
+            "flag": "bond_chen_path",
+            "value": "regime_slice"
+          },
+          "text": {
+            "zh_CN": "牛市、紧缩、避险。照你说的分开跑，绿板上多了三盏灯。",
+            "en": "Rallies, tightening, flight to safety. I split the runs as you asked. Three new lights on the board."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_chen_path",
+            "value": "oos_friction"
+          },
+          "text": {
+            "zh_CN": "新样本，双倍点差和滑点。你选的那条丑曲线，我把它焊进绿板里了。",
+            "en": "Fresh data, double spreads and slippage. That ugly curve you chose lives on the green board now."
+          }
+        },
         {
           "condition": {
             "bond_rank_gte": 2,
@@ -660,6 +530,26 @@
       "text_by_flag": [
         {
           "condition": {
+            "flag": "zhou_lesson",
+            "value": "cycle"
+          },
+          "text": {
+            "zh_CN": "你分批换仓的那几页，借我带去给学生看一看。",
+            "en": "May I show my students the pages where you staged those rotations?"
+          }
+        },
+        {
+          "condition": {
+            "flag": "zhou_lesson",
+            "value": "buffer"
+          },
+          "text": {
+            "zh_CN": "新一页留给你。第一栏，逆风时的现金够用几天？",
+            "en": "The new page is yours. First column, how many days will the cash last?"
+          }
+        },
+        {
+          "condition": {
             "bond_rank_gte": 2,
             "character": "zhou_heng"
           },
@@ -684,6 +574,26 @@
       "text_by_flag": [
         {
           "condition": {
+            "flag": "bond_suhe_path",
+            "value": "lp_transparency"
+          },
+          "text": {
+            "zh_CN": "离红线还有一半就打电话。这条规矩，现在连新人都背得出。",
+            "en": "Call before we reach half the limit. Even the new hires know your rule."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_suhe_path",
+            "value": "cash_buffer"
+          },
+          "text": {
+            "zh_CN": "你签过字的现金底线，已经印在每张值班表上了。",
+            "en": "The cash reserve you signed for is printed on every shift sheet."
+          }
+        },
+        {
+          "condition": {
             "bond_rank_gte": 2,
             "character": "su_he"
           },
@@ -696,7 +606,7 @@
     },
     "farewell_gu_yan": {
       "type": "line",
-      "next": "farewell_wang",
+      "next": "last_letter",
       "speaker": {
         "zh_CN": "顾言",
         "en": "Gu Yan"
@@ -706,6 +616,26 @@
         "en": "I’ll be here first tomorrow. Don’t be late."
       },
       "text_by_flag": [
+        {
+          "condition": {
+            "flag": "bond_gu_path",
+            "value": "sharpe_duel"
+          },
+          "text": {
+            "zh_CN": "十天不借钱，比夏普。输赢先别说，咖啡我请。",
+            "en": "Ten days, no leverage, best Sharpe. Never mind who won. Coffee’s on me."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_gu_path",
+            "value": "vol_scaled"
+          },
+          "text": {
+            "zh_CN": "每笔 1.5%，波动大就缩仓。写在咖啡罐上了。今晚还上天台吗？",
+            "en": "Risk 1.5%, size down when volatility rises. I wrote it on the coffee can. Rooftop tonight?"
+          }
+        },
         {
           "condition": {
             "bond_rank_gte": 2,
@@ -732,6 +662,26 @@
       "text_by_flag": [
         {
           "condition": {
+            "flag": "wang_bond_vow",
+            "value": "steady_hand"
+          },
+          "text": {
+            "zh_CN": "每月十五号先留生活费。老伴说，这才是她看得懂的收益。",
+            "en": "Living expenses first, every fifteenth. My wife says that’s a return she understands."
+          }
+        },
+        {
+          "condition": {
+            "flag": "wang_bond_vow",
+            "value": "open_books"
+          },
+          "text": {
+            "zh_CN": "每月摊开账本，亏的也讲。老伴的红笔用完两支了。",
+            "en": "Open books every month, losses too. My wife’s gone through two red pens."
+          }
+        },
+        {
+          "condition": {
             "bond_rank_gte": 2,
             "character": "wang"
           },
@@ -756,6 +706,26 @@
       "text_by_flag": [
         {
           "condition": {
+            "flag": "bond_linlan_path",
+            "value": "boutique_steward"
+          },
+          "text": {
+            "zh_CN": "你要的小公司，一本账本就装得下。港灯还亮着，咱们一起核完最后一页。",
+            "en": "One ledger holds that small firm you wanted. The harbour lights are still on. Let’s finish the last page together."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bond_linlan_path",
+            "value": "flagship_titan"
+          },
+          "text": {
+            "zh_CN": "港灯下说好的旗舰，第一盏灯交给你开。回电簿就在灯下。",
+            "en": "You wanted a flagship by the harbour window. Switch on its first lamp. The call log is underneath."
+          }
+        },
+        {
+          "condition": {
             "flag": "lin_lan_truth_unlocked",
             "value": true
           },
@@ -775,6 +745,391 @@
           }
         }
       ]
+    },
+    "last_letter": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "周老师托我捎句话。那封回信，他留着给学生讲信用。",
+        "en": "Mr. Zhou kept your reply. He uses it to teach his students about trust."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "wang_followup",
+            "value": "referred"
+          },
+          {
+            "flag": "wang_followup",
+            "value": "disclosed"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "wang_followup",
+            "value": "disclosed"
+          },
+          "text": {
+            "zh_CN": "你在信里写下最大的亏损。我俩对着它算过好几夜，后来才敢睡。",
+            "en": "We spent nights going over the worst loss you put in that letter. Then we could sleep."
+          }
+        },
+        {
+          "condition": {
+            "flag": "wang_followup",
+            "value": "referred"
+          },
+          "text": {
+            "zh_CN": "周老师托我捎句话。那封回信，他留着给学生讲信用。",
+            "en": "Mr. Zhou kept your reply. He uses it to teach his students about trust."
+          }
+        }
+      ],
+      "next": "farewell_wang"
+    },
+    "recovery": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
+      },
+      "character": "protagonist",
+      "text": {
+        "zh_CN": "重组那晚，苏禾和我把风险一笔笔重排。如今我能把那一页摊开，给下一个坐在这里的人看。",
+        "en": "The night we restructured, Su He and I rebuilt the book line by line. I can show that page to whoever sits here next."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "bailout_choice",
+            "value": "restructure"
+          },
+          {
+            "flag": "bailout_choice",
+            "value": "grit"
+          }
+        ]
+      },
+      "text_by_flag": [
+        {
+          "condition": {
+            "flag": "bailout_choice",
+            "value": "grit"
+          },
+          "text": {
+            "zh_CN": "最难那晚我选了从小单做起。后来一笔笔走回来，第一张小单我还留着。",
+            "en": "That night I chose to start small. I kept the first tiny order that helped me find my way back."
+          }
+        },
+        {
+          "condition": {
+            "flag": "bailout_choice",
+            "value": "restructure"
+          },
+          "text": {
+            "zh_CN": "重组那晚，苏禾和我把风险一笔笔重排。如今我能把那一页摊开，给下一个坐在这里的人看。",
+            "en": "The night we restructured, Su He and I rebuilt the book line by line. I can show that page to whoever sits here next."
+          }
+        }
+      ],
+      "next": "verdict_gate"
+    },
+    "first_pages": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "远望档案室",
+        "en": "Farview Archives"
+      },
+      "text": {
+        "zh_CN": "我又翻过一页。",
+        "en": "I turn another page."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "mission_day1",
+            "value": "accepted"
+          },
+          {
+            "flag": "discipline",
+            "value": true
+          },
+          {
+            "flag": "path",
+            "value": "momentum"
+          },
+          {
+            "flag": "path",
+            "value": "value"
+          },
+          {
+            "flag": "mission_day1",
+            "value": "declined"
+          }
+        ]
+      },
+      "text_blocks_by_flag": [
+        {
+          "condition": {
+            "flag": "mission_day1",
+            "value": "accepted"
+          },
+          "text": {
+            "zh_CN": "第一晚你把能承受的损失写在了纸上。",
+            "en": "That first night, you wrote down how much you could bear to lose."
+          }
+        },
+        {
+          "condition": {
+            "flag": "discipline",
+            "value": true
+          },
+          "text": {
+            "zh_CN": "第一张成交单上，留着你第一次复盘的笔迹。",
+            "en": "Your first fill still bears the notes from your first review."
+          }
+        },
+        {
+          "condition": {
+            "flag": "path",
+            "value": "momentum"
+          },
+          "text": {
+            "zh_CN": "你从价格和成交量开始。你学会的不是预测趋势，而是在趋势失效时及时退出。",
+            "en": "You started with price and volume. What you learned wasn't to predict trends, but to leave when a trend breaks."
+          }
+        },
+        {
+          "condition": {
+            "flag": "path",
+            "value": "value"
+          },
+          "text": {
+            "zh_CN": "你从财报和估值开始。这个选择没有让你跑得最快，但让你走得更远。",
+            "en": "You started with filings and valuation. It didn't make you the fastest, but it took you further."
+          }
+        },
+        {
+          "condition": {
+            "flag": "mission_day1",
+            "value": "declined"
+          },
+          "text": {
+            "zh_CN": "第一个夜晚，你选择照自己的规矩过夜。",
+            "en": "You spent the first night following your own rules."
+          }
+        }
+      ],
+      "next": "research_pages"
+    },
+    "research_pages": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "远望档案室",
+        "en": "Farview Archives"
+      },
+      "text": {
+        "zh_CN": "我又翻过一页。",
+        "en": "I turn another page."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "ethics",
+            "value": "report"
+          },
+          {
+            "flag": "diversify",
+            "value": "etf"
+          },
+          {
+            "flag": "research",
+            "value": "valuation"
+          },
+          {
+            "flag": "ethics",
+            "value": "short"
+          },
+          {
+            "flag": "diversify",
+            "value": "single"
+          },
+          {
+            "flag": "research",
+            "value": "trend"
+          }
+        ]
+      },
+      "text_blocks_by_flag": [
+        {
+          "condition": {
+            "flag": "ethics",
+            "value": "report"
+          },
+          "text": {
+            "zh_CN": "档案里留着一份没有署名的风险预警。你当时选择绕开陷阱，而不是证明自己是对的。",
+            "en": "The file holds an unsigned risk warning. You chose to walk around the trap instead of proving yourself right."
+          }
+        },
+        {
+          "condition": {
+            "flag": "diversify",
+            "value": "etf"
+          },
+          "text": {
+            "zh_CN": "你选择把 ETF 放进底仓。它没有让你一夜暴富，但让你在单票暴雷时还能睡着。",
+            "en": "You chose ETFs for the core. They didn't make you rich overnight, but they let you sleep when a single stock blew up."
+          }
+        },
+        {
+          "condition": {
+            "flag": "research",
+            "value": "valuation"
+          },
+          "text": {
+            "zh_CN": "你选择从现金流开始看公司。你更愿意相信数字，而不是故事。",
+            "en": "You chose to start with cash flow. You preferred numbers to narratives."
+          }
+        },
+        {
+          "condition": {
+            "flag": "ethics",
+            "value": "short"
+          },
+          "text": {
+            "zh_CN": "你在做空计划旁边先写了止损价。",
+            "en": "You wrote down a stop beside your plan to go short."
+          }
+        },
+        {
+          "condition": {
+            "flag": "diversify",
+            "value": "single"
+          },
+          "text": {
+            "zh_CN": "你把筹码集中在少数公司上。你赌对了故事，也承担了故事破灭的风险。",
+            "en": "You concentrated on a few companies. You bet on their stories, and carried the risk of those stories breaking."
+          }
+        },
+        {
+          "condition": {
+            "flag": "research",
+            "value": "trend"
+          },
+          "text": {
+            "zh_CN": "你从价格和趋势开始。你学会的不是预测，而是尊重市场的速度。",
+            "en": "You started with price and trend. What you learned was not prediction, but respect for the market's speed."
+          }
+        }
+      ],
+      "next": "storm_pages"
+    },
+    "storm_pages": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "远望档案室",
+        "en": "Farview Archives"
+      },
+      "text": {
+        "zh_CN": "我又翻过一页。",
+        "en": "I turn another page."
+      },
+      "show_if": {
+        "any": [
+          {
+            "flag": "leverage",
+            "value": "reduce"
+          },
+          {
+            "flag": "hedge",
+            "value": "full"
+          },
+          {
+            "flag": "leverage",
+            "value": "add"
+          },
+          {
+            "flag": "leverage",
+            "value": "hold"
+          },
+          {
+            "flag": "hedge",
+            "value": "partial"
+          },
+          {
+            "flag": "hedge",
+            "value": "none"
+          }
+        ]
+      },
+      "text_blocks_by_flag": [
+        {
+          "condition": {
+            "flag": "leverage",
+            "value": "reduce"
+          },
+          "text": {
+            "zh_CN": "保证金警报响起的那晚，你选择先减仓。你放弃了一部分反弹，也拿回了主动权。",
+            "en": "The night the margin alarm rang, you cut exposure first. You gave up part of the rebound and took back control."
+          }
+        },
+        {
+          "condition": {
+            "flag": "hedge",
+            "value": "full"
+          },
+          "text": {
+            "zh_CN": "危机前夜，你选择为组合买保险。它拖慢了净值，也让你在最坏的时刻还有选择。",
+            "en": "On the eve of the crisis, you chose to insure the portfolio. It slowed the NAV and kept your options open at the worst moment."
+          }
+        },
+        {
+          "condition": {
+            "flag": "leverage",
+            "value": "add"
+          },
+          "text": {
+            "zh_CN": "保证金警报响起时，你选择补钱硬撑。你买到了时间，也把风险留在了桌上。",
+            "en": "When the margin alarm rang, you chose to wire more money. You bought time, and kept the risk on the table."
+          }
+        },
+        {
+          "condition": {
+            "flag": "leverage",
+            "value": "hold"
+          },
+          "text": {
+            "zh_CN": "保证金警报响起时，你选择不补不减。市场后来放过了你，但你知道那不是因为你做对了。",
+            "en": "When the margin alarm rang, you chose neither to add nor to cut. The market let you go, but you know it was not because you were right."
+          }
+        },
+        {
+          "condition": {
+            "flag": "hedge",
+            "value": "partial"
+          },
+          "text": {
+            "zh_CN": "危机前夜，你选择只对冲一半。你没有全躲开，也没有全暴露。",
+            "en": "On the eve of the crisis, you chose to hedge only half. You did not dodge everything, and you were not fully exposed."
+          }
+        },
+        {
+          "condition": {
+            "flag": "hedge",
+            "value": "none"
+          },
+          "text": {
+            "zh_CN": "危机前夜，你选择不对冲。你赌市场不会崩，后来你知道了代价。",
+            "en": "On the eve of the crisis, you chose no hedge. You bet the market would not break, and later learned the price."
+          }
+        }
+      ],
+      "next": "recovery"
     }
   }
 }

@@ -9,66 +9,66 @@
     "rhino": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "历史反复证明：大浪来临前，海面上总是异常平静。人们喜欢把每次崩盘归咎于飞来的‘黑天鹅’，但通胀失控、利差倒挂与央行加息，从来都是体量庞大却被视而不见的‘灰犀牛’。",
-        "en": "History proves repeatedly: before the tsunami, the water is deceptively still. People love blaming crashes on 'black swans,' yet surging inflation, inverted yield curves, and rate hikes are always massive, visible 'gray rhinos' that everyone chooses to ignore."
+        "zh_CN": "昨晚还借得到的钱，今天对方先问我，愿意多付多少。",
+        "en": "Last night I could borrow on a handshake. Today they asked how much more I’d pay."
       },
       "next": "alarm"
     },
     "alarm": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "【宏观情景推演】假设最新通胀数据远超央行预期，十年期国债收益率急剧飙升 40 个基点。在情景里，全市场估值乘数遭到无差别杀跌，高估值成长股首当其冲，跌幅居前。",
-        "en": "[Macro Scenario] Suppose fresh CPI numbers massively overshoot expectations and 10-year Treasury yields spike 40 basis points. In the scenario, valuation multiples are slashed across the board, with high-multiple tech leading the decline."
+        "zh_CN": "通胀数字出来了。十年期收益率刚跳了四十个基点，成长股那排报价全变了。",
+        "en": "Inflation’s out. Ten-year yields just jumped forty basis points. Every growth stock on that row has moved."
       },
       "next": "gu_yan_dip"
     },
     "gu_yan_dip": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "慌什么！每次恐慌抛售都是黄金坑！无风险利率升高只是纸上谈兵，优秀公司的护城河能抵御一切！我准备把剩下的可用保证金全部押上去抄底！",
-        "en": "Why panic? Every flash dump is a golden buying opportunity! Risk-free rate hikes are just academic theory; great corporate moats weather everything! I'm deploying every dime of my remaining margin into this dip!"
+        "zh_CN": "工厂还是那座工厂。便宜了，我倒想再买点。",
+        "en": "Same factory as yesterday. At this price I'm tempted to buy more."
       },
       "next": "zhou_warn"
     },
     "zhou_warn": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "所有企业估值，分母都是无风险利率加风险溢价。分母变大，资产价格就会承压，这是估值的数学规律。市场环境已经变冷，你的组合如何应对？",
-        "en": "Every valuation denominator is the risk-free rate plus a risk premium. When the denominator rises, asset prices come under pressure; that's valuation math. The market environment has turned cold. How does your portfolio respond?"
+        "zh_CN": "可它要十年后才挣到的钱，按今天的利率折回来，还值昨天的价吗？",
+        "en": "But take the money that factory might earn ten years from now. Discount it at today’s rate. What’s it worth?"
       },
       "next": "choice"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "面对无风险利率与通胀冲击，你的防御策略是？",
-        "en": "Faced with rate shocks and inflation, what is your defensive stance?"
+        "zh_CN": "你手里的仓位怎么放？",
+        "en": "Where does that leave your book?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "主动削减高风险股票仓位，换回现金，等待估值企稳。",
-            "en": "Proactively trim high-beta equity exposure into cash; wait for valuations to settle."
+            "zh_CN": "我先减掉最怕加息的，换成现金。",
+            "en": "I'll sell the most rate-sensitive names for cash."
           },
           "next": "cut_reply",
           "effects": [
@@ -86,8 +86,8 @@
         },
         {
           "text": {
-            "zh_CN": "制定衍生品与对冲方案，锁定净值，保持底仓不割肉。",
-            "en": "Design a derivative hedge to lock in NAV without selling the core holdings."
+            "zh_CN": "我留着底仓，拿衍生品对冲。",
+            "en": "I'll keep my core holdings and hedge them."
           },
           "next": "hedge_reply",
           "effects": [
@@ -105,8 +105,8 @@
         },
         {
           "text": {
-            "zh_CN": "相信持仓基本面优秀，拒绝恐慌减仓，坚决硬扛波动。",
-            "en": "Trust fundamental moats; refuse to panic-sell and ride through the turbulence."
+            "zh_CN": "我看好这几家公司，先不卖。",
+            "en": "I still believe in these companies. I'll hold."
           },
           "next": "hold_reply",
           "effects": [
@@ -127,50 +127,51 @@
     "cut_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "极其敏锐的纪律。当宏观折现率整体上升时，把脆弱的筹码兑现为真正的购买力，是最朴素也最有效的生存本能。",
-        "en": "Sharp discipline. When macro discount rates rise across the board, converting vulnerable exposure into liquid purchasing power is the most vital survival instinct."
+        "zh_CN": "好。记下卖价，等财报到手再算一次。",
+        "en": "Note the sale price. Run the numbers again when earnings come in."
       },
       "next": "wrap"
     },
     "hedge_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "现代组合理论的优雅所在。你不仅学会了如何驾驭顺风，更学会了在暴风雨来临时，如何为整艘大船绑紧缆绳与撑起风帆。",
-        "en": "The true elegance of modern portfolio theory. You don't just sail with tailwinds; you learn how to secure the rigging and trim the storm sails when gale arrives."
+        "zh_CN": "再留一行给对冲成本。时间长了，那一行也会吃掉利润。",
+        "en": "Leave a row for hedging costs. Over time they can eat into profits."
       },
       "next": "wrap"
     },
     "hold_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "周衡",
+        "en": "Zhou Heng"
       },
       "text": {
-        "zh_CN": "勇气可嘉，但你必须清楚：硬扛的前提是没有负债杠杆。如果你的持仓里有融资盘，亏损会被迅速放大。",
-        "en": "Admirable courage, but be clear: holding through requires no margin debt. If you're leveraged, losses will be amplified quickly."
+        "zh_CN": "那就查一查借款什么时候到期。你能等，债主未必。",
+        "en": "Check when the loans fall due. Your lenders might not wait."
       },
       "next": "wrap"
     },
     "wrap": {
       "type": "line",
       "speaker": {
-        "zh_CN": "周衡 · 宏观教授",
-        "en": "Zhou Heng · Macroeconomics Professor"
+        "zh_CN": "{playerName}",
+        "en": "{playerName}"
       },
       "text": {
-        "zh_CN": "去宏观指标面板观察利率与通胀的后续变化，并在交易台执行你的策略。记住：在宏观周期面前，没有个股能永远独善其身。",
-        "en": "Review the macro indicators panel as rate and inflation prints develop, and execute your plan on the trading desk. Remember: no stock is an island forever."
+        "zh_CN": "白板上昨天的利率还在。我没擦，把今天的写在旁边。",
+        "en": "Yesterday’s rate is still on the board. I leave it there and add today’s beside it."
       },
-      "next": "end"
+      "next": "end",
+      "character": "protagonist"
     },
     "end": {
       "type": "end"

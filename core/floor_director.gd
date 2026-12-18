@@ -61,6 +61,26 @@ static func react_to_event(event: Dictionary, ctx: Dictionary) -> Dictionary:
 	return {"poses":poses,"cue":cue,"pnl":pnl,"event":event,"duration":5.5}
 
 
+# Enumerate accepted save values so old or unknown flags cannot become raw translation keys.
+const CHOICE_MEMORIES := {
+	"lin_lan": {"bond_linlan_path": ["flagship_titan", "boutique_steward"]},
+	"gu_yan": {"bond_gu_path": ["vol_scaled", "sharpe_duel"], "rival_stance": ["steady", "selective"]},
+	"chen_xi": {"bond_chen_path": ["oos_friction", "regime_slice"]},
+	"lao_chen": {"bond_laochen_path": ["tranche_coverage", "margin_of_safety"]},
+	"su_he": {"bond_suhe_path": ["cash_buffer", "lp_transparency"]},
+	"zhou_heng": {"zhou_lesson": ["buffer", "cycle"]},
+	"wang": {"wang_bond_vow": ["open_books", "steady_hand"], "wang_followup": ["referred", "disclosed"]},
+}
+
+
+static func _memory_key(id: String, flags: Dictionary) -> String:
+	var options: Dictionary = CHOICE_MEMORIES.get(id, {})
+	for key in options:
+		if flags.get(key) in options[key]:
+			return "floor.memory.%s.%s" % [key, flags[key]]
+	return ""
+
+
 static func actor_dialogue(id: String, ctx: Dictionary) -> String:
 	var era := str(ctx.get("presetId","standard"))
 	var era_key := "floor.era.%s.%s" % [id, era]
@@ -70,6 +90,13 @@ static func actor_dialogue(id: String, ctx: Dictionary) -> String:
 		return "floor.line.clear"
 	if ctx.get("storm",false) and id in ["su_he","wang","lin_lan"]:
 		return "floor.line.eve"
+	# Urgent desk events always take precedence over a personal recollection.
+	var memory := _memory_key(id, flags)
+	var urgent: bool = (id == "gu_yan" and (ctx.get("margin", false) or ctx.get("lead", false))) \
+		or (id == "wang" and ctx.get("panic", false)) or (id == "su_he" and ctx.get("risk", false)) \
+		or (id == "zhou_heng" and ctx.get("macroDay", false)) or ctx.get("storm", false)
+	if not memory.is_empty() and not urgent and int(ctx.get("day", 0)) % 2 == 0:
+		return memory
 	match id:
 		"gu_yan":
 			if ctx.get("margin",false): return "floor.line.margin"

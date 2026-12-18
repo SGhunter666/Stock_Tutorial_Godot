@@ -21,8 +21,8 @@
     "chen_xi_rule": {
       "type": "line",
       "speaker": {
-        "zh_CN": "陈曦 · 量化研究员",
-        "en": "Chen Xi · Quantitative Researcher"
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
       },
       "text": {
         "zh_CN": "回撤数学很残酷：亏掉 5% 只需要涨 5.3% 就能回本；但如果你上头满仓赌一把亏到 30%，就必须暴涨 42.9% 才能回到原点。我们量化台有一条铁律：净值跌破水线时，单笔风险预算自动减半，绝不逆势加码摊平亏损。",
@@ -33,8 +33,8 @@
     "lin_lan_calm": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
         "zh_CN": "亏损本身并不可耻，它是交易这门生意的正常营业成本。真正区分职业交易员和赌徒的，是你亏钱之后下一单的仓位大小。",
@@ -45,18 +45,18 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "喝口咖啡缓一缓，你打算如何执行接下来的回撤修复计划？",
-        "en": "Take a sip of coffee and reset — how will you manage your drawdown recovery?"
+        "zh_CN": "等咖啡凉了，明天第一笔怎么下？",
+        "en": "When that coffee cools, tell me about tomorrow’s first trade."
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "主动缩减单笔仓位并挂好止损单，用小步胜率慢慢修复净值。",
-            "en": "Cut position size and attach hard stops; rebuild equity step by step."
+            "zh_CN": "我把单笔仓位减半，先挂止损。",
+            "en": "I'll halve my size and place a stop first."
           },
           "next": "halve_reply",
           "effects": [
@@ -74,8 +74,8 @@
         },
         {
           "text": {
-            "zh_CN": "先转向宽基 ETF（MKT/DIV）稳住底仓，暂停高波动个股追涨杀跌。",
-            "en": "Rotate into broad ETFs (MKT/DIV) to stabilize; pause high-beta chasing."
+            "zh_CN": "我回到宽基 ETF，暂时不追个股。",
+            "en": "I'll settle into a broad ETF and leave stocks alone."
           },
           "next": "etf_reply",
           "effects": [
@@ -96,24 +96,24 @@
     "halve_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "很好。只要本金还在牌桌上，复利永远站在守规矩的人这一边。早点休息，明天开盘前先看一眼持仓体检。",
-        "en": "Good. As long as your capital stays at the table, compounding favors the disciplined. Get some rest, and check your portfolio risk diagnostics before tomorrow's bell."
+        "zh_CN": "好。明天这个点，我再来给你送杯热的。",
+        "en": "Good. Same time tomorrow, I’ll bring you a fresh cup."
       },
       "next": "end"
     },
     "etf_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "很聪明的降维处理。看不清个股暗流时，退回低费率指数基金让时间帮你缓冲，是成熟基金经理最常用的防守动作。",
-        "en": "Smart de-escalation. When single-name currents get choppy, stepping back into low-cost index ETFs to regain rhythm is a classic portfolio manager defense."
+        "zh_CN": "好。明天有人催你追涨，就说我借走了你的报价机。",
+        "en": "If anyone urges you to chase a rally tomorrow, tell them I borrowed your ticker."
       },
       "next": "end"
     },

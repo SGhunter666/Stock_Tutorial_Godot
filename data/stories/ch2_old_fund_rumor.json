@@ -79,7 +79,7 @@
     },
     "2": {
       "type": "line",
-      "next": "3",
+      "next": "pause",
       "speaker": {
         "zh_CN": "苏禾",
         "en": "Su He"
@@ -104,6 +104,18 @@
     },
     "end": {
       "type": "end"
+    },
+    "pause": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
+      },
+      "text": {
+        "zh_CN": "我翻到过最后一张。背面写着一个电话，墨都蹭花了。",
+        "en": "I saw the last one. There’s a phone number on the back, almost rubbed away."
+      },
+      "next": "3"
     }
   }
 }

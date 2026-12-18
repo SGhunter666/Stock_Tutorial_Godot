@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.4.0
+
+### 中文
+
+- 重写林岚、顾言、陈曦、老陈、苏禾、周衡、王先生全部 7 条角色个人支线，与 7 张角色像素 CG 场景一一对齐，全篇补齐陆远双人对话与自然口语选项。
+- 修复低本金开局预设（如三万白手起家）因硬编码净值阈值误触发上头干预与重组剧情的漏洞，改用相对初始资金比例判定。
+- 修顺王先生一章专户与三章基金认购的承接关系，解除顾言同日重复爆仓冲突，扩写顾言爆仓与陆远旧账单真相高潮，清空全部出戏词并统一全部 37 段剧情人物名牌。
+- 全部 11 项原死旗标选择与王先生支线誓言现均在黑色星期五、毕业答辩、尾声及交易室日常对白中回收，并加入自动化零死旗标与全剧情字形校验。存档版本保持 1。
+
+### English
+
+- Rewrote all 7 character side stories to align 1:1 with their pixel CG scenes, adding two-way Lu Yuan dialogue and natural spoken choices across every bond arc.
+- Fixed false tilt-intervention and bailout triggers on lean starting presets by switching trigger checks and dialogue figures to relative initial-capital ratios.
+- Connected Mr. Wang's Chapter 1 mandate history into Chapter 3 fund onboarding, prevented same-day duplicate Gu Yan blowout triggers, expanded the margin-call and old-ledger climaxes, purged fourth-wall leaks, and standardized speaker plates across all 37 scripts.
+- Wired every previously unused choice flag into payoffs across Black Friday, graduation, the epilogue, and trading-floor dialogue, guarded by automated dead-flag and pixel-font glyph tests. Save version 1 remains compatible.
+
 ## v2.3.0
 
 ### 中文

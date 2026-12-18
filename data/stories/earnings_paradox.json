@@ -9,8 +9,8 @@
     "shock": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
         "zh_CN": "这市场疯了吧？！营收同比增长两成、EPS 明明超出华尔街一致预期，结果开盘冲高两分钟就一路砸出长上影大阴线！好财报凭什么暴跌？！",
@@ -33,42 +33,42 @@
     "lin_lan_guidance": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "还不止如此。翻开财报中心的管理层指引（Guidance）和毛利率细项看看：上季度的利润只是后视镜，下季度指引下调、毛利率滑坡、或是资本开支（CapEx）激增吞噬自由现金流，任何一项都会触发机构估值模型重算。",
-        "en": "And look deeper in the Earnings Center at forward Guidance and Gross Margin: last quarter's EPS is the rearview mirror. A guidance cut, margin slip, or CapEx surge eating free cash flow forces institutional DCF models to re-price immediately."
+        "zh_CN": "往后翻两页。管理层刚把下季毛利率的预期调低了。",
+        "en": "Turn two pages. Management just cut its gross margin outlook for next quarter."
       },
       "next": "chen_xi_iv"
     },
     "chen_xi_iv": {
       "type": "line",
       "speaker": {
-        "zh_CN": "陈曦 · 量化研究员",
-        "en": "Chen Xi · Quantitative Researcher"
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
       },
       "text": {
-        "zh_CN": "如果你在财报前追高买了虚值期权就更痛了。财报落地瞬间，隐含波动率从 1.5 倍瞬间坍塌（IV Crush）——就算方向猜对但涨幅不够大，看涨期权照样亏钱。",
-        "en": "And if you bought expensive OTM options right before earnings, it hurts twice. The second numbers drop, implied volatility collapses — IV Crush. Even if you guess the direction right, a modest move still loses money on calls."
+        "zh_CN": "看涨期权也跌了。消息一落地，大家不愿再为未知数付那么高的价。",
+        "en": "Calls fell too. Once the news was out, nobody wanted to pay that much for uncertainty."
       },
       "next": "choice"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "经历首个财报季的‘预期差洗礼’后，你在财报季的交易准则是：",
-        "en": "After witnessing expectations-vs-reality in Earnings Season, what rule do you adopt?"
+        "zh_CN": "下回财报前，你先看哪儿？",
+        "en": "What will you check before the next release?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "先看前期涨幅与下季指引毛利，绝不单看标题盲目追高。",
-            "en": "Check prior run-up, forward guidance & margins first — never chase headlines."
+            "zh_CN": "我先对照前期涨幅和下季指引。",
+            "en": "I'll compare the run-up with forward guidance."
           },
           "next": "guidance_reply",
           "effects": [
@@ -86,8 +86,8 @@
         },
         {
           "text": {
-            "zh_CN": "警惕财报前高昂隐波，善用交易台‘今日动因’复盘每根K线。",
-            "en": "Respect pre-earnings IV surge & use the 'Why Moving' banner to audit candles."
+            "zh_CN": "我先看期权里藏了多少波动预期。",
+            "en": "I'll check implied volatility first."
           },
           "next": "iv_reply",
           "effects": [
@@ -108,8 +108,8 @@
     "guidance_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
         "zh_CN": "当你开始问‘市场已经把多少好消息计入价格（Priced In）了’，你就真正跨过了散户与专业投资者的分水岭。",
@@ -120,12 +120,12 @@
     "iv_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 交易大厅前辈",
-        "en": "Lao Chen · Floor Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
-        "zh_CN": "懂盘口的人从不怪市场‘无端下跌’。把鼠标移到 K 线图每一根异动蜡烛上看看动因，每一滴眼泪背后都有账可查。",
-        "en": "Tape readers never blame 'random drops'. Hover any big candle on the chart to read its causal attribution — every drop of blood on Wall Street leaves a receipt."
+        "zh_CN": "买茶以前先问价。今天这杯算我的。",
+        "en": "Ask the price before you buy the tea. This cup’s on me."
       },
       "next": "end"
     },

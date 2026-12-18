@@ -21,54 +21,54 @@
     "gu_yan_short": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
-        "zh_CN": "这是难得的机会。这种造假一旦被戳破，股价至少腰斩。我已经申请了最大额度的券源，全仓融券做空。看着造假者付出代价，顺便赚到该赚的钱，这才是交易的快感。",
-        "en": "This is a rare opportunity. Once the fraud is exposed, the stock halves. I've already borrowed the maximum supply and gone all-in short. Watching fraudsters pay and getting paid for it — that's the thrill of trading."
+        "zh_CN": "要是库存真有问题，我明早就借券。券源还有多少？",
+        "en": "If those stocks are fictitious, I want to short it tomorrow. How much can we borrow?"
       },
       "next": "su_he_caution"
     },
     "su_he_caution": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "收起你的兴奋，顾言。做空在数学逻辑上与做多存在致命的非对称性：做多最坏亏损 100%，但做空的向上亏损在理论上是无穷大的。如果庄家配合利好暴力轧空（Short Squeeze），你的保证金会在一个开盘被直接清零。",
-        "en": "Temper your excitement, Gu Yan. Shorting harbors a lethal mathematical asymmetry: going long caps your loss at 100%, but shorting exposes you to theoretically infinite losses. If insiders trigger a short squeeze on fake news, your margin is wiped out before you can blink."
+        "zh_CN": "你先问一句，明天谁会催你还券。真相还没见报，股价就可能翻倍。",
+        "en": "Ask who might recall those shares tomorrow. The price could double before this gets out."
       },
       "next": "lin_lan_reflect"
     },
     "lin_lan_reflect": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "做空是一面最冷酷的镜子。它照出市场的虚伪，也照出交易者的贪婪与傲慢。很多研究员不是输在看错了真相，而是输在低估了泡沫破裂前的非理性狂欢。面对这份证据，你打算怎么做？",
-        "en": "Shorting is the coldest mirror. It reflects the market's hypocrisy, and the trader's greed and arrogance. Many analysts weren't wrong about the facts; they underestimated how long irrational exuberance can last. What do you do with this evidence?"
+        "zh_CN": "这份材料够写一份警告。够不够拿钱去赌，是另一回事。",
+        "en": "This is enough for a warning. Would you risk money on it?"
       },
       "next": "choice"
     },
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "面对财务疑点公司的操作决策：",
-        "en": "Decision regarding the suspicious fraudulent firm:"
+        "zh_CN": "明早我会收到什么？",
+        "en": "What will I find on my desk tomorrow?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "计划融券做空，严格设置止损，参与价值回归。",
-            "en": "Plan a short sale with strict stops; monetize the mean reversion."
+            "zh_CN": "我想借券做空，先把止损写进单子。",
+            "en": "I'll draft a short order with a stop."
           },
           "next": "short_reply",
           "effects": [
@@ -86,8 +86,8 @@
         },
         {
           "text": {
-            "zh_CN": "撰写风险预警研报并彻底回避，不涉足高风险融券博弈。",
-            "en": "Publish risk memo and avoid entirely; refuse high-risk short squeeze gambles."
+            "zh_CN": "我只写风险报告，这笔交易我不碰。",
+            "en": "I'll file a warning and stay out of the trade."
           },
           "next": "report_reply",
           "effects": [
@@ -108,24 +108,24 @@
     "short_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "做空可以赚钱，但它会以极快的速度放大你的执念。时刻盯紧借券利率与流动性池深度。一旦股价逆势拉升，无论你多坚信它是骗局，都必须无条件斩仓。",
-        "en": "Shorting can generate returns, but it feeds obsession faster than anything else. Monitor borrow fees and pool liquidity like a hawk. If the tape squeezes up, you must cut loss unconditionally, no matter how certain of the fraud you are."
+        "zh_CN": "把每天的借券费也写上。真相有时走得很慢。",
+        "en": "Include the daily borrow fee. The truth can take its time."
       },
       "next": "wrap"
     },
     "report_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "极高明的克制。知道什么是陷阱并选择绕开它，远比自以为能踩着钢丝跳舞更为成熟。守住不亏损的底线，本就是最大的盈利。",
-        "en": "Superb discipline. Spotting a minefield and choosing to walk around it is far more mature than thinking you can dance on razor wire. Protecting downside is itself the purest alpha."
+        "zh_CN": "把那三张入库单留给我。明早我们一起核对日期。",
+        "en": "Leave me the three receipts. We’ll compare the dates in the morning."
       },
       "next": "wrap"
     },
@@ -147,8 +147,8 @@
             "value": "short"
           },
           "text": {
-            "zh_CN": "你已经决定做空。去交易台查看借券费率、保证金与做空机制，再决定是否执行这笔交易。永远记住：在市场上，‘证明自己是对的’远没有‘保全账户活下去’来得重要。",
-            "en": "You have decided to short. Check borrow rates, margin, and short mechanics on the trade ticket, then decide whether to execute. Never forget: in this market, 'proving you are right' matters infinitely less than keeping your capital alive."
+            "zh_CN": "我把借券费抄在首页，旁边写着能等的天数。",
+            "en": "I write the borrow fee on the cover and count the days I can afford."
           }
         },
         {
@@ -157,8 +157,8 @@
             "value": "report"
           },
           "text": {
-            "zh_CN": "你选择了先写研报。去研报页把你的证据链写清楚——做空可以等，预警不能等。永远记住：在市场上，‘证明自己是对的’远没有‘保全账户活下去’来得重要。",
-            "en": "You chose the research memo first. Write the evidence chain clearly on the research page—a short can wait; a warning cannot. Never forget: in this market, 'proving you are right' matters infinitely less than keeping your capital alive."
+            "zh_CN": "我把三张单据夹在报告里。今晚不下单。",
+            "en": "I clip the receipts to my report. No order tonight."
           }
         }
       ],

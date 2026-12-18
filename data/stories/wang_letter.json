@@ -22,12 +22,12 @@
     "letter_content": {
       "type": "line",
       "speaker": {
-        "zh_CN": "王先生 · 情景客户",
-        "en": "Mr. Wang · Scenario Client"
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
       },
       "text": {
-        "zh_CN": "小友见字如面。这阵子大盘上上下下，我老伴每天看财经新闻都替我捏把汗，但我睡觉倒是很踏实。",
-        "en": "Dear friend, the market has been tossing up and down lately. My wife worries every evening watching financial TV, yet I've been sleeping soundly."
+        "zh_CN": "小友，窗前的桂花开了。请你寄份月报来，字大一点，我和老伴一起读。",
+        "en": "The osmanthus is in bloom. Could you send us a statement in big print? My wife and I will read it together."
       },
       "text_by_flag": [
         {
@@ -36,8 +36,8 @@
             "value": "low"
           },
           "text": {
-            "zh_CN": "小友，这阵子基金净值一波动我就整宿睡不着。当初签约时你说过回撤很小、几乎稳赚不赔，可前两天账面浮亏吓得我老伴差点让我直接填赎回单……",
-            "en": "Dear manager, every dip in the fund's NAV has kept me awake all night. When we signed, you assured me drawdowns would be tiny and practically smooth — two days ago my wife nearly had me submit an immediate redemption..."
+            "zh_CN": "你说过不会亏。我老伴把那句话和这一期的亏损摆在一起，要我问个明白。若明天取钱，几时能到？请你亲笔回信。",
+            "en": "You said we wouldn’t lose. My wife set those words beside this month’s loss. If we ask for our money tomorrow, when will it arrive? Please answer in your own hand."
           }
         },
         {
@@ -46,8 +46,8 @@
             "value": "high"
           },
           "text": {
-            "zh_CN": "小友见字如面！这阵子大盘颠簸，多亏签约那天你把‘最坏可能回撤两成’的丑话说在最前头，我心里早有准备，一点没慌。包裹里是老家今年新晒的桂花茶，给你们投研台提提神；另外我同教研组的周老师听说了你的实在作风，也想把他的养老闲钱托付给你。",
-            "en": "Dear friend! Markets have been bumpy lately, and thank goodness you laid out the honest '20% worst-case drawdown' upfront on day one — I was mentally prepared and didn't panic a bit. Inside the parcel is fresh Osmanthus tea from my hometown for your desk; my retired colleague Teacher Zhou heard how candid you are and wants to invest with you too."
+            "zh_CN": "你说过可能亏两成，我俩记着呢。周老师想把三万交给你，也想先读一份月报。随信寄上桂花茶，记得给他留一杯。",
+            "en": "We remember your warning about losing twenty percent. Mr. Zhou has $30,000 to invest and wants to read a report first. I’ve sent tea. Save him a cup."
           }
         }
       ],
@@ -56,12 +56,12 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "合上王先生的来信，你准备如何回信与跟进客户沟通？",
-        "en": "Closing Mr. Wang's letter, how do you reply and manage LP relations?"
+        "zh_CN": "回信的第一行，怎么写？",
+        "en": "How will you start your reply?"
       },
       "choices": [
         {
@@ -70,8 +70,8 @@
             "value": "high"
           },
           "text": {
-            "zh_CN": "附上详尽月度持仓风控简报，并审慎接纳周老师的低风险申购（+$30,000 AUM）。",
-            "en": "Send a transparent monthly risk letter & onboard Teacher Zhou's conservative mandate (+$30,000 AUM)."
+            "zh_CN": "我附上月报，也接周老师那三万。",
+            "en": "I'll send the report and take Mr. Zhou’s $30,000."
           },
           "next": "trust_reward",
           "effects": [
@@ -97,8 +97,8 @@
         },
         {
           "text": {
-            "zh_CN": "如实披露当前组合最大回撤与流动性缓冲，重申受托人风控红线。",
-            "en": "Send full drawdown & liquidity-buffer disclosure, reaffirming fiduciary guardrails."
+            "zh_CN": "我先把最大回撤和手头的现金写清楚。",
+            "en": "I'll set out our worst drawdown and cash on hand."
           },
           "next": "honest_letter",
           "effects": [
@@ -119,24 +119,24 @@
     "trust_reward": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "看见了吗？在资产管理行业，诚实从来不是吃亏。你在顺境时少吹一句牛，危机来临时就少一张恐慌赎回单，多一份愿意陪你穿越牛熊的长钱。",
-        "en": "See that? In asset management, candor is never a disadvantage. Every boast you hold back in good times saves you a panic redemption in bad times — and earns patient capital that stays through the cycle."
+        "zh_CN": "周老师的认购书到了。第一行是他自己添的，月报也要大字。",
+        "en": "Mr. Zhou sent the form back. He added his own first line. Large print for him too."
       },
       "next": "end"
     },
     "honest_letter": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
-        "zh_CN": "亡羊补牢还不算晚。把真实波动率和止损底线写进每一封投资人月报里——只有把预期拉回地面，风暴真正来临时基金才不会被挤兑压垮。",
-        "en": "Never too late to mend expectations. Put real volatility and drawdown guardrails into every LP letter — grounding expectations now is what keeps redemptions from breaking the fund in a storm."
+        "zh_CN": "抄一份给我。下个月我们还按这个口径写，亏了也一样。",
+        "en": "Keep a copy for me. Same figures next month, even if we’re down."
       },
       "next": "end"
     },

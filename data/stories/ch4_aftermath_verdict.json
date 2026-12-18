@@ -66,7 +66,7 @@
     },
     "3": {
       "type": "line",
-      "next": "4",
+      "next": "pause",
       "speaker": {
         "zh_CN": "{playerName}",
         "en": "{playerName}"
@@ -138,6 +138,18 @@
     },
     "end": {
       "type": "end"
+    },
+    "pause": {
+      "type": "line",
+      "speaker": {
+        "zh_CN": "王先生",
+        "en": "Mr. Wang"
+      },
+      "text": {
+        "zh_CN": "好。那我把免提关了。老伴刚刚睡着。",
+        "en": "Good. I’ll take you off speaker. My wife just fell asleep."
+      },
+      "next": "4"
     }
   }
 }

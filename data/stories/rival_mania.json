@@ -21,8 +21,8 @@
     "chen_xi_math": {
       "type": "line",
       "speaker": {
-        "zh_CN": "陈曦 · 量化研究员",
-        "en": "Chen Xi · Quantitative Researcher"
+        "zh_CN": "陈曦",
+        "en": "Chen Xi"
       },
       "text": {
         "zh_CN": "我刚跑完你那组高 Beta 篮子的蒙特卡洛路径，顾言。2.2 倍杠杆叠加每日融资计息，只要遇到一次单日 6% 的行业共振回撤，你的净值就会瞬间回吐超过 13%，再跌一天就会直接触发维持保证金强平。",
@@ -33,8 +33,8 @@
     "gu_yan_laugh": {
       "type": "line",
       "speaker": {
-        "zh_CN": "顾言 · 王牌交易员",
-        "en": "Gu Yan · Star Trader"
+        "zh_CN": "顾言",
+        "en": "Gu Yan"
       },
       "text": {
         "zh_CN": "量化模型永远算不出牛市的想象力！在趋势最强的时候不敢重仓，等老了拿每年 4% 的红利养老吗？怎么样，要不要跟上我的节奏干一票大的？",
@@ -45,8 +45,8 @@
     "su_he_warning": {
       "type": "line",
       "speaker": {
-        "zh_CN": "苏禾 · 风控合规官",
-        "en": "Su He · Risk & Compliance Officer"
+        "zh_CN": "苏禾",
+        "en": "Su He"
       },
       "text": {
         "zh_CN": "每年春天排行榜最顶端的名字几乎都在换人，因为顺风期排名奖励的是杠杆倍数，而不是交易水平。你看着别人的暴利心动时，往往正是风险敞口失控的第一步。",
@@ -57,18 +57,18 @@
     "choice": {
       "type": "choice",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "面对同期榜单上的短期暴利诱惑，你的实盘应对原则是：",
-        "en": "Facing FOMO from a peer's leveraged streak on the leaderboard, how do you respond?"
+        "zh_CN": "四号席，你跟不跟？",
+        "en": "Desk 04, are you going with him?"
       },
       "choices": [
         {
           "text": {
-            "zh_CN": "屏蔽短期排名噪音，只赚自己风控体系内的钱。",
-            "en": "Tune out leaderboard FOMO; only take risk inside my own sizing rules."
+            "zh_CN": "我守自己的规矩，不追榜。",
+            "en": "I’ll stick to my rules. Forget the rankings."
           },
           "next": "steady_reply",
           "effects": [
@@ -86,8 +86,8 @@
         },
         {
           "text": {
-            "zh_CN": "适度跟踪强势龙头动量，但绝不裸奔加满融资。",
-            "en": "Ride strong sector leaders selectively, but never go unhedged max-margin."
+            "zh_CN": "我只跟龙头，绝不借满。",
+            "en": "Only the leaders. I won't max out my credit."
           },
           "next": "selective_reply",
           "effects": [
@@ -108,8 +108,8 @@
     "steady_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "老陈 · 交易大厅前辈",
-        "en": "Lao Chen · Floor Veteran"
+        "zh_CN": "老陈",
+        "en": "Lao Chen"
       },
       "text": {
         "zh_CN": "这就对了。我在交易席上坐了二十年，见过太多前半场香槟开得最响、后半场连工牌都没来得及收的年轻人。慢，有时候就是最快。",
@@ -120,12 +120,12 @@
     "selective_reply": {
       "type": "line",
       "speaker": {
-        "zh_CN": "林岚 · 交易室主管",
-        "en": "Lin Lan · Desk Head"
+        "zh_CN": "林岚",
+        "en": "Lin Lan"
       },
       "text": {
-        "zh_CN": "可以进攻，但永远给自己留好退路。盯紧仪表盘上的同期实盘榜吧——等市场第一次真正变天的时候，你会亲眼看到杠杆这把双刃剑是怎么挥向它主人的。",
-        "en": "Offense is fine as long as your exit is mapped. Keep watching the Cohort Leaderboard on your dashboard — when the tape turns for the first time, you'll see firsthand how leverage cuts its own master."
+        "zh_CN": "那就把上限写给我。明早我来问你。",
+        "en": "Write down your limit for me. I’ll ask you again tomorrow."
       },
       "next": "end"
     },
