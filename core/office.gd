@@ -282,7 +282,10 @@ static func total_earned_rp(academy: Dictionary, career: Dictionary, trade_count
 	var rank := maxi(1, int(career.get("rank", 1)))
 	var cert_count := (career.get("certificates", []) as Array).size()
 	var trades := clampi(trade_count, 0, 200)
-	return STARTER_RP + xp + trades * 15 + (rank - 1) * 250 + cert_count * 200 + ach_count * 80
+	var honors := trades * 15 + (rank - 1) * 250 + cert_count * 200 + ach_count * 80
+	# XP already includes its own bonus. Scale only independently earned reputation.
+	var mods := SmaChallengeModifiers.combined_mutators(career.get("activeModifiers",[]))
+	return STARTER_RP + xp + roundi(honors * mods.scoreMult)
 
 
 static func spent_rp(state: Dictionary) -> int:

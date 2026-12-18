@@ -506,6 +506,8 @@ func _order_reserve_price(order: Dictionary) -> float:
 	var order_type := String(order.get("type", "market"))
 	if order_type == "limit":
 		return float(order.get("limitPrice", 0.0))
+	if order_type == "stopLimit" and _cash_only():
+		return float(order.stopLimitPrice)
 	if order_type == "stop" or order_type == "stopLimit":
 		return float(order.get("stopPrice", 0.0))
 	if order_type == "trailing":
@@ -541,6 +543,16 @@ func available_cash(exclude_order_id: String = "") -> float:
 # ---------------------------------------------------------------------------
 # Order entry
 # ---------------------------------------------------------------------------
+
+func _cash_only() -> bool:
+	return state.get("presetMutators",{}).get("forbidLeverage",false)
+
+
+func _violates_cash_limit(action: String, gross: float, fee: float, exclude := "") -> bool:
+	if not _cash_only(): return false
+	if action == "openShort": return true
+	return action == "openLong" and gross + fee > available_cash(exclude) - option_collateral() + 0.000001
+
 
 func submit_order(params: Dictionary) -> Dictionary:
 	var symbol := String(params.get("ticker", "")).to_upper()
@@ -596,6 +608,9 @@ func submit_order(params: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "order.noLiquidity"}
 	if order_owner == "player":
 		var fee := _execution_fee(quantity * reference_price, "stock")
+		var cap := float(params.stopLimitPrice) if order_type == "stopLimit" else reference_price
+		if _violates_cash_limit(order_action, quantity * cap, _execution_fee(quantity * cap, "stock")):
+			return {"ok": false, "error": "order.err.zeroLeverage"}
 		if order_action == "openLong":
 			if int(state["account"]["shorts"].get(symbol, {}).get("qty", 0)) > 0:
 				return {"ok": false, "error": "order.shortPosition"}
@@ -706,6 +721,8 @@ func modify_order_price(order_id: String, new_price: float) -> Dictionary:
 	if action in ["openLong", "openShort"]:
 		var gross := remaining * price
 		var fee := _execution_fee(gross, "stock")
+		if _violates_cash_limit(action,gross,fee,order_id):
+			return {"ok":false,"error":"order.err.zeroLeverage"}
 		if not SmaMargin.can_open_position(state, action, gross, fee, order_id):
 			return {"ok": false, "error": "order.insufficientMargin"}
 	if limit_order:
@@ -824,6 +841,8 @@ func _fill_rejection(order: Dictionary, qty: int, price: float) -> String:
 	match action:
 		"openLong", "openShort":
 			var fee := _execution_fee(qty * price, "stock")
+			if _violates_cash_limit(action,qty * price,fee,String(order.id)):
+				return "order.err.zeroLeverage"
 			if not SmaMargin.can_open_position(state, action, qty * price, fee, String(order["id"])):
 				return "insufficientMargin"
 		"closeLong":
@@ -2032,6 +2051,7 @@ func buy_option(ticker: String, option_type: String, strike: float, expiry_day: 
 		return {"ok": false, "error": "error.contractNotFound"}
 	var fee := option_fee(contract, qty)
 	var gross := float(contract.get("premium", 0.0)) * SmaOptions.CONTRACT_SIZE * maxi(0, qty)
+	if _cash_only() and gross + fee > available_option_cash(): return {"ok":false,"error":"order.err.zeroLeverage"}
 	if gross + fee > available_cash() + 0.000000001:
 		return {"ok": false, "error": "error.insufficientCash"}
 	return SmaOptions.buy_option(state["account"], contract, qty, fee,
@@ -2054,6 +2074,7 @@ func sell_option(ticker: String, option_type: String, strike: float, expiry_day:
 	else:
 		var covered := available_covered_shares(ticker) if covered_shares < 0 else covered_shares
 		var naked := maxi(0, quantity - int(floor(float(covered) / float(SmaOptions.CONTRACT_SIZE))))
+		if _cash_only() and naked > 0: return {"ok":false,"error":"order.err.zeroLeverage"}
 		var spot := float(quote(ticker).get("last", 0.0))
 		if float(naked) * spot * SmaOptions.CONTRACT_SIZE * 0.2 > cash_room + 0.000000001:
 			return {"ok": false, "error": "error.insufficientOptionCollateral"}
@@ -2072,7 +2093,10 @@ func execute_option_legs(legs: Array) -> Dictionary:
 		var quantity := int(leg.get("qty", 1))
 		var fee := option_fee(contract, quantity)
 		var result: Dictionary
-		if String(leg.get("side", "buy")) == "sell":
+		if _cash_only():
+			var trade := sell_option if leg.get("side") == "sell" else buy_option
+			result = trade.call(contract.ticker, contract.type, contract.strike, contract.expiryDay, quantity)
+		elif String(leg.get("side", "buy")) == "sell":
 			result = SmaOptions.sell_option(state["account"], contract, quantity, fee,
 				int(state["dayIndex"]), int(state["second"]))
 		else:
@@ -2158,6 +2182,7 @@ func available_futures_cash() -> float:
 
 
 func open_future(ticker: String, expiry_days: int, side: String, qty: int) -> Dictionary:
+	if _cash_only(): return {"ok":false,"error":"order.err.zeroLeverage"}
 	var contract := futures_contract(ticker, expiry_days)
 	if contract.is_empty():
 		return {"ok": false, "error": "error.contractNotFound"}

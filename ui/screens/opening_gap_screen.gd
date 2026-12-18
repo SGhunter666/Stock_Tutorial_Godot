@@ -86,6 +86,8 @@ func _render(draft: Dictionary) -> void:
 	var split := _columns(_body)
 	_add_market(split, account)
 	var card := _card(split)
+	if _mobile_layout:
+		split.move_child(card.get_parent(), 0)
 	if _stage == Stage.OPEN:
 		_add_decisions(card, state, attempt, account, draft.get("action", ""))
 	elif _stage < Stage.CLOSED:
@@ -117,27 +119,61 @@ func _render(draft: Dictionary) -> void:
 
 
 func _focus_current() -> void:
+	if _mobile_layout:
+		_scroll.scroll_vertical = 0
+		return
 	if is_visible_in_tree() and is_instance_valid(_focus) and _focus.is_visible_in_tree():
 		_focus.grab_focus()
 
 
 func _add_header(account: Dictionary) -> void:
 	var header := SmaKit.flow(12)
-	var title := SmaKit.title(I18n.t("gap.title"), 24)
-	if _mobile_layout:
-		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_body.add_child(title)
-	else:
-		header.add_child(title)
+	if not _mobile_layout:
+		header.add_child(SmaKit.title(I18n.t("gap.title"), 20))
 	_button(header, I18n.t("gap.back"), _back_to_dashboard)
 	_button(header, "中 / EN", _toggle_language)
 	_body.add_child(header)
-	var brief := _card(_body)
-	var points: Array = account["points"]
-	var time := I18n.t("gap.premarket") if _stage == Stage.BRIEFING else String(points.back()["time"])
+	var stage_card := _card(_body)
+	var row := SmaKit.hbox(10)
+	stage_card.add_child(row)
+	var image := TextureRect.new()
+	image.name = "GapStageBanner"
+	image.texture = load("res://assets/cg/%s.png" % ("morning_commute" if _stage == Stage.BRIEFING else "floor_entrance"))
+	image.texture_filter = TEXTURE_FILTER_NEAREST
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.custom_minimum_size = Vector2(208,117) if _mobile_layout else Vector2(288,162)
+	image.size_flags_horizontal = SIZE_SHRINK_CENTER
+	image.size_flags_vertical = SIZE_SHRINK_CENTER
+	if _mobile_layout:
+		stage_card.add_child(image)
+		stage_card.move_child(image, 0)
+	else:
+		row.add_child(image)
+	var brief := SmaKit.vbox(5)
+	row.add_child(brief)
+	var step: int = [0,1,1,2,3,3][_stage]
+	var pressure := float(account.drawdown) / float(account.budget)
+	var ink := SmaUiTheme.NEGATIVE if account.exceeded else (SmaUiTheme.GOLD if pressure >= 0.75 else SmaUiTheme.POSITIVE)
+	_add_text(brief, I18n.t("gap.stage%d" % step), 16, SmaUiTheme.speaker_color(SmaUiTheme.GOLD))
+	_add_text(brief, "%s  %s / %s" % [I18n.t("gap.drawdown"), SmaFormat.pct_plain(account.drawdown), SmaFormat.pct_plain(account.budget,0)], 12, SmaUiTheme.speaker_color(ink))
+	var gauge := SmaKit.pressure_bar(pressure, ink, SmaUiTheme.BORDER)
+	gauge.name = "GapDrawdownBar"
+	brief.add_child(gauge)
+	var cast := SmaKit.coach_strip(["lin_lan","chen_xi","gu_yan","lin_lan"][step],
+		["focus","focus","shock","crisis" if account.exceeded else "praise"][step],
+		I18n.t("gap.coach%d" % step))
+	cast.name = "GapCastStrip"
+	brief.add_child(cast)
+	if step == 3:
+		brief.add_child(SmaKit.award_seal(I18n.t("gap.overBudget" if account.exceeded else "gap.withinBudget"), ink, "GapSeal"))
+
+
+func _account_summary(brief: VBoxContainer, account: Dictionary) -> void:
+	var points: Array = account.points
+	var time := I18n.t("gap.premarket") if _stage == Stage.BRIEFING else String(points.back().time)
 	_add_text(brief, I18n.t("gap.session", {"time": time, "attempt": _index + 1}), 12, SmaUiTheme.MUTED)
-	_add_text(brief, I18n.t(account["headline"]), 17)
-	_add_text(brief, I18n.t(account["briefing"]))
+	_add_text(brief, I18n.t(account.headline), 15)
+	_add_text(brief, I18n.t(account.briefing), 12)
 	var metrics := SmaKit.flow(12)
 	for pair in [["header.equity", _money(account["equity"])],
 			["header.cash", _money(account["trade"]["cash"])],
@@ -153,6 +189,7 @@ func _add_header(account: Dictionary) -> void:
 
 func _add_market(parent: Control, account: Dictionary) -> void:
 	var market := _card(parent)
+	_account_summary(market, account)
 	market.add_child(SmaKit.title(I18n.t("gap.quoteTitle", {"ticker": account["ticker"]}), 16))
 	var points: Array = account["points"]
 	var trade: Dictionary = account["trade"]
@@ -194,7 +231,8 @@ func _add_advance(parent: VBoxContainer, state: Dictionary, account: Dictionary)
 func _add_decisions(parent: VBoxContainer, state: Dictionary, attempt: Dictionary,
 		account: Dictionary, selected: String) -> void:
 	parent.add_child(SmaKit.title(I18n.t("gap.decide"), 16))
-	_add_text(parent, I18n.t("gap.decideHint"))
+	if not _mobile_layout:
+		_add_text(parent, I18n.t("gap.decideHint"))
 	_add_exit_rule(parent, state["exitRule"])
 	var choices := SmaKit.flow(8)
 	parent.add_child(choices)
@@ -226,6 +264,9 @@ func _add_decisions(parent: VBoxContainer, state: Dictionary, attempt: Dictionar
 			preview.call(action)
 			_focus = button
 	confirm.name = "ConfirmDecision"
+	if _mobile_layout:
+		parent.move_child(confirm, choices.get_index()+1)
+		_add_text(parent, I18n.t("gap.decideHint"))
 	if _focus == null:
 		_focus = choices.get_child(0) as Control
 

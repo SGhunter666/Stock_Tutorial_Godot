@@ -22,7 +22,7 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	if verification in ["v21","v22","v23","v24","v25"]:
+	if verification in ["v21","v22","v23","v24","v25","v26"]:
 		await _verify_v20(0, verification)
 		print(verification.to_upper()+" MATRIX OK")
 		get_tree().quit()
@@ -3486,6 +3486,12 @@ func _verify_v20(wp:int, cinema_mode := "") -> void:
 				Game.set_theme(mode)
 				await _settle(4)
 				var prefix := "%d_%s_%s_"%[res.x,lang,mode]
+				if cinema_mode == "v26":
+					Game.save_path = out_dir.path_join(prefix+str(Time.get_ticks_usec())+"-career.json")
+					var fixture := preload("res://tests/staging_fixture_v26.gd").new()
+					await fixture.run(main,prefix,func(id: String): await _shot(prefix+id,window))
+					for issue in fixture.failures: push_error(issue)
+					continue
 				if cinema_mode == "v25":
 					await _v25_frames(window,prefix)
 					continue

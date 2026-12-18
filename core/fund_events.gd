@@ -447,6 +447,7 @@ static func resolve(fund: Dictionary, wallet: Dictionary, choice_id: String,
 	fund["companyCash"] = SmaFormat.round_to(maxf(0.0, company_cash + company_delta), 2)
 	if wallet_delta > 0.0 and wallet is Dictionary:
 		SmaWallet.credit(wallet, wallet_delta, "fund_event", day)
+	trust_delta = SmaChallengeModifiers.trust_delta(fund, trust_delta)
 	if trust_delta != 0.0:
 		for client in fund.get("clients", []):
 			if typeof(client) == TYPE_DICTIONARY:

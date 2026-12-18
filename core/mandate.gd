@@ -622,6 +622,8 @@ static func apply_close(mandate: Dictionary, quotes: Dictionary, day: int) -> Di
 		trust += roundi(3*SmaPresets.modifier(mandate,"trustGainMult"))
 	else:
 		trust -= 1
+	var previous := int(mandate.get("trust", START_TRUST))
+	trust = previous + roundi(SmaChallengeModifiers.trust_delta(mandate, trust-previous))
 	mandate["trust"] = clampi(trust, 10, 100)
 
 	var contract := terms(String(mandate["clientId"]))

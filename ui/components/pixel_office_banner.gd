@@ -132,6 +132,8 @@ const PIPS := {
 var _actor_hits: Array[Dictionary] = []
 var _floor := {}
 var _reaction := {}
+var _close_coach := {}
+var _coach_left := 0.0
 var _age := 10.0
 var _skit := {}
 var _beat := 8.0
@@ -202,6 +204,9 @@ func setup(game_ref: Node) -> void:
 
 
 func _process(delta: float) -> void:
+	if _coach_left > 0:
+		_coach_left = maxf(0,_coach_left-delta)
+		queue_redraw()
 	if _quip_timer > 0.0:
 		_quip_timer = maxf(0.0, _quip_timer - delta)
 		if _quip_timer <= 0.0:
@@ -297,7 +302,9 @@ func _hit_test(pos: Vector2) -> Dictionary:
 			return {"zone": "mentor", "mentor": info["char"], "rect": mentor}
 		return {"zone": ""}
 	if size.x < 840:
-		return _ticker_hit(pos,Rect2(4,0,size.x-8,24)) if pos.y < 24 and not _tape_items.is_empty() else {"zone":""}
+		var wall := Rect2(size.x-102,0,102,24)
+		if wall.has_point(pos): return {"zone":"honors","rect":wall}
+		return _ticker_hit(pos,Rect2(4,0,size.x-108,24)) if pos.y < 24 and not _tape_items.is_empty() else {"zone":""}
 	var win_x := _win_x_grid()
 	var w := int(floor(size.x / float(PX)))
 	var win_total_w := maxi(60, w - win_x - 3)
@@ -748,6 +755,56 @@ func _draw_left_zone(tier: int, win_x: int, floor_y: int, alert: bool) -> void:
 			for bi in 4:
 				_px(sx + 3 + bi * 3, shelf_y + 1, 2, 5, book_cols[(bi + shelf_y) % book_cols.size()])
 
+	_draw_honors(5, 33, false)
+
+
+func _draw_honors(x: int, y: int, narrow: bool) -> void:
+	var legacy: Dictionary = game.legacy if game != null and game.get("legacy") is Dictionary else {}
+	var eras: Array = legacy.get("unlockedEraMedals",[])
+	var endings: int = legacy.get("unlockedEndings",[]).size()
+	var seals: Array = legacy.get("unlockedModifierSeals",[])
+	var width := 49 if narrow else 42
+	var height := 12 if narrow else 18
+	_px(x,y,width,height,INK)
+	_px(x+1,y+1,width-2,height-2,Color("#24334c"))
+	_px(x,y+height-1,width,1,Color("#a87845"))
+	var index := 0
+	for id in SmaEndgame.ERA_MEDALS:
+		var tx := x+2+(index%3)*5
+		var ty := y+2+(index/3)*5
+		_px(tx,ty,4,4,INK)
+		var earned: bool = id in eras
+		_px(tx+1,ty,2,4,Color(SmaEndgame.ERA_MEDALS[id].colorHex) if earned else Color("#46516a"))
+		if earned: _px(tx+1,ty,1,1,Color.WHITE)
+		index += 1
+	var metals := [Color("#d78a54"),Color("#c6def7"),Color("#ffc448")]
+	var cx := x+20
+	var cy := y+2 if narrow else y+6
+	if endings > 0:
+		var metal: Color = metals[2 if endings >= 3 else (1 if endings >= 2 else 0)]
+		_px(cx-2,cy+1,11,3,metal)
+		_px(cx-1,cy+1,9,2,INK)
+		_px(cx,cy,7,4,metal)
+		_px(cx+1,cy+4,5,1,metal)
+		_px(cx+3,cy+4,1,3,metal)
+		_px(cx+1,cy+7,5,1,metal)
+		_px(cx+1,cy,1,3,Color.WHITE)
+		if endings >= 6:
+			for i in 3: _px(cx+3*i,cy-1,1,2,Color("#ffeb87"))
+			_px(cx+3,cy+2,1,1,Color("#c33144"))
+	else:
+		for i in 4: _px(cx+2*i,cy+1+i%3,1,7-i%3,Color("#a67354") if i%2 else Color("#73a19c"))
+	for i in 3:
+		var bx := x+30+i*4
+		var ink: Color = metals[i] if SmaChallengeModifiers.TIERS[i] in seals else Color("#43516b")
+		_px(bx,y+2,3,6,ink)
+		_px(bx,y+8,1,1,ink)
+		_px(bx+2,y+8,1,1,ink)
+		_px(bx+1,y+3,1,3,INK)
+	if not narrow:
+		_px(x+2,y+13,14,1,Color("#bb8f55"))
+		_px(x+29,y+12,11,1,Color("#bb8f55"))
+
 
 func _draw_led_and_windows(win_x: int, total_w: int, floor_y: int,
 		sky: Array[Color], alert: bool, ratio: float) -> void:
@@ -886,6 +943,15 @@ func _draw_workstation_left(gx: int, floor_y: int, quad: bool, alert: bool) -> v
 	_draw_monitor(gx + 21, desk_y - 10, 14, 10, alert, 3)
 	_px(gx + 12, desk_y - 1, 3, 1, INK)
 	_px(gx + 27, desk_y - 1, 3, 1, INK)
+	if alert or _session_ratio() >= 0.72:
+		_px(gx+39,desk_y-11,1,11,INK)
+		_px(gx+36,desk_y-11,6,2,Color("#ad5a22"))
+		_px(gx+35,desk_y-9,8,1,Color("#ffdf81"))
+		for j in 4:
+			_px(gx+36-j,desk_y-8+j*2,6+j*2,2,Color(1.0,0.74,0.24,0.22-j*0.04))
+		for offset in [7,22]:
+			_px(gx+offset,desk_y-9,12,1,Color("#9efafa"))
+
 
 	# Steaming coffee mug OR Upgraded Pro Espresso Machine on right side of desk
 	if _has_prop("espresso_bar"):
@@ -1040,6 +1106,13 @@ func _draw_mood_atmosphere(win_x: int, win_total_w: int, floor_y: int, alert: bo
 	var idx_chg: float = float(game.market_index_change()) if game.has_method("market_index_change") else 0.0
 	var is_celebrate: bool = _floor.get("celebrate",false) or (int(game.get("celebrate_day")) == game.get_day() and game.get_day() > 0) or idx_chg >= 1.2
 	var is_panic: bool = alert or idx_chg <= -1.5
+	if game.celebrate_day == game.get_day():
+		var tick := 0 if _reduced_motion() else _frame
+		for i in 12:
+			var x := win_x+3+(i*47+tick)%maxi(1,win_total_w-12)
+			var y := 16+(i*17+tick)%maxi(1,floor_y-22)
+			_px(x,y,3,1,Color("#ffcc54"))
+			if tick == 0 or i%3 == 0: _px(x+1,y-1,1,3,Color("#fff4b2"))
 	if is_panic:
 		var blink_on := (_frame % 6) < 3
 		var bx := win_x + 4
@@ -1340,9 +1413,9 @@ func _draw_rewards(x:int,floor_y:int) -> void:
 	_bubble_rect = Rect2()
 	if game == null or not game.started:
 		return
-	var cups:int = SmaEndgame.total_fund_trophies(game.fund)+game.legacy.unlockedEndings.size()
-	for i in mini(5,cups):
-		var cx := 27+9*i
+	var cups:int = SmaEndgame.total_fund_trophies(game.fund)
+	for i in mini(maxi(0,mini(4,(x-124)/9)),cups):
+		var cx := 49+9*i
 		var gold := Color("#ffd35c") if i%3!=1 else Color("#daeaff")
 		_px(cx-1,34,9,9,INK)
 		_px(cx,35,7,2,gold)
@@ -1359,6 +1432,7 @@ func _refresh_cast() -> void:
 	if _session != game._floor_session:
 		_session = game._floor_session
 		_reaction = {}
+		_coach_left = 0.0
 		_skit.clear()
 		_age = 10
 		_floor = game.floor_director_state()
@@ -1405,7 +1479,14 @@ func _on_fill(fill: Dictionary) -> void:
 	game.floor_event_reacted.emit(_reaction)
 
 
+func show_close_coach(who: String) -> void:
+	_close_coach = {"char":who,"tip":I18n.t("streak."+who),"skit":true}
+	_coach_left = 4.5
+	queue_redraw()
+
+
 func _speech(alert:bool) -> Dictionary:
+	if _coach_left > 0 and not alert: return _close_coach
 	var info := _mentor_tip_info(alert)
 	if not alert and _reaction_count==0:
 		if _age<5.5 and _reaction.get("poses",{}).has("quant_rack") and (_beat<1.4 or _skit.is_empty()):
@@ -1511,7 +1592,8 @@ func _priority(id:String) -> int:
 
 func _draw_phone_room() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("#101b31"))
-	_draw_ticker_tape(4,size.x-4,18,false)
+	_draw_ticker_tape(4,size.x-108,18,false)
+	_draw_honors(int(size.x/2)-50,0,true)
 	for i in int(size.x/30):
 		var y:=34+(i*11)%31
 		draw_rect(Rect2(i*30,y,28,165-y),Color("#203654"))

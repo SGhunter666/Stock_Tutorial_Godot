@@ -35,6 +35,9 @@ static func apply_opening_gap(host: Node, index: int, stage: int, event: String,
 	if next.is_empty() or not _save_opening_gap(host, next):
 		return false
 	host.state_changed.emit("opening_gap")
+	var attempt: Dictionary = next.attempts.back()
+	if attempt.stage != stage:
+		host.gap_advanced.emit(attempt.stage, SmaOpeningGap.snapshot(attempt).exceeded)
 	return true
 
 

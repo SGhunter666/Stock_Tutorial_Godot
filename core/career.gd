@@ -138,6 +138,7 @@ static func create_state(day: int = 0) -> Dictionary:
 		"practicalTasks": {},
 		"riskReview": new_risk_review(), "reputation": 0,
 		"presetId": "standard", "ngCycle": 0,
+		"activeModifiers": [], "fundLaunched": false, "winStreak": 0, "bestWinStreak": 0,
 		"quests": SmaQuests.create_state(),
 		"protagonist": SmaProtagonist.create_state(),
 		"bonds": SmaDeskBonds.create_state(),
@@ -233,6 +234,26 @@ static func _normalize_evaluation(evaluation: Dictionary, index: int) -> Diction
 	}
 
 
+static func is_valid(raw: Variant) -> bool:
+	if not raw is Dictionary or not SmaChallengeModifiers.is_valid_list(raw.get("activeModifiers",[])):
+		return false
+	for key in ["winStreak","bestWinStreak"]:
+		var n: Variant = raw.get(key,0)
+		if not (n is int or n is float) or not is_finite(n) or n < 0 or n != floor(n): return false
+	return raw.get("fundLaunched",false) is bool and raw.get("winStreak",0) <= raw.get("bestWinStreak",0)
+
+
+static func record_close(state: Dictionary, realized: float) -> int:
+	if realized < -0.01:
+		state.winStreak = 0
+	elif realized > 0.01:
+		state.winStreak = int(state.get("winStreak",0)) + 1
+		state.bestWinStreak = maxi(state.winStreak, state.get("bestWinStreak",0))
+		var n: int = state.winStreak
+		if n in [2,3,5] or (n > 5 and n % 3 == 0): return n
+	return 0
+
+
 static func normalize_state(saved: Variant, day: int = 0) -> Dictionary:
 	var state := create_state(day)
 	if typeof(saved) != TYPE_DICTIONARY:
@@ -250,6 +271,10 @@ static func normalize_state(saved: Variant, day: int = 0) -> Dictionary:
 	state["reputation"] = maxi(0, int(data.get("reputation", 0)))
 	var pid := String(data.get("presetId", "standard"))
 	state["presetId"] = pid if SmaEndgame.PRESET_IDS.has(pid) else "standard"
+	state.activeModifiers = SmaChallengeModifiers.normalize_list(data.get("activeModifiers"))
+	state.fundLaunched = data.get("fundLaunched", false) == true
+	state.winStreak = maxi(0,int(data.get("winStreak",0)))
+	state.bestWinStreak = maxi(state.winStreak,int(data.get("bestWinStreak",0)))
 	state["ngCycle"] = maxi(0, int(data.get("ngCycle", 0)))
 	state["quests"] = SmaQuests.normalize_state(data.get("quests"))
 	state["protagonist"] = SmaProtagonist.normalize_state(data.get("protagonist"))

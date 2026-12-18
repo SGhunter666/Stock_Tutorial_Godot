@@ -14,6 +14,7 @@ var _subpane_buttons: Dictionary = {}
 var _action_box: HFlowContainer
 var _heading: BoxContainer
 var _keyboard_help: Label
+var _coach: VBoxContainer
 var _reveal_box: VBoxContainer
 var _verdict_label: Label
 var _reveal_detail: Label
@@ -145,6 +146,8 @@ func _build() -> void:
 	ctrl_wrap.add_child(_action_box)
 
 	_reveal_box = SmaKit.vbox(6)
+	_coach = SmaKit.vbox(4)
+	_reveal_box.add_child(_coach)
 	_reveal_box.visible = false
 	_verdict_label = SmaKit.label("", 16, SmaUiTheme.GOLD)
 	_verdict_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -176,6 +179,7 @@ func _build() -> void:
 	_keyboard_help = SmaKit.caption(I18n.t("flash.keysHint"))
 	_reveal_box.add_child(_keyboard_help)
 	_reveal_box.add_child(nav_row)
+	_reveal_box.move_child(nav_row,2)
 	ctrl_wrap.add_child(_reveal_box)
 	root.add_child(control_card)
 
@@ -261,6 +265,7 @@ func _start_new_round() -> void:
 	_scroll.scroll_vertical = 0
 	_round = game.flash_trainer_next_round(0, _scenario_id)
 	_last_result = {}
+	SmaKit.clear_children(_coach)
 	_setup_signals.hide()
 	SmaKit.clear_children(_setup_signals)
 	_phase = "decide"
@@ -326,7 +331,7 @@ func _choose(choice: String) -> void:
 
 
 func _finish_reveal_now() -> void:
-	if _round.is_empty():
+	if _round.is_empty() or _phase == "done":
 		return
 	_phase = "done"
 	var fut: Array = _round.get("futureBars", [])
@@ -338,6 +343,21 @@ func _finish_reveal_now() -> void:
 	_jump_btn.visible = not historical or not SmaCompanyCatalog.get_company(_round["ticker"]).is_empty()
 	_history_jump.visible = historical
 	var tone := String(_last_result.get("tone", "neutral"))
+	var pass_win: bool = tone == "win" and _last_result.get("choice") == "pass"
+	var strong: bool = int(game.flash_trainer_stats().streak) >= 2 or float(_last_result.playerReturnPct) >= 3.0
+	var grade := ("S" if strong and not pass_win else "A") if tone == "win" else ("C" if tone == "loss" else "B")
+	var who := ("lao_chen" if pass_win else "chen_xi") if tone == "win" else "su_he"
+	var strip := SmaKit.coach_strip(who, "praise" if tone == "win" else "focus",
+		I18n.t("flash.coach."+("miss" if tone == "neutral" else who)))
+	strip.name = "FlashCoachStrip"
+	_coach.add_child(strip)
+	var seal := SmaKit.award_seal(grade, SmaUiTheme.NEGATIVE if grade == "C" else SmaUiTheme.GOLD,"FlashSeal")
+	seal.size_flags_horizontal = SIZE_SHRINK_CENTER
+	seal.custom_minimum_size.x = 42
+	strip.add_child(seal)
+	SmaPixelFx.slam(seal, grade)
+	if grade == "S": game.sound_requested.emit("streak_up")
+
 	var col := SmaUiTheme.POSITIVE if tone == "win" else (SmaUiTheme.NEGATIVE if tone == "loss" else SmaUiTheme.GOLD)
 	_verdict_label.text = I18n.t("flash.verdictScore") % [
 		I18n.t(String(_last_result.get("verdictKey", "flash.verdict.passChop"))),
@@ -373,3 +393,4 @@ func _show_result_after_layout() -> void:
 	await get_tree().process_frame
 	if _phase == "done" and is_visible_in_tree():
 		_scroll.ensure_control_visible(_reveal_box)
+		_scroll.ensure_control_visible(_coach)

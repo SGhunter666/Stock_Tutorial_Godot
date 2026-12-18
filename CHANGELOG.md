@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.6.0
+
+### 中文
+
+- Day 03「开盘跳空实战课」升级为与黑色星期五同级的舞台化演出：顶部嵌入盘前/交易室像素舞台、8% 回撤预算压力条、林岚/陈曦/顾言实时立绘陪练与结算印章。
+- 新增职级晋升授勋、创立首只基金敲钟开业、季末与年度同业颁奖礼三大高光仪式弹窗（无头模式与快进自动跳过，不阻塞操作）。
+- 新增二周目「大师挑战词条」体系（零杠杆铁律、烈焰财报季、红线风控、苛刻出资人 4 条自由组合，通关颁发铜/银/金跨档印记）；在建档页可展开词条抽屉，在结局罗盘与交易室「历代荣誉墙」实时展示时代勋章、结局奖杯与词条锦旗。
+- 新增盘中盈利连胜（2×/3×/5×）递增音效与浮字喝彩、纪律止损正向提示，以及 K 线盲打与情景短剧本的同事陪练点评和评级印章。存档版本保持 1，未启用词条时标准基线零漂移。
+
+### English
+
+- Upgraded Day 03's Opening Gap live drill into a full stage sequence matching Black Friday, with pre-market and floor pixel backdrops, an 8% drawdown budget gauge, live reactions from Lin Lan, Chen Xi and Gu Yan, and a closing verdict seal.
+- Added milestone ceremony dialogs for rank promotions, founding your first fund, and seasonal/annual peer awards, queued cleanly without interrupting dialogue, fast-forward, or headless runs.
+- Added four combinable New Game+ Challenge Modifiers (No Leverage, Volatile Earnings, Razor Drawdown, Demanding LPs) with cross-save bronze/silver/gold mastery seals, integrated into Career Setup, the Endings compass, and a living pixel Trophy Wall on the trading floor.
+- Added realized win-streak feedback (`streak_up` SFX, floating popups, desk cheers), disciplined stop-loss reassurance, and mentor coaching strips with rating stamps in Flash Chart Trainer and Scenario Drills. Save version 1 remains compatible with zero standard-baseline drift.
+
 ## v2.5.0
 
 ### 中文

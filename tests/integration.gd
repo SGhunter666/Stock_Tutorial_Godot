@@ -1340,6 +1340,7 @@ func _ready() -> void:
 	await _check_v23_eras_cgs_and_floor(main, failures)
 	await _check_v24_dialogue(main, failures)
 	await _check_v25_staging_and_title(main, failures)
+	await _check_v26_ceremony_modifiers_and_polish(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -6015,7 +6016,14 @@ func _check_v24_dialogue(main: SmaMain, failures: Array[String]) -> void:
 
 
 func _check_v25_staging_and_title(main: SmaMain, failures: Array[String]) -> void:
-	const StageTest := preload("res://tests/staging_fixture_v25.gd")
+	await _check_staging_matrix(main,failures,"v25",preload("res://tests/staging_fixture_v25.gd"))
+
+
+func _check_v26_ceremony_modifiers_and_polish(main: SmaMain, failures: Array[String]) -> void:
+	await _check_staging_matrix(main,failures,"v26",preload("res://tests/staging_fixture_v26.gd"))
+
+
+func _check_staging_matrix(main: SmaMain, failures: Array[String], version: String, fixture_script: GDScript) -> void:
 	var window := get_window()
 	var original := window.size
 	var mode := window.content_scale_mode
@@ -6024,7 +6032,7 @@ func _check_v25_staging_and_title(main: SmaMain, failures: Array[String]) -> voi
 	var theme: String = Game.settings.theme
 	var reduced: bool = Game.settings.reducedMotion
 	Game.settings.reducedMotion = true
-	Game.legacy_path = _test_dir.path_join("v25-legacy.json")
+	Game.legacy_path = _test_dir.path_join(version+"-legacy.json")
 	for res in [Vector2i(1440,900),Vector2i(1280,720),Vector2i(390,720)]:
 		window.size = res
 		main._sync_compact_layout()
@@ -6034,16 +6042,16 @@ func _check_v25_staging_and_title(main: SmaMain, failures: Array[String]) -> voi
 			I18n.set_locale(lang)
 			for palette in ["dark","light"]:
 				var tag := "%d_%s_%s_" % [res.x,lang,palette]
-				Game.save_path = _test_dir.path_join(tag+"v25.json")
+				Game.save_path = _test_dir.path_join(tag+version+".json")
 				Game.legacy = SmaEndgame.create_legacy()
 				Game.set_theme(palette)
 				main._sync_compact_layout()
-				var fixture := StageTest.new()
+				var fixture: RefCounted = fixture_script.new()
 				await fixture.run(main,tag)
 				failures.append_array(fixture.failures)
-				print("V25 ",tag,fixture.failures)
+				print(version.to_upper()," ",tag,fixture.failures)
 	Game.load_legacy()
-	if Game.legacy.unlockedMainCgs.size()!=4: failures.append("main still persistence")
+	if version == "v25" and Game.legacy.unlockedMainCgs.size()!=4: failures.append("main still persistence")
 	window.size = original
 	main._sync_compact_layout()
 	window.content_scale_mode = mode

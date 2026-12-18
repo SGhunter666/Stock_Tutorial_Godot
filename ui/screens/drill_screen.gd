@@ -4,6 +4,7 @@ extends SmaScreen
 var _body: VBoxContainer
 var _run := {}
 var _elapsed := 0.0
+var _seal_pending := false
 var _countdown: Label
 var _return_screen := "challenges"
 var _mobile_layout := false
@@ -82,10 +83,22 @@ func _show_run() -> void:
 	var card := SmaKit.card(14)
 	var panel := SmaKit.vbox(8)
 	card.add_child(panel)
-	panel.add_child(SmaKit.title(I18n.t("drill.%s.title" % id), 18))
-	var brief := SmaKit.muted(I18n.t("drill.%s.brief" % id))
-	brief.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	panel.add_child(brief)
+	panel.add_child(SmaKit.wrapped(I18n.t("drill.%s.title" % id), 17,SmaUiTheme.speaker_color(SmaUiTheme.GOLD)))
+	var who := "lin_lan"
+	if id in ["squeeze_night","margin_cascade","stop_discipline","short_vol_tail"]: who = "su_he"
+	elif id in ["merger_break","rate_shock_duration","earnings_trap"]: who = "zhou_heng"
+	elif id in ["flash_liquidity","value_trap","iv_crush"]: who = "lao_chen"
+	var done := bool(_run.done)
+	var strip := SmaKit.coach_strip(who,"crisis" if _run.forced else "focus",
+		I18n.t("drill.%s.%s" % [id, "lesson" if done else "brief"]))
+	strip.name = "DrillCoachStrip"
+	panel.add_child(strip)
+	if done:
+		var seal := SmaKit.award_seal(I18n.t("drill.settled"),SmaUiTheme.GOLD,"DrillSeal")
+		panel.add_child(seal)
+		if _seal_pending:
+			SmaPixelFx.slam(seal, "C" if _run.forced else "A")
+			_seal_pending = false
 	var mark := SmaScenarioDrills.quote(_run)
 	var step := int(_run["step"])
 	var path: Array = SmaScenarioDrills.DRILLS[id]["path"]
@@ -104,9 +117,6 @@ func _show_run() -> void:
 		for choice: String in SmaScenarioDrills.DRILLS[id]["choices"]:
 			choices.add_child(SmaKit.button(I18n.t("drill.choice.%s" % choice), _choose.bind(choice)))
 	elif bool(_run["done"]):
-		var lesson := SmaKit.muted(I18n.t("drill.%s.lesson" % id))
-		lesson.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		panel.add_child(lesson)
 		for result: Dictionary in SmaScenarioDrills.attempts(game.academy, id):
 			if int(result["attempt"]) != int(_run["attempt"]):
 				panel.add_child(_result_label(result))
@@ -119,6 +129,7 @@ func _show_run() -> void:
 		_update_countdown()
 	panel.add_child(choices)
 	_body.add_child(card)
+	if _mobile_layout: panel.move_child(choices,chart.get_index())
 	if _mobile_layout:
 		SmaKit.set_touch_targets(self, true)
 		SmaKit.set_mobile_wrap(self, true)
@@ -172,6 +183,7 @@ func _next() -> void:
 	_elapsed = 0.0
 	if SmaScenarioDrills.advance(_run):
 		if bool(_run["done"]):
+			_seal_pending = true
 			game.record_scenario_drill(_run)
 		refresh()
 

@@ -476,6 +476,7 @@ static func create_legacy() -> Dictionary:
 		"unlockedCutscenes": [],
 		"unlockedCharacterCgs": [],
 		"unlockedMainCgs": [],
+		"unlockedModifierSeals": [],
 		"unlockedEraMedals": [],
 		"eraMedals": {},
 		"totalTrophies": 0,
@@ -526,6 +527,9 @@ static func normalize_legacy(raw: Variant, seen: Dictionary = {}) -> Dictionary:
 	if typeof(raw) != TYPE_DICTIONARY:
 		return state
 	var d: Dictionary = raw
+	if d.get("unlockedModifierSeals") is Array:
+		for id in SmaChallengeModifiers.MODIFIERS.keys() + SmaChallengeModifiers.TIERS:
+			if id in d.unlockedModifierSeals: state.unlockedModifierSeals.append(id)
 	if d.get("unlockedMainCgs") is Array:
 		var valid_stills := SmaProtagonist.MAIN_CGS.map(func(spec): return spec.id)
 		for id in d.unlockedMainCgs:
@@ -643,6 +647,11 @@ static func record_run(legacy: Dictionary, snapshot: Dictionary) -> Dictionary:
 	if not PRESET_IDS.has(pid):
 		pid = "standard"
 	award_era(norm, pid)
+	var mods := SmaChallengeModifiers.normalize_list(snapshot.get("activeModifiers"))
+	if not mods.is_empty():
+		mods.append(SmaChallengeModifiers.tier_for_count(mods.size()))
+		for id in mods:
+			if id not in norm.unlockedModifierSeals: norm.unlockedModifierSeals.append(id)
 	var entry := {
 		"playerName": String(snapshot.get("playerName", "Trader")).substr(0, 32),
 		"endingId": eid,

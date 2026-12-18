@@ -401,6 +401,24 @@ func _build_honors(root: VBoxContainer) -> void:
 	var unlocked_ach: Array = game.academy.get("achievements", []) if game != null else []
 	var certs: Array = game.career.get("certificates", []) if game != null else []
 
+	var legacy: Dictionary = game.legacy if game else {}
+	var wall := SmaKit.card(10)
+	wall.name = "LegacyWall"
+	root.add_child(wall)
+	var case := SmaKit.vbox(6)
+	wall.add_child(case)
+	case.add_child(SmaKit.wrapped(I18n.t("wall.title"),16,SmaUiTheme.speaker_color(SmaUiTheme.GOLD)))
+	var seals := SmaChallengeModifiers.normalize_list(legacy.get("unlockedModifierSeals"))
+	case.add_child(SmaKit.wrapped(I18n.t("wall.summary",{"eras":legacy.get("unlockedEraMedals",[]).size(),
+		"ends":legacy.get("unlockedEndings",[]).size(),"cups":legacy.get("totalTrophies",0),"mods":seals.size()}),13))
+	var compass := SmaKit.button(I18n.t("wall.compass"),func():
+		var main := get_tree().get_first_node_in_group("main")
+		_close()
+		if main:
+			main.navigate("story")
+			main._screens.story.select_tab("endings"))
+	compass.name = "WallCompass"
+	case.add_child(compass)
 	root.add_child(SmaKit.wrapped(I18n.t("pixelOffice.honorsTitle"), 18))
 	var summary := SmaKit.adaptive_stack(_compact(), 6)
 	for pill in [

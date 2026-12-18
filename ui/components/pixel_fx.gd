@@ -75,7 +75,7 @@ func spawn_xp_gain(delta_xp: int) -> void:
 	spawn_burst(anchor, SmaUiTheme.GOLD, 8)
 
 
-static func slam(stamp: Control, grade: String) -> void:
+static func slam(stamp: Control, grade: String, play_sound := true) -> void:
 	if DisplayServer.get_name()=="headless" or Game.settings.get("reducedMotion",false): return
 	# Wait until the container has measured the seal and positioned the scroll.
 	await stamp.get_tree().process_frame
@@ -84,10 +84,20 @@ static func slam(stamp: Control, grade: String) -> void:
 	stamp.scale = Vector2.ONE*1.45
 	var tween := stamp.create_tween()
 	tween.tween_property(stamp,"scale",Vector2.ONE,0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	Game.sound_requested.emit({"S":"stamp_s","A":"stamp_a"}.get(grade,"stamp_warn"))
+	if play_sound:
+		Game.sound_requested.emit({"S":"stamp_s","A":"stamp_a"}.get(grade,"stamp_warn"))
 	var main := stamp.get_tree().get_first_node_in_group("main")
 	if grade in ["S","A"] and main and main._pixel_fx:
 		main._pixel_fx.spawn_burst(stamp.get_global_rect().get_center()-main._pixel_fx.global_position,SmaUiTheme.GOLD,16,true)
+
+
+func spawn_streak(streak: int, realized: float) -> void:
+	if _is_reduced() or DisplayServer.get_name() == "headless": return
+	var ink := SmaUiTheme.GOLD if streak else SmaUiTheme.ACCENT
+	var line := I18n.t("streak.win",{"n":streak}) if streak else I18n.t("streak.stop")
+	var center := Vector2(size.x*0.5, size.y*0.39)
+	_add_popup(center,line+"  "+SmaFormat.signed_money(realized),ink,null,1.9,15)
+	if streak: spawn_burst(center,ink,mini(24,streak*4))
 
 
 func spawn_honor(title_text: String) -> void:

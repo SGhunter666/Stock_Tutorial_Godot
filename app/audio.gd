@@ -21,7 +21,7 @@ const TALK_VOICES := {
 	"default": {"freq": 460.0, "wave": "tri", "duration": 0.028, "volume": 0.062},
 }
 const SFX_KEYS := [
-	"crisis_klaxon", "card_flip", "stamp_slam",
+	"crisis_klaxon", "card_flip", "stamp_slam", "streak_up",
 	"stamp_s","stamp_a","stamp_warn","rival_crash","cg_reveal",
 	"cg_alarm","cg_stamp","cg_train","cg_elevator","cg_thunder","cg_bell_ring",
 	"peak_profit", "stop_shield",
@@ -277,6 +277,10 @@ func _build_streams() -> void:
 		{"freq":126,"start":0,"duration":0.13,"wave":"fm","volume":0.19},
 		{"freq":67,"start":0.02,"duration":0.18,"wave":"tri","volume":0.14},
 		{"freq":640,"start":0,"duration":0.043,"wave":"pulse","volume":0.09}])
+	_streams["streak_up"] = _chip_sequence([
+		{"freq":659.25,"start":0.0,"duration":0.12,"volume":0.13,"wave":"bell"},
+		{"freq":830.61,"start":0.075,"duration":0.14,"volume":0.13,"wave":"bell"},
+		{"freq":1318.51,"start":0.15,"duration":0.25,"volume":0.11,"wave":"bell"}])
 	_streams["stamp_slam"] = _streams["cg_stamp"]
 	_streams["crisis_klaxon"] = _chip_sequence([
 		{"freq":523,"start":0,"duration":0.16,"wave":"pulse","volume":0.10},
@@ -811,6 +815,10 @@ func _play_clip(sound: String) -> void:
 	var player := _voices[_voice_index]
 	_voice_index = (_voice_index + 1) % _voices.size()
 	player.stream = stream
+	player.pitch_scale = 1.0
+	if sound == "streak_up" and is_inside_tree():
+		var host := get_node_or_null("/root/Game")
+		if host: player.pitch_scale += minf(0.40, maxf(0,float(host.career.get("winStreak",0))-2)*0.06)
 	player.play()
 
 

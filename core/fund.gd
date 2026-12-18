@@ -1625,6 +1625,9 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 				trust -= 1.0
 			if client.get("request", null) != null:
 				trust -= 3.0
+			var prior := float(client.get("trust",60.0))
+			if trust < prior:
+				trust = prior + SmaChallengeModifiers.trust_delta(fund, trust-prior)
 			var gain := maxf(0,trust-float(client.get("trust",60.0)))
 			trust += gain*(SmaPresets.modifier(fund,"trustGainMult")-1.0)
 			client["trust"] = clampf(trust, 0.0, 100.0)
@@ -1723,7 +1726,7 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 			chance += shortfall
 			var roll_value := float(abs(hash("%s:%s:%d" % [fund["seed"],
 				String(client["id"]), day])) % 10000) / 10000.0
-			if roll_value >= chance:
+			if roll_value >= SmaChallengeModifiers.redemption_pressure(fund, chance):
 				continue
 			var fraction := 0.25 + float(abs(hash("%s:%s:size:%d" % [fund["seed"],
 				String(client["id"]), day])) % 20000) / 100000.0
@@ -1758,14 +1761,14 @@ static func advance_day(fund: Dictionary, exchange: SmaExchange, day: int) -> Di
 		else:
 			var max_wave_clients := 1 if shield >= 0.35 else 2
 			var wave_clients := 0
-			var trust_hit := 4.0 * (1.0 - shield * 0.5)
+			var trust_hit := -SmaChallengeModifiers.trust_delta(fund, -4.0 * (1.0 - shield * 0.5))
 			for client in fund["clients"]:
 				client["trust"] = clampf(float(client.get("trust", 60.0)) - trust_hit, 0.0, 100.0)
 				if wave_clients >= max_wave_clients or client.get("request", null) != null:
 					continue
 				if float(client.get("units", 0.0)) <= 1.0:
 					continue
-				var frac := clampf(0.30 - shield * 0.25, 0.15, 0.35)
+				var frac := SmaChallengeModifiers.redemption_pressure(fund, clampf(0.30 - shield * 0.25, 0.15, 0.35))
 				client["request"] = {
 					"units": maxf(1.0, floorf(float(client["units"]) * frac)),
 					"requestedDay": day,

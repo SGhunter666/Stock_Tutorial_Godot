@@ -33,7 +33,7 @@ func frame(id: String, controls: Array) -> void:
 				failures.append("%s%s overlap %s %s" % [tag,id,box,rect])
 		prior.append(rect)
 	if shot.is_valid():
-		await shot.call(id+"_v25")
+		await shot.call(id+suffix())
 
 
 func run(root: SmaMain, prefix: String, capture := Callable()) -> void:
@@ -144,3 +144,7 @@ func run(root: SmaMain, prefix: String, capture := Callable()) -> void:
 		if i<5:
 			Game.black_friday = SmaBlackFriday.transition(Game.black_friday,0,i,actions[i],"protect")
 	main.navigate("dashboard",true)
+
+
+func suffix() -> String:
+	return "_v25"

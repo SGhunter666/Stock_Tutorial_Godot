@@ -76,6 +76,8 @@ var _nav_submenus: Dictionary = {}
 var _speed_box: HBoxContainer
 var _speed_picker: OptionButton
 var _dialogue: SmaDialoguePanel
+var _ceremonies: Array[Dictionary] = []
+var _ceremony: SmaMilestoneCeremonyDialog
 var _start_overlay: Control
 var _start_overlay_mobile := false
 var _start_card: PanelContainer
@@ -353,7 +355,15 @@ func _ready() -> void:
 		_play_sound("margin_call")
 		if _pixel_fx != null:
 			_pixel_fx.spawn_risk_pulse())
+	Game.close_feedback.connect(func(n: int, realized: float, who: String):
+		if _office_banner: _office_banner.show_close_coach(who)
+		if _pixel_fx: _pixel_fx.spawn_streak(n,realized)
+		if not n or Game.settings.reducedMotion: show_toast(I18n.t("streak."+who)))
+	Game.gap_advanced.connect(_gap_feedback)
+	Game.fund_launched.connect(func(data): _queue_ceremony("fund_launch",data))
+	Game.season_award_earned.connect(func(data): _queue_ceremony("season_award",data))
 	Game.career_promoted.connect(func(rank: int):
+		_queue_ceremony("promotion", {"rank":rank})
 		_play_sound("promotion")
 		if _pixel_fx != null:
 			var rdef: Dictionary = SmaCareer.rank_def(rank)
@@ -1213,6 +1223,7 @@ func _on_academy_changed() -> void:
 
 
 func _on_game_started() -> void:
+	_ceremonies.clear()
 	_clear_toasts()
 	if _headline_banner != null:
 		_headline_banner.dismiss()
@@ -1229,6 +1240,7 @@ func _on_game_started() -> void:
 
 
 func _on_game_loaded() -> void:
+	_ceremonies.clear()
 	_clear_toasts()
 	_last_xp = _current_xp()
 	if _start_overlay != null:
@@ -1868,12 +1880,67 @@ func _show_start_overlay() -> void:
 	era_box.add_child(preset_box)
 	era_box.add_child(rule_label)
 
+	_build_modifier_drawer(era_box, identity, preset_button, preset_box, rule_label, mobile)
+
 	var enter := SmaKit.arcade_button(I18n.t("start.enter"),"buy",_start_new_game,17)
 	enter.name = "StartNewCareer"
 	enter.custom_minimum_size.y = 46
 	form.add_child(enter)
 	if mobile: form.move_child(enter, 1)
 	SmaKit.mobile_page(_start_overlay, mobile)
+
+
+func _build_modifier_drawer(era: VBoxContainer, identity: VBoxContainer, presets: Button,
+		preset_box: VBoxContainer, rules: Label, mobile: bool) -> void:
+	var unlocked := SmaChallengeModifiers.is_unlocked_in_legacy(Game.legacy)
+	if not unlocked: Game.selected_modifiers.clear()
+	var toggle := SmaKit.button(I18n.t("mods.title" if unlocked else "mods.lock"))
+	toggle.name = "ChallengeModifiersToggle"
+	toggle.toggle_mode = true
+	SmaKit.set_small_font(toggle,12)
+	era.add_child(toggle)
+	var drawer := SmaKit.vbox(5)
+	drawer.name = "ChallengeModifiersBox"
+	era.add_child(drawer)
+	drawer.hide()
+	var reward := SmaKit.wrapped("",13,SmaUiTheme.speaker_color(SmaUiTheme.GOLD))
+	reward.name = "ModifierReward"
+	drawer.add_child(reward)
+	var update := func():
+		var selected := Game.selected_modifiers
+		var tier := SmaChallengeModifiers.tier_for_count(selected.size())
+		var factor: float = SmaChallengeModifiers.combined_mutators(selected).scoreMult
+		var summary := I18n.t("mods.reward", {"factor":"%.2f" % factor,
+			"tier":I18n.t("mods."+tier) if tier != "" else I18n.t("mods.none")})
+		reward.text = summary if unlocked else I18n.t("mods.preview")
+		if unlocked: toggle.text = I18n.t("mods.title") + ("  ×%.2f" % factor if selected.size() else "")
+	for id in SmaChallengeModifiers.ids():
+		var opt := SmaKit.button(I18n.t("mods."+id)+"  +%d%%" % roundi(100*SmaChallengeModifiers.MODIFIERS[id].xpBonus))
+		opt.name = "Modifier_"+id
+		opt.toggle_mode = true
+		opt.button_pressed = id in Game.selected_modifiers
+		opt.disabled = not unlocked
+		SmaKit.set_small_font(opt,12)
+		opt.add_theme_stylebox_override("pressed", SmaUiTheme.panel_style(Color("#123d48"),Color("#ffcb61"),5,false))
+		opt.add_theme_color_override("font_pressed_color",Color("#fff2b3"))
+		opt.toggled.connect(func(on: bool):
+			if not unlocked: return
+			if on: Game.selected_modifiers.append(id)
+			else: Game.selected_modifiers.erase(id)
+			Game.selected_modifiers = SmaChallengeModifiers.normalize_list(Game.selected_modifiers)
+			update.call())
+		drawer.add_child(opt)
+		drawer.add_child(SmaKit.wrapped(I18n.t("mods."+id+".desc"),11))
+	update.call()
+	toggle.toggled.connect(func(open: bool):
+		drawer.visible = open
+		if mobile: identity.visible = not open
+		presets.visible = not open
+		preset_box.visible = not open and presets.button_pressed
+		rules.visible = not open
+		if mobile:
+			var sc := _start_card.get_parent().get_parent() as ScrollContainer
+			sc.set_deferred("scroll_vertical",0))
 
 
 func open_start_setup() -> void:
@@ -1971,6 +2038,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func trade_shortcuts_blocked() -> bool:
+	if is_instance_valid(_ceremony): return true
 	if not Game.started or Game.is_fast_forwarding() or Game.is_story_paused() \
 			or (Game.narrative != null and Game.narrative.is_active()) \
 			or Game.opening_gap_active or Game.black_friday_active or Game.scenario_drill_active \
@@ -2156,7 +2224,35 @@ func _show_next_toast() -> void:
 	_layout_active_toast()
 
 
+func _gap_feedback(stage: int, exceeded: bool) -> void:
+	match stage:
+		SmaOpeningGap.Stage.OPEN:
+			Game.sound_requested.emit("market_open_bell")
+		SmaOpeningGap.Stage.INTRADAY:
+			Game.sound_requested.emit("crisis_klaxon")
+			if exceeded and _pixel_fx: _pixel_fx.spawn_risk_pulse()
+		SmaOpeningGap.Stage.CLOSED:
+			Game.sound_requested.emit("stamp_slam")
+			var seal := _screens.opening_gap.find_child("GapSeal",true,false) as Control
+			if seal: SmaPixelFx.slam(seal, "C" if exceeded else "A", false)
+
+
+func _queue_ceremony(kind: String, payload: Dictionary) -> void:
+	if DisplayServer.get_name() == "headless" or Game._fast_forward_active or Game.sandbox_mode: return
+	_ceremonies.append({"kind":kind,"payload":payload})
+
+
+func _present_ceremony() -> void:
+	if trade_shortcuts_blocked() or Game.is_cutscene_active() or Game._fast_forward_active: return
+	for child in get_children():
+		if child is Control and child.visible and child.z_index >= 40 and child.mouse_filter == MOUSE_FILTER_STOP:
+			return
+	var item: Dictionary = _ceremonies.pop_front()
+	_ceremony = SmaMilestoneCeremonyDialog.open_on(self, item.kind, item.payload)
+
+
 func _process(delta: float) -> void:
+	if not _ceremonies.is_empty(): _present_ceremony()
 	if _active_toast.is_empty() or Game.is_fast_forwarding():
 		return
 	_toast_elapsed += delta

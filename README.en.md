@@ -20,6 +20,8 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 
 ## Highlights
 
+**v2.6.0** Day 03’s Opening Gap drill gains a full pixel stage with mentor coaching and a closing seal, while rank promotions, launching your first fund, and seasonal awards trigger milestone ceremonies. Clearing any ending unlocks four combinable New Game+ Challenge Modifiers with bronze/silver/gold seals displayed alongside era medals and ending trophies on the trading floor’s pixel Honors Wall, plus live win-streak cheers and mentor feedback in Flash Trainer and Scenario Drills.
+
 **v2.5.0** Pick a save slot at dawn over the harbour, then choose your trader’s background and market era. Open Story → Gallery → Main Chronicle Stills to revisit Mr. Wang’s mandate, Gu Yan’s margin call, the family trading slip and the graduation hearing. Watch the liquidity gauge and listen to the desk on Black Friday, or track both returns and the score gap in the duel arena.
 
 **v2.4.0** Rewrote all 7 character side stories to align with their pixel CGs with full two-way Lu Yuan dialogue; fixed relative-equity trigger thresholds for lean presets; purged fourth-wall leaks, unified speaker plates across all 37 scripts, expanded core climaxes, and wired every story choice flag into late-game and floor payoffs.

@@ -14,6 +14,7 @@ var _floor_session := ""
 signal order_rejected(error_key: String)
 signal story_changed
 signal film_changed(id: String)
+var selected_modifiers: Array[String] = []
 var selected_origin := "career_switcher"
 var film_id := ""
 var _film_tag := ""
@@ -46,7 +47,11 @@ signal theme_changed
 signal achievement_unlocked(achievement_ids: Array)
 signal institutional_honor(key: String)
 signal margin_call_triggered
+signal close_feedback(streak: int, realized: float, who: String)
 signal career_promoted(rank: int)
+signal fund_launched(payload: Dictionary)
+signal season_award_earned(record: Dictionary)
+signal gap_advanced(stage: int, exceeded: bool)
 signal challenge_finished(status: String, challenge_id: String)
 signal price_alert_triggered(count: int)
 
@@ -323,7 +328,7 @@ func new_game_preset(id: String) -> void:
 	state_changed.emit("new_game")
 
 
-func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CASH, prologue := false, preset_id := "standard") -> void:
+func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CASH, prologue := false, preset_id := "standard", modifiers: Array = selected_modifiers) -> void:
 	if not started and SmaSaveService.exists(save_path + ".bak"):
 		_keep_save_backup = _decode_save(SmaSaveService.read(save_path)).is_empty()
 	active_trade_book = "personal"
@@ -333,7 +338,9 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	_fast_forward_active = false
 	_jump.clear()
 	chart_drawings = {}
-	var rules := SmaPresets.rules(preset_id)
+	var active := SmaChallengeModifiers.normalize_list(modifiers)
+	selected_modifiers = []
+	var rules := SmaPresets.apply_modifiers(SmaPresets.rules(preset_id), active)
 	exchange = SmaExchange.new(seed_value, initial_cash,rules.feeBps,rules)
 	exchange.state["openingPreview"] = true
 	academy = SmaAcademy.create_state()
@@ -341,6 +348,7 @@ func new_game(seed_value: String = DEFAULT_SEED, initial_cash: float = START_CAS
 	challenges = SmaChallenges.create_state()
 	career = SmaCareer.create_state()
 	career.presetId = preset_id if CAREER_PRESETS.has(preset_id) else "standard"
+	career.activeModifiers = active
 	film_id = ""
 	if prologue:
 		career.protagonist = SmaProtagonist.create_state(selected_origin)
@@ -3480,6 +3488,8 @@ func create_fund(input: Dictionary) -> Dictionary:
 		return {"ok": false, "error": "fund.errorLocked"}
 	if String(fund.get("status", "none")) == "active":
 		return {"ok": false, "error": "fund.errorAlreadyActive"}
+	if has_modifier("zero_leverage") and input.get("leverageEnabled",false):
+		return {"ok":false,"error":"order.err.zeroLeverage"}
 	var benchmark_id := String(input.get("benchmarkId", "index"))
 	var benchmark_start := 0.0
 	if benchmark_id == "index":
@@ -3498,6 +3508,7 @@ func create_fund(input: Dictionary) -> Dictionary:
 		last_error = String(result.get("error", "fund.errorName"))
 		order_rejected.emit(last_error)
 		return result
+	var first_launch := not bool(career.get("fundLaunched", false)) and float(fund.get("initialAum",0)) == 0.0
 	SmaFund.transfer_studio_team(fund, result["fund"])
 	fund = result["fund"]
 	_apply_run_rules()
@@ -3512,6 +3523,9 @@ func create_fund(input: Dictionary) -> Dictionary:
 		}))
 	if narrative != null:
 		narrative.set_flag("had_fund", true)
+	if first_launch:
+		career.fundLaunched = true
+		fund_launched.emit({"name": fund.name, "initialAum": fund.initialAum, "anchor": fund_client_name(fund.clients[0])})
 	toast_requested.emit(I18n.t("toast.fundCreated", {"name": String(fund["name"])}))
 	push_headline("headline.kicker.fund", "headline.fundLaunch.title",
 		"headline.fundLaunch.body", "milestone",
@@ -3813,6 +3827,7 @@ func _advance_fund() -> void:
 		if not award.is_empty():
 			br_changed = true
 			if int(award["trophyCount"]) > 0:
+				season_award_earned.emit(award.duplicate(true))
 				celebrate_day = day
 			if _milestone_career():
 				narrative.observe_season_award(day, had_podium, award)
@@ -5390,6 +5405,7 @@ func ending_snapshot() -> Dictionary:
 		"day": get_day(),
 		"date": SmaCalendar.iso_date(get_day()),
 		"presetId": String(career.get("presetId", "standard")),
+		"activeModifiers": career.get("activeModifiers",[]).duplicate(),
 		"ngCycle": int(career.get("ngCycle", 0)),
 		"careerRank": int(career.get("rank", 1)),
 		"equity": equity_now,
@@ -5570,6 +5586,17 @@ func _record_mindset_fill(fill: Dictionary) -> void:
 		var q_last := float(exchange.quote(tk).get("last", pos.get("avgCost", 0.0)))
 		pos_val = float(pos.get("qty", 0)) * q_last
 	var prev_state := String(st.get("state", "calm"))
+	if fill.get("action") in ["closeLong", "closeShort"] and not fill.has("botId") and not fill.has("book"):
+		var realized := float(fill.get("realized",0.0))
+		var milestone := SmaCareer.record_close(career, realized)
+		if not _fast_forward_active:
+			if milestone > 0:
+				sound_requested.emit("streak_up")
+				close_feedback.emit(milestone, realized, "gu_yan" if milestone == 2 else ("chen_xi" if milestone == 3 else "lin_lan"))
+			elif realized < -0.01:
+				var stop: bool = fill.get("stopTriggered",false)
+				if stop or (prev_state != "tilted" and -realized <= 0.025 * get_equity()):
+					close_feedback.emit(0, realized, "su_he")
 	var res := SmaMindset.record_fill(st, fill, get_equity(), pos_val, get_day(),origin_traits().lossIntensityMult)
 	if bool(res.get("changed", false)) and not _fast_forward_active:
 		var next_state := String(res.get("state", "calm"))
@@ -6031,7 +6058,7 @@ func resolve_floor_visitor(choice_id: String) -> Dictionary:
 	var inten_d := float(res.get("intensityDelta", 0.0))
 	if comp_d != 0.0 or inten_d != 0.0:
 		SmaMindset.adjust(SmaMindset.ensure_state(career), comp_d, inten_d, get_day(), "mindset.trigger.visitor")
-	var td := float(res.get("trustDelta", 0.0))
+	var td := SmaChallengeModifiers.trust_delta(fund, float(res.get("trustDelta", 0.0)))
 	if td != 0.0 and is_fund_active():
 		for cl in fund.get("clients", []):
 			if typeof(cl) == TYPE_DICTIONARY:
@@ -6302,6 +6329,10 @@ func resolve_halt_auction(choice_id: String) -> Dictionary:
 
 func protagonist_origin() -> String:
 	return career.protagonist.originId
+
+
+func has_modifier(id: String) -> bool:
+	return id in career.get("activeModifiers", [])
 
 
 func current_preset_id() -> String:
@@ -6724,7 +6755,7 @@ func origin_traits() -> Dictionary:
 
 # Derive modifiers from the canonical IDs on each load. Never compound saved fees.
 func _apply_run_rules() -> void:
-	var rules := SmaPresets.rules(career.get("presetId","standard"))
+	var rules := SmaPresets.apply_modifiers(SmaPresets.rules(current_preset_id()), career.get("activeModifiers", []))
 	var traits := origin_traits()
 	exchange.state.presetMutators = rules
 	exchange.fee_bps = rules.feeBps * traits.commissionMult
@@ -6732,6 +6763,9 @@ func _apply_run_rules() -> void:
 		exchange._refresh_session_drifts()
 	for ledger in [fund,mandate]:
 		ledger.presetMutators = rules
+	if rules.get("forbidLeverage", false):
+		fund.leverageEnabled = false
+		fund.leverageLimit = 1.0
 	fund.cooldownReduction = traits.cooldownReduction
 	office.xpMult = rules.xpMult
 	academy.xpMult = rules.xpMult

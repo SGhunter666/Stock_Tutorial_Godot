@@ -1368,6 +1368,24 @@ static func _event_speaker(box: Control, id: String, accent: Color) -> void:
 	row.add_child(wrapped(I18n.t("story.char."+id+".name")+"  /  "+I18n.t("cast."+id),13))
 
 
+static func coach_strip(who: String, tone: String, line: String, width := 40) -> HBoxContainer:
+	var row := hbox(9)
+	row.add_child(cast_portrait(who, tone, width))
+	var copy := vbox(2)
+	row.add_child(copy)
+	copy.add_child(label(I18n.t("story.char.%s.name" % who), 12, SmaUiTheme.speaker_color(SmaUiTheme.ACCENT)))
+	copy.add_child(wrapped(line, 12))
+	return row
+
+
+static func award_seal(text: String, ink: Color, id: String) -> Label:
+	var seal := wrapped(text, 15, SmaUiTheme.speaker_color(ink))
+	seal.name = id
+	seal.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	seal.add_theme_stylebox_override("normal", SmaUiTheme.panel_style(SmaUiTheme.PANEL, ink, 6, false))
+	return seal
+
+
 static func pressure_bar(value: float, ink: Color, track: Color, pulse := false) -> Control:
 	var bar := ColorRect.new()
 	bar.color = track

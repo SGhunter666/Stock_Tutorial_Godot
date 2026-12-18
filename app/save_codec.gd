@@ -118,6 +118,8 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 	if saved_fund.has("awards") and not SmaEndgame.is_valid_awards(saved_fund.get("awards")):
 		return {}
 	var saved_career_check: Dictionary = payload.get("career", {})
+	if not SmaCareer.is_valid(saved_career_check):
+		return {}
 	if saved_career_check.has("bonds") and not SmaDeskBonds.is_valid(saved_career_check.get("bonds")):
 		return {}
 	if saved_career_check.has("mindset") and not SmaMindset.is_valid(saved_career_check.get("mindset")):

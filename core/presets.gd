@@ -30,6 +30,19 @@ static func rules(id: String) -> Dictionary:
 	return values
 
 
+static func apply_modifiers(mutators: Dictionary, active_ids: Array) -> Dictionary:
+	var result := mutators.duplicate(true)
+	var ids := SmaChallengeModifiers.normalize_list(active_ids)
+	if ids.is_empty(): return result
+	var mods := SmaChallengeModifiers.combined_mutators(ids)
+	for key in mods:
+		match key:
+			"forbidLeverage": result[key] = mods[key] or result.get(key, false)
+			"drawdownTightenPct": result[key] = result.get(key,0.0) + mods[key]
+			_: result[key] = result.get(key,1.0) * mods[key]
+	return result
+
+
 static func modifier(state: Dictionary, key: String) -> float:
 	return float(state.get("presetMutators",{}).get(key,DEFAULTS[key]))
 

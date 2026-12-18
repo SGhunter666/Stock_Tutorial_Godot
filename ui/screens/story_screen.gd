@@ -708,6 +708,13 @@ func _render_log() -> void:
 		var badge := SmaKit.badge(("★ " if earned else "◇ ")+I18n.t(medal.titleKey),SmaUiTheme.PANEL_ALT,tint if earned else SmaUiTheme.MUTED)
 		badge.tooltip_text = I18n.t(medal.descKey) if earned else I18n.t("era.hint")+" · "+I18n.t("start.presetShort."+id)
 		strip.add_child(badge)
+	var seals := SmaKit.flow(6)
+	seals.name = "ModifierSeals"
+	_compass.add_child(seals)
+	for id in SmaChallengeModifiers.MODIFIERS.keys() + SmaChallengeModifiers.TIERS:
+		var won: bool = id in game.legacy.get("unlockedModifierSeals", [])
+		var color := SmaUiTheme.GOLD if won else SmaUiTheme.MUTED
+		seals.add_child(SmaKit.badge(("★ " if won else "◇ ")+I18n.t("mods."+id), SmaUiTheme.PANEL_ALT, SmaUiTheme.speaker_color(color)))
 	for key in ["fiduciaryTrust","alphaScale","quantDepth","discipline"]:
 		var score:int = q.endingReadiness.get(key,0)
 		_compass.add_child(SmaKit.label("%s   %d / 100"%[I18n.t("quests.%s"%key),score],13))
