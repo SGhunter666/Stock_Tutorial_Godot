@@ -1053,6 +1053,7 @@ func _render_duel_strip(live: Dictionary) -> Control:
 	card.add_theme_stylebox_override("panel",
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, Color(String(live["colorHex"])), 9, false))
 	var row: BoxContainer = SmaKit.vbox(4) if _mobile_layout else SmaKit.hbox(10)
+	row.add_child(SmaKit.duel_header(live, true))
 	var spread := float(live["leadSpread"])
 	var txt := SmaKit.label("! %s · #%d (%s %s) · %dd" % [
 		I18n.t("duel.format.%s.title" % String(live["formatId"])),

@@ -142,8 +142,8 @@ func run() -> void:
 	var audio_script: GDScript = load("res://app/audio.gd")
 	eq(String(audio_script.resolve_mood(false, true, false, false, "trade")), "ambient",
 		"non-pixel theme resolves ambient BGM")
-	eq(String(audio_script.resolve_mood(true, false, true, false, "market")), "pixel_calm",
-		"pixel start/paused resolves calm FM lounge BGM")
+	eq(String(audio_script.resolve_mood(true, false, true, false, "market")), "pixel_title",
+		"pixel start screen uses the title score even while paused")
 	eq(String(audio_script.resolve_mood(true, true, false, false, "trade")), "pixel_session",
 		"active pixel trading resolves upbeat session BGM")
 	eq(String(audio_script.resolve_mood(true, true, false, false, "academy")), "pixel_calm",

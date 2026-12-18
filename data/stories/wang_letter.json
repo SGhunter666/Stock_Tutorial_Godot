@@ -51,7 +51,11 @@
           }
         }
       ],
-      "next": "choice"
+      "next": "choice",
+      "cg": "res://assets/cg/main_wang_mandate.png",
+      "cgEffects": {
+        "steam": true
+      }
     },
     "choice": {
       "type": "choice",

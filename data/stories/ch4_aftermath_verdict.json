@@ -134,7 +134,11 @@
             "en": "Those two points in the covenant bought us a night. Take both sheets and tell the panel who needed that time."
           }
         }
-      ]
+      ],
+      "cg": "res://assets/cg/main_graduation_hearing.png",
+      "cgEffects": {
+        "dust": true
+      }
     },
     "end": {
       "type": "end"

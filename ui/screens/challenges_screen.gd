@@ -38,8 +38,10 @@ func refresh(_reason: String = "") -> void:
 	if game == null or not game.started:
 		return
 	_render_header()
-	_render_daily_sprint()
 	_render_duel_arena()
+	if _mobile_layout and _reason == "duel":
+		(_body.get_parent() as ScrollContainer).scroll_vertical = 0
+	_render_daily_sprint()
 	_render_active()
 	_render_grid()
 	_body.add_child(SmaKit.muted(I18n.t("challenges.note"), 10))
@@ -211,9 +213,11 @@ func _render_duel_arena() -> void:
 	head.add_child(stat_lbl)
 	box.add_child(head)
 
-	var intro := SmaKit.muted(I18n.t("duel.arenaSubtitle"), 11)
-	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	box.add_child(intro)
+	box.add_child(SmaKit.duel_header(live))
+	if live.is_empty() or not _mobile_layout:
+		var intro := SmaKit.muted(I18n.t("duel.arenaSubtitle"), 11)
+		intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		box.add_child(intro)
 
 	if not live.is_empty():
 		var fid := String(live["formatId"])
@@ -312,6 +316,9 @@ func _render_duel_arena() -> void:
 			grid.add_child(cell)
 		box.add_child(grid)
 	_body.add_child(card)
+	# Keep the live standings above the fold even with the expanded mobile ticker.
+	if _mobile_layout and not live.is_empty():
+		_body.move_child(card, 0)
 
 
 func prefill_daily_code(code: String) -> void:

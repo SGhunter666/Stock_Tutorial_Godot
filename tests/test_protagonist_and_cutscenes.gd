@@ -42,8 +42,13 @@ func _check_cinema_assets(characters: Dictionary) -> void:
 		var bytes := data.size()
 		check(bytes > 0 and bytes < 65000, "cinema file budget " + file)
 		total += bytes
-	eq(plates.size(), 18, "eleven cinema and seven character plates")
+	eq(plates.size(), 22, "eleven cinema, seven character and four main plates")
 	check(total < 1200000, "total cinema PNG budget")
+	for spec in SmaProtagonist.MAIN_CGS:
+		var path := SmaProtagonist.main_cg(spec.id)
+		var story: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/stories/%s.json" % spec.storyId))
+		check(plates.has(path) and story.nodes.values().any(func(n): return n.get("cg","")==path), "linked still "+spec.id)
+		plates[path] = true
 	for spec in SmaDeskBonds.CHARACTERS:
 		var path := SmaProtagonist.character_cg(spec.id)
 		var story: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/stories/%s.json" % spec.storyId))

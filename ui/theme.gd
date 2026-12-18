@@ -486,6 +486,7 @@ static func build() -> Theme:
 	theme.set_stylebox("focus", "Button", focus)
 	theme.set_stylebox("focus", "OptionButton", focus)
 	theme.set_color("font_color", "Button", TEXT)
+	theme.set_color("font_focus_color", "Button", TEXT)
 	theme.set_color("font_hover_color", "Button", TEXT if light_mode else Color.WHITE)
 	theme.set_color("font_pressed_color", "Button", Color("#fef08a"))
 	theme.set_color("font_hover_pressed_color", "Button", Color("#fef08a"))

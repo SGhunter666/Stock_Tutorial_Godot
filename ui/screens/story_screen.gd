@@ -41,6 +41,7 @@ var _quest_list: VBoxContainer
 var _profile: VBoxContainer
 var _compass: VBoxContainer
 var _gallery: VBoxContainer
+var _chronicle: VBoxContainer
 var _album: VBoxContainer
 var _viewer: Control
 
@@ -81,9 +82,11 @@ func _build() -> void:
 	_profile = SmaKit.vbox(8)
 	_compass = SmaKit.vbox(8)
 	_gallery = SmaKit.vbox(8)
+	_chronicle = SmaKit.vbox(6)
+	_chronicle.name = "MainChronicleAlbum"
 	_album = SmaKit.vbox(8)
 	_album.name = "CharacterAlbum"
-	for page in [_quest_list,_profile,_compass,_gallery,_album]:
+	for page in [_quest_list,_profile,_compass,_gallery,_chronicle,_album]:
 		root.add_child(page)
 	var active_card := SmaKit.card(14)
 	_active_box = SmaKit.vbox(8)
@@ -171,7 +174,7 @@ func _build() -> void:
 	report_wrap.add_child(_report_box)
 	root.add_child(report_card)
 	_pages = {"quests":[_quest_list,objective_card],"chapters":[active_card,columns,notes_card],
-		"bonds":[_profile,bonds_card,char_card,rivals_card],"endings":[_compass,report_card],"gallery":[_gallery,_album]}
+		"bonds":[_profile,bonds_card,char_card,rivals_card],"endings":[_compass,report_card],"gallery":[_gallery,_chronicle,_album]}
 	select_tab(current_tab)
 
 
@@ -631,7 +634,7 @@ func _meter(value:int,total:int) -> ProgressBar:
 
 
 func _render_log() -> void:
-	for page in [_quest_list,_profile,_compass,_gallery,_album]:
+	for page in [_quest_list,_profile,_compass,_gallery,_chronicle,_album]:
 		SmaKit.clear_children(page)
 	var q:Dictionary = game.career.quests
 	if game.can_request_finale():
@@ -721,9 +724,19 @@ func _render_log() -> void:
 			box.add_child(SmaKit.button(I18n.t("cg.replay"),game.play_cutscene.bind(replay_id,"replay")))
 	for id in SmaProtagonist.FILMS:
 		_add_film_card(id, id in game.legacy.unlockedCutscenes or id in game.career.protagonist.cutscenesSeen)
+	_chronicle.add_child(SmaKit.wrapped(I18n.t("album.main")+"   %d / 4" % game.legacy.unlockedMainCgs.size(),16,SmaUiTheme.GOLD))
+	# Share one frame on narrow screens so the four plates retain their 112x63 size.
+	var rows: VBoxContainer
+	if _mobile_layout:
+		var frame := SmaKit.card(5)
+		_chronicle.add_child(frame)
+		rows = SmaKit.vbox(5)
+		frame.add_child(rows)
+	for spec in SmaProtagonist.MAIN_CGS:
+		_still_card(spec.id, spec.id in game.legacy.unlockedMainCgs, spec, rows)
 	_album.add_child(SmaKit.label(I18n.t("album.title")+"   %d / 7" % game.legacy.unlockedCharacterCgs.size(),16,SmaUiTheme.GOLD))
 	for id in CHARACTER_ORDER:
-		_character_card(id, id in game.legacy.unlockedCharacterCgs)
+		_still_card(id, id in game.legacy.unlockedCharacterCgs)
 
 
 func _add_film_card(id: String, unlocked: bool) -> void:
@@ -785,12 +798,18 @@ func _draw_film_frame(thumb: TextureRect) -> void:
 	thumb.draw_rect(bounds.grow(-1), SmaUiTheme.BORDER, false, 2)
 
 
-func _character_card(id: String, unlocked: bool) -> void:
-	var card := SmaKit.card(8)
-	card.name = "Character_"+id
-	_album.add_child(card)
+func _still_card(id: String, unlocked: bool, spec := {}, rows: VBoxContainer = null) -> void:
+	var main_still := not spec.is_empty()
 	var row := SmaKit.hbox(8)
-	card.add_child(row)
+	if rows:
+		row.name = "Main_" + id
+		rows.add_child(row)
+	else:
+		var card := SmaKit.card(8)
+		card.name = ("Main_" if main_still else "Character_")+id
+		var album := _chronicle if main_still else _album
+		album.add_child(card)
+		card.add_child(row)
 	var thumb := TextureRect.new()
 	thumb.name = "Thumbnail"
 	thumb.custom_minimum_size = Vector2(112,63)
@@ -801,20 +820,37 @@ func _character_card(id: String, unlocked: bool) -> void:
 	row.add_child(thumb)
 	var info := SmaKit.vbox(4)
 	row.add_child(info)
-	var who := I18n.t("story.char."+id+".name")
-	info.add_child(SmaKit.wrapped(who,15,SmaUiTheme.GOLD))
+	var who := I18n.t("album."+id if main_still else "story.char."+id+".name")
+	info.add_child(SmaKit.wrapped(who,12 if _mobile_layout and main_still else 15,SmaUiTheme.GOLD))
 	if unlocked:
-		thumb.texture = load(SmaProtagonist.character_cg(id))
-		info.add_child(SmaKit.wrapped(I18n.t("album."+id),12))
+		thumb.texture = load(SmaProtagonist.main_cg(id) if main_still else SmaProtagonist.character_cg(id))
+		if not main_still: info.add_child(SmaKit.wrapped(I18n.t("album."+id),12))
 		var open := SmaKit.button(I18n.t("album.open"),_open_cg.bind(id))
 		open.name = "ViewCG"
-		info.add_child(open)
+		if main_still:
+			var actions := SmaKit.hbox(5)
+			info.add_child(actions)
+			actions.add_child(open)
+			SmaKit.set_small_font(open,12)
+			open.size_flags_horizontal = SIZE_EXPAND_FILL
+			var replay := SmaKit.button(I18n.t("story.replayShort"), func():
+				game.narrative.start_replay(spec.storyId, game.legacy.unlockedMainCgs))
+			replay.name = "Replay"
+			SmaKit.set_small_font(replay,12)
+			replay.size_flags_horizontal = SIZE_EXPAND_FILL
+			actions.add_child(replay)
+		else:
+			info.add_child(open)
+	elif main_still:
+		info.add_child(SmaKit.wrapped(I18n.t("album.mainHint"),12,SmaUiTheme.MUTED))
 	else:
 		info.add_child(SmaKit.wrapped(I18n.t("album.hint",{"who":who}),12,SmaUiTheme.MUTED))
 
 
 func _open_cg(id: String) -> void:
-	if is_instance_valid(_viewer) or id not in game.legacy.unlockedCharacterCgs: return
+	var main_still: bool = id in game.legacy.unlockedMainCgs
+	if is_instance_valid(_viewer) or not (main_still or id in game.legacy.unlockedCharacterCgs): return
+	game.sound_requested.emit("card_flip")
 	_viewer = Control.new()
 	_viewer.name = "CharacterViewer"
 	get_tree().get_first_node_in_group("main").add_child(_viewer)
@@ -822,20 +858,20 @@ func _open_cg(id: String) -> void:
 	var panel := SmaKit.modal_shell(_viewer,_close_cg,86,10)
 	var box := SmaKit.vbox(8)
 	panel.add_child(box)
-	box.add_child(SmaKit.label(I18n.t("story.char."+id+".name"),17,SmaUiTheme.GOLD))
+	box.add_child(SmaKit.wrapped(I18n.t("album."+id if main_still else "story.char."+id+".name"),17,SmaUiTheme.GOLD))
 	var photo := TextureRect.new()
 	photo.name = "Plate"
 	photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	photo.texture_filter = TEXTURE_FILTER_NEAREST
 	photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	photo.texture = load(SmaProtagonist.character_cg(id))
+	photo.texture = load(SmaProtagonist.main_cg(id) if main_still else SmaProtagonist.character_cg(id))
 	box.add_child(photo)
 	var dialog := _viewer
 	var fit := func():
 		photo.custom_minimum_size = Vector2(16,9)*clampi(int(minf((dialog.size.x-52)/16,(dialog.size.y-192)/9)),10,80)
 	_viewer.resized.connect(fit)
 	fit.call()
-	box.add_child(SmaKit.wrapped(I18n.t("album."+id),14))
+	if not main_still: box.add_child(SmaKit.wrapped(I18n.t("album."+id),14))
 	box.add_child(SmaKit.button(I18n.t("album.close"),_close_cg))
 
 

@@ -104,7 +104,11 @@
         "zh_CN": "我爸拿着这张纸拨了十七声。我在旁边数着，怕他先挂。",
         "en": "Dad let it ring seventeen times with this slip in his hand. I counted beside him, afraid he’d hang up."
       },
-      "next": "2"
+      "next": "2",
+      "cg": "res://assets/cg/main_old_ledger.png",
+      "cgEffects": {
+        "dust": true
+      }
     },
     "seat": {
       "type": "line",

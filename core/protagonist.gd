@@ -7,6 +7,29 @@ const FILMS := ["opening_prologue", "black_friday_storm", "ending_iron_guardian"
 	"ending_crisis_survivor", "ending_leverage_echo"]
 
 
+const MAIN_CGS := [
+	{"id":"main_wang_mandate", "storyId":"ch1_wang_enters", "chapter":1},
+	{"id":"main_gu_margin_call", "storyId":"rival_margin_call", "chapter":2},
+	{"id":"main_old_ledger", "storyId":"ch3_protagonist_past", "chapter":3},
+	{"id":"main_graduation_hearing", "storyId":"ch4_aftermath_verdict", "chapter":4},
+]
+
+
+static func main_cg(id: String) -> String:
+	return "res://assets/cg/%s.png" % id
+
+
+static func main_still(story: String) -> String:
+	if story in ["graduation", "graduation_unfunded"]:
+		return "main_graduation_hearing"
+	if story == "wang_letter":
+		return "main_wang_mandate"
+	for spec in MAIN_CGS:
+		if spec.storyId == story:
+			return spec.id
+	return ""
+
+
 static func character_cg(id: String) -> String:
 	return "res://assets/cg/char_%s.png" % id
 

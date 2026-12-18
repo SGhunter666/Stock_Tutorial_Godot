@@ -39,8 +39,12 @@
         "en": "Mr. Wang"
       },
       "text": {
-        "zh_CN": "五万。每一行都是我和老伴攒的。你们能替我们看多久？",
-        "en": "Fifty thousand. We saved every line of it. How long can you look after it?"
+        "zh_CN": "五万。我把委托书和笔都带来了。每一行都是我和老伴攒的，你们能替我们看多久？",
+        "en": "Fifty thousand. I brought the papers and a pen. My wife and I saved every cent. How long can you look after it?"
+      },
+      "cg": "res://assets/cg/main_wang_mandate.png",
+      "cgEffects": {
+        "steam": true
       }
     },
     "3": {

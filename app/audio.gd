@@ -21,6 +21,7 @@ const TALK_VOICES := {
 	"default": {"freq": 460.0, "wave": "tri", "duration": 0.028, "volume": 0.062},
 }
 const SFX_KEYS := [
+	"crisis_klaxon", "card_flip", "stamp_slam",
 	"stamp_s","stamp_a","stamp_warn","rival_crash","cg_reveal",
 	"cg_alarm","cg_stamp","cg_train","cg_elevator","cg_thunder","cg_bell_ring",
 	"peak_profit", "stop_shield",
@@ -42,6 +43,27 @@ const SFX_KEYS := [
 # the bass and lead grids are expressed in eighth notes.
 const PHRASE_ORDER := [0, 1, 0, 2]
 const SCORES := {
+	"pixel_title": {
+		"barSeconds":2.8, "harmony":"fm", "lead":"keys", "pad":0.017, "bassLevel":0.035,
+		"chords":[[48,55,64,71],[47,55,62,69],[45,52,60,67],[41,48,57,64],
+			[50,57,60,65],[43,50,59,65],[52,55,62,67],[48,55,62,64]],
+		"phrases":[[0,1,2,3],[4,5,6,2],[3,4,5,7]],
+		"bass":[[0,0,3.25],[4,1,1.5],[6,0,1.7]],
+		"motifs":[[[0,2,1.5,0],[2,3,2.75,0],[5.5,1,1.75,12]],
+			[[1,1,1.8,12],[3,2,1.5,0],[5,3,2.75,0]],[[0,3,2.5,0],[3,1,1,12],[4,2,3.75,0]]],
+		"kick":[[0,0.014]], "hat":[[3,0.006],[6.5,0.005]],
+	},
+	"pixel_duel": {
+		"barSeconds":1.95, "harmony":"tri", "lead":"pulse", "pad":0.016, "bassLevel":0.049,
+		"chords":[[45,52,60,67],[41,48,57,64],[43,50,59,62],[40,47,56,62],
+			[50,57,60,65],[52,59,62,68],[48,55,64,67],[45,52,60,69]],
+		"phrases":[[0,1,2,3],[4,2,6,5],[1,2,5,7]],
+		"bass":[[0,0,0.8],[1.5,1,0.7],[3,0,0.9],[4,0,0.7],[5.5,1,0.85],[7,0,0.7]],
+		"motifs":[[[0.5,2,0.55,12],[1.5,1,0.7,12],[3,3,1.25,0],[5.5,2,0.7,12],[7,1,0.55,12]],
+			[[0,3,1.25,0],[1.75,1,0.8,12],[3.5,2,1.4,12],[6,3,1.5,0]],
+			[[0.5,1,0.8,12],[2,2,0.7,12],[3.5,3,0.9,12],[5,2,2.5,12]]],
+		"kick":[[0,0.05],[2,0.032],[4,0.05],[6.5,0.038]], "hat":[[1,0.012],[3,0.014],[5,0.012],[7,0.014]],
+	},
 	"pixel_quant": {
 		"barSeconds":2.4,"harmony":"keys","lead":"fm","pad":0.013,"bassLevel":0.028,
 		"chords":[[42,49,57,64],[45,52,59,61],[40,47,54,62],[38,45,54,61],
@@ -140,13 +162,15 @@ var _close_cue_until := 0
 
 
 static func resolve_mood(is_pixel: bool, started: bool, paused: bool,
-		crisis: bool, screen: String) -> String:
+		crisis: bool, screen: String, duel_active := false) -> String:
 	if not is_pixel:
 		return "ambient"
 	if crisis:
 		return "pixel_crisis"
-	if started and screen=="quant": return "pixel_quant"
-	if not started or paused or screen in ["academy", "story", "glossary", "settings", "replay"]:
+	if not started: return "pixel_title"
+	if screen == "challenges" and duel_active: return "pixel_duel"
+	if screen=="quant": return "pixel_quant"
+	if paused or screen in ["academy", "story", "glossary", "settings", "replay"]:
 		return "pixel_calm"
 	return "pixel_session"
 
@@ -253,6 +277,17 @@ func _build_streams() -> void:
 		{"freq":126,"start":0,"duration":0.13,"wave":"fm","volume":0.19},
 		{"freq":67,"start":0.02,"duration":0.18,"wave":"tri","volume":0.14},
 		{"freq":640,"start":0,"duration":0.043,"wave":"pulse","volume":0.09}])
+	_streams["stamp_slam"] = _streams["cg_stamp"]
+	_streams["crisis_klaxon"] = _chip_sequence([
+		{"freq":523,"start":0,"duration":0.16,"wave":"pulse","volume":0.10},
+		{"freq":392,"start":0.18,"duration":0.22,"wave":"fm","volume":0.14}])
+	_streams["duel_gong"] = _chip_sequence([
+		{"freq":440,"start":0,"duration":0.65,"wave":"bell","volume":0.17},
+		{"freq":1192,"start":0,"duration":0.27,"wave":"fm","volume":0.07}])
+	_streams["card_flip"] = _chip_sequence([
+		{"freq":196,"start":0,"duration":0.044,"wave":"tri","volume":0.10},
+		{"freq":1250,"start":0.027,"duration":0.045,"wave":"fm","volume":0.035},
+		{"freq":360,"start":0.056,"duration":0.053,"wave":"keys","volume":0.09}])
 	_streams["cg_train"] = _chip_sequence([
 		{"freq":93,"start":0,"duration":0.12,"wave":"fm","volume":0.11},
 		{"freq":74,"start":0.14,"duration":0.15,"wave":"fm","volume":0.09},
@@ -443,12 +478,6 @@ func _build_streams() -> void:
 		{"freq": 1567.98, "start": 0.02, "duration": 0.16, "volume": 0.12, "wave": "fm"},
 		{"freq": 1046.50, "start": 0.15, "duration": 0.24, "volume": 0.14, "wave": "fm"},
 		{"freq": 2093.00, "start": 0.17, "duration": 0.30, "volume": 0.12, "wave": "sine"},
-	])
-	_streams["duel_gong"] = _chip_sequence([
-		{"freq": 146.83, "start": 0.00, "duration": 0.28, "volume": 0.15, "wave": "fm"},
-		{"freq": 220.00, "start": 0.03, "duration": 0.24, "volume": 0.13, "wave": "tri"},
-		{"freq": 440.00, "start": 0.16, "duration": 0.08, "volume": 0.13, "wave": "pulse"},
-		{"freq": 587.33, "start": 0.23, "duration": 0.16, "volume": 0.14, "wave": "pulse"},
 	])
 	_streams["auction_chime"] = _chip_sequence([
 		{"freq": 880.00, "start": 0.00, "duration": 0.05, "volume": 0.12, "wave": "pulse"},

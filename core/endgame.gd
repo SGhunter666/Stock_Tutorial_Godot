@@ -475,6 +475,7 @@ static func create_legacy() -> Dictionary:
 		"unlockedEndings": [],
 		"unlockedCutscenes": [],
 		"unlockedCharacterCgs": [],
+		"unlockedMainCgs": [],
 		"unlockedEraMedals": [],
 		"eraMedals": {},
 		"totalTrophies": 0,
@@ -505,11 +506,33 @@ static func restore_character_cgs(legacy: Dictionary, bonds: Variant) -> bool:
 	return changed
 
 
-static func normalize_legacy(raw: Variant) -> Dictionary:
+static func restore_main_cgs(legacy: Dictionary, seen: Variant, chapter: Variant = 0) -> bool:
+	var count: int = legacy.unlockedMainCgs.size()
+	var reached := int(chapter) if chapter is float or chapter is int else 0
+	for spec in SmaProtagonist.MAIN_CGS:
+		if reached >= spec.chapter and spec.id not in legacy.unlockedMainCgs:
+			legacy.unlockedMainCgs.append(spec.id)
+	if seen is Dictionary or seen is Array:
+		for story in seen:
+			if seen is Dictionary and not seen[story]: continue
+			var id := SmaProtagonist.main_still(str(story))
+			if id != "" and id not in legacy.unlockedMainCgs:
+				legacy.unlockedMainCgs.append(id)
+	return count != legacy.unlockedMainCgs.size()
+
+
+static func normalize_legacy(raw: Variant, seen: Dictionary = {}) -> Dictionary:
 	var state := create_legacy()
 	if typeof(raw) != TYPE_DICTIONARY:
 		return state
 	var d: Dictionary = raw
+	if d.get("unlockedMainCgs") is Array:
+		var valid_stills := SmaProtagonist.MAIN_CGS.map(func(spec): return spec.id)
+		for id in d.unlockedMainCgs:
+			if id in valid_stills and id not in state.unlockedMainCgs:
+				state.unlockedMainCgs.append(id)
+	restore_main_cgs(state, seen)
+	restore_main_cgs(state, d.get("seen"), d.get("chapter"))
 	if d.get("unlockedCharacterCgs") is Array:
 		for spec in SmaDeskBonds.CHARACTERS:
 			if spec.id in d.unlockedCharacterCgs:
@@ -524,6 +547,7 @@ static func normalize_legacy(raw: Variant) -> Dictionary:
 				if run is Dictionary:
 					award_era(state, str(run.get("presetId","standard")))
 					restore_character_cgs(state, run.get("bonds"))
+					restore_main_cgs(state, run.get("seen"), run.get("chapter", run.get("chapterReached", 0)))
 	state["unlockedCutscenes"] = SmaProtagonist.films(d.get("unlockedCutscenes"))
 	for eid in (d.unlockedEndings if d.get("unlockedEndings") is Array else []):
 		if eid not in ending_ids():

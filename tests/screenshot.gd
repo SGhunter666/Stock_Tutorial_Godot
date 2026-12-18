@@ -13,6 +13,7 @@ var main: Node
 func _ready() -> void:
 	var override := OS.get_environment("SMA_SHOT_DIR")
 	var verification := OS.get_environment("SMA_VERIFY_WP")
+	if verification.is_empty(): verification = OS.get_environment("SMA_VERIFY")
 	if verification.is_empty() and FileAccess.file_exists("res://.godot/sma-shot-job.json"):
 		var job: Variant = JSON.parse_string(FileAccess.get_file_as_string("res://.godot/sma-shot-job.json"))
 		if job is Dictionary:
@@ -21,7 +22,7 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
-	if verification in ["v21","v22","v23","v24"]:
+	if verification in ["v21","v22","v23","v24","v25"]:
 		await _verify_v20(0, verification)
 		print(verification.to_upper()+" MATRIX OK")
 		get_tree().quit()
@@ -3485,6 +3486,9 @@ func _verify_v20(wp:int, cinema_mode := "") -> void:
 				Game.set_theme(mode)
 				await _settle(4)
 				var prefix := "%d_%s_%s_"%[res.x,lang,mode]
+				if cinema_mode == "v25":
+					await _v25_frames(window,prefix)
+					continue
 				if cinema_mode == "v24":
 					await _v24_frames(window,prefix)
 					continue
@@ -3752,6 +3756,7 @@ func _v22_frames(window: Window,prefix: String) -> void:
 		main._start_overlay.queue_free()
 		main._start_overlay = null
 	main._show_start_overlay()
+	main.open_start_setup()
 	main._start_overlay.find_child("CareerPresetToggle",true,false).button_pressed = true
 	await _settle(6)
 	await _shot(prefix+"new_game_origins_presets_v22",window)
@@ -3892,3 +3897,13 @@ func _v24_frames(window: Window, prefix: String) -> void:
 			await _settle(5)
 			await _shot(prefix + id + "_" + stop + "_v24", window)
 	_dismiss_story()
+
+
+func _v25_frames(window: Window,prefix: String) -> void:
+	const StageTest := preload("res://tests/staging_fixture_v25.gd")
+	Game.save_path = out_dir.path_join(prefix+str(Time.get_ticks_usec())+"-career.json")
+	Game.legacy = SmaEndgame.create_legacy()
+	var fixture := StageTest.new()
+	await fixture.run(main,prefix,func(id: String): await _shot(prefix+id,window))
+	for issue in fixture.failures:
+		push_error(issue)

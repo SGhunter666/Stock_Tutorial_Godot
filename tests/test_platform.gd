@@ -35,11 +35,14 @@ func run() -> void:
 	describe("audio")
 	eq(AUDIO_SCRIPT.resolve_mood(false, true, false, false, "trade"), "ambient", "modern theme mood")
 	eq(AUDIO_SCRIPT.resolve_mood(true, true, false, true, "trade"), "pixel_crisis", "crisis mood")
-	eq(AUDIO_SCRIPT.resolve_mood(true, false, true, false, "settings"), "pixel_calm", "title mood")
+	eq(AUDIO_SCRIPT.resolve_mood(true, false, true, false, "settings"), "pixel_title", "title mood")
 	eq(AUDIO_SCRIPT.resolve_mood(true, true, false, false, "trade"), "pixel_session", "session mood")
 	for mood: String in AUDIO_SCRIPT.SCORES:
 		var duration: float = AUDIO_SCRIPT.music_duration(mood)
-		check(duration >= 32.0 and duration <= 52.0, mood + " has a full-length loop")
+		if mood == "pixel_duel":
+			approx(duration, 31.2, 0.001, "sixteen 1.95 second bars")
+		else:
+			check(duration >= 32.0 and duration <= 52.0, mood + " has a full-length loop")
 	var audio := AUDIO_SCRIPT.new()
 	audio.apply_settings({"muted": true, "musicVolume": 0.0})
 	audio.set_music_mood("ambient")

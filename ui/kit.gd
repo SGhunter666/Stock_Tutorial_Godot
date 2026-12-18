@@ -410,6 +410,7 @@ static func build_market_event_card(game_ref: Variant, on_resolved: Callable, mo
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border_col, 12, false))
 	var box := vbox(7)
 	card.add_child(box)
+	_event_speaker(box, "chen_xi" if "earn" in kind else "zhou_heng", border_col)
 
 	var head: BoxContainer = vbox(3) if mobile else hbox(8)
 	head.add_child(label(I18n.t("events.kind.%s" % kind), 11, SmaUiTheme.GOLD))
@@ -539,6 +540,7 @@ static func build_fund_event_card(game_ref: Variant, on_resolved: Callable, mobi
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border_col, 12, false))
 	var box := vbox(7)
 	card.add_child(box)
+	_event_speaker(box, "wang" if eid in ["lp_roadshow","anchor_coinvest"] else "lin_lan", border_col)
 
 	var head: BoxContainer = vbox(3) if mobile else hbox(8)
 	var kicker_badge := badge(I18n.t("fund.boardroom.kicker"), SmaUiTheme.PANEL, border_col)
@@ -867,6 +869,7 @@ static func build_ipo_desk_card(game_ref: Node, on_changed: Callable,
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, accent, 12, false))
 	var box := vbox(7)
 	card.add_child(box)
+	_event_speaker(box, "zhou_heng", accent)
 
 	var head: BoxContainer = vbox(2) if mobile else hbox(8)
 	var badge_lbl := label("★ " + I18n.t("ipo.badge." + phase), 10, accent)
@@ -1042,6 +1045,7 @@ static func build_halt_auction_card(game_ref: Node, on_resolved: Callable,
 		SmaUiTheme.panel_style(SmaUiTheme.PANEL_ALT, border, 11, false))
 	var box := vbox(6)
 	card.add_child(box)
+	_event_speaker(box, "su_he", border)
 
 	var head: BoxContainer = vbox(2) if mobile else hbox(8)
 	head.add_child(label("! " + I18n.t("micro.halt.badge"), 10, border))
@@ -1121,6 +1125,7 @@ static func build_earnings_qa_card(game_ref: Node, on_changed: Callable,
 			SmaUiTheme.ACCENT if not qa.is_empty() else SmaUiTheme.BORDER, 11, false))
 	var box := vbox(6)
 	card.add_child(box)
+	_event_speaker(box, "chen_xi", SmaUiTheme.ACCENT)
 
 	var head: BoxContainer = vbox(2) if mobile else hbox(8)
 	var ttl := label("◆ " + I18n.t("micro.qa.deskTitle"), 14, SmaUiTheme.ACCENT)
@@ -1333,3 +1338,84 @@ static func draw_chart_tip(canvas: Control, lines: Array[String], anchor: Vector
 	for index in lines.size():
 		canvas.draw_string(font, rect.position + Vector2(8, 17 + index * 15), lines[index],
 			HORIZONTAL_ALIGNMENT_LEFT, width - 14.0, 10, ink)
+
+
+static func cast_portrait(id: String, mood: String, width := 48) -> TextureRect:
+	var face := TextureRect.new()
+	face.name = "Portrait_" + id
+	face.texture = load("res://assets/portraits/pixel/%s.png" % id)
+	face.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	face.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	face.custom_minimum_size = Vector2(width, roundi(width * 4.0 / 3))
+	face.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	face.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	face.clip_contents = true
+	var animator := SmaPortraitAnimator.new()
+	face.add_child(animator)
+	animator.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	animator.configure(id, face.texture, mood)
+	return face
+
+
+static func _event_speaker(box: Control, id: String, accent: Color) -> void:
+	var row := hbox(8)
+	box.add_child(row)
+	var stripe := ColorRect.new()
+	stripe.color = accent
+	stripe.custom_minimum_size.x = 4
+	row.add_child(stripe)
+	row.add_child(cast_portrait(id, "crisis" if accent == SmaUiTheme.NEGATIVE else "focus", 40))
+	row.add_child(wrapped(I18n.t("story.char."+id+".name")+"  /  "+I18n.t("cast."+id),13))
+
+
+static func pressure_bar(value: float, ink: Color, track: Color, pulse := false) -> Control:
+	var bar := ColorRect.new()
+	bar.color = track
+	bar.custom_minimum_size.y = 8
+	bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var fill := ColorRect.new()
+	fill.color = ink
+	bar.add_child(fill)
+	fill.anchor_right = clampf(value,0,1)
+	fill.anchor_bottom = 1.0
+	if pulse:
+		bar.draw.connect(func(): bar.draw_rect(Rect2(Vector2.ZERO,bar.size).grow(1), SmaUiTheme.GOLD,false,1))
+		fill.tree_entered.connect(func():
+			var tween := fill.create_tween().set_loops()
+			tween.tween_property(fill,"modulate:a",0.72,0.6)
+			tween.tween_property(fill,"modulate:a",1.0,0.6))
+	return bar
+
+
+static func duel_header(live: Dictionary, compact := false) -> Control:
+	var rival := {"id":"gu_yan","returnPct":0.0}
+	for entry in live.get("standings", []):
+		if not entry.isPlayer:
+			rival = entry
+			break
+	var gap := float(live.get("leadSpread",0))
+	var box := vbox(5)
+	box.name = "DuelVsHeader"
+	var row := hbox(8)
+	box.add_child(row)
+	if not compact:
+		row.add_child(cast_portrait("protagonist","focus"))
+	var bars := vbox(4)
+	bars.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(bars)
+	var score := hbox(4)
+	bars.add_child(score)
+	var left := wrapped(SmaFormat.pct(live.get("playerReturnPct",0)),14,SmaUiTheme.ACCENT)
+	var right := wrapped(SmaFormat.pct(rival.returnPct),14,SmaUiTheme.WARNING)
+	right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	score.add_child(left)
+	score.add_child(label("VS",16,SmaUiTheme.GOLD))
+	score.add_child(right)
+	var bar := pressure_bar(0.5+0.47*tanh(gap/4.0),SmaUiTheme.ACCENT,SmaUiTheme.WARNING)
+	bar.name = "LeadBar"
+	bars.add_child(bar)
+	row.add_child(cast_portrait(rival.id,"smirk" if gap<=0 else "focus", 36 if compact else 48))
+	if not compact:
+		var key := "behind" if gap < 0 else ("ahead" if gap > 0 else "even")
+		box.add_child(wrapped(I18n.t("story.char."+rival.id+".name")+"  /  "+I18n.t("duel.line."+key),13))
+	return box

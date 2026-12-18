@@ -19,6 +19,7 @@ var _stage := Stage.BRIEFING
 
 
 var _mobile_layout := false
+var _last_cue := ""
 
 
 func set_mobile_layout(enabled: bool) -> void:
@@ -83,8 +84,10 @@ func _render(draft: Dictionary) -> void:
 	var snap := SmaBlackFriday.snapshot(attempt)
 	_add_header(state, snap)
 	var split := _columns(_body)
-	_add_book(split, state, snap)
+	if _mobile_layout: _body.move_child(split,2)
+	if not _mobile_layout: _add_book(split, state, snap)
 	var card := _card(split)
+	if _mobile_layout: _add_book(split, state, snap)
 	if _stage == Stage.OPEN_0930 or _stage == Stage.CRUNCH_1100:
 		_add_decisions(card, state, attempt, snap, String(draft.get("action", "")))
 	elif _stage < Stage.CLOSED:
@@ -116,31 +119,72 @@ func _render(draft: Dictionary) -> void:
 
 
 func _focus_current() -> void:
+	if _mobile_layout:
+		_scroll.scroll_vertical = 0
+		return
 	if is_visible_in_tree() and is_instance_valid(_focus) and _focus.is_visible_in_tree():
 		_focus.grab_focus()
 
 
 func _add_header(state: Dictionary, snap: Dictionary) -> void:
 	var header := SmaKit.flow(12)
-	var title := SmaKit.title(I18n.t("bf.title"), 24)
-	if _mobile_layout:
-		title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_body.add_child(title)
-	else:
-		header.add_child(title)
-	_button(header, I18n.t("bf.back"), _back_to_dashboard)
+	if not _mobile_layout:
+		header.add_child(SmaKit.title(I18n.t("bf.title"), 21))
 	_button(header, "中 / EN", _toggle_language)
+	_button(header, I18n.t("bf.back"), _back_to_dashboard)
 	_body.add_child(header)
 	var brief := _card(_body)
-	var points: Array = snap["points"]
-	var time_label := I18n.t("bf.premarket") if _stage == Stage.BRIEFING else String(points.back()["time"])
-	_add_text(brief, I18n.t("bf.session", {"time": time_label, "attempt": _index + 1}),
-		12, SmaUiTheme.MUTED)
-	_add_text(brief, I18n.t("bf.headline"), 17, SmaUiTheme.WARNING)
-	_add_text(brief, I18n.t("bf.briefing"))
-	var trust_key := "bf.wangCall.%s" % String(state.get("clientTrust", "high"))
-	if _stage >= Stage.CRUNCH_1100:
-		_add_text(brief, I18n.t(trust_key), 13, SmaUiTheme.INFO)
+	var phase := 0 if _stage == Stage.BRIEFING else (1 if _stage <= Stage.AFTER_0930 else (2 if _stage <= Stage.AFTER_1100 else 3))
+	var outcome := str(snap.trustOutcome)
+	if outcome == "retained" and snap.exceededLimit:
+		outcome = "strained"
+	var colors := [SmaUiTheme.GOLD, SmaUiTheme.speaker_color(Color("#e78b31")), SmaUiTheme.NEGATIVE,
+		SmaUiTheme.POSITIVE if outcome == "retained" else SmaUiTheme.WARNING]
+	var row := SmaKit.hbox(10)
+	brief.add_child(row)
+	var stage := TextureRect.new()
+	stage.name = "BfCrisisStage"
+	stage.texture = load("res://assets/cg/storm_crash.png")
+	stage.texture_filter = TEXTURE_FILTER_NEAREST
+	stage.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	stage.custom_minimum_size = Vector2(208,117) if _mobile_layout else Vector2(288,162)
+	stage.size_flags_vertical = SIZE_SHRINK_CENTER
+	stage.size_flags_horizontal = SIZE_SHRINK_CENTER
+	if _mobile_layout:
+		brief.add_child(stage)
+		brief.move_child(stage,0)
+	else:
+		row.add_child(stage)
+	var info := SmaKit.vbox(5)
+	row.add_child(info)
+	info.add_child(SmaKit.wrapped(I18n.t("stage.phase%d" % phase),16,colors[phase]))
+	var pressure := clampf(0.55*float(snap.maxDrawdown)/maxf(1,snap.drawdownLimit)
+		+ 2.5*float(snap.requestedCents)/maxf(1,snap.startAum),0,1)
+	info.add_child(SmaKit.wrapped(I18n.t("stage.pressure")+"   %d%%" % roundi(100*pressure),12))
+	var bar := SmaKit.pressure_bar(pressure, SmaUiTheme.NEGATIVE, SmaUiTheme.BORDER,
+		pressure > 0.75 and not game.settings.reducedMotion)
+	if pressure > 0.75 and game.settings.reducedMotion:
+		bar.draw.connect(func(): bar.draw_rect(Rect2(Vector2.ZERO,bar.size).grow(1),SmaUiTheme.GOLD,false,1))
+	bar.name = "LiquidityPressure"
+	info.add_child(bar)
+	var cast := SmaKit.hbox(6)
+	cast.name = "BfCastStrip"
+	info.add_child(cast)
+	var trusted: bool = state.get("clientTrust","high") == "high"
+	var who: String = ["lin_lan","su_he","wang","lin_lan"][phase]
+	var tone: String = ["focus","crisis","calm" if trusted else "crisis","praise" if outcome == "retained" else "crisis"][phase]
+	cast.add_child(SmaKit.cast_portrait(who,tone))
+	if phase == 1: cast.add_child(SmaKit.cast_portrait("gu_yan","shock"))
+	var line: String = ["stage.brief","stage.open","stage.trust" if trusted else "stage.rush","stage."+outcome][phase]
+	var speech := SmaKit.vbox(3)
+	cast.add_child(speech)
+	speech.add_child(SmaKit.label(I18n.t("story.char."+who+".name"),12,SmaUiTheme.speaker_color(SmaUiTheme.ACCENT)))
+	speech.add_child(SmaKit.wrapped(I18n.t(line),13))
+	if phase == 3:
+		info.add_child(SmaKit.badge(I18n.t("stage.seal."+outcome),SmaUiTheme.PANEL,colors[phase]))
+	if not _mobile_layout:
+		_add_text(info,I18n.t("bf.session",{"time":["09:20","09:30","11:00","15:00"][phase],"attempt":_index+1}),12,SmaUiTheme.MUTED)
+	_stage_cue(outcome)
 	var metrics := SmaKit.flow(16)
 	for pair in [
 		["bf.nav", "%.4f (%s)" % [float(snap["nav"]), SmaFormat.pct(float(snap["navReturnPct"]))]],
@@ -155,7 +199,24 @@ func _add_header(state: Dictionary, snap: Dictionary) -> void:
 		col.add_child(SmaKit.caption(I18n.t(pair[0])))
 		col.add_child(SmaKit.label(pair[1], 15))
 		metrics.add_child(col)
-	brief.add_child(metrics)
+	if _mobile_layout:
+		_body.add_child(metrics)
+	else:
+		brief.add_child(metrics)
+
+
+func _stage_cue(outcome: String) -> void:
+	var cue := "%s/%s" % [_index,_stage]
+	if _last_cue == cue: return
+	_last_cue = cue
+	var main := get_tree().get_first_node_in_group("main")
+	var fx: SmaPixelFx = main._pixel_fx if main else null
+	if _stage in [Stage.OPEN_0930, Stage.CRUNCH_1100]:
+		game.sound_requested.emit("crisis_klaxon")
+		if fx and not game.settings.reducedMotion: fx.spawn_risk_pulse()
+	elif _stage == Stage.REVIEWED:
+		game.sound_requested.emit("stamp_slam")
+		if fx and not game.settings.reducedMotion: fx.spawn_honor(I18n.t("stage.seal."+outcome))
 
 
 func _add_book(parent: Control, _state: Dictionary, snap: Dictionary) -> void:
@@ -213,10 +274,10 @@ func _add_advance(parent: VBoxContainer, _state: Dictionary, attempt: Dictionary
 func _add_decisions(parent: VBoxContainer, state: Dictionary, attempt: Dictionary,
 		_snap: Dictionary, selected: String) -> void:
 	var is_open := _stage == Stage.OPEN_0930
-	parent.add_child(SmaKit.title(I18n.t("bf.decide0930" if is_open else "bf.decide1100"), 16))
-	_add_text(parent, I18n.t("bf.decideHint0930" if is_open else "bf.decideHint1100"))
-	var choices := SmaKit.flow(8)
+	parent.add_child(SmaKit.wrapped(I18n.t("bf.decide0930" if is_open else "bf.decide1100"), 16))
+	var choices := SmaKit.flow(6)
 	parent.add_child(choices)
+	_add_text(parent, I18n.t("bf.decideHint0930" if is_open else "bf.decideHint1100"))
 	var details := SmaKit.vbox(4)
 	parent.add_child(details)
 	var group := ButtonGroup.new()
@@ -333,9 +394,9 @@ func _button(parent: Control, label: String, handler: Callable, primary: bool = 
 
 
 func _card(parent: Control) -> VBoxContainer:
-	var card := SmaKit.card(14)
+	var card := SmaKit.card(8 if _mobile_layout else 14)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	var content := SmaKit.vbox(8)
+	var content := SmaKit.vbox(5 if _mobile_layout else 8)
 	card.add_child(content)
 	parent.add_child(card)
 	return content

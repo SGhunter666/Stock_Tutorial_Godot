@@ -29,6 +29,7 @@ static func slot_summary(slot: int, path: String = "") -> Dictionary:
 	if data.is_empty():
 		return summary
 	summary["exists"] = true
+	summary["presetId"] = "standard"
 	summary["savedAt"] = int(data.get("savedAt", 0))
 	var cfg: Variant = data.get("settings", {})
 	if cfg is Dictionary:
@@ -46,6 +47,7 @@ static func slot_summary(slot: int, path: String = "") -> Dictionary:
 	var cr: Variant = data.get("career", {})
 	if cr is Dictionary:
 		summary["rank"] = int(cr.get("rank", 1))
+		summary["presetId"] = str(cr.get("presetId","standard"))
 	var story: Variant = data.get("narrative", {})
 	if story is Dictionary:
 		var seen: Variant = story.get("seen", {})

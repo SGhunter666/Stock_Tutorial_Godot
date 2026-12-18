@@ -204,6 +204,15 @@ class SmaPixelWorkspaceBg extends Control:
 
 
 class SmaPixelStartBackdrop extends Control:
+	var clock := 0.0
+	var frame := 0
+	func _process(delta: float) -> void:
+		if not is_visible_in_tree() or Game.settings.reducedMotion: return
+		clock += delta
+		if int(clock*5) != frame:
+			frame = int(clock*5)
+			queue_redraw()
+
 	const PX := 4
 	const BAYER := [
 		[0, 8, 2, 10],
@@ -276,11 +285,17 @@ class SmaPixelStartBackdrop extends Control:
 				for wx in range(fx + 3, fx + fw - 2, 3):
 					if ((wx * 3 + wy + fi) % 4) == 0:
 						var lit := Color("#fbbf24") if ((wx + fi) % 3 != 0) else Color("#5eead4")
+						lit.a = 0.72 + 0.28*sin(clock*1.3+wx+wy)
 						draw_rect(Rect2(wx * PX, wy * PX, PX, 2 * PX), lit)
 			fx += fw + 4
 			fi += 1
 		# Subtle vignette overlay so center Start Card pops cleanly
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.04, 0.09, 0.42))
+		draw_rect(Rect2(Vector2.ZERO, size), Color(0.02, 0.04, 0.09, 0.29))
+		for x in range(0,gw+8,8):
+			var pos := (x-frame%8)*PX
+			var index := (x+frame/8*8)/8
+			var tint := Color("#55cfb9") if index%3 else Color("#fa9068")
+			draw_rect(Rect2(pos,size.y-16,4+(index*5)%18,4),tint)
 
 
 func _ready() -> void:
@@ -1634,8 +1649,7 @@ func quit_game(force: bool = false) -> void:
 func _show_start_overlay() -> void:
 	var mobile := float(_layout_viewport().x) < MOBILE_WIDTH
 	if is_instance_valid(_start_overlay):
-		if _start_overlay_mobile == mobile:
-			_start_overlay.visible = true
+		if _start_overlay_mobile == mobile and _start_overlay.visible:
 			return
 		remove_child(_start_overlay)
 		_start_overlay.queue_free()
@@ -1644,106 +1658,63 @@ func _show_start_overlay() -> void:
 	_start_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_start_overlay.z_index = 40
 	add_child(_start_overlay)
-	if SmaUiTheme.is_pixel():
-		var px_bg := SmaPixelStartBackdrop.new()
-		px_bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		_start_overlay.add_child(px_bg)
-	else:
-		var dim := ColorRect.new()
-		dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		dim.color = Color(0.02, 0.04, 0.07, 0.9)
-		_start_overlay.add_child(dim)
+	var bg := SmaPixelStartBackdrop.new()
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_start_overlay.add_child(bg)
 	var center := SmaKit.scroll_center(_start_overlay)
 	var panel := PanelContainer.new()
 	panel.name = "StartCard"
 	_start_card = panel
 	panel.add_theme_stylebox_override("panel", SmaUiTheme.panel_style(
-		SmaUiTheme.PANEL, SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.BORDER, 12 if mobile else 24, true))
-	panel.custom_minimum_size.x = clampf(_layout_viewport().x - 40.0, 215.0, 560.0) \
-		if mobile else (760 if SmaUiTheme.is_pixel() else 620)
+		SmaUiTheme.PANEL, SmaUiTheme.GOLD, 12 if mobile else 22, true))
+	panel.custom_minimum_size.x = clampf(_layout_viewport().x - 40,215,560) if mobile else 784
 	center.add_child(panel)
-
-	var outer := SmaKit.hbox(20)
-	panel.add_child(outer)
-
-	if not mobile and SmaUiTheme.is_pixel() and ResourceLoader.exists("res://assets/portraits/pixel/lin_lan.png"):
-		var left_col := SmaKit.vbox(8)
-		left_col.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-		var p_frame := PanelContainer.new()
-		p_frame.add_theme_stylebox_override("panel",
-			SmaPixelArt.card_box(Color("#091322"), SmaUiTheme.ACCENT, Color("#040811"), 4, false))
-		var p_rect := TextureRect.new()
-		p_rect.texture = load("res://assets/portraits/pixel/lin_lan.png") as Texture2D
-		p_rect.custom_minimum_size = Vector2(192, 256)
-		p_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		p_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		p_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		p_frame.add_child(p_rect)
-		left_col.add_child(p_frame)
-		var welcome_badge := SmaKit.label(I18n.t("pixelOffice.mentorWelcome"), 12, SmaUiTheme.ACCENT)
-		welcome_badge.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		left_col.add_child(welcome_badge)
-		outer.add_child(left_col)
-
-	var box := SmaKit.vbox(3 if mobile else 4)
-	outer.add_child(box)
-	var brand_row := SmaKit.hbox(8)
-	if SmaUiTheme.is_pixel():
-		brand_row.add_child(SmaKit.icon_rect("logo", Vector2(22, 22)))
-	var brand := SmaKit.title(I18n.t("start.title"), 19 if mobile else 32)
-	brand.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if mobile else TextServer.AUTOWRAP_OFF
-	brand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	brand_row.add_child(brand)
-	box.add_child(brand_row)
-	box.add_child(SmaKit.muted(I18n.t("start.subtitle"), 13))
-	if not mobile: box.add_child(SmaKit.caption(I18n.t("app.tagline")))
-	box.add_child(SmaKit.separator())
-	var name_row := SmaKit.adaptive_stack(mobile, 4)
-	name_row.add_child(SmaKit.label(I18n.t("start.playerNameLabel"), 12, SmaUiTheme.MUTED))
-	var name_edit := LineEdit.new()
-	name_edit.name = "StartPlayerName"
-	name_edit.placeholder_text = I18n.t("start.playerNamePlaceholder")
-	name_edit.text = String(Game.settings.get("playerName", ""))
-	name_edit.max_length = 24
-	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	name_edit.text_changed.connect(func(v: String): Game.settings["playerName"] = v.strip_edges().substr(0, 24))
-	name_row.add_child(name_edit)
-	box.add_child(name_row)
-	var picker := SmaKit.flow(3)
-	picker.name = "StartOriginPicker"
-	var origin_group := ButtonGroup.new()
-	var trait_label := SmaKit.wrapped(I18n.t("trait."+Game.selected_origin),12,SmaUiTheme.ACCENT)
-	trait_label.name = "OriginTrait"
-	var desc := SmaKit.caption(I18n.t(SmaProtagonist.origin_def(Game.selected_origin).descKey))
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	for id in SmaProtagonist.ORIGINS:
-		var def := SmaProtagonist.origin_def(id)
-		var choice := SmaKit.button(I18n.t(def.titleKey), func():
-			Game.selected_origin = id
-			trait_label.text = I18n.t("trait."+id)
-			desc.text = I18n.t(def.descKey))
-		choice.toggle_mode = true
-		choice.button_group = origin_group
-		choice.button_pressed = id == Game.selected_origin
-		choice.add_theme_font_size_override("font_size", 12)
-		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		picker.add_child(choice)
-	box.add_child(picker)
-	box.add_child(trait_label)
-	box.add_child(desc)
-	desc.visible = not mobile
+	var title := SmaKit.adaptive_stack(mobile, 8 if mobile else 24)
+	title.name = "StartTitleView"
+	panel.add_child(title)
+	var portrait := SmaKit.cast_portrait("protagonist","calm",78 if mobile else 192)
+	if not mobile:
+		var column := SmaKit.vbox(10)
+		column.size_flags_horizontal = SIZE_SHRINK_CENTER
+		column.size_flags_vertical = SIZE_SHRINK_CENTER
+		title.add_child(column)
+		var frame := SmaKit.card(5)
+		column.add_child(frame)
+		frame.add_child(portrait)
+		var desk := SmaKit.label("F A R V I E W    /    0 4",14,SmaUiTheme.GOLD)
+		desk.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(desk)
+	else:
+		title.add_child(portrait)
+	var box := SmaKit.vbox(5 if mobile else 8)
+	title.add_child(box)
+	box.add_child(SmaKit.wrapped(I18n.t("start.title"), 23 if mobile else 34, SmaUiTheme.TEXT))
+	box.add_child(SmaKit.wrapped(I18n.t("start.dawn"),13,SmaUiTheme.GOLD))
+	if not mobile: box.add_child(SmaKit.wrapped(I18n.t("start.subtitle"),14,SmaUiTheme.MUTED))
+	_start_continue = SmaKit.arcade_button("⏵ " + I18n.t("start.continue"), "amber", _continue_game, 17 if mobile else 20)
+	_start_continue.name = "StartContinueCareer"
+	_start_continue.custom_minimum_size.y = 46
+	_start_continue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_start_continue.disabled = not Game.has_save()
+	box.add_child(_start_continue)
 	var slot_box := SmaKit.vbox(4)
 	slot_box.add_child(SmaKit.caption(I18n.t("start.saveSlotTitle")))
 	var slot_row := GridContainer.new()
 	slot_row.columns = 2 if mobile else 4
 	var slot_group := ButtonGroup.new()
-	var slot_info := SmaKit.caption("")
+	var slot_info := SmaKit.wrapped("",13,SmaUiTheme.ACCENT)
+	slot_info.name = "StartSummary"
 	var no_save_label := SmaKit.caption(I18n.t("start.no_save"))
 	var refresh_slot_ui := func():
 		var active_path := Game.save_path if Game.save_path != "" else ""
 		var summary := SmaSaveService.slot_summary(Game.active_slot, active_path)
 		if bool(summary.get("exists", false)):
-			slot_info.text = I18n.save_slot_summary(summary)
+			var era := str(summary.presetId)
+			if not Game.CAREER_PRESETS.has(era): era = "standard"
+			var player := str(summary.playerName)
+			slot_info.text = I18n.t("start.record", {"slot":Game.active_slot,
+				"name":player if not player.is_empty() else I18n.t("player.defaultName"),
+				"day":summary.day, "era":I18n.t("start.presetShort."+era), "equity":SmaFormat.money(summary.equity)})
 		else:
 			slot_info.text = I18n.t("start.slotEmpty", {"slot": Game.active_slot})
 		var has_active := Game.has_save()
@@ -1762,40 +1733,13 @@ func _show_start_overlay() -> void:
 			refresh_slot_ui.call())
 		slot_row.add_child(btn)
 	slot_box.add_child(slot_row)
-	slot_box.add_child(slot_info)
+	box.add_child(slot_info)
+	box.add_child(no_save_label)
+	var setup := SmaKit.arcade_button("★ " + I18n.t("start.new_game"),"buy",open_start_setup,17)
+	setup.name = "StartOpenSetup"
+	setup.custom_minimum_size.y = 46
+	box.add_child(setup)
 	box.add_child(slot_box)
-
-	var preset_button := SmaKit.button(I18n.t("start.presets"))
-	preset_button.name = "CareerPresetToggle"
-	preset_button.toggle_mode = true
-	box.add_child(preset_button)
-	var preset_box := SmaKit.vbox(5)
-	var rule_label := SmaKit.wrapped(I18n.t("rules."+_career_preset),12,SmaUiTheme.INFO)
-	rule_label.name = "RunRules"
-	var preset_choices := OptionButton.new()
-	preset_choices.name = "StartPreset"
-	preset_choices.fit_to_longest_item = false
-	preset_choices.clip_text = true
-	var preset_ids: Array = Game.CAREER_PRESETS.keys()
-	for id: String in preset_ids:
-		preset_choices.add_item(I18n.t("start.presetShort."+id)+" · $"+SmaFormat.compact(Game.CAREER_PRESETS[id].cash))
-	preset_choices.selected = maxi(0, preset_ids.find(_career_preset))
-	var preset_desc := SmaKit.caption(I18n.t("start.presetDesc." + _career_preset))
-	preset_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	preset_choices.item_selected.connect(func(index: int):
-		_career_preset = preset_ids[index]
-		rule_label.text = I18n.t("rules."+_career_preset)
-		preset_desc.text = I18n.t("start.presetDesc." + _career_preset))
-	preset_box.add_child(preset_choices)
-	preset_box.add_child(preset_desc)
-	preset_desc.visible = not mobile
-	preset_box.hide()
-	preset_button.toggled.connect(preset_box.set_visible)
-	box.add_child(preset_box)
-	box.add_child(rule_label)
-	box.move_child(preset_button,desc.get_index()+1)
-	box.move_child(preset_box,preset_button.get_index()+1)
-	box.move_child(rule_label,preset_box.get_index()+1)
 
 	var leg_cycle := int(Game.legacy.get("cycle", 0))
 	var leg_endings := (Game.legacy.get("unlockedEndings", []) as Array).size()
@@ -1815,57 +1759,139 @@ func _show_start_overlay() -> void:
 		leg_panel.add_child(leg_lbl)
 		box.add_child(leg_panel)
 
-	var cta_row := SmaKit.adaptive_stack(mobile, 8)
-	var new_game := SmaKit.arcade_button("▶ " + I18n.t("start.new_game"), "buy", _start_new_game, 17 if mobile else 20)
-	new_game.name = "StartNewCareer"
-	new_game.custom_minimum_size.y = 46
-	new_game.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cta_row.add_child(new_game)
-	_start_continue = SmaKit.arcade_button("⏵ " + I18n.t("start.continue"), "amber", _continue_game, 17 if mobile else 20)
-	_start_continue.name = "StartContinueCareer"
-	_start_continue.custom_minimum_size.y = 46
-	_start_continue.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_start_continue.disabled = not Game.has_save()
-	cta_row.add_child(_start_continue)
-	box.add_child(cta_row)
-	if mobile:
-		box.move_child(cta_row, desc.get_index() + 1)
-
 	refresh_slot_ui.call()
-	box.add_child(no_save_label)
 	box.add_child(SmaKit.separator())
-	var footer := SmaKit.adaptive_row(mobile, 8)
-	if mobile:
-		box.add_child(SmaKit.caption(I18n.t("start.footer")))
-	else:
-		footer.add_child(SmaKit.caption(I18n.t("start.footer")))
-		footer.add_child(SmaKit.hspacer())
+	var footer := SmaKit.flow(5)
 	footer.add_child(SmaKit.caption(I18n.t("app.version", {
 		"version": String(ProjectSettings.get_setting("application/config/version", "dev")),
 	})))
 	var modes := ["pixel", "light", "dark"]
 	var cur_idx := maxi(0, modes.find(SmaUiTheme.mode))
 	var next_mode: String = modes[(cur_idx + 1) % modes.size()]
-	var mode_label_key := "settings.themePixel"
-	if SmaUiTheme.mode == "light":
-		mode_label_key = "settings.themeLight"
-	elif SmaUiTheme.mode == "dark":
-		mode_label_key = "settings.themeDark"
-	var theme_btn := SmaKit.button(I18n.t(mode_label_key), func(): Game.set_theme(next_mode))
+	var theme_btn := SmaKit.button(I18n.t("start.theme."+SmaUiTheme.mode), func(): Game.set_theme(next_mode))
 	footer.add_child(theme_btn)
 	footer.add_child(SmaKit.button(
 		"A+ " + I18n.t("settings.fontScaleShort.%s" % SmaUiTheme.font_preset),
 		_cycle_font_scale))
-	footer.add_child(SmaKit.button(I18n.t("start.language"), _toggle_language))
+	footer.add_child(SmaKit.button("中 / EN", _toggle_language))
 	box.add_child(footer)
 	if not SmaWebIo.is_web():
 		var quit := SmaKit.button(I18n.t("app.quit"), quit_game)
 		quit.name = "StartQuitGame"
-		box.add_child(quit)
+		footer.add_child(quit)
 	var disclaimer := SmaKit.caption(I18n.t("app.disclaimer"))
 	disclaimer.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(disclaimer)
+
+	var form := SmaKit.vbox(7 if mobile else 16)
+	form.name = "StartSetupView"
+	panel.add_child(form)
+	form.hide()
+	var back := SmaKit.button(I18n.t("start.backTitle"), _switch_start.bind(false))
+	back.name = "StartBackToTitle"
+	back.size_flags_horizontal = SIZE_SHRINK_BEGIN
+	form.add_child(back)
+	var columns := SmaKit.adaptive_stack(mobile,10 if mobile else 24)
+	form.add_child(columns)
+	var identity := SmaKit.vbox(6)
+	columns.add_child(identity)
+	var preview := SmaKit.hbox(12)
+	identity.add_child(preview)
+	preview.add_child(SmaKit.cast_portrait("protagonist","calm",42 if mobile else 78))
+	preview.add_child(SmaKit.wrapped(I18n.t("start.profile"),17,SmaUiTheme.GOLD))
+	var name_row := SmaKit.adaptive_stack(mobile, 4)
+	name_row.add_child(SmaKit.label(I18n.t("start.playerNameLabel"), 12, SmaUiTheme.MUTED))
+	var name_edit := LineEdit.new()
+	name_edit.name = "StartPlayerName"
+	name_edit.placeholder_text = I18n.t("start.playerNamePlaceholder")
+	name_edit.text = String(Game.settings.get("playerName", ""))
+	name_edit.max_length = 24
+	name_edit.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name_edit.text_changed.connect(func(v: String): Game.settings["playerName"] = v.strip_edges().substr(0, 24))
+	name_row.add_child(name_edit)
+	identity.add_child(name_row)
+	var picker := SmaKit.flow(3)
+	picker.name = "StartOriginPicker"
+	var origin_group := ButtonGroup.new()
+	var trait_label := SmaKit.wrapped(I18n.t("trait."+Game.selected_origin),12,SmaUiTheme.ACCENT)
+	trait_label.name = "OriginTrait"
+	var desc := SmaKit.caption(I18n.t(SmaProtagonist.origin_def(Game.selected_origin).descKey))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	for id in SmaProtagonist.ORIGINS:
+		var def := SmaProtagonist.origin_def(id)
+		var choice := SmaKit.button(I18n.t(def.titleKey), func():
+			Game.selected_origin = id
+			trait_label.text = I18n.t("trait."+id)
+			desc.text = I18n.t(def.descKey))
+		choice.add_theme_stylebox_override("pressed", SmaUiTheme.panel_style(Color("#123d48"),Color("#ffcb61"),6,false))
+		choice.add_theme_color_override("font_pressed_color",Color("#fff2b3"))
+		choice.add_theme_color_override("font_hover_pressed_color",Color("#fff2b3"))
+		choice.add_theme_stylebox_override("hover_pressed",choice.get_theme_stylebox("pressed"))
+		choice.toggle_mode = true
+		choice.button_group = origin_group
+		choice.button_pressed = id == Game.selected_origin
+		choice.add_theme_font_size_override("font_size", 12)
+		choice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		picker.add_child(choice)
+	identity.add_child(picker)
+	identity.add_child(trait_label)
+	identity.add_child(desc)
+
+	var era_box := SmaKit.vbox(7)
+	columns.add_child(era_box)
+	era_box.add_child(SmaKit.wrapped(I18n.t("start.eraCard"),17,SmaUiTheme.GOLD))
+	var preset_button := SmaKit.button(I18n.t("start.presets"))
+	preset_button.name = "CareerPresetToggle"
+	preset_button.toggle_mode = true
+	era_box.add_child(preset_button)
+	var preset_box := SmaKit.vbox(5)
+	var rule_label := SmaKit.wrapped(I18n.t("rules."+_career_preset),12,SmaUiTheme.INFO)
+	rule_label.name = "RunRules"
+	var preset_choices := OptionButton.new()
+	preset_choices.name = "StartPreset"
+	preset_choices.fit_to_longest_item = false
+	preset_choices.clip_text = true
+	var preset_ids: Array = Game.CAREER_PRESETS.keys()
+	for id: String in preset_ids:
+		preset_choices.add_item(("★ " if id in Game.legacy.unlockedEraMedals else "")+I18n.t("start.presetShort."+id)+" · $"+SmaFormat.compact(Game.CAREER_PRESETS[id].cash))
+	preset_choices.selected = maxi(0, preset_ids.find(_career_preset))
+	var preset_desc := SmaKit.caption(I18n.t("start.presetDesc." + _career_preset))
+	preset_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	preset_choices.item_selected.connect(func(index: int):
+		_career_preset = preset_ids[index]
+		rule_label.text = I18n.t("rules."+_career_preset)
+		preset_desc.text = I18n.t("start.presetDesc." + _career_preset))
+	preset_box.add_child(preset_choices)
+	preset_box.add_child(preset_desc)
+	preset_button.button_pressed = true
+	preset_button.toggled.connect(preset_box.set_visible)
+	era_box.add_child(preset_box)
+	era_box.add_child(rule_label)
+
+	var enter := SmaKit.arcade_button(I18n.t("start.enter"),"buy",_start_new_game,17)
+	enter.name = "StartNewCareer"
+	enter.custom_minimum_size.y = 46
+	form.add_child(enter)
+	if mobile: form.move_child(enter, 1)
 	SmaKit.mobile_page(_start_overlay, mobile)
+
+
+func open_start_setup() -> void:
+	_switch_start(true)
+
+
+func _switch_start(setup: bool) -> void:
+	var title := _start_card.get_node("StartTitleView") as Control
+	var form := _start_card.get_node("StartSetupView") as Control
+	title.visible = not setup
+	form.visible = setup
+	var target := form if setup else title
+	Game.sound_requested.emit("card_flip")
+	if not Game.settings.reducedMotion:
+		target.modulate.a = 0.4
+		target.create_tween().tween_property(target,"modulate:a",1.0,0.16)
+	var scroll := _start_card.get_parent().get_parent() as ScrollContainer
+	scroll.scroll_vertical = 0
 
 
 func _start_new_game() -> void:
@@ -2020,7 +2046,8 @@ func _sync_music_mood() -> void:
 	if not crisis and Game.started and Game.exchange != null:
 		crisis = Game.exchange.state["account"]["margin"].get("call", null) != null
 	var mood := String(audio.resolve_mood(
-		SmaUiTheme.is_pixel(), Game.started, Game.paused, crisis, _current_screen))
+		SmaUiTheme.is_pixel() or Game.black_friday_active, Game.started, Game.paused, crisis,
+		_current_screen, _current_screen == "challenges" and not Game.active_rival_duel().is_empty()))
 	audio.set_music_mood(mood)
 
 
@@ -2040,6 +2067,7 @@ func _on_stock_fill(trade: Dictionary) -> void:
 	var liquidations: Array = Game.exchange.state["account"]["margin"]["forcedLiquidations"]
 	var forced := liquidations.any(func(entry): return entry.get("orderId") == order_id)
 	if forced:
+		Game.sound_requested.emit("crisis_klaxon")
 		_pixel_fx.spawn_risk_pulse()
 	elif closing and key != _last_peak_order:
 		if realized > 0.0 and (realized >= 3000.0 or realized >= Game.get_equity() * 0.03):

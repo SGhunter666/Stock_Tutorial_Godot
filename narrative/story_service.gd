@@ -184,8 +184,9 @@ func start_story(story_id: String) -> bool:
 
 ## Replays an already seen chapter in read-only mode so choices do not mutate
 ## flags, grant cash, add fund clients or queue follow-up chapters.
-func start_replay(story_id: String) -> bool:
-	if not stories.has(story_id) or not bool(seen.get(story_id, false)):
+func start_replay(story_id: String, archived_stills: Array = []) -> bool:
+	var unlocked := SmaProtagonist.main_still(story_id) in archived_stills
+	if not stories.has(story_id) or not (unlocked or bool(seen.get(story_id, false))):
 		return false
 	if is_active():
 		return false

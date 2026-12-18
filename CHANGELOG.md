@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.5.0
+
+### 中文
+
+- 陆远换上了四号席工牌。先在晨港标题页选择存档，再填写交易员档案、挑选出身与市场时代。王先生递来的委托书、顾言强平、父亲的旧回单和结业听证都能在「剧情 → 画廊 → 主线名场面」放大查看或只读回放。黑色星期五新增流动性压力条和同事来电，对决擂台会显示双方收益与实时分差。
+- 重新标定陆远的像素立绘与眨眼采样，增加惊愕和挑衅表情。路演、停牌竞价、财报问答、基金董事会与市场事件加入发言人。标题与对决各有专属配乐。
+- 存档版本保持 1。旧档会根据已看剧情和历史章节补发主线画册。跨档回放不改当前生涯的选择、资金或进度。
+
+### English
+
+- Pick a save slot at dawn over the harbour, then choose your trader’s background and market era. Open Story → Gallery → Main Chronicle Stills to revisit Mr. Wang’s mandate, Gu Yan’s margin call, the family trading slip and the graduation hearing. Watch the liquidity gauge and listen to the desk on Black Friday, or track both returns and the score gap in the duel arena.
+- Redrew Lu Yuan and calibrated eyelid sampling for eight portraits. New expressions and speaker panels accompany IPOs, halt auctions, earnings calls, board meetings and market news. The title and duel scenes have their own music.
+- Save version 1 is unchanged. Existing saves recover stills from viewed stories and recorded chapters. Gallery replays leave choices, balances and career progress intact.
+
 ## v2.4.0
 
 ### 中文

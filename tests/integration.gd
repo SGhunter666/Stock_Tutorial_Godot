@@ -1339,6 +1339,7 @@ func _ready() -> void:
 	await _check_v22_institutional_desk_and_presets(main, failures)
 	await _check_v23_eras_cgs_and_floor(main, failures)
 	await _check_v24_dialogue(main, failures)
+	await _check_v25_staging_and_title(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -1886,7 +1887,7 @@ func _check_mobile_launch(main: SmaMain, failures: Array[String]) -> void:
 		for frame in 3:
 			await get_tree().process_frame
 		var overlay: Control = main._start_overlay
-		var play := overlay.find_child("StartNewCareer", true, false) as Button
+		var play := overlay.find_child("StartOpenSetup", true, false) as Button
 		if not overlay.is_visible_in_tree() or not main._start_overlay_mobile or play == null \
 				or not play.is_visible_in_tree() or play.get_global_rect().end.y > window.size.y:
 			failures.append("390 px %s startup does not expose the new career button" % locale)
@@ -5822,6 +5823,7 @@ func _check_v22_institutional_desk_and_presets(main: SmaMain, failures: Array[St
 					failures.append("compact ticket height %s %s %s"%[book,language,active_desk._body_scroll.size])
 			main.navigate("career",true)
 			main._show_start_overlay()
+			main.open_start_setup()
 			for i in 6: await get_tree().process_frame
 			for panel in [main._start_overlay,main._screens.career]:
 				for key in ["OriginTrait","RunRules"]:
@@ -6010,3 +6012,42 @@ func _check_v24_dialogue(main: SmaMain, failures: Array[String]) -> void:
 	I18n.set_locale(locale)
 	Game.set_theme(theme)
 	print("V24 dialogue layouts checked ", count)
+
+
+func _check_v25_staging_and_title(main: SmaMain, failures: Array[String]) -> void:
+	const StageTest := preload("res://tests/staging_fixture_v25.gd")
+	var window := get_window()
+	var original := window.size
+	var mode := window.content_scale_mode
+	var scale := window.content_scale_factor
+	var locale := I18n.locale
+	var theme: String = Game.settings.theme
+	var reduced: bool = Game.settings.reducedMotion
+	Game.settings.reducedMotion = true
+	Game.legacy_path = _test_dir.path_join("v25-legacy.json")
+	for res in [Vector2i(1440,900),Vector2i(1280,720),Vector2i(390,720)]:
+		window.size = res
+		main._sync_compact_layout()
+		window.content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+		window.content_scale_factor = 1.0
+		for lang in ["zh_CN","en"]:
+			I18n.set_locale(lang)
+			for palette in ["dark","light"]:
+				var tag := "%d_%s_%s_" % [res.x,lang,palette]
+				Game.save_path = _test_dir.path_join(tag+"v25.json")
+				Game.legacy = SmaEndgame.create_legacy()
+				Game.set_theme(palette)
+				main._sync_compact_layout()
+				var fixture := StageTest.new()
+				await fixture.run(main,tag)
+				failures.append_array(fixture.failures)
+				print("V25 ",tag,fixture.failures)
+	Game.load_legacy()
+	if Game.legacy.unlockedMainCgs.size()!=4: failures.append("main still persistence")
+	window.size = original
+	main._sync_compact_layout()
+	window.content_scale_mode = mode
+	window.content_scale_factor = scale
+	Game.settings.reducedMotion = reduced
+	I18n.set_locale(locale)
+	Game.set_theme(theme)

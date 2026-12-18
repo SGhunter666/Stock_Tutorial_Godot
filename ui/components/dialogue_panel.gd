@@ -491,13 +491,18 @@ func _draw_cg_frame() -> void:
 		var p := Vector2(10+i*31,80-t*69)
 		var color := Color(1,0.88,0.54,0.42*sin(t*PI))
 		var dims := Vector2.ONE
-		if _effects.has("rain"):
+		if _effects.has("dust"):
+			p = Vector2(22+i*28+sin(t*4+i)*4, 139-t*122)
+			color = Color(1,0.82,0.41,0.62*sin(t*PI))
+		elif _effects.has("rain"):
 			p = Vector2(6+i*7,t*72)
 			dims.y = 4
 			color = Color(0.7,0.86,1,0.42)
 		elif _effects.has("steam"):
 			var cup := 247 if _current_char_id=="lao_chen" else 193
 			p = Vector2(cup+sin(t*7+i%2)*3,151-t*24)
+			if _cg.texture.resource_path.ends_with("main_wang_mandate.png"):
+				p += Vector2(88,-34)
 			color = Color(1,1,0.95,0.48*(1-t))
 		elif _effects.has("serverLeds"):
 			p = Vector2(150+i%2*6,12+i*5)

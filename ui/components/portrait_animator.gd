@@ -10,10 +10,10 @@ const INK := Color("#090d16")
 ## Exact 96x128 grid coordinates measured directly from assets/portraits/pixel/*.png
 const RIGS := {
 	"protagonist": {
-		"left_eye": Rect2i(31, 36, 11, 6),
-		"right_eye": Rect2i(52, 33, 11, 6),
-		"skin_pt": Vector2i(47, 38),
-		"mouth": Rect2i(42, 53, 13, 3),
+		"left_eye": Rect2i(32, 37, 6, 3),
+		"right_eye": Rect2i(46, 35, 7, 3),
+		"skin_pt": Vector2i(47, 42),
+		"mouth": Rect2i(40, 51, 10, 2),
 	},
 	"lin_lan": {
 		"left_eye": Rect2i(37, 33, 7, 3),
@@ -115,6 +115,10 @@ func _init() -> void:
 
 static func resolve_mood(story_id: String, body_text: String) -> String:
 	var low := body_text.to_lower()
+	if story_id in ["rival_margin_call", "ch3_protagonist_past"] or low.contains("liquidated") or body_text.contains("强平单"):
+		return "shock"
+	if story_id in ["rival_mania", "duel"] or low.contains("catch me") or body_text.contains("追得上"):
+		return "smirk"
 	if story_id in ["black_friday", "crisis_eve", "leverage_night", "macro_shock"] \
 			or body_text.contains("追缴") or body_text.contains("暴跌") \
 			or body_text.contains("警报") or body_text.contains("爆仓") \
@@ -138,8 +142,8 @@ func configure(next_char: String, tex: Texture2D, next_mood: String = "calm") ->
 		var img := tex.get_image()
 		if img != null and not img.is_empty():
 			var pt: Vector2i = RIGS[char_id]["skin_pt"]
-			var sx := clampi(pt.x * 2, 0, img.get_width() - 1)
-			var sy := clampi(pt.y * 2, 0, img.get_height() - 1)
+			var sx := clampi(roundi(float(pt.x) * img.get_width() / 96.0), 0, img.get_width() - 1)
+			var sy := clampi(roundi(float(pt.y) * img.get_height() / 128.0), 0, img.get_height() - 1)
 			_skin_cache[char_id] = img.get_pixel(sx, sy)
 	queue_redraw()
 
@@ -213,7 +217,16 @@ func _draw() -> void:
 	var mo: Rect2i = rig["mouth"]
 
 	# 1. Mood atmosphere tint & brow expression pixels
-	if mood == "crisis":
+	if mood == "smirk":
+		_grect(mo.end.x, mo.position.y-1, 2, 1, lash, sx, sy)
+		_grect(mo.end.x+1, mo.position.y-2, 1, 1, lash, sx, sy)
+		_grect(80, 8, 10, 2, Color("#ffbb45"), sx, sy)
+		_grect(88, 10, 2, 8, Color("#ffbb45"), sx, sy)
+	elif mood in ["crisis", "shock"]:
+		draw_rect(Rect2(size.x-3,0,3,size.y), Color("#ff5647bb"))
+		if mood == "shock":
+			_grect(re.end.x+6, re.end.y+3, 1, 4, Color("#82dfff"), sx, sy)
+			_grect(re.end.x+5, re.end.y+6, 3, 2, Color("#c8ffff"), sx, sy)
 		draw_rect(Rect2(Vector2.ZERO, size), Color(0.85, 0.12, 0.16, 0.08))
 		# Furrowed inner brow pixels
 		_grect(le.position.x + le.size.x - 2, le.position.y - 1, 2, 1, lash, sx, sy)
@@ -225,7 +238,7 @@ func _draw() -> void:
 		_grect(mo.position.x + mo.size.x, mo.position.y - 1, 1, 1, Color("#8c4646"), sx, sy)
 
 	# 2. 16-bit Eye Blink (cleanly inside lens frames for glasses wearers)
-	if _blink_remain > 0.0 or force_blink:
+	if (_blink_remain > 0.0 and not _is_reduced()) or force_blink:
 		for eye in [le, re]:
 			_grect(eye.position.x, eye.position.y, eye.size.x, maxi(1, eye.size.y - 1), skin, sx, sy)
 			if eye.size.y >= 3:
@@ -244,6 +257,7 @@ func _draw() -> void:
 
 	# 4. Top-right PC-98 / Kairosoft Pixel Emote Badge
 	if mood in ["crisis", "praise", "focus"]:
+		var px := 1 if size.x < 96 else PX
 		var rows: Array = BADGE_ALERT if mood == "crisis" else (BADGE_PRAISE if mood == "praise" else BADGE_FOCUS)
 		var pal := {
 			"k": INK,
@@ -254,11 +268,11 @@ func _draw() -> void:
 			"c": Color("#0ea5e9"),
 		}
 		var bob_y := 0 if _is_reduced() else (2 if sin(_badge_bob) > 0.0 else 0)
-		var bx := size.x - float(String(rows[0]).length() * PX) - 6.0
+		var bx := size.x - float(String(rows[0]).length() * px) - 6.0
 		var by := 6.0 + float(bob_y)
 		for ry in rows.size():
 			var line := String(rows[ry])
 			for rx in line.length():
 				var ch := line.substr(rx, 1)
 				if ch != "." and pal.has(ch):
-					draw_rect(Rect2(bx + float(rx * PX), by + float(ry * PX), float(PX), float(PX)), pal[ch])
+					draw_rect(Rect2(bx + float(rx * px), by + float(ry * px), float(px), float(px)), pal[ch])

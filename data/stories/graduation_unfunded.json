@@ -75,7 +75,11 @@
             "en": "In the margin of every assignment you wrote what could go wrong. The last page is yours."
           }
         }
-      ]
+      ],
+      "cg": "res://assets/cg/main_graduation_hearing.png",
+      "cgEffects": {
+        "dust": true
+      }
     },
     "choice": {
       "type": "choice",

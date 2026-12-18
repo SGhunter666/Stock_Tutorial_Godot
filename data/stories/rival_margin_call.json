@@ -122,7 +122,11 @@
         "zh_CN": "我妈还等着我打电话。早上我跟她说，今晚带她去看房。",
         "en": "Mum’s waiting for my call. This morning I said we’d go look at a flat tonight."
       },
-      "next": "quiet"
+      "next": "quiet",
+      "cg": "res://assets/cg/main_gu_margin_call.png",
+      "cgEffects": {
+        "rain": true
+      }
     },
     "quiet": {
       "type": "line",

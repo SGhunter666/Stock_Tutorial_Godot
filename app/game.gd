@@ -427,6 +427,8 @@ func _on_story_finished(story_id: String) -> void:
 	state_changed.emit("story_finished")
 	if narrative.finishing_replay:
 		return
+	if not sandbox_mode and not daily_sprint_active and SmaEndgame.restore_main_cgs(legacy, [story_id]):
+		_save_legacy()
 	if story_id == "epilogue" and not sandbox_mode and not daily_sprint_active:
 		sync_quests()
 		var eid:String = current_ending().id
@@ -492,6 +494,11 @@ func _unlock_current_cg() -> void:
 		return
 	var path: String = narrative.current_node().get("cg","")
 	if path.is_empty(): return
+	var still := SmaProtagonist.main_still(narrative.active_id)
+	if still != "" and path == SmaProtagonist.main_cg(still):
+		if SmaEndgame.restore_main_cgs(legacy, [narrative.active_id]):
+			_save_legacy()
+		return
 	for spec in SmaDeskBonds.CHARACTERS:
 		if narrative.active_id == spec.storyId and path == SmaProtagonist.character_cg(spec.id) and spec.id not in legacy.unlockedCharacterCgs:
 			legacy.unlockedCharacterCgs.append(spec.id)
@@ -5224,7 +5231,8 @@ func _apply_loaded_save(loaded: Dictionary) -> void:
 	scenario_drill_active = false
 	history = loaded["history"]
 	narrative = loaded["narrative"]
-	if SmaEndgame.restore_character_cgs(legacy, career.get("bonds")):
+	var restored := SmaEndgame.restore_main_cgs(legacy, narrative.seen)
+	if SmaEndgame.restore_character_cgs(legacy, career.get("bonds")) or restored:
 		_save_legacy()
 	_unlock_current_cg()
 	narrative.set_flag("originId", protagonist_origin())
@@ -5656,6 +5664,9 @@ func _advance_mindset_and_visitors(day_after: int) -> void:
 	var duel_res := SmaDuels.advance_day(career, wallet, exchange.state, eq_now, init_cash, day_after)
 	if bool(duel_res.get("settled", false)):
 		var out_str := String(duel_res["outcome"])
+		if not _fast_forward_active:
+			sound_requested.emit("duel_gong")
+			if out_str == "win": sound_requested.emit("stamp_slam")
 		var fid := String(duel_res["formatId"])
 		var d_xp := SmaOffice.scaled_xp(office, int(duel_res.get("xp", 40)))
 		academy["xp"] = int(academy.get("xp", 0)) + d_xp
