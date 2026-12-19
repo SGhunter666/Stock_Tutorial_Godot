@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.8.0
+
+### 中文
+
+- 全站 32 页 RPG 视觉闭环收官：为剩余 7 个专业研究与衍生品页面（财报中心、宏观经济、期权、期货、资讯中心、历史危机模拟、历史回放）派驻对应远望专家（老陈、周衡、陈曦、苏禾）坐镇点评，消除全部旧表格孤岛。
+- 终局荣誉闭环：通关第二季后，交易室自动升格为 **Tier 4 晨港巅峰合伙人室**（金边全景窗、荣誉墙第二季皇冠金钉）；像素毕业战报证书同步升级展示陆远像素立绘、出身与时代、二周目大师词条段位与第二季巅峰冠印。
+- 交易台新增「图上标尺」一键开关（及止损单自动联动），直接在 K 线图上实时渲染 1:2 止盈绿带与止损红带；新增第二季专属 16-bit 终局配乐 `pixel_apex` 与克制的 PC-98 切屏淡入转场（严格遵守减少动态效果）。存档版本保持 1，第 1–45 日标准基线零漂移。
+
+### English
+
+- Completed the site-wide RPG polish across all remaining seven specialist screens (Earnings Center, Macro, Options, Futures, News, Historical Crises, and Session Replay) with dedicated mentor coaching strips from Lao Chen, Zhou Heng, Chen Xi, and Su He.
+- Closed the endgame honor loop: clearing Season 2 upgrades the trading floor to a gilded **Tier 4 Harbor Apex Penthouse** with Season 2 crown pins on the Trophy Wall, and the exportable pixel graduation poster now showcases Lu Yuan's pixel portrait, origin, era, challenge-modifier tier, and Season 2 Apex crown.
+- Added a one-click **Chart Band** toggle (and automatic stop-order link) on the Trade Desk to render live 1:2 green/red TP/SL zones directly on the candle chart, plus the new Season 2 16-bit BGM track `pixel_apex` and subtle reduced-motion-aware screen transitions. Save version 1 remains compatible with zero standard-baseline drift.
+
 ## v2.7.0
 
 ### 中文

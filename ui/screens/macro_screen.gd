@@ -59,6 +59,9 @@ func _render_locked() -> void:
 	var box := SmaKit.vbox(10)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("macroPage.lockedTitle"), 20))
+	var coach := SmaKit.coach_strip("zhou_heng", "calm", I18n.t("academy.coach.zhou_heng.study"), 36)
+	coach.name = "MacroCoachStrip"
+	box.add_child(coach)
 	var text := SmaKit.muted(I18n.t("macroPage.lockedText"), 13)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
@@ -89,9 +92,13 @@ func _render_header(world: Dictionary) -> void:
 	header.add_child(title_box)
 	if not _mobile_layout:
 		header.add_child(SmaKit.hspacer())
-	header.add_child(SmaKit.label(I18n.t(SmaMacro.regime_key(
-		String(world.get("regime", "neutral")))), 13, SmaUiTheme.ACCENT))
+	var regime := String(world.get("regime", "neutral"))
+	header.add_child(SmaKit.label(I18n.t(SmaMacro.regime_key(regime)), 13, SmaUiTheme.speaker_color(SmaUiTheme.ACCENT)))
 	_body.add_child(header)
+	var mood := "crisis" if regime in ["recession", "stagflation", "contraction"] else ("praise" if regime == "expansion" else "focus")
+	var coach := SmaKit.coach_strip("zhou_heng", mood, I18n.t("macroPage.coach", {"regime": I18n.t(SmaMacro.regime_key(regime))}), 36)
+	coach.name = "MacroCoachStrip"
+	_body.add_child(coach)
 
 
 func _stat(label_key: String, value: String, sub: String, tone: float = 0.0) -> PanelContainer:

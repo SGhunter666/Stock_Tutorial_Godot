@@ -1342,6 +1342,7 @@ func _ready() -> void:
 	await _check_v25_staging_and_title(main, failures)
 	await _check_v26_ceremony_modifiers_and_polish(main, failures)
 	await _check_v27_season_two_and_core_rpg(main, failures)
+	await _check_v28_final_polish(main, failures)
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -6157,4 +6158,56 @@ func _check_v27_season_two_and_core_rpg(main: SmaMain, failures: Array[String]) 
 	main._sync_compact_layout()
 	I18n.set_locale(orig_locale)
 	Game.set_theme(orig_theme)
+	Game.new_game(Game.DEFAULT_SEED, Game.START_CASH)
+
+
+func _check_v28_final_polish(main: SmaMain, failures: Array[String]) -> void:
+	Game.new_game(Game.DEFAULT_SEED, Game.START_CASH)
+	Game.set_paused(true)
+	await _walk_opening_dialogue(main)
+	for pair in [
+		["earnings", "EarningsCoachStrip"],
+		["macro", "MacroCoachStrip"],
+		["options", "OptionsCoachStrip"],
+		["futures", "FuturesCoachStrip"],
+		["news", "NewsCoachStrip"],
+		["history", "HistoryCoachStrip"],
+		["replay", "ReplayCoachStrip"],
+	]:
+		var sid: String = pair[0]
+		var cname: String = pair[1]
+		main.navigate(sid, true)
+		await get_tree().process_frame
+		if not main._screens[sid].find_child(cname, true, false):
+			failures.append("v28 missing %s on %s" % [cname, sid])
+	# Verify TradeChartRulerBtn drives candle_chart.rr_plan live
+	main.navigate("trade", true)
+	await get_tree().process_frame
+	var ruler_btn: Button = main._screens.trade.find_child("TradeChartRulerBtn", true, false) as Button
+	if ruler_btn == null:
+		failures.append("v28 missing TradeChartRulerBtn")
+	else:
+		ruler_btn.button_pressed = true
+		await get_tree().process_frame
+		var chart_node: SmaCandleChart = main._screens.trade._chart
+		if chart_node == null or chart_node.rr_plan.is_empty():
+			failures.append("v28 TradeChartRulerBtn did not populate chart rr_plan")
+		ruler_btn.button_pressed = false
+		await get_tree().process_frame
+	# Verify Tier 4 Apex Penthouse floor & upgraded graduation poster
+	SmaSeasonTwo.ensure_state(Game.career)["apexCompleted"] = true
+	if main._office_banner == null or main._office_banner._tier() != 4:
+		failures.append("v28 floor banner did not upgrade to Tier 4 on apexCompleted")
+	var rep: Dictionary = Game.graduation_report()
+	if not bool(rep.get("seasonTwoApex", false)) or String(rep.get("originId", "")).is_empty():
+		failures.append("v28 graduation_report missing originId/seasonTwoApex")
+	var poster := SmaReportPoster.new()
+	main.add_child(poster)
+	poster.setup(Game)
+	await get_tree().process_frame
+	if not poster.find_child("PosterLegacyHonors", true, false):
+		failures.append("v28 report poster missing PosterLegacyHonors")
+	poster.queue_free()
+	await get_tree().process_frame
+	print("V28 all-screen RPG, Tier 4 floor, chart band & poster checks complete")
 	Game.new_game(Game.DEFAULT_SEED, Game.START_CASH)

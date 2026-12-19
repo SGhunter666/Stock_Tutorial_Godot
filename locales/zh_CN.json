@@ -9336,5 +9336,16 @@
   "s2.err.attackUnavailable": "当前没有待化解的做空狙击事件。",
   "trade.riskRuler": "风险标尺：-{stopPct} 止损约 {risk}（占净值 {navRisk}） · 1:2 目标 +{reward}",
   "trade.catalyst.surge": "今日催化：{ticker} {pct}！留意放量延续与追高回撤位。",
-  "trade.catalyst.drop": "今日催化：{ticker} {pct}！警惕流动性缺口，先看止损线。"
+  "trade.catalyst.drop": "今日催化：{ticker} {pct}！警惕流动性缺口，先看止损线。",
+  "earnings.coach": "财报好不好，别只盯标题数字——对照一致预期和指引变化再动手。",
+  "macroPage.coach": "当前宏观处于「{regime}」，盯紧政策利率、收益率曲线和景气拐点。",
+  "options.coach": "期权买的是凸性和时间价值，先算清到期日、隐含波动率与最大亏损。",
+  "options.coachLocked": "先完成基础现货与风控课程，解锁期权后我会带你一起做非对称保护。",
+  "futures.coach": "期货自带高倍杠杆，开仓前务必确认保证金缓冲与强平红线。",
+  "futures.coachLocked": "期货杠杆容错极低，完成对应学院单元后即可解锁跨品种对冲。",
+  "news.coach": "快讯看节奏不看喧闹：分清一次性情绪冲击和真正改变盈利的催化。",
+  "history.coach": "把每次历史危机当作实弹演练——先活下来，再去谈抄底与超额收益。",
+  "replay.coach": "把成交记录按日回放一遍，最好的交易课永远写在自己的交割单里。",
+  "pixelOffice.tier4": "晨港巅峰合伙人室",
+  "trade.chartRulerToggle": "图上标尺"
 }

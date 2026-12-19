@@ -78,6 +78,8 @@ var _limit_row: HBoxContainer
 var _estimate_label: Label
 var _risk_bar_host: VBoxContainer
 var _risk_ruler_label: Label
+var _chart_ruler_btn: Button
+var _chart_ruler_on := false
 var _fee_label: Label
 var _weight_label: Label
 var _available_label: Label
@@ -669,11 +671,22 @@ func _build() -> void:
 	ticket.add_child(_weight_label)
 	_risk_bar_host = SmaKit.vbox(2)
 	_risk_bar_host.name = "TradeRiskGauge"
+	var ruler_row := SmaKit.hbox(6)
 	_risk_ruler_label = SmaKit.caption("")
 	_risk_ruler_label.name = "TradeRiskRuler"
+	_risk_ruler_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_risk_ruler_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	ruler_row.add_child(_risk_ruler_label)
+	_chart_ruler_btn = SmaKit.button(I18n.t("trade.chartRulerToggle"))
+	_chart_ruler_btn.name = "TradeChartRulerBtn"
+	_chart_ruler_btn.toggle_mode = true
+	SmaKit.set_small_font(_chart_ruler_btn, 10)
+	_chart_ruler_btn.toggled.connect(func(on: bool):
+		_chart_ruler_on = on
+		_update_estimate())
+	ruler_row.add_child(_chart_ruler_btn)
 	ticket.add_child(_risk_bar_host)
-	ticket.add_child(_risk_ruler_label)
+	ticket.add_child(ruler_row)
 	_available_label = SmaKit.caption("")
 	_available_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	ticket.add_child(_available_label)
@@ -2334,6 +2347,23 @@ func _update_estimate() -> void:
 			})
 			_risk_ruler_label.add_theme_color_override("font_color",
 				SmaUiTheme.speaker_color(SmaUiTheme.NEGATIVE if nav_risk_pct >= 2.5 else SmaUiTheme.MUTED))
+			if _chart != null and not _rr_active:
+				var show_band := (_chart_ruler_on or (_stop_row != null and _stop_row.visible)) \
+					and _side in ["buy", "short"] and price > 0.0 and _qty.value > 0
+				if show_band:
+					var dir := 1.0 if _side == "buy" else -1.0
+					var sl_px := price * (1.0 - dir * stop_gap)
+					var tp_px := price * (1.0 + dir * stop_gap * 2.0)
+					_chart.set_rr_plan({
+						"entry": price,
+						"stop": maxf(0.01, sl_px),
+						"target": maxf(0.01, tp_px),
+						"stopPct": stop_gap * 100.0,
+						"targetPct": stop_gap * 200.0,
+						"rrRatio": 2.0,
+					})
+				elif not _chart.rr_plan.is_empty():
+					_chart.set_rr_plan({})
 		var order_w := (value / equity * 100.0) if (equity > 0.0 and _side in ["buy", "short"]) else 0.0
 		_update_mindset_strip(order_w)
 

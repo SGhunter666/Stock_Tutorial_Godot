@@ -244,13 +244,15 @@ func _build_poster_card() -> PanelContainer:
 	p_frame.add_theme_stylebox_override("panel",
 		SmaPixelArt.card_box(Color("#07101d"), Color("#5eead4"), Color("#040811"), 4, false))
 	var p_rect := TextureRect.new()
-	var px_path := "res://assets/portraits/pixel/lin_lan.png"
+	var use_hero := not is_history and not is_daily and ResourceLoader.exists("res://assets/portraits/pixel/protagonist.png")
+	var portrait_id := "protagonist" if use_hero else "lin_lan"
+	var px_path := "res://assets/portraits/pixel/%s.png" % portrait_id
 	if ResourceLoader.exists(px_path):
 		var tex := load(px_path) as Texture2D
 		p_rect.texture = tex
 		var anim := SmaPortraitAnimator.new()
 		anim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		anim.configure("lin_lan", tex, "praise")
+		anim.configure(portrait_id, tex, "praise")
 		p_rect.add_child(anim)
 	p_rect.custom_minimum_size = Vector2(144, 192)
 	p_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -260,7 +262,10 @@ func _build_poster_card() -> PanelContainer:
 	left_col.add_child(p_frame)
 	var seal := SmaPixelWaxSeal.new()
 	var is_hist_gold := is_history and String(_history_data.get("survivalGrade", "")) in ["S", "A"]
-	seal.gold_edition = bool(report_data.get("goldSeal", false)) or is_hist_gold
+	var active_mods := SmaChallengeModifiers.normalize_list(report_data.get("activeModifiers", []))
+	var mod_tier := SmaChallengeModifiers.tier_for_count(active_mods.size())
+	var s2_apex := bool(report_data.get("seasonTwoApex", false))
+	seal.gold_edition = bool(report_data.get("goldSeal", false)) or is_hist_gold or s2_apex or mod_tier == "gold"
 	left_col.add_child(seal)
 	var mentor_cap := SmaKit.label(I18n.t("poster.mentorSign"), 11, Color("#cbd5e1"))
 	mentor_cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -344,6 +349,20 @@ func _build_poster_card() -> PanelContainer:
 		var elbl := SmaKit.label(end_txt, 11, end_col)
 		elbl.name = "PosterEndingLine"
 		right_col.add_child(elbl)
+		var honor_parts: PackedStringArray = []
+		var origin_id := String(report_data.get("originId", ""))
+		if origin_id != "":
+			honor_parts.append(I18n.t("protagonist.origin.%s.title" % origin_id))
+		var preset_id := String(report_data.get("presetId", "standard"))
+		honor_parts.append(I18n.t("start.presetShort.%s" % preset_id))
+		if mod_tier != "":
+			honor_parts.append(I18n.t("mods." + mod_tier))
+		if s2_apex:
+			honor_parts.append("★ " + I18n.t("s2.apex.seal"))
+		var hlbl := SmaKit.label(" · ".join(honor_parts), 11, Color("#fcd34d") if s2_apex else Color("#5eead4"))
+		hlbl.name = "PosterLegacyHonors"
+		hlbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		right_col.add_child(hlbl)
 
 	var eq_val := float(daily_data.get("equity", report_data.get("equity", 100000.0)))
 	var dd_val := float(daily_data.get("maxDrawdownPct", report_data.get("maxDrawdownPct", 0.0)))

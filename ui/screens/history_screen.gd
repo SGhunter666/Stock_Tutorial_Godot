@@ -138,6 +138,9 @@ func _rebuild_scenarios() -> void:
 	sub_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	heading.add_child(sub_lbl)
 	_list_view.add_child(heading)
+	var coach := SmaKit.coach_strip("su_he", "focus", I18n.t("history.coach"), 36)
+	coach.name = "HistoryCoachStrip"
+	_list_view.add_child(coach)
 	var total_sc: int = Game.history.scenarios().size()
 	var graded_sc: int = Game.history.graded_count()
 	var done_sc: int = Game.history.completed_count()

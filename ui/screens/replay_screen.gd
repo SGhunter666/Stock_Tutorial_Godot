@@ -88,8 +88,11 @@ func _render_header(maximum: int) -> void:
 	header.add_child(SmaKit.label(I18n.t("replay.dayBadge", {
 		"day": SmaCalendar.iso_date(_selected_day),
 		"max": SmaCalendar.iso_date(maximum),
-	}), 11, SmaUiTheme.ACCENT))
+	}), 11, SmaUiTheme.speaker_color(SmaUiTheme.ACCENT)))
 	_body.add_child(header)
+	var coach := SmaKit.coach_strip("chen_xi", "calm", I18n.t("replay.coach"), 36)
+	coach.name = "ReplayCoachStrip"
+	_body.add_child(coach)
 
 
 func _render_controls(maximum: int) -> void:

@@ -991,6 +991,7 @@ func navigate(screen_id: String, force: bool = false) -> void:
 			Game.record_research(Game.selected_ticker)
 	if screen_id=="story" and Game.started and _screens.story.current_tab=="quests":
 		Game.career.quests.unread=false
+	var switched := screen_id != _current_screen
 	_current_screen = screen_id
 	var gid := String(_screen_group.get(screen_id, ""))
 	if gid != "" and _group_boxes.has(gid) and not bool(_group_open.get(gid, false)):
@@ -1009,6 +1010,10 @@ func navigate(screen_id: String, force: bool = false) -> void:
 		screen.setup(Game)
 	else:
 		screen.refresh("nav")
+	if switched and DisplayServer.get_name() != "headless" and not bool(Game.settings.get("reducedMotion", false)):
+		screen.modulate.a = 0.84
+		var tw := screen.create_tween()
+		tw.tween_property(screen, "modulate:a", 1.0, 0.11).set_ease(Tween.EASE_OUT)
 	if _office_banner != null:
 		_office_banner.refresh_state()
 	_sync_compact_layout()
@@ -1031,7 +1036,8 @@ func _nav_badge_for(screen_id: String) -> String:
 			if bool(Game.career_progress().get("ready", false)):
 				return I18n.t("nav.badge.promote")
 		"fund":
-			if Game.show_opening_mandate_card() or not Game.active_fund_event().is_empty():
+			if Game.show_opening_mandate_card() or not Game.active_fund_event().is_empty() \
+					or bool(Game.season_two_view().get("hasAction", false)):
 				return "●"
 			var fstatus := String(Game.fund.get("status", "none"))
 			if Game.fund_unlocked() and fstatus == "none":
@@ -2110,12 +2116,16 @@ func _sync_music_mood() -> void:
 	if Game.narrative and Game.narrative.active_id=="ch3_protagonist_past":
 		audio.set_music_mood("pixel_prologue")
 		return
+	if Game.narrative and Game.narrative.active_id in ["s2_rival_fund_launch", "s2_sovereign_pitch", "s2_apex_summit"]:
+		audio.set_music_mood("pixel_apex")
+		return
 	var crisis: bool = Game.black_friday_active or Game.opening_gap_active
 	if not crisis and Game.started and Game.exchange != null:
 		crisis = Game.exchange.state["account"]["margin"].get("call", null) != null
 	var mood := String(audio.resolve_mood(
 		SmaUiTheme.is_pixel() or Game.black_friday_active, Game.started, Game.paused, crisis,
-		_current_screen, _current_screen == "challenges" and not Game.active_rival_duel().is_empty()))
+		_current_screen, _current_screen == "challenges" and not Game.active_rival_duel().is_empty(),
+		bool(Game.season_two_view().get("unlocked", false))))
 	audio.set_music_mood(mood)
 
 

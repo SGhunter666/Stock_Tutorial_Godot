@@ -102,6 +102,9 @@ func _render_header() -> void:
 	var market_button := SmaKit.button(I18n.t("nav.market"), _go_market)
 	header.add_child(market_button)
 	_body.add_child(header)
+	var coach := SmaKit.coach_strip("zhou_heng", "focus", I18n.t("news.coach"), 36)
+	coach.name = "NewsCoachStrip"
+	_body.add_child(coach)
 
 
 func _render_filters() -> void:

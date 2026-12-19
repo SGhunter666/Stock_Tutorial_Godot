@@ -88,6 +88,9 @@ func _render_header() -> void:
 	header.add_child(SmaKit.button(I18n.t("earnings.openNews"), _go_news))
 	header.add_child(SmaKit.button(I18n.t("earnings.openStatements"), _go_statements))
 	_body.add_child(header)
+	var coach := SmaKit.coach_strip("lao_chen", "focus", I18n.t("earnings.coach"), 36)
+	coach.name = "EarningsCoachStrip"
+	_body.add_child(coach)
 
 
 func _render_coverage_banner() -> void:

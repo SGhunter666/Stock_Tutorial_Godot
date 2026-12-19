@@ -69,6 +69,9 @@ func refresh(_reason: String = "") -> void:
 		_body.add_child(SmaKit.muted(I18n.t("futures.noContract")))
 		return
 	_render_header()
+	var coach := SmaKit.coach_strip("su_he", "focus", I18n.t("futures.coach"), 36)
+	coach.name = "FuturesCoachStrip"
+	_body.add_child(coach)
 	_render_spot_chart()
 	_render_chain()
 	var columns: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
@@ -100,6 +103,9 @@ func _render_locked() -> void:
 	var box := SmaKit.vbox(10)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("futures.lockedTitle"), 20))
+	var coach := SmaKit.coach_strip("su_he", "calm", I18n.t("futures.coachLocked"), 36)
+	coach.name = "FuturesCoachStrip"
+	box.add_child(coach)
 	var text := SmaKit.muted(game.seat_tool_unlock_hint("trade.futures"), 13)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)

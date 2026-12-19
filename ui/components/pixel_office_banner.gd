@@ -516,6 +516,8 @@ func _draw_sprite(gx: int, gy: int, rows: Array, pal: Dictionary) -> void:
 func _tier() -> int:
 	if game == null:
 		return 1
+	if bool(game.career.get("seasonTwo", {}).get("apexCompleted", false)):
+		return 4
 	if game.is_fund_active() or int(game.career.get("rank", 1)) >= 5:
 		return 3
 	if int(game.career.get("rank", 1)) >= 3:
@@ -801,6 +803,12 @@ func _draw_honors(x: int, y: int, narrow: bool) -> void:
 		_px(bx,y+8,1,1,ink)
 		_px(bx+2,y+8,1,1,ink)
 		_px(bx+1,y+3,1,3,INK)
+	var s2_cgs: Array = legacy.get("unlockedSeason2Cgs", [])
+	if not s2_cgs.is_empty():
+		for si in mini(2, s2_cgs.size()):
+			var sx := cx + 1 + si * 4
+			_px(sx, y + 1, 2, 2, Color("#fde047"))
+			_px(sx, y + 1, 1, 1, Color.WHITE)
 	if not narrow:
 		_px(x+2,y+13,14,1,Color("#bb8f55"))
 		_px(x+29,y+12,11,1,Color("#bb8f55"))
@@ -819,10 +827,14 @@ func _draw_led_and_windows(win_x: int, total_w: int, floor_y: int,
 	var wy := led_y + led_h
 	var wh := floor_y - wy
 	var light := SmaUiTheme.mode == "light" and not alert
-	var frame := Color("#907354") if light else INK
-	var trim := Color("#c2a582") if light else Color("#475569")
+	var apex_penthouse := _tier() >= 4 and not alert
+	var frame := Color("#a16207") if apex_penthouse else (Color("#907354") if light else INK)
+	var trim := Color("#eab308") if apex_penthouse else (Color("#c2a582") if light else Color("#475569"))
 	_px(win_x, wy, total_w, wh, frame)
 	_px(win_x + 1, wy + 1, total_w - 2, wh - 1, trim)
+	if apex_penthouse:
+		_px(win_x + 1, wy + 1, 3, 2, Color("#fef08a"))
+		_px(win_x + total_w - 4, wy + 1, 3, 2, Color("#fef08a"))
 
 	var inner_x := win_x + 3
 	var inner_y := wy + 3
@@ -1189,6 +1201,8 @@ func _draw_text_and_mentor_overlay(tier: int, win_x: int, win_total_w: int, aler
 	var title_str := I18n.t("pixelOffice.tier1")
 	if tier == 2:
 		title_str = I18n.t("pixelOffice.tier2")
+	elif tier >= 4:
+		title_str = I18n.t("pixelOffice.tier4")
 	elif tier == 3:
 		title_str = String(game.fund.get("name", I18n.t("fund.defaultName"))) \
 			if (game != null and game.is_fund_active()) else I18n.t("pixelOffice.tier3")

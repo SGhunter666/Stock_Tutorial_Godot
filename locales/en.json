@@ -9336,5 +9336,16 @@
   "s2.err.attackUnavailable": "No active short-seller raid right now.",
   "trade.riskRuler": "Risk Ruler: -{stopPct} stop ~ {risk} ({navRisk} NAV) · 1:2 target +{reward}",
   "trade.catalyst.surge": "Active catalyst: {ticker} {pct}! Watch volume follow-through and stop levels.",
-  "trade.catalyst.drop": "Active catalyst: {ticker} {pct}! Mind liquidity gaps and check your stop line."
+  "trade.catalyst.drop": "Active catalyst: {ticker} {pct}! Mind liquidity gaps and check your stop line.",
+  "earnings.coach": "Never trade headlines alone—compare reported EPS against consensus and forward guidance.",
+  "macroPage.coach": "Macro regime is {regime}. Watch policy rates, the yield curve and cycle turns.",
+  "options.coach": "Options trade convexity and time decay—check expiry, implied volatility and max loss first.",
+  "options.coachLocked": "Clear the core trading units first; once unlocked, we will build asymmetric hedges together.",
+  "futures.coach": "Futures carry sharp leverage. Confirm margin buffer and liquidation lines before sizing.",
+  "futures.coachLocked": "Futures leave little room for error—complete the curriculum unit to unlock cross-asset hedges.",
+  "news.coach": "Separate passing noise from catalysts that genuinely shift cash flows or sector leadership.",
+  "history.coach": "Treat every historical crash as live fire—survive the drawdown first, then hunt alpha.",
+  "replay.coach": "Step through past sessions day by day; the sharpest lessons live in your own fill ledger.",
+  "pixelOffice.tier4": "HARBOR APEX PENTHOUSE",
+  "trade.chartRulerToggle": "Chart Band"
 }

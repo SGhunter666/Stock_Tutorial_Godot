@@ -5554,6 +5554,9 @@ func graduation_report() -> Dictionary:
 		"trophies": SmaEndgame.total_fund_trophies(fund),
 		"boardroomResolved": int(fund.get("boardroom", {}).get("resolvedCount", 0)),
 		"presetId": String(career.get("presetId", "standard")),
+		"originId": protagonist_origin(),
+		"activeModifiers": career.get("activeModifiers", []).duplicate(),
+		"seasonTwoApex": bool(career.get("seasonTwo", {}).get("apexCompleted", false)),
 		"ngCycle": int(career.get("ngCycle", 0)),
 		"ending": current_ending(),
 	}

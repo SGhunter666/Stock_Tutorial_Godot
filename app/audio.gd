@@ -43,6 +43,17 @@ const SFX_KEYS := [
 # the bass and lead grids are expressed in eighth notes.
 const PHRASE_ORDER := [0, 1, 0, 2]
 const SCORES := {
+	"pixel_apex": {
+		"barSeconds":2.35, "harmony":"fm", "lead":"pulse", "pad":0.020, "bassLevel":0.044,
+		"chords":[[50,57,62,69],[47,54,62,66],[45,52,61,64],[43,50,59,66],
+			[42,49,57,64],[43,50,59,62],[45,52,61,67],[50,57,66,73]],
+		"phrases":[[0,1,2,3],[4,5,6,7],[0,3,6,7]],
+		"bass":[[0,0,1.8],[2.5,1,1.0],[4,0,1.6],[6.5,1,0.9]],
+		"motifs":[[[0,2,1.1,12],[1.5,3,1.2,12],[3.5,2,0.9,12],[5,3,1.8,12]],
+			[[0.5,1,1.0,12],[2,2,1.4,12],[4,3,1.8,12],[6.5,2,1.0,12]],
+			[[0,3,2.0,12],[2.5,2,1.2,12],[4.5,1,1.0,12],[6,3,1.8,12]]],
+		"kick":[[0,0.036],[4,0.028]], "hat":[[1.5,0.009],[3.5,0.011],[5.5,0.009],[7.5,0.011]],
+	},
 	"pixel_title": {
 		"barSeconds":2.8, "harmony":"fm", "lead":"keys", "pad":0.017, "bassLevel":0.035,
 		"chords":[[48,55,64,71],[47,55,62,69],[45,52,60,67],[41,48,57,64],
@@ -162,13 +173,14 @@ var _close_cue_until := 0
 
 
 static func resolve_mood(is_pixel: bool, started: bool, paused: bool,
-		crisis: bool, screen: String, duel_active := false) -> String:
+		crisis: bool, screen: String, duel_active := false, apex_active := false) -> String:
 	if not is_pixel:
 		return "ambient"
 	if crisis:
 		return "pixel_crisis"
 	if not started: return "pixel_title"
 	if screen == "challenges" and duel_active: return "pixel_duel"
+	if screen == "fund" and apex_active: return "pixel_apex"
 	if screen=="quant": return "pixel_quant"
 	if paused or screen in ["academy", "story", "glossary", "settings", "replay"]:
 		return "pixel_calm"

@@ -91,6 +91,9 @@ func refresh(_reason: String = "") -> void:
 		return
 	_ensure_selection()
 	_render_header()
+	var coach := SmaKit.coach_strip("chen_xi", "focus", I18n.t("options.coach"), 36)
+	coach.name = "OptionsCoachStrip"
+	_body.add_child(coach)
 	var columns: Container = SmaKit.vbox(12) if _mobile_layout else SmaKit.hbox(12)
 	var chain_card := _render_chain()
 	chain_card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -123,6 +126,9 @@ func _render_locked() -> void:
 	var box := SmaKit.vbox(10)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("options.lockedTitle"), 20))
+	var coach := SmaKit.coach_strip("chen_xi", "calm", I18n.t("options.coachLocked"), 36)
+	coach.name = "OptionsCoachStrip"
+	box.add_child(coach)
 	var text := SmaKit.muted(game.seat_tool_unlock_hint("options.trade"), 13)
 	text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(text)
