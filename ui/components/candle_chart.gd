@@ -762,21 +762,27 @@ func _draw_rr_zone() -> void:
 	draw_line(Vector2(x_start, roundf(y_stop)), Vector2(x_end, roundf(y_stop)),
 		SmaUiTheme.CRT_NEGATIVE, 1.5)
 
-	# Crisp labels on the zone
-	var tp_pct := float(rr_plan.get("targetPct", 0.0))
-	var sl_pct := float(rr_plan.get("stopPct", 0.0))
+	# Reserve separate lanes inside the plot, including short trades and
+	# off-scale stops. Leave the price axis to the last-price marker.
 	var rr := float(rr_plan.get("rrRatio", 0.0))
-	draw_string(_font, Vector2(x_start + 6.0, tp_top + 12.0),
-		"TP %s (+%.1f%%)" % [SmaFormat.money(target), tp_pct],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.CRT_POSITIVE)
-	draw_string(_font, Vector2(x_start + 6.0, sl_top + sl_h - 4.0),
-		"SL %s (-%.1f%%)" % [SmaFormat.money(stop), sl_pct],
-		HORIZONTAL_ALIGNMENT_LEFT, -1, 10, SmaUiTheme.CRT_NEGATIVE)
+	var by := clampf(y_entry - 8.0, _top + 17.0, _price_bottom - 33.0)
+	for take_profit in [true, false]:
+		var price := target if take_profit else stop
+		var y := y_target if take_profit else y_stop
+		var ink := SmaUiTheme.CRT_POSITIVE if take_profit else SmaUiTheme.CRT_NEGATIVE
+		var text := ("TP " if take_profit else "SL ") + SmaFormat.money(price)
+		var full := text + " (%+.1f%%)" % ((price / entry - 1.0) * 100.0)
+		if _font.get_string_size(full, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 8 <= w:
+			text = full
+		var width := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 6.0
+		var x := roundf(x_end - width - 4.0)
+		var top := clampf(y, _top + 1, by - 15) if price > entry else clampf(y - 14, by + 17, _price_bottom - 15)
+		draw_rect(Rect2(x, roundf(top), width, 14), Color(0.05, 0.10, 0.18, 0.94))
+		draw_string(_font, Vector2(x + 3, roundf(top) + 11), text, HORIZONTAL_ALIGNMENT_LEFT, -1, 10, ink)
 	if rr > 0.0:
 		var badge := "R:R 1 : %.2f" % rr
 		var bw := _font.get_string_size(badge, HORIZONTAL_ALIGNMENT_LEFT, -1, 10).x + 10.0
 		var bx := x_end - bw - 4.0
-		var by := clampf(y_entry - 9.0, _top + 4.0, _price_bottom - 18.0)
 		var bcol := SmaUiTheme.CRT_POSITIVE if rr >= 2.0 else (SmaUiTheme.GOLD if rr >= 1.2 else SmaUiTheme.WARNING)
 		draw_rect(Rect2(roundf(bx), roundf(by), roundf(bw), 16.0), Color(0.05, 0.10, 0.18, 0.94))
 		draw_rect(Rect2(roundf(bx), roundf(by), roundf(bw), 16.0), bcol, false, 1.5)

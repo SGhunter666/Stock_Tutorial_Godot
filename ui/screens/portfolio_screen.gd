@@ -137,6 +137,7 @@ func _build() -> void:
 	content.add_child(chart_card)
 
 	var risk_card := SmaKit.card(12)
+	risk_card.name = "PortfolioRiskCard"
 	var risk_box := SmaKit.vbox(5)
 	risk_card.add_child(risk_box)
 	var risk_head := SmaKit.hbox(8)

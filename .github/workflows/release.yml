@@ -1,4 +1,4 @@
-name: Release Windows, macOS & Web Packages
+name: Release Windows, macOS, Linux & Web Packages
 
 on:
   push:
@@ -64,7 +64,7 @@ jobs:
           path: |
             ~/.local/bin/godot
             ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable
-          key: godot-all-${{ env.GODOT_RELEASE }}-v1
+          key: godot-all-${{ env.GODOT_RELEASE }}-v2
 
       - name: Install Godot ${{ env.GODOT_RELEASE }} & export templates
         if: steps.meta.outputs.tag != '' && steps.godot-cache.outputs.cache-hit != 'true'
@@ -83,6 +83,7 @@ jobs:
             "templates/icudt_godot.dat" \
             "templates/windows_release_x86_64.exe" \
             "templates/windows_release_x86_64_console.exe" \
+            "templates/linux_release.x86_64" \
             "templates/macos.zip" \
             "templates/web_nothreads_release.zip" \
             -d ~/.local/share/godot/export_templates/${{ env.GODOT_VERSION }}.stable/
@@ -95,9 +96,9 @@ jobs:
           ~/.local/bin/godot --headless --path . --script res://tests/run_tests.gd
           ~/.local/bin/godot --headless --path . res://tests/integration.tscn
 
-      - name: Export Windows x64, macOS Universal & Web HTML5 archives
+      - name: Export Windows x64, macOS Universal, Linux x64 & Web HTML5 archives
         if: steps.meta.outputs.tag != ''
-        run: bash tools/export_release.sh ~/.local/bin/godot dist
+        run: bash tools/export_release.sh ~/.local/bin/godot dist --with-linux
 
       - name: Generate release notes
         if: steps.meta.outputs.tag != ''
@@ -113,6 +114,7 @@ jobs:
           print("### 📦 下载说明 / Downloads")
           print(f"- **Windows (64-bit)**: `StockMarketAcademy_{tag}_windows_x64.zip` — 解压后直接双击 `.exe` 运行（Extract and run `.exe`）")
           print(f"- **macOS (Apple Silicon + Intel Universal)**: `StockMarketAcademy_{tag}_macos_universal.zip` — 解压后打开 `.app`（首次若提示未公证，右键选择「打开」即可）")
+          print(f"- **Linux (x86_64)**: `StockMarketAcademy_{tag}_linux_x86_64.zip`")
           print(f"- **Web (HTML5 Offline Bundle)**: `StockMarketAcademy_{tag}_web_html5.zip`\n")
           print("---\n")
           print(m.group().strip())
@@ -135,3 +137,4 @@ jobs:
             dist/StockMarketAcademy_${{ steps.meta.outputs.tag }}_windows_x64.zip
             dist/StockMarketAcademy_${{ steps.meta.outputs.tag }}_macos_universal.zip
             dist/StockMarketAcademy_${{ steps.meta.outputs.tag }}_web_html5.zip
+            dist/StockMarketAcademy_${{ steps.meta.outputs.tag }}_linux_x86_64.zip

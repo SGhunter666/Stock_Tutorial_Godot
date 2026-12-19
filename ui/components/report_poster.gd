@@ -180,7 +180,7 @@ func _build() -> void:
 	var ctrl_bar := SmaKit.modal_card(10)
 	var ctrl_row: BoxContainer = SmaKit.vbox(6) if _compact_preview else SmaKit.hbox(10)
 	ctrl_bar.add_child(ctrl_row)
-	_status_label = SmaKit.label(I18n.t("poster.generating"), 12, SmaUiTheme.ACCENT)
+	_status_label = SmaKit.label(I18n.t("poster.generating"), 12, SmaUiTheme.speaker_color(SmaUiTheme.ACCENT))
 	_status_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_status_label.clip_text = true
 	ctrl_row.add_child(_status_label)
@@ -441,7 +441,8 @@ func _auto_export_initial() -> void:
 	_saved_user_path = directory.path_join("farview_poster_%s.png" % suffix)
 	var ok := await capture_to_png(_saved_user_path)
 	if _status_label != null and is_instance_valid(_status_label):
-		var path := _saved_user_path.get_file() if _compact_preview else _saved_user_path
+		var path := _saved_user_path.get_file()
+		_status_label.tooltip_text = _saved_user_path if ok else ""
 		_status_label.text = I18n.t("poster.savedPath", {"path": path}) if ok \
 			else I18n.t("toast.saveFailed")
 
@@ -522,7 +523,7 @@ func _save_to_desktop() -> void:
 	var target := "%s/Farview_Poster_%s.png" % [desktop, tag]
 	var ok := await capture_to_png(target)
 	if _status_label != null and is_instance_valid(_status_label):
-		_status_label.text = I18n.t("poster.savedDesktop", {"path": target}) if ok \
+		_status_label.text = I18n.t("poster.savedDesktop", {"path": target.get_file()}) if ok \
 			else I18n.t("toast.saveFailed")
 	if ok and game != null:
 		game.toast(I18n.t("poster.savedToast"))

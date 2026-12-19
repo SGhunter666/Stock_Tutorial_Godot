@@ -22,6 +22,10 @@ func _ready() -> void:
 	if override != "":
 		out_dir = override
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if verification == "v29":
+		var ok := await _verify_v29()
+		get_tree().quit(0 if ok else 1)
+		return
 	if verification in ["v21","v22","v23","v24","v25","v26"]:
 		await _verify_v20(0, verification)
 		print(verification.to_upper()+" MATRIX OK")
@@ -1455,7 +1459,7 @@ func _verify_market_treemap() -> void:
 
 # The headless suites only inspect the audio plans. This run also exercises
 # the real audio service with quiet output and checks its generated streams.
-func _verify_procedural_audio() -> bool:
+func _verify_procedural_audio(all_scores := false) -> bool:
 	var audio := get_node("/root/Sfx")
 	audio.apply_settings({"masterVolume": 0.01, "musicVolume": 0.22})
 	for cue in ["market_open_bell", "day_close"]:
@@ -1463,9 +1467,10 @@ func _verify_procedural_audio() -> bool:
 		if stream == null or stream.get_length() < 0.4:
 			push_error("Missing synthesized market cue: " + cue)
 			return false
-	for mood in ["pixel_calm", "pixel_session", "pixel_crisis"]:
+	var moods: Array = audio.SCORES.keys() if all_scores else ["pixel_calm", "pixel_session", "pixel_crisis"]
+	for mood in moods:
 		audio.set_music_mood(mood)
-		var deadline := Time.get_ticks_msec() + 12000
+		var deadline := Time.get_ticks_msec() + 30000
 		while not audio._bgm_cache.has(mood) and Time.get_ticks_msec() < deadline:
 			await get_tree().process_frame
 		var stream: AudioStreamWAV = audio._bgm_cache.get(mood)
@@ -3913,3 +3918,73 @@ func _v25_frames(window: Window,prefix: String) -> void:
 	await fixture.run(main,prefix,func(id: String): await _shot(prefix+id,window))
 	for issue in fixture.failures:
 		push_error(issue)
+
+
+func _verify_soundscape() -> bool:
+	var audio := get_node("/root/Sfx")
+	if AudioServer.get_bus_index("Ambient") < 0 or not await _verify_procedural_audio(true):
+		return false
+	var settings := {"masterVolume":0.01, "musicVolume":0.0, "ambientVolume":0.35}
+	audio.apply_settings(settings)
+	for mood in audio.AMBIENT_MOODS:
+		audio.set_ambient_mood(mood)
+		var deadline := Time.get_ticks_msec() + 8000
+		while audio._ambient_mood != mood and Time.get_ticks_msec() < deadline:
+			await get_tree().process_frame
+		if audio._ambient_mood != mood or not audio._ambient.playing or audio._ambient.bus != &"Ambient":
+			return false
+		await audio._ambient_fade.finished
+		if audio._ambient_tail.playing or audio._ambient.volume_linear < 0.99:
+			return false
+		print("AMBIENT OK ", mood, " ", audio._ambient.stream.get_length(), "s")
+	for key in ["ambientVolume","masterVolume","muted"]:
+		audio.apply_settings(settings.merged({key:true if key == "muted" else 0.0},true))
+		if audio._ambient.playing or audio._ambient_tail.playing: return false
+		audio.apply_settings(settings)
+		if not audio._ambient.playing: return false
+	audio.set_ambient_mood("")
+	await audio._ambient_fade.finished
+	return not audio._ambient.playing and not audio._ambient_tail.playing
+
+
+func _verify_v29() -> bool:
+	var scene := _verification_scene()
+	Game.legacy_path = ""
+	Game.set_process(false)
+	Game.set_reduced_motion(true)
+	if not await _verify_soundscape():
+		push_error("V29 audio playback failed")
+		return false
+	Game.set_muted(true)
+	var window := Window.new()
+	window.unresizable = true
+	window.size = Vector2i(1440,900)
+	add_child(window)
+	main = scene.instantiate()
+	window.add_child(main)
+	var failures: Array[String] = []
+	for res in [Vector2i(1440,900),Vector2i(1280,720),Vector2i(390,720)]:
+		window.size = res
+		for lang in ["zh_CN","en"]:
+			I18n.set_locale(lang)
+			for mode in ["dark","light"]:
+				Game.set_theme(mode)
+				await _settle(4)
+				var prefix := "%d_%s_%s_" % [res.x,lang,mode]
+				Game.save_path = out_dir.path_join(prefix+"career.json")
+				Game.legacy = SmaEndgame.create_legacy()
+				var fixture := preload("res://tests/staging_fixture_v29.gd").new()
+				var frames: Array[String] = []
+				await fixture.run(main,prefix,func(id: String):
+					await _shot(prefix+id,window)
+					var path := out_dir.path_join(prefix+id+".png")
+					if FileAccess.get_size(path) <= 0 or id in frames:
+						failures.append("Invalid capture " + path)
+					frames.append(id))
+				if frames.size() != (20 if res.x == 390 else 17):
+					failures.append(prefix+"incorrect frame count")
+				failures.append_array(fixture.failures)
+				print("V29 ",prefix,fixture.failures)
+	for issue in failures: push_error(issue)
+	if failures.is_empty(): print("V29 MATRIX OK")
+	return failures.is_empty()

@@ -442,7 +442,8 @@ func _build() -> void:
 	_start_chart.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	chart_box.add_child(_start_chart)
 	_chart = SmaCandleChart.new()
-	_chart.custom_minimum_size.y = 320
+	_left_scroll.resized.connect(_fit_chart_height)
+	_fit_chart_height()
 	_chart.visible_count_changed.connect(_on_chart_range_changed)
 	_chart.pan_changed.connect(func(panned: bool):
 		if _reset_pan_button != null:
@@ -838,6 +839,7 @@ func _build() -> void:
 	_mobile_order.add_child(_institution)
 
 	var news_card := SmaKit.card(10)
+	news_card.name = "TradeTickerNewsCard"
 	var news_wrap := SmaKit.vbox(5)
 	news_card.add_child(news_wrap)
 	var news_head := SmaKit.hbox(6)
@@ -899,7 +901,7 @@ func set_mobile_layout(enabled: bool) -> void:
 	_last_label.add_theme_font_size_override("font_size",19 if enabled else 30)
 	_ticker_label.add_theme_font_size_override("font_size",17 if enabled else 24)
 	_root.add_theme_constant_override("separation",4 if enabled else 8)
-	_chart.custom_minimum_size.y = 266 if enabled else 320
+	_fit_chart_height()
 	var chart_box := _chart.get_parent()
 	chart_box.move_child(_chart,0 if enabled else chart_box.get_child_count()-1)
 	for label: Label in [_name_label, _meta_label, _profile_label, _sensitivity_label]:
@@ -974,6 +976,11 @@ func _compact_selector(button: Button) -> void:
 		style.set_content_margin(SIDE_TOP, 4.0)
 		style.set_content_margin(SIDE_BOTTOM, 4.0)
 		button.add_theme_stylebox_override(state, style)
+
+
+func _fit_chart_height() -> void:
+	# Leave room for the toolbar, hint and lower axis on short desktops.
+	_chart.custom_minimum_size.y = 266 if _mobile_layout else clampf(_left_scroll.size.y - 180, 252, 320)
 
 
 func _select_mobile_tab(tab: String) -> void:
@@ -2389,7 +2396,7 @@ func _update_mindset_strip(order_weight_pct: float) -> void:
 		I18n.t(String(meta.get("titleKey", "mindset.state.calm.title"))),
 		int(roundf(float(ms.get("composure", 72.0)))),
 	]
-	_mindset_label.add_theme_color_override("font_color", col)
+	_mindset_label.add_theme_color_override("font_color", SmaUiTheme.speaker_color(col))
 	var breath_ready := false
 	for act: Dictionary in ms.get("actions", []):
 		if String(act.get("id", "")) == "breath":

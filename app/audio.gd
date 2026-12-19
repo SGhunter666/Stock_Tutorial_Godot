@@ -41,7 +41,19 @@ const SFX_KEYS := [
 
 # MIDI voicings are local to each arrangement. Phrases use four bars and
 # the bass and lead grids are expressed in eighth notes.
-const PHRASE_ORDER := [0, 1, 0, 2]
+# Each phrase revoices the local score, keeping the character of its lead.
+# A / B / A' / C / D / B' / C' / E. Steps are eighth notes.
+const SECTION_PLAN := [
+	{"section":"verse", "phrase":0, "arp":[1,2], "gain":0.90},
+	{"section":"verse", "phrase":1, "arp":[1,2,3,2], "gain":1.00},
+	{"section":"verse", "phrase":0, "arp":[3,2,1,2], "gain":0.95},
+	{"section":"chorus", "phrase":2, "arp":[0,1,2,3,2,1,3,2], "gain":1.16},
+	{"section":"bridge", "phrase":1, "arp":[], "gain":0.78},
+	{"section":"verse", "phrase":1, "arp":[2,1,2,3], "gain":1.02},
+	{"section":"chorus", "phrase":2, "arp":[3,2,1,2,0,1,2,3], "gain":1.25},
+	{"section":"turnaround", "phrase":2, "arp":[3,2,1,0], "gain":0.96},
+]
+const MUSIC_BARS := 32
 const SCORES := {
 	"pixel_apex": {
 		"barSeconds":2.35, "harmony":"fm", "lead":"pulse", "pad":0.020, "bassLevel":0.044,
@@ -87,7 +99,7 @@ const SCORES := {
 		"kick":[[0,0.022],[4,0.017]],"hat":[[1,0.006],[3.5,0.008],[5,0.006],[7,0.008]],
 	},
 	"pixel_prologue": {
-		"barSeconds": 3.15, "harmony":"keys", "lead":"fm", "pad":0.017, "bassLevel":0.032,
+		"barSeconds": 2.78, "harmony":"keys", "lead":"fm", "pad":0.017, "bassLevel":0.032,
 		"chords":[[45,52,60,64],[41,48,57,64],[48,55,59,64],[43,50,59,62],
 			[38,45,53,60],[40,47,56,62],[43,50,57,65],[48,55,60,64]],
 		"phrases":[[0,1,2,3],[4,2,1,5],[1,6,5,7]],
@@ -120,7 +132,7 @@ const SCORES := {
 		"kick": [[0, 0.045], [4.5, 0.030]], "hat": [[1.25, 0.011], [3.25, 0.014], [5.25, 0.010], [7.25, 0.013]],
 	},
 	"pixel_calm": {
-		"barSeconds": 3.0, "harmony": "keys", "lead": "tri", "pad": 0.026, "bassLevel": 0.034,
+		"barSeconds": 2.72, "harmony": "keys", "lead": "tri", "pad": 0.026, "bassLevel": 0.034,
 		"chords": [[50, 57, 66, 73], [47, 54, 62, 69], [43, 50, 59, 66], [45, 52, 59, 62],
 			[42, 49, 57, 64], [52, 55, 62, 66], [45, 52, 61, 67], [50, 54, 64, 69]],
 		"phrases": [[0, 1, 2, 3], [4, 2, 5, 6], [1, 5, 6, 7]],
@@ -142,7 +154,7 @@ const SCORES := {
 		"kick": [[0, 0.050], [3, 0.027], [5.5, 0.041]], "hat": [[1, 0.014], [3.75, 0.013], [6, 0.015], [7.5, 0.010]],
 	},
 	"ambient": {
-		"barSeconds": 3.2, "harmony": "sine", "lead": "sine", "pad": 0.018, "bassLevel": 0.025,
+		"barSeconds": 2.81, "harmony": "sine", "lead": "sine", "pad": 0.018, "bassLevel": 0.025,
 		"chords": [[48, 55, 59, 62], [45, 52, 55, 60], [41, 48, 55, 57], [43, 50, 55, 62]],
 		"phrases": [[0, 1, 2, 3], [1, 0, 2, 3], [2, 1, 3, 0]],
 		"bass": [[0, 0, 5.0]],
@@ -170,6 +182,137 @@ var _music_volume := 0.22
 var _sfx_volume := 0.75
 var _muted := false
 var _close_cue_until := 0
+
+
+const AMBIENT_MOODS := ["floor_hum", "storm_rain", "harbor_dawn"]
+const AMBIENT_FADE_SECONDS := 0.8
+var _ambient: AudioStreamPlayer
+var _ambient_tail: AudioStreamPlayer
+var _ambient_fade: Tween
+var _ambient_cache := {}
+var _ambient_volume := 0.35
+var _ambient_target := ""
+var _ambient_mood := ""
+var _ambient_building := ""
+
+
+static func resolve_ambient(is_pixel: bool, started: bool, paused: bool, crisis: bool,
+		screen: String, story_id: String = "", muted := false, volume := 1.0) -> String:
+	if not is_pixel or muted or volume <= 0.0: return ""
+	if crisis or screen == "black_friday" or story_id in ["rival_margin_call", "black_friday",
+			"crisis_eve", "ch3_storm_gathering", "black_friday_storm"]:
+		return "storm_rain"
+	if not started or screen == "apex" or story_id in ["s2_apex_summit", "epilogue"]:
+		return "harbor_dawn"
+	if paused or not story_id.is_empty() or screen in ["academy", "story", "glossary", "settings", "replay"]:
+		return ""
+	return "floor_hum"
+
+
+# Synthesize a little past the loop boundary, then overlap the extra audio
+# with the head. Keep the RNG and filter history local to each render.
+class AmbientLoop:
+	const LENGTH := SAMPLE_RATE * 7
+	const BLEND := 4410
+	var samples := PackedFloat32Array()
+	var rng: SmaRng
+	var mood: String
+	var cursor := 0
+	var low := 0.0
+	var mid := 0.0
+
+	func _init(id: String) -> void:
+		mood = id
+		rng = SmaRng.new("farview-room|" + mood)
+		samples.resize(LENGTH + BLEND)
+
+	func render_block() -> bool:
+		var end := mini(samples.size(), cursor + 8192)
+		for i in range(cursor, end):
+			var t := float(i) / SAMPLE_RATE
+			var noise := rng.range_float(-1.0, 1.0)
+			low += 0.013 * (noise - low)
+			mid += 0.24 * (noise - mid)
+			match mood:
+				"floor_hum":
+					samples[i] = 0.095 * low + 0.003 * sin(TAU * 60.0 * t)
+				"storm_rain":
+					var rumble := maxf(0.0, t - 2.1)
+					var thunder := minf(1.0, rumble * 3.0) * exp(-1.3 * rumble)
+					samples[i] = (0.058 * mid + 0.007 * noise) * (0.8 + 0.16 * sin(t * 3.3)) \
+						+ thunder * (0.5 * low + 0.052 * sin(TAU * (68.0 - 2.5 * rumble) * rumble))
+				"harbor_dawn":
+					samples[i] = (0.16 * low + 0.012 * mid) * (0.65 + 0.3 * sin(TAU * t / 7.0))
+		cursor = end
+		return end == samples.size()
+
+	func finish(service: Node) -> AudioStreamWAV:
+		if mood == "floor_hum":
+			for when in [0.71, 0.83, 1.08, 2.9, 4.56, 4.64, 5.03, 6.46]:
+				service._mix_note(samples, rng.range_float(360, 770), when, 0.031, 0.022, "keys", 0.001, 0.028)
+				service._mix_drum(samples, when, 0.028, false, rng)
+			service._mix_note(samples, 1320, 3.56, 0.059, 0.014, "tri", 0.002, 0.052)
+		elif mood == "harbor_dawn":
+			service._mix_note(samples, 392, 4.1, 1.52, 0.008, "bell", 0.035, 1.46)
+			service._mix_note(samples, 790, 4.12, 0.95, 0.004, "sine", 0.04, 0.9)
+		for i in BLEND:
+			var blend := smoothstep(0.0, float(BLEND - 1), float(i))
+			samples[i] = lerpf(samples[LENGTH + i], samples[i], blend)
+		samples.resize(LENGTH)
+		return service._pack_buffer(samples, true)
+
+
+func set_ambient_mood(mood: String) -> void:
+	_ambient_target = mood if mood in AMBIENT_MOODS else ""
+	_request_ambient()
+
+
+func _request_ambient() -> void:
+	if not _built: return
+	if _muted or _master <= 0.0 or _ambient_volume <= 0.0:
+		if _ambient_mood.is_empty() and not _ambient.playing and not _ambient_tail.playing: return
+		if _ambient_fade: _ambient_fade.kill()
+		_ambient.stop()
+		_ambient_tail.stop()
+		_ambient_mood = ""
+		return
+	if _ambient_target == _ambient_mood: return
+	if not _ambient_target.is_empty() and not _ambient_cache.has(_ambient_target):
+		if _ambient_building.is_empty(): _compose_ambient(_ambient_target)
+		return
+	if _ambient_fade: _ambient_fade.kill()
+	_ambient_mood = _ambient_target
+	_ambient_fade = create_tween().set_parallel(true)
+	if _ambient_mood.is_empty():
+		for player: AudioStreamPlayer in [_ambient, _ambient_tail]:
+			_ambient_fade.tween_property(player, "volume_linear", 0.0, AMBIENT_FADE_SECONDS)
+		_ambient_fade.chain().tween_callback(_ambient.stop)
+	else:
+		if _ambient_tail.volume_linear < _ambient.volume_linear or not _ambient_tail.playing:
+			var outgoing := _ambient
+			_ambient = _ambient_tail
+			_ambient_tail = outgoing
+		_ambient.stop()
+		_ambient.stream = _ambient_cache[_ambient_mood]
+		_ambient.volume_linear = 0.0
+		_ambient.play()
+		_ambient_fade.tween_property(_ambient, "volume_linear", 1.0, AMBIENT_FADE_SECONDS)
+		_ambient_fade.tween_property(_ambient_tail, "volume_linear", 0.0, AMBIENT_FADE_SECONDS)
+	_ambient_fade.chain().tween_callback(_ambient_tail.stop)
+
+
+func _compose_ambient(mood: String) -> void:
+	_ambient_building = mood
+	var loop := AmbientLoop.new(mood)
+	while not loop.render_block():
+		await get_tree().process_frame
+		if not _built or _muted or _master <= 0.0 or _ambient_volume <= 0.0 or mood != _ambient_target:
+			_ambient_building = ""
+			_request_ambient()
+			return
+	_ambient_cache[mood] = loop.finish(self)
+	_ambient_building = ""
+	_request_ambient()
 
 
 static func resolve_mood(is_pixel: bool, started: bool, paused: bool,
@@ -208,9 +351,12 @@ func _ready() -> void:
 
 
 func _exit_tree() -> void:
+	_built = false
+	if _ambient_fade: _ambient_fade.kill()
+	_ambient_cache.clear()
 	if _music_fade != null:
 		_music_fade.kill()
-	for player in [_music, _music_tail, _talk_player]:
+	for player in [_music, _music_tail, _talk_player, _ambient, _ambient_tail]:
 		if player != null:
 			player.stop()
 			player.stream = null
@@ -223,7 +369,7 @@ func _exit_tree() -> void:
 
 
 func _ensure_buses() -> void:
-	for bus_name in ["Music", "SFX"]:
+	for bus_name in ["Music", "SFX", "Ambient"]:
 		if AudioServer.get_bus_index(bus_name) >= 0:
 			continue
 		var index := AudioServer.bus_count
@@ -247,6 +393,11 @@ func _build() -> void:
 	_music_tail = AudioStreamPlayer.new()
 	for player: AudioStreamPlayer in [_music, _music_tail]:
 		player.bus = "Music"
+		add_child(player)
+	_ambient = AudioStreamPlayer.new()
+	_ambient_tail = AudioStreamPlayer.new()
+	for player: AudioStreamPlayer in [_ambient, _ambient_tail]:
+		player.bus = "Ambient"
 		add_child(player)
 	_built = true
 
@@ -345,7 +496,7 @@ func _build_streams() -> void:
 	])
 	_streams["reject"] = _tone(150.0, 0.20, 0.16, 0.005, 0.18)
 	for key in ["market_open_bell", "day_close"]:
-		_streams[key] = _chip_sequence(market_bell_notes(key))
+		_streams[key] = _chip_sequence(_hall_reflections(market_bell_notes(key)))
 	_streams["achievement"] = _chip_sequence([
 		{"freq": 523.25, "start": 0.0, "duration": 0.10, "volume": 0.14, "wave": "pulse"},
 		{"freq": 659.25, "start": 0.09, "duration": 0.10, "volume": 0.14, "wave": "pulse"},
@@ -570,14 +721,17 @@ func _chip_sequence(notes: Array) -> AudioStreamWAV:
 	return _pack_buffer(buffer, false)
 
 
+static func _soft_pcm(sample: float) -> int:
+	# Leave headroom even for coincident voices and very large inputs.
+	return roundi(32112.0 * tanh(sample)) if is_finite(sample) else 0
+
+
 func _pack_buffer(buffer: PackedFloat32Array, looped: bool) -> AudioStreamWAV:
 	var count := buffer.size()
 	var data := PackedByteArray()
 	data.resize(count * 2)
 	for index in count:
-		var value := int(clampf(buffer[index], -1.0, 1.0) * 32767.0)
-		data[index * 2] = value & 0xFF
-		data[index * 2 + 1] = (value >> 8) & 0xFF
+		data.encode_s16(index * 2, _soft_pcm(buffer[index]))
 	return _wav(data, count, looped)
 
 
@@ -617,25 +771,62 @@ static func market_bell_notes(sound: String) -> Array:
 	return []
 
 
+static func _hall_reflections(strikes: Array) -> Array:
+	var notes := strikes.duplicate()
+	for tap in [[0.083, 0.20], [0.177, 0.115], [0.308, 0.066], [0.491, 0.032]]:
+		for strike: Dictionary in strikes:
+			var echo := strike.duplicate()
+			echo.start += tap[0]
+			echo.volume *= tap[1]
+			echo.wave = "sine"
+			notes.append(echo)
+	return notes
+
+
 static func music_duration(mood: String) -> float:
-	return float(SCORES.get(mood, SCORES["ambient"])["barSeconds"]) * 16.0
+	return float(SCORES.get(mood, SCORES["ambient"])["barSeconds"]) * MUSIC_BARS
 
 
 ## The arrangement can be inspected without allocating or synthesizing audio.
 static func music_bar(mood: String, index: int) -> Dictionary:
 	var score: Dictionary = SCORES.get(mood, SCORES["ambient"])
-	var bar := posmod(index, 16)
-	var phrase: int = PHRASE_ORDER[bar / 4]
-	var chord: Array = score["chords"][score["phrases"][phrase][bar % 4]]
-	var bass: Array = []
-	for step: Array in score["bass"]:
-		var pitch := float(chord[step[1]]) - (12.0 if int(step[1]) == 0 or float(chord[step[1]]) > 57.0 else 0.0)
-		bass.append([step[0], pitch, step[2]])
-	var melody: Array = []
-	for step: Array in score["motifs"][phrase]:
-		melody.append([step[0], float(chord[step[1]]) + float(step[3]), step[2]])
-	return {"seconds": score["barSeconds"], "harmony": chord.duplicate(), "bass": bass,
-		"melody": melody, "kick": score["kick"].duplicate(true), "hat": score["hat"].duplicate(true)}
+	var bar := posmod(index, MUSIC_BARS)
+	var part := bar / 4
+	var plan: Dictionary = SECTION_PLAN[part]
+	var phrase: int = plan.phrase
+	var beat := bar % 4
+	var bridge: bool = plan.section == "bridge"
+	var chorus: bool = plan.section == "chorus"
+	var chord: Array = score.chords[score.phrases[phrase][beat]].duplicate()
+	# Move up a fourth for the bridge, then pivot back before the reprise.
+	if bridge and beat < 3:
+		for i in chord.size(): chord[i] += 5
+	var bass := []
+	for step: Array in score.bass:
+		if bridge and step[0] > 0: continue
+		var pitch := float(chord[step[1]]) - (12.0 if step[1] == 0 or chord[step[1]] > 57 else 0.0)
+		bass.append([step[0], pitch, 5.5 if bridge else step[2]])
+	var melody := []
+	var motif := 0 if bridge or part == 7 else phrase
+	for step: Array in score.motifs[motif]:
+		var pitch := float(chord[step[1]]) + float(step[3])
+		if bridge or (part == 7 and beat >= 2):
+			if pitch >= 69: pitch -= 12
+		elif (part in [2, 5, 6] and step[0] >= 3.0 and pitch <= 74):
+			pitch += 12
+		melody.append([step[0], pitch, step[2]])
+	var arp := []
+	for i in plan.arp.size():
+		var pitch := float(chord[plan.arp[i]]) + 12.0
+		if chorus and pitch <= 68: pitch += 12
+		arp.append([0.5 + i * 8.0 / plan.arp.size(), pitch, 0.47 if chorus else 0.72])
+	var fill := []
+	if bar in [15, 31]:
+		for offset in [6.0, 6.75, 7.25, 7.5, 7.75]:
+			fill.append([offset, (0.013 + 0.012 * (offset - 6.0)) * (0.25 if mood == "ambient" else 1.0)])
+	return {"seconds":score.barSeconds, "section":plan.section, "gain":plan.gain,
+		"harmony":chord, "bass":bass, "melody":melody, "arp":arp, "fill":fill,
+		"kick":[] if bridge else score.kick.duplicate(true), "hat":[] if bridge else score.hat.duplicate(true)}
 
 
 func _compose_music(mood: String) -> void:
@@ -645,7 +836,7 @@ func _compose_music(mood: String) -> void:
 	var buffer := PackedFloat32Array()
 	buffer.resize(roundi(music_duration(mood) * SAMPLE_RATE))
 	var drum_rng := SmaRng.new("sma-drum|" + mood)
-	for bar_index in 16:
+	for bar_index in MUSIC_BARS:
 		if not _music_requested(mood):
 			_composing = ""
 			_request_music()
@@ -655,7 +846,7 @@ func _compose_music(mood: String) -> void:
 		var start := float(bar_index) * seconds
 		var eighth := seconds / 8.0
 		for pitch: float in bar["harmony"]:
-			_mix_note(buffer, _pitch(pitch), start, seconds * 0.9, float(score["pad"]),
+			_mix_note(buffer, _pitch(pitch), start, seconds * 0.9, float(score.pad) * bar.gain,
 				score["harmony"], 0.06, 0.28)
 			await get_tree().process_frame
 		for step: Array in bar["bass"]:
@@ -663,7 +854,15 @@ func _compose_music(mood: String) -> void:
 				float(score["bassLevel"]), "tri", 0.018, 0.10)
 		for step: Array in bar["melody"]:
 			_mix_note(buffer, _pitch(step[1]), start + float(step[0]) * eighth, float(step[2]) * eighth,
-				0.025, score["lead"], 0.016, 0.09)
+				0.025 * bar.gain, score["lead"], 0.016, 0.09)
+		await get_tree().process_frame
+		for step: Array in bar.arp:
+			_mix_note(buffer, _pitch(step[1]), start + step[0] * eighth, step[2] * eighth,
+				0.012 * bar.gain, "keys" if mood != "ambient" else "sine", 0.009, 0.095)
+		for step: Array in bar.fill:
+			var hit: float = start + step[0] * eighth
+			_mix_drum(buffer, hit, step[1], false, drum_rng)
+			_mix_note(buffer, 178.0, hit, 0.058, step[1] * 0.72, "tri", 0.002, 0.055)
 		for step: Array in bar["kick"]:
 			_mix_drum(buffer, start + float(step[0]) * eighth, float(step[1]), true, drum_rng)
 		for step: Array in bar["hat"]:
@@ -717,8 +916,7 @@ func _finish_music_loop(buffer: PackedFloat32Array, mood: String) -> AudioStream
 			if index >= count - fade_samples:
 				var offset := index - (count - fade_samples)
 				sample = lerpf(sample, buffer[offset], float(offset) / float(fade_samples - 1))
-			var value := roundi(clampf(sample, -1.0, 1.0) * 32767.0)
-			data.encode_s16(index * 2, value)
+			data.encode_s16(index * 2, _soft_pcm(sample))
 		await get_tree().process_frame
 	var stream := _wav(data, count, true)
 	stream.loop_begin = fade_samples
@@ -779,11 +977,13 @@ func _crossfade(stream: AudioStreamWAV, mood: String) -> void:
 func apply_settings(settings: Dictionary) -> void:
 	_master = clampf(float(settings.get("masterVolume", 0.8)), 0.0, 1.0)
 	_music_volume = clampf(float(settings.get("musicVolume", 0.22)), 0.0, 1.0)
+	_ambient_volume = clampf(float(settings.get("ambientVolume", 0.35)), 0.0, 1.0)
 	_sfx_volume = clampf(float(settings.get("sfxVolume", 0.75)), 0.0, 1.0)
 	_muted = bool(settings.get("muted", false))
 	if not _built:
 		return
 	_apply_volumes()
+	_request_ambient()
 	if _muted or _sfx_volume <= 0.001 or _master <= 0.001:
 		stop_talk_blip()
 	if _muted or _music_volume <= 0.0:
@@ -799,6 +999,9 @@ func _apply_volumes() -> void:
 	var music_bus := AudioServer.get_bus_index("Music")
 	if music_bus >= 0:
 		AudioServer.set_bus_volume_db(music_bus, linear_to_db(maxf(0.0001, _music_volume)))
+	var ambient_bus := AudioServer.get_bus_index("Ambient")
+	if ambient_bus >= 0:
+		AudioServer.set_bus_volume_db(ambient_bus, linear_to_db(maxf(0.0001, _ambient_volume)))
 	var sfx_bus := AudioServer.get_bus_index("SFX")
 	if sfx_bus >= 0:
 		AudioServer.set_bus_volume_db(sfx_bus, linear_to_db(maxf(0.0001, _sfx_volume)))

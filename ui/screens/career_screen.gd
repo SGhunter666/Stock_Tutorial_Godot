@@ -126,7 +126,10 @@ func _render_header(data: Dictionary) -> void:
 	var rules := SmaKit.wrapped(I18n.t("rules."+game.career.presetId),12,SmaUiTheme.speaker_color(SmaUiTheme.INFO))
 	rules.name = "RunRules"
 	id_meta.add_child(rules)
-	var checks: Array = data.get("checks", [])
+	var checks: Array = data["requirements"]
+	# Live trading can also qualify the player for promotion.
+	if ready_now and not data["academicReady"]:
+		checks = data["liveTrack"]["checks"]
 	var done_checks := 0
 	for chk in checks:
 		if typeof(chk) == TYPE_DICTIONARY and bool(chk.get("done", false)):

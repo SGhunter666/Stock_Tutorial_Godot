@@ -1343,6 +1343,7 @@ func _ready() -> void:
 	await _check_v26_ceremony_modifiers_and_polish(main, failures)
 	await _check_v27_season_two_and_core_rpg(main, failures)
 	await _check_v28_final_polish(main, failures)
+	await _check_staging_matrix(main,failures,"v29",preload("res://tests/staging_fixture_v29.gd"))
 
 	var test_files := DirAccess.get_files_at(_test_dir)
 	for file in test_files:
@@ -1558,10 +1559,14 @@ func _check_steam_desktop(main: SmaMain, failures: Array[String]) -> void:
 	legacy["settings"]["locale"] = "zh_CN"
 	legacy["settings"]["displayMode"] = "fullscreen"
 	legacy["settings"]["musicVolume"] = 0.37
+	legacy.settings.erase("ambientVolume")
+	Game.settings.ambientVolume = 0.91
 	if not SmaSaveService.write(legacy, Game.save_path) or not Game.load_game():
 		failures.append("desktop settings: cannot load an isolated legacy save")
 		return
 	var migrated := SmaSaveService.read(Game.settings_path)
+	if not is_equal_approx(float(migrated.get("ambientVolume", -1)), 0.35):
+		failures.append("legacy ambient volume should default to 35%")
 	if migrated.get("locale") != "zh_CN" or migrated.get("displayMode") != "fullscreen" \
 			or not is_equal_approx(float(migrated.get("musicVolume", -1)), 0.37):
 		failures.append("desktop settings: migration did not persist legacy language, display and audio")
@@ -1571,14 +1576,19 @@ func _check_steam_desktop(main: SmaMain, failures: Array[String]) -> void:
 	Game.set_reduced_motion(true)
 	Game.set_show_pixel_office(false)
 	Game.set_audio_volume("musicVolume", 0.52)
+	Game.set_audio_volume("ambientVolume", 0.65)
+	Game.settings.ambientVolume = 0.0
 	var saved_path: String = Game.save_path
 	Game.select_save_slot(3)
 	Game._load_preferences()
 	var relaunch_slot := Game.active_slot
 	Game.save_path = saved_path
+	if not is_equal_approx(Game.settings.ambientVolume, 0.65):
+		failures.append("ambient preference did not reload")
 	if relaunch_slot != 3 or I18n.locale != "en" or not bool(Game.settings["muted"]):
 		failures.append("desktop settings: preferences did not reload at startup")
 	if not Game.load_game() or I18n.locale != "en" or Game.settings["displayMode"] != "windowed" \
+			or not is_equal_approx(float(Game.settings["ambientVolume"]), 0.65) \
 			or not is_equal_approx(float(Game.settings["musicVolume"]), 0.52):
 		failures.append("desktop settings: legacy slot overwrote saved device settings")
 	var window := get_window()

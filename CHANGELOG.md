@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.9.0
+
+### 中文
+
+- 10 首配乐改为 32 小节曲式，每轮约 62 至 90 秒。副歌加入琶音，桥段转调并收起鼓组，半程和尾声加入鼓花。开收盘钟声增加大厅回响，多轨混音加入软限幅。
+- 像素模式新增交易室、暴雨和晨港三组环境音，切换时交叉淡化 0.8 秒。环境氛围音量独立保存，默认 35%，沿用版本 1 存档。
+- 修复生涯晋升提示、手机第二季幕次挤压、音量数值换行、图上标尺遮挡价格轴和战报保存路径截断。新增覆盖三种分辨率、中英文及明暗主题的实机检查。
+- 四端导出新增运行时资源、许可、版本和 PWA 清单检查。发布流程增加 Linux x86_64 压缩包。
+
+### English
+
+- All ten scores now run for 32 bars, about 62 to 90 seconds. Choruses add arpeggios, the bridge shifts key and drops the drums, and fills mark the midpoint and turnaround. The mix uses a soft limiter, with hall reflections on both market bells.
+- Pixel mode crossfades between trading floor, storm and harbour ambience over 0.8 seconds. Ambient volume is saved separately and defaults to 35% for version 1 saves.
+- Corrected promotion feedback, mobile Season 2 badges, volume readouts, chart labels and the poster save message. The capture suite covers three resolutions, both languages and both themes.
+- Added asset, licence, version and PWA checks for the four export presets. The release workflow now includes a Linux x86_64 archive.
+
 ## v2.8.0
 
 ### 中文

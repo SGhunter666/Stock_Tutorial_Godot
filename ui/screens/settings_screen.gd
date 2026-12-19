@@ -201,23 +201,35 @@ func _render_simulation() -> void:
 
 func _render_audio() -> void:
 	var card := SmaKit.card(12)
+	card.name = "AudioSettings"
 	var box := SmaKit.vbox(6)
 	card.add_child(box)
 	box.add_child(SmaKit.label(I18n.t("settings.audioTitle"), 14))
 	box.add_child(SmaKit.muted(I18n.t("settings.audioSubtitle"), 11))
 	for spec in [["masterVolume", "settings.masterVolume"],
 			["musicVolume", "settings.musicVolume"],
-			["sfxVolume", "settings.sfxVolume"]]:
+			["sfxVolume", "settings.sfxVolume"],
+			["ambientVolume", "settings.ambientVolume"]]:
 		var key := String(spec[0])
-		var row := SmaKit.adaptive_row(_mobile_layout, 8)
-		row.add_child(SmaKit.label(I18n.t(String(spec[1])), 11))
+		var row := SmaKit.hbox(8)
+		var caption := SmaKit.wrapped(I18n.t(String(spec[1])), 11)
+		caption.size_flags_horizontal = Control.SIZE_FILL
+		caption.custom_minimum_size.x = 108 if _mobile_layout else 148
+		caption.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		row.add_child(caption)
 		var slider := HSlider.new()
+		slider.name = key
 		slider.min_value = 0.0
 		slider.max_value = 1.0
 		slider.step = 0.05
-		slider.value = float(game.settings.get(key, 0.8))
-		slider.custom_minimum_size.x = 240
+		slider.value = float(game.settings.get(key, 0.35 if key == "ambientVolume" else 0.8))
+		slider.custom_minimum_size = Vector2(80, 30) if _mobile_layout else Vector2(280, 24)
+		if _mobile_layout: slider.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var value_label := SmaKit.muted("%d%%" % int(round(slider.value * 100.0)), 10)
+		value_label.name = key + "Value"
+		value_label.custom_minimum_size.x = 40
+		value_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		value_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		var drag_state := {"dragging": false, "dirty": false}
 		slider.drag_started.connect(func():
 			drag_state["dragging"] = true
@@ -239,6 +251,9 @@ func _render_audio() -> void:
 		box.add_child(row)
 	var mute := CheckBox.new()
 	mute.text = I18n.t("settings.muted")
+	if SmaUiTheme.mode == "light":
+		mute.add_theme_color_override("font_pressed_color", Color.WHITE)
+		mute.add_theme_color_override("font_hover_pressed_color", Color.WHITE)
 	mute.button_pressed = bool(game.settings.get("muted", false))
 	mute.toggled.connect(func(value): game.set_muted(value))
 	box.add_child(mute)

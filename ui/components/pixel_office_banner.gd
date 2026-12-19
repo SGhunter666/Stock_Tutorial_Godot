@@ -1606,14 +1606,22 @@ func _priority(id:String) -> int:
 
 func _draw_phone_room() -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("#101b31"))
-	_draw_ticker_tape(4,size.x-108,18,false)
+	var apex := _tier() >= 4 and not _is_alert_state()
+	if apex:
+		draw_string(SmaUiTheme.pixel_font_12(),Vector2(6,17),I18n.t("pixelOffice.tier4"),
+			HORIZONTAL_ALIGNMENT_CENTER,size.x-114,12,Color("#ffe294"))
+	else:
+		_draw_ticker_tape(4,size.x-108,18,false)
 	_draw_honors(int(size.x/2)-50,0,true)
 	for i in int(size.x/30):
 		var y:=34+(i*11)%31
 		draw_rect(Rect2(i*30,y,28,165-y),Color("#203654"))
 		for k in 6: draw_rect(Rect2(i*30+5,y+5+k*13,17,4),Color("#426584"))
+	if apex:
+		draw_rect(Rect2(2,26,size.x-4,size.y-28),Color("#eab308"),false,2)
+		for x in [size.x * 0.25,size.x * 0.75]:
+			draw_rect(Rect2(roundf(x),28,2,size.y-30),Color("#a16207"))
 	_draw_cast()
-	_draw_hover()
 
 
 func _layout_tags() -> void:

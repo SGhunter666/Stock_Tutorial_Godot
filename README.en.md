@@ -1,6 +1,6 @@
 # Farview Trading Floor
 
-[**Play in your browser**](https://sghunter666.github.io/Stock_Tutorial_Godot/) · [**Download for Windows or macOS**](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) · [简体中文](README.md)
+[**Play in your browser**](https://sghunter666.github.io/Stock_Tutorial_Godot/) · [**Download desktop builds**](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) · [简体中文](README.md)
 
 Farview Trading Floor is a **single-player trading simulator with 16-bit pixel art**. In the Standard preset, you start as a rookie trader with **$100,000 in virtual cash**. Once the market opens, the clock and the current one-minute candle update each second. Follow quotes and earnings reports, place orders, and review your trading costs, position size, and P&L at the close.
 
@@ -19,6 +19,8 @@ React to APLA’s Day 03 earnings preview and take on Mr. Wang’s $50,000 manda
 ---
 
 ## Highlights
+
+**v2.9.0** expands all ten scores to 32 bars and gives the opening and closing bells a hall echo. In pixel mode, keyboard taps and ticker clicks give way to rain and distant thunder during a crisis. Harbour wind and a faint bell accompany the title screen and the penthouse. Adjust **Settings → Audio → Ambient Volume** independently. It defaults to 35% and works with version 1 saves.
 
 **v2.8.0** Final polish milestone: pairs all remaining seven research and derivatives screens with Farview mentors for unified RPG craft across all 32 screens; links the Trade Desk **Chart Band** toggle directly to live 1:2 TP/SL zones on the K-line chart; unlocks the gilded **Tier 4 Harbor Apex Penthouse** floor and upgraded Lu Yuan graduation poster upon clearing Season 2, accompanied by the new `pixel_apex` 16-bit BGM track and subtle screen transitions.
 
@@ -199,9 +201,9 @@ The start screen offers:
 The market clock starts automatically after the opening story or when you load a career. It pauses during story dialogue.
 New careers begin with Today’s Task on the dashboard. Write an optional trade plan, place a simulated order, and review its fill, fees, position size and closing cash share.
 
-### Windows and macOS downloads
+### Windows, macOS and Linux downloads
 
-Download the ZIP for your platform from the [latest release](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest). Extract it and open the `.exe` on Windows or the `.app` on macOS. The version is shown in the wide desktop toolbar and Settings.
+Download the ZIP for your platform from the [latest release](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest). Extract it and open the `.exe` on Windows, the `.app` on macOS or the `.x86_64` executable on Linux. The version is shown in the wide desktop toolbar and Settings.
 
 ---
 
@@ -568,11 +570,14 @@ The balance audit runs 12 seeds for 120 sessions each and records career save si
 Requires a real renderer:
 
 ```bash
+SMA_VERIFY=v29 SMA_SHOT_DIR=/tmp/sma-v29 godot --path . res://tests/screenshot.tscn
 SMA_VERIFY_WP=v11-4 SMA_SHOT_DIR=/tmp/sma-layout godot --path . res://tests/screenshot.tscn
 SMA_VERIFY_WP=v11-5 SMA_SHOT_DIR=/tmp/sma-gallery godot --path . res://tests/screenshot.tscn
 ```
 
-macOS app bundle:
+The `v29` run checks ten scores and three ambient loops, then writes 216 frames to `SMA_SHOT_DIR`. Review each frame across the three resolutions, both languages and both themes. Pay particular attention to the Season 2 choices and the order ticket on mobile.
+
+Using the macOS app bundle
 
 ```bash
 /Applications/Godot.app/Contents/MacOS/Godot --headless --path . --script res://tests/run_tests.gd
@@ -581,15 +586,15 @@ macOS app bundle:
 
 ---
 
-## Export Windows, macOS and Web Builds
+## Export Windows, macOS, Linux and Web Builds
 
 Install the Godot 4.7.2 export templates and run this command from the project root:
 
 ```bash
-bash tools/export_release.sh godot
+bash tools/export_release.sh godot build/releases --with-linux
 ```
 
-The three ZIP files are written to `build/releases/`. Package names and the game’s top bar read the version from `project.godot`.
+The four ZIP files are written to `build/releases/`. Package names and the game’s top bar read the version from `project.godot`.
 
 ---
 

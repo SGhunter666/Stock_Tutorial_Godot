@@ -114,7 +114,7 @@ var settings := {"locale": "zh_CN", "speed": 1, "layout": "beginner", "navMode":
 	"chartPixelStepped": true, "fontScale": "comfortable",
 	"colorScheme": "intl", "playerName": "", "displayMode": "windowed",
 	"windowPreset": "auto", "uiScale": "auto",
-	"masterVolume": 0.8, "musicVolume": 0.22, "sfxVolume": 0.75, "muted": false,
+	"masterVolume": 0.8, "musicVolume": 0.22, "sfxVolume": 0.75, "ambientVolume": 0.35, "muted": false,
 	"ffStopDailyMovePct": SmaFastForward.DEFAULT_MOVE_PCT}
 var sandbox_mode := false
 var sandbox_config := {"cash": 100000.0, "seed": "sandbox-2026",
@@ -129,7 +129,7 @@ var _keep_preferences_backup := false
 
 const GLOBAL_PREFERENCES := ["locale", "theme", "colorScheme", "fontScale",
 	"displayMode", "windowPreset", "uiScale", "masterVolume", "musicVolume",
-	"sfxVolume", "muted", "autoCloseRecap", "reducedMotion", "showPixelOffice", "pixelOfficeMode", "layout"]
+	"sfxVolume", "ambientVolume", "muted", "autoCloseRecap", "reducedMotion", "showPixelOffice", "pixelOfficeMode", "layout"]
 
 var _accum := 0.0
 var _last_clock_frame_usec := Time.get_ticks_usec()
@@ -1446,7 +1446,7 @@ func set_font_scale(value: String) -> void:
 
 
 func set_audio_volume(key: String, value: float, persist: bool = true) -> void:
-	if not ["masterVolume", "musicVolume", "sfxVolume"].has(key):
+	if not ["masterVolume", "musicVolume", "sfxVolume", "ambientVolume"].has(key):
 		return
 	settings[key] = clampf(value, 0.0, 1.0)
 	_apply_audio_settings()

@@ -305,11 +305,10 @@ func _ready() -> void:
 	Game.state_changed.connect(_on_state_changed)
 	Game.tick.connect(_on_tick)
 	Game.story_changed.connect(_on_story_changed)
-	Game.film_changed.connect(func(id:String):
+	Game.film_changed.connect(func(_id:String):
 		if _dialogue != null:
 			_dialogue.refresh()
-		if id=="":
-			_sync_music_mood())
+		_sync_music_mood())
 	Game.toast_requested.connect(show_toast)
 	Game.headline_requested.connect(show_headline)
 	Game.sound_requested.connect(_play_sound)
@@ -2108,20 +2107,24 @@ func _toggle_shortcuts() -> void:
 
 
 func _sync_music_mood() -> void:
-	if Game.is_cutscene_active():
-		return
 	var audio := get_node_or_null("/root/Sfx")
-	if audio == null or not audio.has_method("set_music_mood"):
-		return
-	if Game.narrative and Game.narrative.active_id=="ch3_protagonist_past":
-		audio.set_music_mood("pixel_prologue")
-		return
-	if Game.narrative and Game.narrative.active_id in ["s2_rival_fund_launch", "s2_sovereign_pitch", "s2_apex_summit"]:
-		audio.set_music_mood("pixel_apex")
-		return
+	if audio == null: return
 	var crisis: bool = Game.black_friday_active or Game.opening_gap_active
 	if not crisis and Game.started and Game.exchange != null:
 		crisis = Game.exchange.state["account"]["margin"].get("call", null) != null
+	var story_id: String = Game.narrative.active_id if Game.narrative else ""
+	var room := _current_screen
+	if room in ["dashboard", "fund"] and Game.started and Game.career.get("seasonTwo", {}).get("apexCompleted", false):
+		room = "apex"
+	audio.set_ambient_mood(audio.resolve_ambient(SmaUiTheme.is_pixel(), Game.started, Game.paused,
+		crisis, room, Game.film_id if Game.is_cutscene_active() else story_id))
+	if Game.is_cutscene_active(): return
+	if story_id=="ch3_protagonist_past":
+		audio.set_music_mood("pixel_prologue")
+		return
+	if story_id in ["s2_rival_fund_launch", "s2_sovereign_pitch", "s2_apex_summit"]:
+		audio.set_music_mood("pixel_apex")
+		return
 	var mood := String(audio.resolve_mood(
 		SmaUiTheme.is_pixel() or Game.black_friday_active, Game.started, Game.paused, crisis,
 		_current_screen, _current_screen == "challenges" and not Game.active_rival_duel().is_empty(),

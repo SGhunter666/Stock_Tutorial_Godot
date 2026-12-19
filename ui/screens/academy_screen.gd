@@ -324,7 +324,7 @@ func _render_unit() -> void:
 	var head := SmaKit.card(12)
 	var head_box := SmaKit.vbox(4)
 	head.add_child(head_box)
-	var meta_text := I18n.t("lesson.unitNumber", {"number": entry.get("number", 0)})
+	var meta_text := I18n.t("lesson.unitNumber", {"number": int(entry.get("number", 0))})
 	if bool(entry.get("optional", false)):
 		meta_text = "B%s" % String(entry["id"]).trim_prefix("b")
 	var unit_num := int(entry.get("number", 1))
@@ -336,11 +336,14 @@ func _render_unit() -> void:
 	coach.name = "AcademyMentorStrip"
 	if unit_done:
 		var seal := SmaKit.award_seal(I18n.t("academy.unitCleared"), SmaUiTheme.GOLD, "AcademyUnitSeal")
+		seal.custom_minimum_size.x = 104
+		seal.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		seal.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		coach.add_child(seal)
 	head_box.add_child(coach)
 	var track_label := I18n.t("academy.track.%s" % SmaAcademy.track_id(entry))
 	head_box.add_child(SmaKit.caption("%s · %s · %s" % [
-		meta_text, track_label, I18n.t("academy.minutes", {"minutes": entry.get("minutes", 0)})]))
+		meta_text, track_label, I18n.t("academy.minutes", {"minutes": int(entry.get("minutes", 0))})]))
 	var unit_title := SmaKit.title(I18n.t(String(entry["titleKey"])), 24)
 	unit_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	head_box.add_child(unit_title)

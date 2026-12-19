@@ -1,6 +1,6 @@
 # 远望交易室 · Farview Trading Floor
 
-[**在线试玩**](https://sghunter666.github.io/Stock_Tutorial_Godot/) · [**下载 Windows / macOS 版**](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) · [English](README.en.md)
+[**在线试玩**](https://sghunter666.github.io/Stock_Tutorial_Godot/) · [**下载桌面版**](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) · [English](README.en.md)
 
 《远望交易室》是一款 **16-bit 像素风单机交易模拟游戏**。你是一名刚入行的交易员，标准预设下从 **10 万美元虚拟资金**起步。开盘后，时钟和当前的一分钟 K 线逐秒更新。你可以看行情、读财报、下单，再在收盘后回看这笔交易的成本、仓位和盈亏。
 
@@ -28,7 +28,7 @@ Day 03 迎来 APLA 盘前业绩预告，Day 05 可签下王先生的 $50,000 专
 - [游戏系统](#游戏系统)
 - [存档](#存档)
 - [测试](#测试)
-- [导出 Windows、macOS 和 Web 版本](#导出-windowsmacos-和-web-版本)
+- [导出 Windows、macOS、Linux 和 Web 版本](#导出-windowsmacoslinux-和-web-版本)
 - [项目结构](#项目结构)
 - [数据驱动与扩展](#数据驱动与扩展)
 - [已知边界](#已知边界)
@@ -38,6 +38,8 @@ Day 03 迎来 APLA 盘前业绩预告，Day 05 可签下王先生的 $50,000 专
 ---
 
 ## 核心内容
+
+**v2.9.0** 让交易室的声音跟着行情变化。10 首配乐扩展为 32 小节，开收盘钟声有了大厅回响。像素模式下，交易时能听见键盘和电传声，危机时切入雨声与远雷，标题页和晨港顶层室则有海风与港钟。进入「设置 → 音频」可独立调节环境氛围音量，默认 35%。旧存档仍使用版本 1。
 
 **v2.8.0** 收官精修版：财报、宏观、期权、期货、资讯、历史危机与回放全部接入远望专家坐镇，实现全站 32 页统一 RPG 质感；交易台新增「图上标尺」直接在 K 线实时画出 1:2 止盈止损区；通关第二季后交易室升格为「Tier 4 晨港巅峰合伙人室」并点亮毕业战报证书的陆远立绘、时代词条与巅峰冠印，新增第二季专属配乐 `pixel_apex` 与切屏微转场。
 
@@ -218,9 +220,9 @@ macOS 如果使用官方应用包：
 开场剧情结束或读档后，模拟行情会自动运行。剧情对话期间时钟暂停。
 新职业从仪表盘的「今日任务」开始。玩家可以先写交易计划，完成第一笔模拟交易后查看成交回执，并在收盘时对照费用、仓位和现金比例完成复盘。
 
-### Windows 和 macOS 下载版
+### Windows、macOS 和 Linux 下载版
 
-从 [最新发布页](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) 下载对应平台的 ZIP。解压后，Windows 打开 `.exe`，macOS 打开 `.app`。宽屏顶栏与设置页会显示版本号。
+从 [最新发布页](https://github.com/SGhunter666/Stock_Tutorial_Godot/releases/latest) 下载对应平台的 ZIP。解压后，Windows 打开 `.exe`，macOS 打开 `.app`，Linux 运行 `.x86_64`。宽屏顶栏与设置页会显示版本号。
 
 ---
 
@@ -674,11 +676,12 @@ godot --headless --path . res://tests/autoplay_smoke.tscn
 需要真实渲染器，不能在 `--headless` 下运行：
 
 ```bash
+SMA_VERIFY=v29 SMA_SHOT_DIR=/tmp/sma-v29 godot --path . res://tests/screenshot.tscn
 SMA_VERIFY_WP=v11-4 SMA_SHOT_DIR=/tmp/sma-layout godot --path . res://tests/screenshot.tscn
 SMA_VERIFY_WP=v11-5 SMA_SHOT_DIR=/tmp/sma-gallery godot --path . res://tests/screenshot.tscn
 ```
 
-截图会输出到 `SMA_SHOT_DIR`，用于检查布局、主题、语言和最小分辨率表现。
+`v29` 会先实测 10 首配乐和 3 组环境音，再将 12 组共 216 张截图写入 `SMA_SHOT_DIR`。请逐张核对中英文、深浅主题和三种分辨率下的画面，特别留意手机端三幕指挥卡与下单区。
 
 macOS 官方应用包示例：
 
@@ -689,15 +692,15 @@ macOS 官方应用包示例：
 
 ---
 
-## 导出 Windows、macOS 和 Web 版本
+## 导出 Windows、macOS、Linux 和 Web 版本
 
 安装 Godot 4.7.2 的对应导出模板，然后在项目根目录运行：
 
 ```bash
-bash tools/export_release.sh /Applications/Godot.app/Contents/MacOS/Godot
+bash tools/export_release.sh /Applications/Godot.app/Contents/MacOS/Godot build/releases --with-linux
 ```
 
-三个 ZIP 输出到 `build/releases/`。文件名与游戏顶栏都读取 `project.godot` 中的版本号。
+四个 ZIP 输出到 `build/releases/`。文件名与游戏顶栏都读取 `project.godot` 中的版本号。
 
 ---
 

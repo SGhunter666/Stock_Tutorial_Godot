@@ -46,7 +46,7 @@ func set_mobile_layout(enabled: bool) -> void:
 func _apply_mobile_layout() -> void:
 	_outer_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO if _mobile_layout \
 		else ScrollContainer.SCROLL_MODE_DISABLED
-	_search.custom_minimum_size.x = 160 if _mobile_layout else 320
+	_search.custom_minimum_size.x = 194 if _mobile_layout else 320
 	_sector_filter.custom_minimum_size.x = 125 if _mobile_layout else 180
 	_sector_filter.clip_text = _mobile_layout
 	_sector_filter.fit_to_longest_item = not _mobile_layout
@@ -86,7 +86,7 @@ func _build() -> void:
 	index_row.add_child(SmaKit.hspacer())
 	root.add_child(index_row)
 
-	_wave_label = SmaKit.label("", 11, SmaUiTheme.INFO)
+	_wave_label = SmaKit.label("", 11, SmaUiTheme.speaker_color(SmaUiTheme.INFO))
 	_wave_label.name = "MarketThemeWave"
 	_wave_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_wave_label.visible = false
@@ -161,10 +161,15 @@ func _build() -> void:
 		["market.ask", 0.8, HORIZONTAL_ALIGNMENT_RIGHT, ""],
 		["market.volume", 1.0, HORIZONTAL_ALIGNMENT_RIGHT, "volume"],
 	]
-	var head_col := SmaUiTheme.GOLD if SmaUiTheme.is_pixel() else SmaUiTheme.DIM
+	var head_col := SmaUiTheme.speaker_color(SmaUiTheme.GOLD) if SmaUiTheme.is_pixel() else SmaUiTheme.DIM
 	for spec in col_specs:
 		var sort_id := String(spec[3])
-		if sort_id == "":
+		if spec[0] == "market.watch":
+			var star := SmaKit.cell("★", float(spec[1]), spec[2], head_col, 11)
+			star.custom_minimum_size.x = 26
+			star.tooltip_text = I18n.t("market.watch")
+			header.add_child(star)
+		elif sort_id == "":
 			header.add_child(SmaKit.cell(I18n.t(String(spec[0])), float(spec[1]),
 				spec[2], head_col, 11))
 		else:

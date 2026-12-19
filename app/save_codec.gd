@@ -49,7 +49,7 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 			"windowPreset", "uiScale", "chartTimeframe", "fontScale"]:
 		if typeof(saved_settings.get(key, "")) != TYPE_STRING:
 			return {}
-	for key in ["speed", "masterVolume", "musicVolume", "sfxVolume"]:
+	for key in ["speed", "masterVolume", "musicVolume", "sfxVolume", "ambientVolume"]:
 		if typeof(saved_settings.get(key, 0)) not in [TYPE_INT, TYPE_FLOAT]:
 			return {}
 	if not SmaFastForward.is_move_setting(saved_settings.get("ffStopDailyMovePct", SmaFastForward.DEFAULT_MOVE_PCT)):
@@ -207,7 +207,7 @@ static func decode(host: Node, payload: Dictionary, save_version: int, default_t
 		"intro": saved_intro,
 		"openingGap": saved_gap,
 		"blackFriday": saved_bf,
-		"settings": saved_settings, "selectedTicker": payload.get("selectedTicker", default_ticker),
+		"settings": saved_settings.merged({"ambientVolume": 0.35}), "selectedTicker": payload.get("selectedTicker", default_ticker),
 		"chartDrawings": normalize_chart_drawings(payload.get("chartDrawings", {})),
 	}
 

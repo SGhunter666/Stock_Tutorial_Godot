@@ -622,9 +622,12 @@ func _render_season_two_card() -> void:
 	var box := SmaKit.vbox(8)
 	card.add_child(box)
 	var head := SmaKit.hbox(8)
-	head.add_child(SmaKit.label(I18n.t("s2.card.title"), 15, SmaUiTheme.speaker_color(SmaUiTheme.GOLD)))
-	head.add_child(SmaKit.hspacer())
-	head.add_child(SmaKit.badge(I18n.t("s2.card.act", {"act": int(s2.get("act", 1))}), SmaUiTheme.PANEL_ALT, SmaUiTheme.speaker_color(SmaUiTheme.ACCENT)))
+	head.add_child(SmaKit.wrapped(I18n.t("s2.card.title"), 15, SmaUiTheme.speaker_color(SmaUiTheme.GOLD)))
+	var act := SmaKit.badge(I18n.t("s2.card.act", {"act": int(s2.get("act", 1))}), SmaUiTheme.PANEL_ALT, SmaUiTheme.speaker_color(SmaUiTheme.ACCENT))
+	act.name = "Season2Act"
+	act.custom_minimum_size.x = 74
+	act.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	head.add_child(act)
 	box.add_child(head)
 
 	# Act I: Gu Yan's Red Tide 15-Day Institutional Duel
@@ -665,12 +668,15 @@ func _render_season_two_card() -> void:
 		box.add_child(SmaKit.coach_strip("zhou_heng", "focus", I18n.t("s2.pitch.q." + qid, {
 			"round": ridx + 1, "total": SmaSeasonTwo.PITCH_QUESTIONS.size(), "score": int(pitch.get("score", 0)),
 		}), 38))
-		var qrow := SmaKit.flow(6)
+		var qrow: Container = SmaKit.vbox(6) if _mobile_layout else SmaKit.flow(6)
 		for cid in q["choices"]:
 			var cbtn := SmaKit.button(I18n.t("s2.pitch.c." + String(cid)), func():
 				game.answer_season2_pitch(String(cid))
 				refresh("season2"))
 			cbtn.name = "S2PitchChoice_" + String(cid)
+			if _mobile_layout:
+				cbtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				cbtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			qrow.add_child(cbtn)
 		box.add_child(qrow)
 	elif pstat in ["won", "failed"]:
@@ -683,12 +689,15 @@ func _render_season_two_card() -> void:
 	if astat == "available":
 		box.add_child(SmaKit.separator())
 		box.add_child(SmaKit.coach_strip("su_he", "crisis", I18n.t("s2.attack.prompt"), 38))
-		var arow := SmaKit.flow(6)
+		var arow: Container = SmaKit.vbox(6) if _mobile_layout else SmaKit.flow(6)
 		for rid in SmaSeasonTwo.ATTACK_RESPONSES:
 			var abtn := SmaKit.button(I18n.t("s2.attack.c." + String(rid)), func():
 				game.resolve_season2_attack(String(rid))
 				refresh("season2"), rid == "publish_audit")
 			abtn.name = "S2AttackChoice_" + String(rid)
+			if _mobile_layout:
+				abtn.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+				abtn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			arow.add_child(abtn)
 		box.add_child(arow)
 	elif astat == "resolved":
@@ -850,8 +859,8 @@ func _render_setup(reopening: bool) -> void:
 		})
 		refresh())
 	box.add_child(create)
-	box.add_child(SmaKit.muted(I18n.t("fund.setupNote", {
-		"fee": "2%", "interval": SmaFund.FEE_INTERVAL}), 10))
+	box.add_child(SmaKit.wrapped(I18n.t("fund.setupNote", {
+		"fee": "2%", "interval": SmaFund.FEE_INTERVAL}), 10, SmaUiTheme.MUTED))
 	_body.add_child(card)
 
 
